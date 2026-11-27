@@ -25,6 +25,7 @@ import GestaoFinanceiraModule from './components/GestaoFinanceiraModule';
 import { PurchaseDocumentScannerModal } from './components/purchases/PurchaseDocumentScannerModal';
 import { GestaoComprasList, CompraDoc } from './components/purchases/GestaoComprasList';
 import { GestaoComprasForm } from './components/purchases/GestaoComprasForm';
+import { ListaOrdenadaDocModule } from './components/purchases/ListaOrdenadaDocModule';
 import { StockAtualModule } from './components/stock/StockAtualModule';
 import { StockProductPicker } from './components/stock/StockProductPicker';
 import { StockEntradasReport } from './components/stock/StockEntradasReport';
@@ -29351,6 +29352,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
     { id: 'pendentes', label: 'Compras Pendentes', icon: Clock },
     { id: 'fornecedores', label: 'Fornecedores', icon: Users },
     { id: 'lista_documentos', label: 'Lista de Documentos Compras', icon: FileText },
+    { id: 'listagem_ordenada', label: 'Listagem Ordenada de Doc', icon: LayoutList },
     { id: 'antiguidades', label: 'Antiguidades de DÃ­vidas', icon: FileClock },
     { id: 'movimentos', label: 'Contas Correntes Fornecedores', icon: ArrowRightLeft },
     { id: 'relatorio_compras', label: 'Relatório da Gestão de Compras', icon: FileSpreadsheet },
@@ -29801,6 +29803,17 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
             </tbody>
           </table>
         </div>
+      )}
+
+      {activeSubTab === 'listagem_ordenada' && (
+        <ListaOrdenadaDocModule
+          purchases={purchases}
+          suppliers={suppliers}
+          companyData={companyData}
+          fiscalYear={String(fiscalYear)}
+          onRefresh={fetchPurchases}
+          onViewPurchase={(doc) => handleUpdate(doc)}
+        />
       )}
 
       {activeSubTab === 'antiguidades' && (

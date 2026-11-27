@@ -2977,6 +2977,7 @@ const SIDEBAR_SUBMENUS: Record<string, Array<{ id: string; label: string; icon: 
     { id: 'pendentes', label: 'Compras Pendentes', icon: Clock },
     { id: 'fornecedores', label: 'Fornecedores', icon: Users },
     { id: 'lista_documentos', label: 'Lista de Documentos', icon: FileText },
+    { id: 'listagem_ordenada', label: 'Listagem Ordenada de Doc', icon: LayoutList },
     { id: 'antiguidades', label: 'Antiguidades de Saldos', icon: History },
     { id: 'movimentos', label: 'Movimentos', icon: Activity },
     { id: 'relatorio_compras', label: 'Relatório de Compras', icon: FileSpreadsheet }
@@ -28581,6 +28582,18 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
   const [showReceiptModal, setShowReceiptModal] = useState<any | null>(null);
   const [showA4PrintModal, setShowA4PrintModal] = useState<any | null>(null);
   const [isMainScannerOpen, setIsMainScannerOpen] = useState(false);
+
+  // Listen for sidebar flyout submenu clicks
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail;
+      if (moduleId === 'suppliers') {
+        setActiveSubTab(subTabId);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
 
   const [attachments, setAttachments] = useState<any[]>([]);
   const [loadingAttachments, setLoadingAttachments] = useState(false);

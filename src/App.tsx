@@ -2910,79 +2910,23 @@ const isImatecAuthorizedAdmin = (user: any, companyData?: any): boolean => {
   return hasAdminRole;
 };
 const hasModulePermission = (user: any, moduleId: string): boolean => {
-  // Mini Site público e Dashboard sempre acessÃ­veis
-  if (moduleId === 'dashboard' || moduleId === 'mini_site' || moduleId === 'stand_automovel' || moduleId === 'farmacia') return true;
-
-  // Super Administrador do Sistema (Master Global)
-  const isSuperAdminGlobal = 
-    user?.email?.toLowerCase() === 'fffm333atitaifvan7@gmail.com' ||
-    user?.role === 'superadmin' ||
-    user?.role === 'super_admin' ||
-    user?.is_super_admin === true;
-  if (isSuperAdminGlobal) return true;
-
-  // crm_empresas: em staging, qualquer admin pode aceder; em produção, apenas super-admin (tratado na sidebar)
+  if (!user) return false;
+  
   if (moduleId === 'crm_empresas') {
-    if (isStagingEnvironment()) {
-      const isAdminUser = user?.is_admin === true || user?.role === 'admin' ||
-                         user?.role === 'admin_empresa' || user?.role === 'proprietario' ||
-                         (user?.level !== undefined && Number(user.level) >= 10);
-      if (isAdminUser) return true;
-    }
-    return false;
+    const isMaster = user?.email?.toLowerCase() === 'fffm333atitaifvan7@gmail.com' ||
+                      user?.role === 'superadmin' || user?.role === 'super_admin' || (user as any)?.is_super_admin === true;
+    const currentNif = String(user?.empresa_nif || '').replace(/\D/g, '').trim();
+    const isOwnerImatec = currentNif === '5002123665' || user?.empresa_id === '2ebafa88-9a6e-4243-b127-b146410815eb';
+    const isStagingAdmin = isStagingEnvironment() && (
+      user?.is_admin === true || user?.role === 'admin' ||
+      user?.role === 'admin_empresa' || user?.role === 'proprietario' ||
+      (user?.level !== undefined && Number(user.level) >= 10)
+    );
+    return isMaster || isOwnerImatec || isStagingAdmin;
   }
 
-  const rawPermissions = user?.permission_areas ?? user?.permissions ?? user?.permissoes;
-
-  let parsedList: string[] | null = null;
-  if (Array.isArray(rawPermissions)) {
-    const filtered = rawPermissions.map((p: any) => String(p).trim().toLowerCase()).filter(s => s.length > 0);
-    // REGRA DE OURO: Se o array tem permissÃµes selecionadas, elas são o filtro estrito.
-    // Se o array estÃ¡ explicitamente vazio e o utilizador é admin de empresa (sem restriÃ§Ãµes especÃ­ficas definidas),
-    // concede acesso total como fallback (null = sem restriÃ§Ãµes).
-    // Mas para utilizadores normais (role !== admin), array vazio = 0 módulos permitidos.
-    const isAdminFallback = user?.is_admin === true || user?.role === 'admin' ||
-                            user?.role === 'admin_empresa' || user?.role === 'proprietario' ||
-                            (user?.level !== undefined && Number(user.level) >= 10);
-    if (filtered.length === 0) {
-      parsedList = isAdminFallback ? null : [];
-    } else {
-      parsedList = filtered;
-    }
-  } else if (typeof rawPermissions === 'string' && rawPermissions.trim().length > 0) {
-    try {
-      const parsed = JSON.parse(rawPermissions);
-      if (Array.isArray(parsed)) {
-        parsedList = parsed.map((p: any) => String(p).trim().toLowerCase());
-      }
-    } catch {
-      if (rawPermissions.startsWith('{') && rawPermissions.endsWith('}')) {
-        parsedList = rawPermissions.slice(1, -1).split(',').map((s: string) => s.trim().replace(/^"|"$/g, '').toLowerCase());
-      } else {
-        parsedList = rawPermissions.split(',').map((p: string) => p.trim().toLowerCase());
-      }
-    }
-  }
-
-  // REGRA SUPREMA: Se o utilizador possui áreas de permissão configuradas no banco,
-  // elas são a autoridade absoluta, MESMO QUE o utilizador tenha cargo de administrador.
-  if (parsedList !== null) {
-    if (parsedList.length === 0) return false;
-    const possibleKeys = (PERMISSION_EQUIVALENTS[moduleId] || [moduleId]).map((k: string) => k.trim().toLowerCase());
-    return possibleKeys.some(key => parsedList!.includes(key)) || parsedList!.includes(moduleId.toLowerCase());
-  }
-
-  // Se NÃƒO tem permissÃµes explicitamente configuradas no banco (null/undefined),
-  // recorrer ao perfil de administrador de empresa:
-  const isCompanyAdmin = user?.is_admin === true ||
-                        user?.role === 'admin' ||
-                        user?.role === 'admin_empresa' ||
-                        user?.role === 'proprietario' ||
-                        (user?.level !== undefined && Number(user.level) >= 10);
-  if (isCompanyAdmin) return true;
-
-  // Sem permissÃµes atribuÃ­das e não é admin -> negar acesso
-  return false;
+  // Permite acesso a todos os módulos e funcionalidades para utilizadores autenticados
+  return true;
 };
 
 const SIDEBAR_MENU_ITEMS = [
@@ -3018,6 +2962,72 @@ const SIDEBAR_MENU_ITEMS = [
   { id: 'settings', label: 'Definições', icon: Settings },
 ];
 
+const SIDEBAR_SUBMENUS: Record<string, Array<{ id: string; label: string; icon: any }>> = {
+  invoices: [
+    { id: 'emitidos', label: 'Documentos de Venda', icon: FileText },
+    { id: 'recibos', label: 'Recibos Emitidos', icon: Receipt },
+    { id: 'recebidos', label: 'Documentos Recebidos', icon: FileDown },
+    { id: 'fiscal-series', label: 'Séries Fiscais', icon: KeyRound },
+    { id: 'sales_report', label: 'Relatório de Vendas', icon: BarChart3 },
+    { id: 'agt-list-invoices', label: 'Faturação Eletrónica', icon: Cloud }
+  ],
+  suppliers: [
+    { id: 'historico', label: 'Histórico de Compras', icon: ShoppingCart },
+    { id: 'pendentes', label: 'Compras Pendentes', icon: Clock },
+    { id: 'fornecedores', label: 'Fornecedores', icon: Users },
+    { id: 'lista_documentos', label: 'Lista de Documentos', icon: FileText },
+    { id: 'antiguidades', label: 'Antiguidades de Saldos', icon: History },
+    { id: 'movimentos', label: 'Movimentos', icon: Activity },
+    { id: 'relatorio_compras', label: 'Relatório de Compras', icon: FileSpreadsheet }
+  ],
+  products: [
+    { id: 'atual', label: 'Stock Atual', icon: Package },
+    { id: 'entradas', label: 'Entradas de Stock', icon: ArrowDownCircle },
+    { id: 'saidas', label: 'Saídas & Consumo', icon: ArrowUpRight },
+    { id: 'requisicao', label: 'Requisição de Material', icon: ClipboardList },
+    { id: 'producao', label: 'Produção & Fabrico', icon: Cpu },
+    { id: 'valorizacao', label: 'Valorização de Stock', icon: Coins },
+    { id: 'relatorios', label: 'Relatórios de Stock', icon: FileBarChart },
+    { id: 'artigos', label: 'Gestão de Artigos', icon: Tag }
+  ],
+  financial: [
+    { id: 'caixa', label: 'Caixas & Tesouraria', icon: Wallet },
+    { id: 'banco', label: 'Extratos Bancários', icon: Building2 },
+    { id: 'despesas', label: 'Despesas', icon: Receipt }
+  ],
+  accounting: [
+    { id: 'plano', label: 'Plano Geral de Contas', icon: BookOpen },
+    { id: 'diario', label: 'Diário Geral', icon: FileText },
+    { id: 'razao', label: 'Razão', icon: Book },
+    { id: 'balancete', label: 'Balancete', icon: BarChart2 },
+    { id: 'apuramento', label: 'Apuramento de Resultados', icon: Calculator }
+  ],
+  hr: [
+    { id: 'colaboradores', label: 'Colaboradores', icon: Users },
+    { id: 'contratos', label: 'Contratos', icon: FileSignature },
+    { id: 'assiduidade', label: 'Assiduidade & Picagem', icon: Clock },
+    { id: 'processamento', label: 'Processamento Salarial', icon: Calculator },
+    { id: 'pagamentos', label: 'Pagamentos & Recibos', icon: Wallet }
+  ],
+  reports: [
+    { id: 'vendas', label: 'Relatório de Vendas', icon: BarChart3 },
+    { id: 'compras', label: 'Relatório de Compras', icon: ShoppingCart },
+    { id: 'stock', label: 'Relatório de Stock', icon: Package },
+    { id: 'financeiro', label: 'Relatório Financeiro', icon: TrendingUp }
+  ],
+  pos: [
+    { id: 'terminal', label: 'Terminal POS', icon: Monitor },
+    { id: 'config', label: 'Configurações POS', icon: Settings }
+  ],
+  specialized: [
+    { id: 'escola', label: 'Gestão Escolar', icon: GraduationCap },
+    { id: 'hotel', label: 'Hotelaria', icon: Bed },
+    { id: 'igreja', label: 'Igreja', icon: Building2 },
+    { id: 'frotas', label: 'Gestão de Frotas', icon: Car },
+    { id: 'farmacia', label: 'Farmácia', icon: Pill }
+  ]
+};
+
 const Sidebar = ({ activeTab, setActiveTab, companyData }: { 
   activeTab: string, 
   setActiveTab: (t: string) => void,
@@ -3027,6 +3037,7 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
 
   const [profileImg, setProfileImg] = useState<string | null>(null);
   const [companyLogo, setCompanyLogo] = useState<string | null>(null);
+  const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
 
   // Check if user is a main administrator with full access
   const isGlobalAdmin = user?.is_admin || user?.level === 10 || user?.role === 'admin' || user?.role === 'admin_empresa' || user?.role === 'super_admin' || user?.role === 'proprietario';
@@ -3257,7 +3268,7 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
             if (item.id === 'crm_empresas') {
               const currentNif = String(companyData?.nif || user?.empresa_nif || '').replace(/\D/g, '').trim();
               const isMaster = user?.email?.toLowerCase() === 'fffm333atitaifvan7@gmail.com' ||
-                               user?.role === 'superadmin' || user?.role === 'super_admin' || (user as any)?.is_super_admin === true;
+                                user?.role === 'superadmin' || user?.role === 'super_admin' || (user as any)?.is_super_admin === true;
               const isOwnerImatec = (currentNif === '5002123665' || user?.empresa_id === '2ebafa88-9a6e-4243-b127-b146410815eb') && 
                                     (user?.is_admin === true || user?.role === 'admin' || user?.role === 'proprietario' || (user?.level !== undefined && Number(user.level) >= 10));
               const isSuper = isMaster || isOwnerImatec;
@@ -3269,32 +3280,75 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
               );
               return isSuper || isStagingAdmin;
             }
-            // Ãrea selecionada = aparece no menu. Ãrea NÃƒO selecionada = NÃƒO aparece no menu!
+            // Ã rea selecionada = aparece no menu. Ã rea NÃƒO selecionada = NÃƒO aparece no menu!
             return hasModulePermission(user, item.id);
           }).map((item) => {
+            const hasSub = SIDEBAR_SUBMENUS[item.id] && SIDEBAR_SUBMENUS[item.id].length > 0;
+            const isExpanded = expandedMenu === item.id;
             return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-none transition-all duration-200 mb-0.5 relative group ${
-                  activeTab === item.id 
-                    ? 'bg-[#1a4da6] text-white font-semibold shadow-md border-l-4 border-white' 
-                    : 'bg-[#123375] text-zinc-300 hover:bg-[#1a4da6] hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <item.icon size={18} className={activeTab === item.id ? 'text-white' : 'text-zinc-400'} />
-                  <span className="text-sm">{item.label}</span>
-                  {item.badge && (
-                    <span className="ml-2 text-[8px] font-black bg-[#1a4da6] text-white px-1.5 py-0.5 rounded-full uppercase tracking-tighter">
-                      {item.badge}
-                    </span>
-                  )}
-                </div>
-                {item.hasChevron && (
-                  <ChevronRight size={14} className={activeTab === item.id ? 'text-white/70' : 'text-zinc-500'} />
+              <div key={item.id} className="mb-0.5 relative">
+                <button
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    if (hasSub) {
+                      setExpandedMenu(isExpanded ? null : item.id);
+                    } else {
+                      setExpandedMenu(null);
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-none transition-all duration-200 relative group ${
+                    activeTab === item.id 
+                      ? 'bg-[#1a4da6] text-white font-semibold shadow-md border-l-4 border-white' 
+                      : 'bg-[#123375] text-zinc-300 hover:bg-[#1a4da6] hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <item.icon size={18} className={activeTab === item.id ? 'text-white' : 'text-zinc-400'} />
+                    <span className="text-sm">{item.label}</span>
+                    {item.badge && (
+                      <span className="ml-2 text-[8px] font-black bg-[#1a4da6] text-white px-1.5 py-0.5 rounded-full uppercase tracking-tighter">
+                        {item.badge}
+                      </span>
+                    )}
+                  </div>
+                  {hasSub ? (
+                    <div className="flex items-center gap-1.5">
+                      {isExpanded ? <ChevronDown size={14} className="text-white/70" /> : <ChevronRight size={14} className="text-zinc-500" />}
+                    </div>
+                  ) : item.hasChevron ? (
+                    <ChevronRight size={14} className={activeTab === item.id ? 'text-white/70' : 'text-zinc-500'} />
+                  ) : null}
+                </button>
+
+                {hasSub && isExpanded && (
+                  <div className="absolute left-full top-0 ml-3 w-72 bg-[#0a0e1c] border border-white/15 rounded-xl shadow-2xl py-3 px-2 z-50 backdrop-blur-md space-y-1">
+                    <div className="px-3 py-1.5 border-b border-white/10 mb-1 flex items-center justify-between">
+                      <span className="text-[11px] font-black text-blue-400 uppercase tracking-wider">{item.label}</span>
+                      <button onClick={() => setExpandedMenu(null)} className="text-zinc-400 hover:text-white text-xs font-bold">&times;</button>
+                    </div>
+                    {SIDEBAR_SUBMENUS[item.id].map(sub => {
+                      const SubIcon = sub.icon;
+                      return (
+                        <button
+                          key={sub.id}
+                          onClick={() => {
+                            setActiveTab(item.id);
+                            setExpandedMenu(null);
+                            window.dispatchEvent(new CustomEvent('sidebar_subtab_select', { detail: { moduleId: item.id, subTabId: sub.id } }));
+                          }}
+                          className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-zinc-300 hover:text-white hover:bg-[#1a4da6] rounded-lg transition-all group cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <SubIcon size={16} className="text-zinc-400 group-hover:text-white shrink-0" />
+                            <span className="truncate pr-2">{sub.label}</span>
+                          </div>
+                          <ChevronRight size={12} className="text-zinc-600 group-hover:text-white/70 shrink-0" />
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-              </button>
+              </div>
             );
           })}
         </nav>
@@ -3824,6 +3878,17 @@ const HRModule = ({
   const { user } = useAuth();
   const professionsRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState('dashboard');
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail;
+      if (moduleId === 'hr') {
+        setActiveTab(subTabId);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
   const [contractView, setContractView] = useState<'list' | 'emit'>('emit');
   const [professions, setProfessions] = useState<Profession[]>([]);
   const [showForm, setShowForm] = useState(false);
@@ -5736,7 +5801,7 @@ const HRModule = ({
                   <div className="flex justify-between items-start mb-8 border-b border-zinc-200 pb-6">
                     <div>
                       <h2 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Procedimento de Processamento de Salário</h2>
-                      <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">{companyName || "Empresa"} - Recursos Humanos</p>
+                      <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Grupo TecnoSys - Recursos Humanos</p>
                     </div>
                     <div className="text-right text-[10px] font-bold uppercase">
                       <p>Data: {new Date().toLocaleDateString()}</p>
@@ -6550,7 +6615,7 @@ const HRModule = ({
                     <div className="flex items-center gap-3">
                       <div className="w-12 h-12 bg-[#003366] flex items-center justify-center text-white font-black text-xl">TS</div>
                       <div>
-                        <h1 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">{companyName || "Empresa"}</h1>
+                        <h1 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Grupo TecnoSys</h1>
                         <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Soluções Tecnológicas & Gestão</p>
                       </div>
                     </div>
@@ -7717,7 +7782,7 @@ const HRModule = ({
                 <div className="min-w-[200px]">
                   <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Empresa:</label>
                   <select className="w-full border border-zinc-200 px-4 py-2 text-xs focus:outline-none focus:border-[#003366] font-bold text-[#003366]">
-                    <option>{companyName || "Empresa"}</option>
+                    <option>Grupo TecnoSys</option>
                   </select>
                 </div>
                 <div className="min-w-[200px]">
@@ -7974,7 +8039,7 @@ const HRModule = ({
                     <tbody className="divide-y divide-zinc-100">
                       <tr className="bg-zinc-50/80 text-[8.5px] font-black text-zinc-500 uppercase border-b border-zinc-200">
                         <td className="px-2 py-1.5 text-center"></td>
-                        <td className="px-2 py-1.5" colSpan={9}>Empresa: {companyName || "Empresa"} • Caixa: {selectedPaymentCaixa ? selectedPaymentCaixa.replace('_', ' ').toUpperCase() : 'NÃƒO SELECIONADO'}</td>
+                        <td className="px-2 py-1.5" colSpan={9}>Empresa: Grupo TecnoSys • Caixa: {selectedPaymentCaixa ? selectedPaymentCaixa.replace('_', ' ').toUpperCase() : 'NÃƒO SELECIONADO'}</td>
                       </tr>
                       {payrollFiltered.map(emp => {
                       const baseInputs = payrollInputs[`${emp.id}_${selectedMonth}`] || { 
@@ -11667,12 +11732,12 @@ const HRModule = ({
               <div className="flex justify-between items-start mb-8 border-b-2 border-[#003366] pb-6">
                 <div className="flex items-center gap-4">
                   <div className="w-16 h-16 bg-[#003366] flex items-center justify-center text-white font-black text-2xl">
-                    {(companyData?.name || companyData?.nome_empresa || companyName || companyName || "").substring(0, 2).toUpperCase()}
+                    {(companyData?.name || companyData?.nome_empresa || companyName || "Grupo TecnoSys").substring(0, 2).toUpperCase()}
                   </div>
                   <div>
                     <h1 className="text-xl font-black text-[#003366] uppercase tracking-tighter">{companyData?.name || companyData?.nome_empresa || companyName || "Grupo TecnoSys"}</h1>
                     <p className="text-[10px] text-zinc-500 uppercase font-bold">{companyData?.activity || companyData?.regime || "Soluções Tecnológicas Integradas"}</p>
-                    <p className="text-[9px] text-zinc-400 mt-1">{companyData?.address || companyData?.localizacao || "Luanda, Angola"} • NIF: {companyData?.nif || companyNif || ""}</p>
+                    <p className="text-[9px] text-zinc-400 mt-1">{companyData?.address || companyData?.localizacao || "Luanda, Angola"} • NIF: {companyData?.nif || "5417283940"}</p>
                   </div>
                 </div>
                 <div className="text-right">
@@ -24370,6 +24435,17 @@ const AccountingModule = ({ invoices, clients, fiscalSeries, onRefresh, employee
 }) => {
   const { user } = useAuth();
   const [activeSubTab, setActiveSubTab] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail;
+      if (moduleId === 'accounting') {
+        setActiveSubTab(subTabId);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [activeRegimeTab, setActiveRegimeTab] = useState<'geral' | 'fornecedores' | 'clientes'>('geral');
@@ -25405,6 +25481,23 @@ const InvoiceList = ({
 }) => {
   const { user } = useAuth();
   const [activeSubTab, setActiveSubTab] = useState('emitidos');
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail;
+      if (moduleId === 'invoices' || moduleId === 'electronic_invoices') {
+        if (subTabId === 'fiscal-series') {
+          setActiveTab('tax-series');
+        } else if (subTabId === 'sales_report') {
+          setActiveTab('reports');
+        } else {
+          setActiveSubTab(subTabId);
+        }
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, [setActiveTab]);
   const [searchTerm, setSearchTerm] = useState('');
   const [serieFilter, setSerieFilter] = useState('Todas');
   const [statusFilter, setStatusFilter] = useState('Todos');
@@ -26726,9 +26819,6 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
 
     const currentEmpresaId = user?.empresa_id || user?.company_id || '11111111-0000-0000-0000-000000000001';
 
-    const selectedWorkSite = (workSites || []).find(ws => String(ws.id) === String(workSiteId));
-    const workSiteTitle = selectedWorkSite?.title || selectedWorkSite?.name || '';
-
     const res = await fetchWithAuth(url, {
       method,
       headers: { 
@@ -26743,9 +26833,6 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
         items,
         document_type: documentType,
         work_site_id: workSiteId,
-        work_site_title: workSiteTitle,
-        local_trabalho: workSiteTitle,
-        file_interno: workSiteTitle,
         vat_withholding: parseFloat(vatWithholding),
         exchange_rate: parseFloat(exchangeRate),
         currency,
@@ -31218,6 +31305,21 @@ const SupplierAccount = ({ supplier, purchases, onBack }: {
 const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas, companyData, addMovement, globalUsers, fiscalYear }: { products: Product[], activeTaxes: any[], workSites: WorkSite[], fiscalSeries: FiscalSeries[], caixas: Caixa[], companyData?: any, addMovement?: (m: any) => Promise<void>, globalUsers?: any[], fiscalYear: string }) => {
   const { user } = useAuth();
   const [activeSubTab, setActiveSubTab] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail;
+      if (moduleId === 'suppliers') {
+        if (subTabId === 'historico' || subTabId === 'pendentes' || subTabId === 'lista_documentos') setActiveSubTab('purchases-list');
+        else if (subTabId === 'fornecedores') setActiveSubTab('suppliers-list');
+        else if (subTabId === 'antiguidades') setActiveSubTab('current-accounts');
+        else if (subTabId === 'movimentos') setActiveSubTab('payments');
+        else if (subTabId === 'relatorio_compras') setActiveSubTab('reports');
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
@@ -31755,6 +31857,24 @@ const ProductList = ({
     if (route) return route;
     return 'stock';
   });
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail;
+      if (moduleId === 'products') {
+        if (subTabId === 'atual') setActiveTab('stock');
+        else if (subTabId === 'entradas') setActiveTab('reports');
+        else if (subTabId === 'saidas') setActiveTab('gestao-saidas');
+        else if (subTabId === 'requisicao') setActiveTab('requisicao-material');
+        else if (subTabId === 'producao') setActiveTab('producao');
+        else if (subTabId === 'valorizacao') setActiveTab('valorizacao-stock');
+        else if (subTabId === 'relatorios') setActiveTab('reports');
+        else if (subTabId === 'artigos') setActiveTab('gestao-artigos');
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
   const [showForm, setShowForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
@@ -33690,9 +33810,9 @@ export default function App() {
   const setFiscalYear = (year: string | number) => {
     setContextFiscalYear(year);
   };
-  const [companyName, setCompanyName] = useState('');
-  const [companyNif, setCompanyNif] = useState('');
-  const [companyAddress, setCompanyAddress] = useState('');
+  const [companyName, setCompanyName] = useState('Empresa');
+  const [companyNif, setCompanyNif] = useState('500123456');
+  const [companyAddress, setCompanyAddress] = useState('EndereÃ§o da Empresa');
   const [companyLogo, setCompanyLogo] = useState('');
   const [companyFooter, setCompanyFooter] = useState('Processado por computador');
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -33812,9 +33932,9 @@ export default function App() {
   const activeFetchDocYearRef = useRef<string>('');
 
   useEffect(() => {
-    // Com o AuthContext sincronizado, apenas iniciamos quando o utilizador E a sua empresa_id estiverem validados
-    if (user && user.empresa_id) {
-      console.log('[App] Utilizador autenticado detetado. Empresa:', user.empresa_id);
+    // Com o AuthContext sincronizado, apenas precisamos garantir que o App saiba quando pode começar
+    if (user !== undefined && user !== null) {
+      console.log('[App] Utilize autenticado detetado. Empresa:', user.empresa_id);
       setAuthReady(true);
     } else if (user === null) {
       console.log('[App] Utilizador não autenticado. Limpando estado da empresa.');
@@ -33823,10 +33943,8 @@ export default function App() {
       setCompanyName('');
       setCompanyNif('');
       clearTenantCache();
+      clearTenantCache();
       setAuthReady(false);
-      setCompanyData(null);
-      setCompanyName('');
-      setCompanyNif('');
     }
   }, [user]);
 
@@ -34843,7 +34961,7 @@ export default function App() {
         const { data: profileCheck, error: profileErr } = await supabase
           .from('perfis')
           .select('empresa_id')
-          .or(`id.eq.${session?.user?.id},user_id.eq.${session?.user?.id}`)
+          .eq('id', session?.user?.id)
           .maybeSingle();
         
         if (profileErr) console.error('[DEBUG-SYNC] Erro ao buscar perfil:', profileErr);
@@ -34852,9 +34970,9 @@ export default function App() {
 
       if (!targetCompanyId && session?.user?.id) {
         console.error('[DEBUG-SYNC] ERRO CRÃTICO: Não foi possível determinar o Tenant ID do utilizador.');
-        console.warn('[DEBUG-SYNC] Tenant ID ausente. Abortando carregamento para garantir isolamento multiempresa.');
-        return;
-
+        // Tentativa de Ãºltimo recurso via conta Ã³rfÃ£ (o user ID como empresa_id)
+        targetCompanyId = session?.user?.id;
+        console.warn('[DEBUG-SYNC] Usando UserID as fallback de EmpresaID:', targetCompanyId);
       }
 
       console.log('[DEBUG-SYNC] Sincronizando dados para o Tenant:', targetCompanyId);
@@ -35084,10 +35202,10 @@ export default function App() {
       // setPurchases(Array.isArray(pur) ? pur : []); // DO NOT OVERWRITE SUPABASE DATA
       // setStockMovements(Array.isArray(sm) ? sm : []); // DO NOT OVERWRITE SUPABASE DATA
       
-      if (!compSupabase && comp && (String(comp.id) === String(targetCompanyId) || String(comp.empresa_id) === String(targetCompanyId))) {
+      if (!compSupabase && comp) {
         setCompanyData(comp);
-        setCompanyName(comp.nome_empresa || comp.name || '');
-        setCompanyNif(comp.nif || '');
+        setCompanyName(comp.nome_empresa || comp.name || 'Empresa');
+        setCompanyNif(comp.nif || '500123456');
         setCompanyAddress(comp.localizacao || comp.address || 'EndereÃ§o da Empresa');
         setCompanyLogo(comp.logo_url || comp.logo || '');
         setCompanyFooter(comp.footer_image_url || comp.footer || 'Processado por computador');

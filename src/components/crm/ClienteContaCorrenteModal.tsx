@@ -79,7 +79,6 @@ export const ClienteContaCorrenteModal: React.FC<ClienteContaCorrenteModalProps>
   const [dataFim, setDataFim] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [filtroDescricao, setFiltroDescricao] = useState<string>('');
   const [rawMovimentos, setRawMovimentos] = useState<any[]>([]);
-  const [locaisTrabalhoMap, setLocaisTrabalhoMap] = useState<Record<string, string>>({});
   const printRef = useRef<HTMLDivElement>(null);
 
   const clienteNome = cliente?.nome || cliente?.nome_empresa || 'Cliente';
@@ -148,24 +147,6 @@ export const ClienteContaCorrenteModal: React.FC<ClienteContaCorrenteModalProps>
       }
 
       let { data: docs, error } = await query;
-      // Buscar locais de trabalho para resolver nomes reais a partir do banco de dados
-      try {
-        let locQuery = supabase.from('locais_trabalho').select('id, nome, client_id, client_name');
-        if (empresaId) locQuery = locQuery.eq('empresa_id', empresaId);
-        const { data: locaisData } = await locQuery;
-        if (locaisData && locaisData.length > 0) {
-          const map: Record<string, string> = {};
-          locaisData.forEach((loc: any) => {
-            if (loc.id && loc.nome) {
-              map[String(loc.id)] = loc.nome;
-            }
-          });
-          setLocaisTrabalhoMap(map);
-        }
-      } catch (locErr) {
-        console.warn('[ContaCorrente] Não foi possível carregar tabela locais_trabalho:', locErr);
-      }
-
 
       if (error) {
         console.warn('[ContaCorrente] Erro na query inicial, tentando fallback sem empresa_id:', error.message);
@@ -298,7 +279,7 @@ export const ClienteContaCorrenteModal: React.FC<ClienteContaCorrenteModalProps>
         saldo: runningSaldo
       };
     });
-  }, [rawMovimentos, cliente?.saldo_inicial, locaisTrabalhoMap, clienteNome, cliente?.nome]);
+  }, [rawMovimentos, cliente?.saldo_inicial]);
 
   // Filtrar movimentos por intervalo de datas e pesquisa textual
   const movimentosFiltrados = useMemo(() => {

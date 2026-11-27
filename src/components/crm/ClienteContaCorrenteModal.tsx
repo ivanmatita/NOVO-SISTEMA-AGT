@@ -79,6 +79,7 @@ export const ClienteContaCorrenteModal: React.FC<ClienteContaCorrenteModalProps>
   const [dataFim, setDataFim] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [filtroDescricao, setFiltroDescricao] = useState<string>('');
   const [rawMovimentos, setRawMovimentos] = useState<any[]>([]);
+  const [locaisTrabalhoMap, setLocaisTrabalhoMap] = useState<Record<string, string>>({});
   const printRef = useRef<HTMLDivElement>(null);
 
   const clienteNome = cliente?.nome || cliente?.nome_empresa || 'Cliente';
@@ -196,6 +197,23 @@ export const ClienteContaCorrenteModal: React.FC<ClienteContaCorrenteModalProps>
         return false;
       });
 
+      // Carregar locais de trabalho da empresa para resolver IDs em nomes reais
+      try {
+        let locQuery = supabase.from('locais_trabalho').select('id, nome, title, descricao, endereco');
+        if (empresaId) locQuery = locQuery.eq('empresa_id', empresaId);
+        const { data: locaisData } = await locQuery;
+        if (Array.isArray(locaisData)) {
+          const map: Record<string, string> = {};
+          locaisData.forEach((loc: any) => {
+            const label = loc.nome || loc.title || loc.descricao || loc.endereco || '';
+            if (loc.id && label) map[String(loc.id)] = label;
+          });
+          setLocaisTrabalhoMap(map);
+        }
+      } catch (e) {
+        console.warn('[ContaCorrente] Aviso ao carregar locais de trabalho:', e);
+      }
+
       setRawMovimentos(matchedDocs);
     } catch (err: any) {
       console.error('[ContaCorrente] Falha inesperada ao carregar dados:', err);
@@ -279,7 +297,7 @@ export const ClienteContaCorrenteModal: React.FC<ClienteContaCorrenteModalProps>
         saldo: runningSaldo
       };
     });
-  }, [rawMovimentos, cliente?.saldo_inicial]);
+  }, [rawMovimentos, cliente?.saldo_inicial, locaisTrabalhoMap, cliente?.nome, clienteNome]);
 
   // Filtrar movimentos por intervalo de datas e pesquisa textual
   const movimentosFiltrados = useMemo(() => {

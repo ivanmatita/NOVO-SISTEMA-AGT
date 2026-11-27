@@ -3040,6 +3040,7 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
   const [profileImg, setProfileImg] = useState<string | null>(null);
   const [companyLogo, setCompanyLogo] = useState<string | null>(null);
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
+  const [flyoutPosition, setFlyoutPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
 
   // Check if user is a main administrator with full access
   const isGlobalAdmin = user?.is_admin || user?.level === 10 || user?.role === 'admin' || user?.role === 'admin_empresa' || user?.role === 'super_admin' || user?.role === 'proprietario';
@@ -3290,10 +3291,16 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
             return (
               <div key={item.id} className="mb-0.5 relative">
                 <button
-                  onClick={() => {
+                  onClick={(e) => {
                     setActiveTab(item.id);
                     if (hasSub) {
-                      setExpandedMenu(isExpanded ? null : item.id);
+                      if (isExpanded) {
+                        setExpandedMenu(null);
+                      } else {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setFlyoutPosition({ top: rect.top, left: rect.right + 12 });
+                        setExpandedMenu(item.id);
+                      }
                     } else {
                       setExpandedMenu(null);
                     }
@@ -3323,7 +3330,10 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
                 </button>
 
                 {hasSub && isExpanded && (
-                  <div className="absolute left-full top-0 ml-3 w-72 bg-[#0a0e1c] border border-white/15 rounded-xl shadow-2xl py-3 px-2 z-50 backdrop-blur-md space-y-1">
+                  <div 
+                    className="fixed w-72 bg-[#0a0e1c] border border-white/15 rounded-xl shadow-2xl py-3 px-2 z-[9999] backdrop-blur-md space-y-1"
+                    style={{ top: flyoutPosition.top, left: flyoutPosition.left }}
+                  >
                     <div className="px-3 py-1.5 border-b border-white/10 mb-1 flex items-center justify-between">
                       <span className="text-[11px] font-black text-blue-400 uppercase tracking-wider">{item.label}</span>
                       <button onClick={() => setExpandedMenu(null)} className="text-zinc-400 hover:text-white text-xs font-bold">&times;</button>
@@ -3354,6 +3364,9 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
             );
           })}
         </nav>
+        {expandedMenu && (
+          <div className="fixed inset-0 z-[9998]" onClick={() => setExpandedMenu(null)} />
+        )}
       </div>
     </div>
   );

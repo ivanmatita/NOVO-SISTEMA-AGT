@@ -279,21 +279,14 @@ export const ClienteContaCorrenteModal: React.FC<ClienteContaCorrenteModalProps>
         : (resolvedFromMap || cliente?.nome || clienteNome || 'Sede');
 
       const rawFileCliente = d.detalhes?.file_cliente || d.cliente_nome || clienteNome || '—';
+      const cleanFileCliente = (rawFileCliente && !rawFileCliente.toLowerCase().includes('obra generica')) ? rawFileCliente : (cleanFileInterno || cliente?.nome || clienteNome || '—');
 
       return {
         id: String(d.id),
         dataValor: dataFmt,
         dataDocumento: dataFmt,
-<<<<<<< HEAD
         fileInterno: cleanFileInterno,
-        fileCliente: rawFileCliente,
-=======
-        fileInterno: (() => {
-          const ws = d.work_site_title || d.local_trabalho || d.work_site_name || d.work_site || d.detalhes?.work_site_title || d.detalhes?.local_trabalho || d.detalhes?.file_interno;
-          return (ws && ws !== 'Obra Generica' && ws !== 'Obra Genérica') ? String(ws).trim() : 'Obra Genérica';
-        })(),
-        fileCliente: d.detalhes?.file_cliente || '—',
->>>>>>> origin/main
+        fileCliente: cleanFileCliente,
         urn: '',
         endService: '',
         docNumero: docNum,

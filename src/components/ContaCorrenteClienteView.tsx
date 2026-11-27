@@ -247,7 +247,7 @@ export const ContaCorrenteClienteView: React.FC<ContaCorrenteClienteViewProps> =
       }
       const fileInterno = (resolvedSiteName && resolvedSiteName !== 'Obra Generica' && resolvedSiteName !== 'Obra Genérica') 
         ? String(resolvedSiteName).trim() 
-        : 'Obra Genérica';
+        : (client?.nome || client?.name || 'Sede');
 
       rawMovs.push({
         id: d.id,
@@ -255,7 +255,10 @@ export const ContaCorrenteClienteView: React.FC<ContaCorrenteClienteViewProps> =
         data_documento: dataDoc,
         date_iso: String(dataDoc).slice(0, 10),
         file_interno: fileInterno,
-        file_cliente: d.detalhes?.file_cliente || wsFound?.code || client?.codigo || '-----',
+        file_cliente: (() => {
+        const rawFc = d.detalhes?.file_cliente || d.cliente_nome || d.client_name || wsFound?.nome || client?.nome || client?.codigo || '—';
+        return (rawFc && !String(rawFc).toLowerCase().includes('obra generica')) ? String(rawFc).trim() : (fileInterno || client?.nome || '—');
+      })(),
         urn: d.detalhes?.urn || '',
         end_service: d.detalhes?.end_service || '',
         doc_numero: d.numero_documento || d.invoice_number || `DOC-${d.id}`,

@@ -33817,12 +33817,12 @@ export default function App() {
       console.log('[App] Utilizador autenticado detetado. Empresa:', user.empresa_id);
       setAuthReady(true);
     } else if (user === null) {
-<<<<<<< HEAD
       console.log('[App] Utilizador não autenticado. Limpando estado da empresa.');
-=======
-      console.log('[App] Utilizador não autenticado.');
+      setAuthReady(false);
+      setCompanyData(null);
+      setCompanyName('');
+      setCompanyNif('');
       clearTenantCache();
->>>>>>> origin/main
       setAuthReady(false);
       setCompanyData(null);
       setCompanyName('');

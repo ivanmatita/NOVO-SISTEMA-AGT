@@ -914,13 +914,9 @@ export const authService = {
             role: 'admin',
             is_admin: true,
             level: 10,
-<<<<<<< HEAD
-=======
             permission_areas: null,
->>>>>>> origin/main
             created_at: legacyEmpresa.created_at || session?.user?.created_at,
-            company: legacyEmpresa,
-            permission_areas: []
+            company: legacyEmpresa
           };
         }
         

@@ -10,6 +10,7 @@ import { CRMNegociosModule } from './CRMNegociosModule';
 import { CRMProjetosModule } from './CRMProjetosModule';
 import { CRMVendasModule } from './CRMVendasModule';
 import toast from 'react-hot-toast';
+import { getPendingSidebarSubTab } from '../../utils/sidebarNavigation';
 
 interface CRMNegocioHubProps {
   user: any;
@@ -19,7 +20,20 @@ interface CRMNegocioHubProps {
 }
 
 export const CRMNegocioHub: React.FC<CRMNegocioHubProps> = ({ user, companyData, onNavigate, initialSubRoute = 'hub' }) => {
-  const [activeSubRoute, setActiveSubRoute] = useState<string>(initialSubRoute);
+  const [activeSubRoute, setActiveSubRoute] = useState<string>(() => {
+    return getPendingSidebarSubTab('crm_negocio') || initialSubRoute;
+  });
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'crm_negocio' && subTabId) {
+        setActiveSubRoute(subTabId);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
     totalClientes: 0,

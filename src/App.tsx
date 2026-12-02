@@ -266,6 +266,7 @@ import { payrollService } from './services/payrollService';
 import { pagamentoService } from './services/pagamentoService';
 import { systemUsersService } from './services/systemUsersService';
 import { throttle } from './utils/throttle';
+import { dispatchSidebarSubTab, getPendingSidebarSubTab } from './utils/sidebarNavigation';
 
 const isValidUUID = (id: any): boolean => {
   if (typeof id !== 'string') return false;
@@ -2963,70 +2964,190 @@ const SIDEBAR_MENU_ITEMS = [
   { id: 'settings', label: 'Definições', icon: Settings },
 ];
 
-const SIDEBAR_SUBMENUS: Record<string, Array<{ id: string; label: string; icon: any }>> = {
-  invoices: [
-    { id: 'emitidos', label: 'Documentos de Venda', icon: FileText },
-    { id: 'recibos', label: 'Recibos Emitidos', icon: Receipt },
-    { id: 'recebidos', label: 'Documentos Recebidos', icon: FileDown },
-    { id: 'fiscal-series', label: 'Séries Fiscais', icon: KeyRound },
-    { id: 'sales_report', label: 'Relatório de Vendas', icon: BarChart3 },
-    { id: 'agt-list-invoices', label: 'Faturação Eletrónica', icon: Cloud }
+const SIDEBAR_SUBMENUS: Record<string, Array<{ id: string; label: string; description: string; icon: any }>> = {
+  dashboard: [
+    { id: 'overview', label: 'Painel Principal', description: 'Resumo executivo, indicadores e atalhos rápidos', icon: LayoutDashboard }
   ],
-  suppliers: [
-    { id: 'historico', label: 'Histórico de Compras', icon: ShoppingCart },
-    { id: 'pendentes', label: 'Compras Pendentes', icon: Clock },
-    { id: 'fornecedores', label: 'Fornecedores', icon: Users },
-    { id: 'lista_documentos', label: 'Lista de Documentos', icon: FileText },
-    { id: 'listagem_ordenada', label: 'Listagem Ordenada de Doc', icon: LayoutList },
-    { id: 'antiguidades', label: 'Antiguidades de Saldos', icon: History },
-    { id: 'movimentos', label: 'Movimentos', icon: Activity },
-    { id: 'relatorio_compras', label: 'Relatório de Compras', icon: FileSpreadsheet }
+  crm_empresas: [
+    { id: 'empresas', label: 'Gestão de Empresas (SaaS)', description: 'Empresas registadas, planos, licenças e controlo global', icon: ShieldAlert }
   ],
-  products: [
-    { id: 'atual', label: 'Stock Atual', icon: Package },
-    { id: 'entradas', label: 'Entradas de Stock', icon: ArrowDownCircle },
-    { id: 'saidas', label: 'Saídas & Consumo', icon: ArrowUpRight },
-    { id: 'requisicao', label: 'Requisição de Material', icon: ClipboardList },
-    { id: 'producao', label: 'Produção & Fabrico', icon: Cpu },
-    { id: 'valorizacao', label: 'Valorização de Stock', icon: Coins },
-    { id: 'relatorios', label: 'Relatórios de Stock', icon: FileBarChart },
-    { id: 'artigos', label: 'Gestão de Artigos', icon: Tag }
+  crm_negocio: [
+    { id: 'hub', label: 'Visão Geral CRM', description: 'Métricas globais de clientes, oportunidades e vendas', icon: Briefcase },
+    { id: 'crm_clientes', label: 'Gestão de Clientes CRM', description: 'Directório de clientes, contactos e contas correntes', icon: Users },
+    { id: 'crm_negocio_pipeline', label: 'Pipeline de Negócios', description: 'Acompanhamento de oportunidades e negociações', icon: TrendingUp },
+    { id: 'crm_projetos_mgmt', label: 'Projectos CRM', description: 'Planeamento e execução de projectos de clientes', icon: FolderKanban },
+    { id: 'crm_vendas_mgmt', label: 'Vendas CRM', description: 'Registo comercial e conversão de propostas', icon: ShoppingCart }
   ],
-  financial: [
-    { id: 'caixa', label: 'Caixas & Tesouraria', icon: Wallet },
-    { id: 'banco', label: 'Extratos Bancários', icon: Building2 },
-    { id: 'despesas', label: 'Despesas', icon: Receipt }
+  clients: [
+    { id: 'lista', label: 'Directório de Clientes', description: 'Lista geral, pesquisa e edição de fichas de clientes', icon: Users },
+    { id: 'dashboard', label: 'Painel de Clientes', description: 'Indicadores, carteira e estatísticas comerciais', icon: BarChart3 },
+    { id: 'novo', label: 'Registar Novo Cliente', description: 'Criar ficha cadastral com validação automática de NIF', icon: UserPlus },
+    { id: 'atendimento', label: 'Atendimento & Suporte', description: 'Registo e seguimento de atendimentos e reclamações', icon: MessageCircle },
+    { id: 'interacoes', label: 'Histórico de Interacções', description: 'Comunicações, reuniões e contactos efectuados', icon: History },
+    { id: 'relatorios', label: 'Relatórios de Clientes', description: 'Exportação e análise da carteira de clientes', icon: FileSpreadsheet }
   ],
-  accounting: [
-    { id: 'plano', label: 'Plano Geral de Contas', icon: BookOpen },
-    { id: 'diario', label: 'Diário Geral', icon: FileText },
-    { id: 'razao', label: 'Razão', icon: Book },
-    { id: 'balancete', label: 'Balancete', icon: BarChart2 },
-    { id: 'apuramento', label: 'Apuramento de Resultados', icon: Calculator }
+  workplaces: [
+    { id: 'workplaces', label: 'Locais de Trabalho & Obras', description: 'Gestão de postos, obras, clientes e movimentações', icon: Briefcase }
   ],
-  hr: [
-    { id: 'colaboradores', label: 'Colaboradores', icon: Users },
-    { id: 'contratos', label: 'Contratos', icon: FileSignature },
-    { id: 'assiduidade', label: 'Assiduidade & Picagem', icon: Clock },
-    { id: 'processamento', label: 'Processamento Salarial', icon: Calculator },
-    { id: 'pagamentos', label: 'Pagamentos & Recibos', icon: Wallet }
-  ],
-  reports: [
-    { id: 'vendas', label: 'Relatório de Vendas', icon: BarChart3 },
-    { id: 'compras', label: 'Relatório de Compras', icon: ShoppingCart },
-    { id: 'stock', label: 'Relatório de Stock', icon: Package },
-    { id: 'financeiro', label: 'Relatório Financeiro', icon: TrendingUp }
+  secretary: [
+    { id: 'docs', label: 'Documentos da Empresa', description: 'Arquivo e gestão de documentos internos e oficiais', icon: Building2 },
+    { id: 'letters', label: 'Cartas & Ofícios', description: 'Redacção, impressão e controlo de correspondência', icon: Mail },
+    { id: 'attachments', label: 'Anexos Digitais', description: 'Consulta de comprovativos e ficheiros digitalizados', icon: Paperclip }
   ],
   pos: [
-    { id: 'terminal', label: 'Terminal POS', icon: Monitor },
-    { id: 'config', label: 'Configurações POS', icon: Settings }
+    { id: 'hub', label: 'Menu Principal POS', description: 'Central de acesso rápido às funções do ponto de venda', icon: LayoutDashboard },
+    { id: 'pos', label: 'Terminal / Caixa POS', description: 'Venda rápida em balcão e emissão imediata de faturas', icon: Monitor },
+    { id: 'estoque', label: 'Catálogo & Stock POS', description: 'Consulta de produtos, preços e disponibilidade', icon: Package },
+    { id: 'historico', label: 'Documentos Emitidos', description: 'Histórico de vendas e documentos gerados no POS', icon: History },
+    { id: 'relatorios', label: 'Relatórios & IA', description: 'Indicadores de faturação e análise inteligente do POS', icon: BarChart3 },
+    { id: 'relatorio_geral', label: 'Relatório Geral (A4)', description: 'Mapa consolidado de fecho de caixa para impressão A4', icon: FileSpreadsheet }
+  ],
+  contracts: [
+    { id: 'contracts', label: 'Gestão de Contratos', description: 'Emissão, renovação e arquivo de contratos de trabalho', icon: FileText }
+  ],
+  electronic_invoices: [
+    { id: 'emitidos', label: 'Documentos de Venda', description: 'Faturas electrónicas, proformas, notas e orçamentos', icon: FileText },
+    { id: 'recibos', label: 'Recibos Emitidos (RC)', description: 'Liquidação de faturas e emissão de recibos oficiais', icon: Receipt },
+    { id: 'recebidos', label: 'Documentos Recebidos', description: 'Consulta de documentos recebidos de fornecedores/terceiros', icon: FileDown },
+    { id: 'adesao', label: 'Locais de Trabalho', description: 'Gestão de obras e postos associados às vendas', icon: MapPin },
+    { id: 'series', label: 'Taxas e Impostos', description: 'Consulta das taxas de IVA e motivos de isenção', icon: Percent },
+    { id: 'fiscal-series', label: 'Séries Fiscais', description: 'Gestão de séries e numeração certificada AGT', icon: KeyRound },
+    { id: 'sales_report', label: 'Relatório de Vendas', description: 'Totais faturados, impostos e exportação PDF/Excel', icon: BarChart3 },
+    { id: 'agt-list-invoices', label: 'Listar Facturas AGT', description: 'Sincronização e validação de faturas electrónicas AGT', icon: Cloud }
+  ],
+  security: [
+    { id: 'security', label: 'Segurança & Gestão Privada', description: 'Ocorrências, armamento, efectivos e escalas operacionais', icon: ShieldCheck }
   ],
   specialized: [
-    { id: 'escola', label: 'Gestão Escolar', icon: GraduationCap },
-    { id: 'hotel', label: 'Hotelaria', icon: Bed },
-    { id: 'igreja', label: 'Igreja', icon: Building2 },
-    { id: 'frotas', label: 'Gestão de Frotas', icon: Car },
-    { id: 'farmacia', label: 'Farmácia', icon: Pill }
+    { id: 'school', label: 'Gestão Escolar ERP', description: 'Matrículas, turmas, notas e tesouraria académica', icon: GraduationCap },
+    { id: 'restaurant', label: 'Restaurante / Bar', description: 'Gestão de mesas, pedidos Cozinha/Bar e ementa', icon: Utensils },
+    { id: 'hotel', label: 'Hotelaria / Alojamento', description: 'Check-in, reservas, quartos e housekeeping', icon: Bed },
+    { id: 'literacy', label: 'Literacia Financeira e Fiscal', description: 'Biblioteca de conhecimentos fiscais angolanos', icon: BookOpen },
+    { id: 'projects', label: 'Gestão de Projectos', description: 'Acompanhamento de tarefas, equipas e prazos', icon: Layers },
+    { id: 'fleet', label: 'Gestão de Frotas', description: 'Manutenção, viaturas e controlo de custos', icon: Truck }
+  ],
+  archive: [
+    { id: 'archive', label: 'Arquivo Digital', description: 'Arquivo centralizado e pesquisa de documentos fiscais', icon: FolderOpen }
+  ],
+  cartas: [
+    { id: 'cartas', label: 'Gestão de Cartas', description: 'Emissão e registo de cartas, declarações e ofícios', icon: Mail }
+  ],
+  invoices: [
+    { id: 'emitidos', label: 'Documentos de Venda', description: 'Faturas, faturas-recibo, proformas e notas emitidas', icon: FileText },
+    { id: 'recibos', label: 'Recibos Emitidos (RC)', description: 'Emissão e histórico de recibos de clientes', icon: Receipt },
+    { id: 'recebidos', label: 'Documentos Recebidos', description: 'Consulta de documentos recebidos e importados', icon: FileDown },
+    { id: 'adesao', label: 'Locais de Trabalho', description: 'Obras e postos de trabalho vinculados à faturação', icon: MapPin },
+    { id: 'series', label: 'Taxas e Impostos', description: 'Configuração de IVA e enquadramento fiscal', icon: Percent },
+    { id: 'fiscal-series', label: 'Séries Fiscais', description: 'Configuração de séries e numeração certificada', icon: KeyRound },
+    { id: 'sales_report', label: 'Relatório de Vendas', description: 'Análise de vendas, impostos e mapas por período', icon: BarChart3 }
+  ],
+  drafts: [
+    { id: 'drafts', label: 'Rascunhos / Provisórios', description: 'Proformas e documentos provisórios por certificar', icon: FileSignature }
+  ],
+  suppliers: [
+    { id: 'historico', label: 'Histórico de Compras', description: 'Faturas de fornecedores e registos de aquisição', icon: ShoppingCart },
+    { id: 'pendentes', label: 'Compras Pendentes', description: 'Facturas de fornecedores em aberto para pagamento', icon: Clock },
+    { id: 'listagem_ordenada', label: 'Listagem Ordenada de Doc', description: 'Extrato mensal ordenado de documentos reais do sistema', icon: LayoutList },
+    { id: 'lista_documentos', label: 'Lista de Documentos', description: 'Listagem geral e pré-visualização de documentos de compra', icon: FileText },
+    { id: 'suppliers-list', label: 'Fornecedores', description: 'Cadastro, NIF e contactos de fornecedores', icon: Users },
+    { id: 'current-accounts', label: 'Contas Correntes', description: 'Saldos, extratos e antiguidades de fornecedores', icon: History },
+    { id: 'payments', label: 'Pagamentos a Fornecedores', description: 'Registo e consulta de pagamentos efectuados', icon: Wallet },
+    { id: 'orders', label: 'Encomendas', description: 'Pedidos de compra e ordens de fornecimento', icon: Truck },
+    { id: 'relatorio_compras', label: 'Relatório de Compras', description: 'Análise detalhada de despesas e compras por período', icon: FileSpreadsheet }
+  ],
+  products: [
+    { id: 'stock', label: 'Stock Atual', description: 'Quantidades disponíveis e alertas de stock mínimo', icon: Package },
+    { id: 'gestao-artigos', label: 'Gestão de Artigos', description: 'Cadastro de produtos, serviços, códigos e preços', icon: Tag },
+    { id: 'requisicao-material', label: 'Requisição de Material', description: 'Pedidos internos e guias de entrega de material', icon: ClipboardList },
+    { id: 'gestao-saidas', label: 'Saídas & Consumo', description: 'Registo de saídas de mercadoria e consumo por obra', icon: ArrowUpRight },
+    { id: 'valorizacao-stock', label: 'Valorização de Stock', description: 'Avaliação financeira e custo médio do inventário', icon: Coins },
+    { id: 'producao', label: 'Produção & Fabrico', description: 'Ordens de produção e transformação de matérias-primas', icon: Cpu },
+    { id: 'movements', label: 'Movimentos de Stock', description: 'Histórico completo de entradas, saídas e ajustes', icon: ArrowDownCircle },
+    { id: 'warehouse', label: 'Armazéns', description: 'Gestão de armazéns e transferências internas', icon: Building2 },
+    { id: 'reports', label: 'Relatórios de Stock', description: 'Mapas de inventário e movimentação por período', icon: FileBarChart },
+    { id: 'price_table', label: 'Tabela de Preços', description: 'Gestão de preços de venda e margens de lucro', icon: Scale }
+  ],
+  gestao_financeira: [
+    { id: 'centro_custos', label: 'Centro de Custos', description: 'Controlo financeiro por obra, departamento ou projecto', icon: Layers },
+    { id: 'tabela_precos', label: 'Tabela de Preços', description: 'Análise de custos, margens e tabelas comerciais', icon: Tag },
+    { id: 'planeamento', label: 'Planeamento Financeiro', description: 'Previsões orçamentais e metas por trimestre', icon: TrendingUp }
+  ],
+  financial: [
+    { id: 'caixa', label: 'Sessões de Caixas', description: 'Gestão de fluxos financeiros, aberturas e conciliação', icon: Wallet },
+    { id: 'irt_inss_map', label: 'Mapa Geral IRT/INSS', description: 'Relatório consolidado de encargos sociais', icon: Calculator },
+    { id: 'profit-loss-report', label: 'Proveitos & Custos', description: 'Análise detalhada de proveitos e custos mensais', icon: FileText },
+    { id: 'sales-reports', label: 'Relatórios de Vendas', description: 'Movimentos de faturas, devoluções e anulações', icon: BarChart3 },
+    { id: 'cost-revenue', label: 'Mapas Custos Proveitos', description: 'Análise de rentabilidade e margens operacionais', icon: TrendingUp },
+    { id: 'annual-movement', label: 'Mapas Movimento Anual', description: 'Evolução financeira consolidada ao longo do ano', icon: History },
+    { id: 'supplier-maps', label: 'Mapas Fornecedores', description: 'Movimentação e pendentes de pagamento a fornecedores', icon: Truck },
+    { id: 'other-movements', label: 'Outros Movimentos', description: 'Registos financeiros e lançamentos diversos', icon: Layers },
+    { id: 'retencao-fonte', label: 'Retenção na Fonte', description: 'Mapas de retenção na fonte a pagar e a receber', icon: Percent }
+  ],
+  accounting: [
+    { id: 'pgc', label: 'PGC Plano de Contas', description: 'Consulta e gestão do Plano Geral de Contas angolano', icon: BookOpen },
+    { id: 'diarios-management', label: 'Gestão de Diários', description: 'Diários contabilísticos e lançamentos mensais', icon: Book },
+    { id: 'accounting-maps', label: 'Balancete Analítico', description: 'Emissão de balancetes e mapas contabilísticos', icon: BarChart2 },
+    { id: 'balancete-razao', label: 'Balancete Razão', description: 'Saldos de débito e crédito por conta PGC', icon: BarChart3 },
+    { id: 'balanco', label: 'Balanço Patrimonial', description: 'Activo, Capital Próprio e Passivo comparativo', icon: Scale },
+    { id: 'apuramento-resultados', label: 'Apuramento de Resultados', description: 'Resultado operacional, financeiro e líquido do exercício', icon: Calculator },
+    { id: 'calculos-imposto-module', label: 'Cálculos de Imposto (IVA/IRT/IS)', description: 'Apuramento fiscal detalhado e relatório de contas PGC', icon: Receipt },
+    { id: 'vat-settlement', label: 'Apuramento de IVA', description: 'IVA suportado vs liquidado por período fiscal', icon: CheckSquare },
+    { id: 'demonstracao-resultados', label: 'Demonstração de Resultados', description: 'Resultados por Natureza e Notas 22 a 35', icon: FileText },
+    { id: 'fluxo-caixa', label: 'Fluxo de Caixa (Directo)', description: 'Demonstração de fluxos de caixa pelo método directo', icon: TrendingUp },
+    { id: 'mapa-amortizacao', label: 'Mapa de Amortização', description: 'Quadro oficial de amortizações e reintegrações', icon: Layers },
+    { id: 'saft', label: 'Ficheiro SAFT-AO', description: 'Exportação do ficheiro XML de auditoria para a AGT', icon: FileCode }
+  ],
+  hr: [
+    { id: 'dashboard', label: 'Painel de RH', description: 'Visão geral do efectivo e indicadores de pessoal', icon: LayoutDashboard },
+    { id: 'list', label: 'Colaboradores', description: 'Cadastro completo, fichas e dados dos trabalhadores', icon: Users },
+    { id: 'active_employees', label: 'Trabalhadores Activos', description: 'Listagem operacional de colaboradores em serviço', icon: UserCheck },
+    { id: 'contracts', label: 'Gestão de Contratos', description: 'Controle de vínculos laborais, prazos e renovações', icon: FileSignature },
+    { id: 'attendance_map', label: 'Assiduidade & Picagem', description: 'Controle mensal de presenças, faltas e horas extras', icon: Clock },
+    { id: 'payroll', label: 'Processamento Salarial', description: 'Cálculo mensal de vencimentos, subsídios e descontos', icon: Calculator },
+    { id: 'pay_salary', label: 'Pagar Salário', description: 'Liquidação de salários processados e ordens de pagamento', icon: Wallet },
+    { id: 'salary_receipts', label: 'Recibos de Salário', description: 'Emissão e impressão de recibos de vencimento', icon: Receipt },
+    { id: 'irt_inss_map', label: 'Mapa Geral IRT/INSS', description: 'Relatórios oficiais de segurança social e IRT', icon: Layers },
+    { id: 'professions', label: 'Profissões & Cargos', description: 'Tabela de categorias profissionais e salários base', icon: Briefcase }
+  ],
+  reports: [
+    { id: 'sales', label: 'Relatório de Vendas', description: 'Documentos emitidos (FT, FR, RE, NC) e anulados', icon: BarChart3 },
+    { id: 'purchases', label: 'Relatório de Compras', description: 'Resumo de compras por fornecedor e categoria', icon: ShoppingCart },
+    { id: 'inventory', label: 'Resumo de Stock', description: 'Valor total em armazém e movimentos críticos', icon: Package },
+    { id: 'cash', label: 'Fluxo de Caixa', description: 'Entradas e saídas financeiras por período', icon: TrendingUp }
+  ],
+  licencas: [
+    { id: 'licencas', label: 'Licenças & Subscrição', description: 'Estado da licença, validade do plano e renovação', icon: ShieldCheck }
+  ],
+  empresa: [
+    { id: 'empresa', label: 'Dados da Empresa', description: 'NIF, morada fiscal, contactos e logótipo institucional', icon: Building2 }
+  ],
+  agrobusiness: [
+    { id: 'agrobusiness', label: 'Agronegócio ERP', description: 'Gestão de produção agrícola, colheitas e comercialização', icon: TrendingUp }
+  ],
+  church: [
+    { id: 'church', label: 'Gestão de Igreja', description: 'Membros, dízimos, ofertas, departamentos e eventos', icon: Building2 }
+  ],
+  stand_automovel: [
+    { id: 'stand_automovel', label: 'Stand Automóvel', description: 'Stock de viaturas, fichas técnicas e vendas automóveis', icon: Car }
+  ],
+  farmacia: [
+    { id: 'farmacia', label: 'Farmácia & Balcão', description: 'Medicamentos, lotes, validades e dispensa farmacêutica', icon: Pill }
+  ],
+  mini_site: [
+    { id: 'mini_site', label: 'Mini Site Oficial', description: 'Personalização e publicação da montra digital da empresa', icon: Globe }
+  ],
+  settings: [
+    { id: 'geral', label: 'Configurações Gerais', description: 'Informação fiscal, designação e sede da organização', icon: Settings },
+    { id: 'graficos', label: 'Configurações Gráficas', description: 'Identidade visual, cores e logótipo nos documentos', icon: Image },
+    { id: 'media', label: 'Biblioteca de Media', description: 'Ficheiros, carimbos, assinaturas e imagens da empresa', icon: FolderOpen },
+    { id: 'alertas', label: 'Gestão de Alertas', description: 'Lembretes fiscais, vencimentos e notificações', icon: Bell },
+    { id: 'metrica', label: 'Unidades & Métricas', description: 'Unidades de medida e conversões usadas nos artigos', icon: Scale },
+    { id: 'impostos', label: 'Taxas e Impostos', description: 'Configuração de IVA, selo e códigos de isenção AGT', icon: Percent },
+    { id: 'utilizadores', label: 'Utilizadores & Permissões', description: 'Contas de utilizadores e controlo de acessos por módulo', icon: Users },
+    { id: 'actividades', label: 'Gestão de Actividades', description: 'Actividades económicas e sectores da empresa', icon: Briefcase },
+    { id: 'licencas', label: 'Licenças', description: 'Consulta e activação de chaves de licença', icon: ShieldCheck },
+    { id: 'pos', label: 'Configurar POS', description: 'Terminais, impressoras térmicas e permissões de caixa', icon: Monitor },
+    { id: 'central_homologacao', label: 'Central de Homologação', description: 'Testes e validação técnica de conformidade AGT', icon: BadgeCheck }
   ]
 };
 
@@ -3040,7 +3161,20 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
   const [profileImg, setProfileImg] = useState<string | null>(null);
   const [companyLogo, setCompanyLogo] = useState<string | null>(null);
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
-  const [flyoutPosition, setFlyoutPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [selectedSubTab, setSelectedSubTab] = useState<{ moduleId: string; subTabId: string } | null>(() => {
+    return ((window as any).__IMATEC_ACTIVE_SUBTAB__ as { moduleId: string; subTabId: string }) || null;
+  });
+  const [flyoutPosition, setFlyoutPosition] = useState<{ top: number; left: number }>({ top: 16, left: 328 });
+
+  useEffect(() => {
+    const syncSelected = (e: CustomEvent) => {
+      if (e.detail?.moduleId && e.detail?.subTabId) {
+        setSelectedSubTab({ moduleId: e.detail.moduleId, subTabId: e.detail.subTabId });
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', syncSelected as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', syncSelected as EventListener);
+  }, []);
 
   // Check if user is a main administrator with full access
   const isGlobalAdmin = user?.is_admin || user?.level === 10 || user?.role === 'admin' || user?.role === 'admin_empresa' || user?.role === 'super_admin' || user?.role === 'proprietario';
@@ -3288,84 +3422,154 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
           }).map((item) => {
             const hasSub = SIDEBAR_SUBMENUS[item.id] && SIDEBAR_SUBMENUS[item.id].length > 0;
             const isExpanded = expandedMenu === item.id;
+            const isActive = activeTab === item.id;
             return (
               <div key={item.id} className="mb-0.5 relative">
                 <button
+                  type="button"
+                  data-sidebar-menu={item.id}
                   onClick={(e) => {
-                    setActiveTab(item.id);
+                    e.stopPropagation();
                     if (hasSub) {
                       if (isExpanded) {
                         setExpandedMenu(null);
                       } else {
                         const rect = e.currentTarget.getBoundingClientRect();
-                        setFlyoutPosition({ top: rect.top, left: rect.right + 12 });
+                        const subItems = SIDEBAR_SUBMENUS[item.id] || [];
+                        const estimatedHeight = Math.min(window.innerHeight - 32, Math.max(160, subItems.length * 68 + 80));
+                        const clampedTop = Math.max(12, Math.min(rect.top, window.innerHeight - estimatedHeight - 12));
+                        const panelWidth = Math.min(352, window.innerWidth - 24);
+                        const clampedLeft = window.innerWidth >= 640
+                          ? Math.min(rect.right + 10, Math.max(12, window.innerWidth - panelWidth - 12))
+                          : Math.max(12, Math.round((window.innerWidth - panelWidth) / 2));
+                        setFlyoutPosition({ top: clampedTop, left: clampedLeft });
                         setExpandedMenu(item.id);
                       }
                     } else {
                       setExpandedMenu(null);
+                      setActiveTab(item.id);
                     }
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-none transition-all duration-200 relative group ${
-                    activeTab === item.id 
-                      ? 'bg-[#1a4da6] text-white font-semibold shadow-md border-l-4 border-white' 
-                      : 'bg-[#123375] text-zinc-300 hover:bg-[#1a4da6] hover:text-white'
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-none transition-all duration-200 relative group cursor-pointer ${
+                    isExpanded
+                      ? 'bg-[#1d56bf] text-white font-semibold shadow-lg border-l-4 border-sky-300 ring-1 ring-white/25'
+                      : isActive
+                        ? 'bg-[#1a4da6] text-white font-semibold shadow-md border-l-4 border-white'
+                        : 'bg-[#123375] text-zinc-200 hover:bg-[#1a4da6] hover:text-white'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <item.icon size={18} className={activeTab === item.id ? 'text-white' : 'text-zinc-400'} />
-                    <span className="text-sm">{item.label}</span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <item.icon size={18} className={(isActive || isExpanded) ? 'text-white shrink-0' : 'text-zinc-300 shrink-0'} />
+                    <span className="text-sm truncate">{item.label}</span>
                     {item.badge && (
-                      <span className="ml-2 text-[8px] font-black bg-[#1a4da6] text-white px-1.5 py-0.5 rounded-full uppercase tracking-tighter">
+                      <span className="ml-1 text-[8px] font-black bg-[#1a4da6] border border-white/20 text-white px-1.5 py-0.5 rounded-full uppercase tracking-tighter shrink-0">
                         {item.badge}
                       </span>
                     )}
                   </div>
                   {hasSub ? (
-                    <div className="flex items-center gap-1.5">
-                      {isExpanded ? <ChevronDown size={14} className="text-white/70" /> : <ChevronRight size={14} className="text-zinc-500" />}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isExpanded ? <ChevronDown size={14} className="text-white" /> : <ChevronRight size={14} className={isActive ? 'text-white' : 'text-zinc-400 group-hover:text-white'} />}
                     </div>
                   ) : item.hasChevron ? (
-                    <ChevronRight size={14} className={activeTab === item.id ? 'text-white/70' : 'text-zinc-500'} />
+                    <ChevronRight size={14} className={isActive ? 'text-white/70' : 'text-zinc-500'} />
                   ) : null}
                 </button>
-
-                {hasSub && isExpanded && (
-                  <div 
-                    className="fixed w-72 bg-[#0a0e1c] border border-white/15 rounded-xl shadow-2xl py-3 px-2 z-[9999] backdrop-blur-md space-y-1"
-                    style={{ top: flyoutPosition.top, left: flyoutPosition.left }}
-                  >
-                    <div className="px-3 py-1.5 border-b border-white/10 mb-1 flex items-center justify-between">
-                      <span className="text-[11px] font-black text-blue-400 uppercase tracking-wider">{item.label}</span>
-                      <button onClick={() => setExpandedMenu(null)} className="text-zinc-400 hover:text-white text-xs font-bold">&times;</button>
-                    </div>
-                    {SIDEBAR_SUBMENUS[item.id].map(sub => {
-                      const SubIcon = sub.icon;
-                      return (
-                        <button
-                          key={sub.id}
-                          onClick={() => {
-                            setActiveTab(item.id);
-                            setExpandedMenu(null);
-                            window.dispatchEvent(new CustomEvent('sidebar_subtab_select', { detail: { moduleId: item.id, subTabId: sub.id } }));
-                          }}
-                          className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-zinc-300 hover:text-white hover:bg-[#1a4da6] rounded-lg transition-all group cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <SubIcon size={16} className="text-zinc-400 group-hover:text-white shrink-0" />
-                            <span className="truncate pr-2">{sub.label}</span>
-                          </div>
-                          <ChevronRight size={12} className="text-zinc-600 group-hover:text-white/70 shrink-0" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
             );
           })}
         </nav>
-        {expandedMenu && (
-          <div className="fixed inset-0 z-[9998]" onClick={() => setExpandedMenu(null)} />
+        {expandedMenu && SIDEBAR_SUBMENUS[expandedMenu] && (
+          <>
+            <div
+              className="fixed inset-0 z-[9998] bg-slate-900/15 backdrop-blur-[1px]"
+              onClick={() => setExpandedMenu(null)}
+            />
+            {(() => {
+              const parentItem = SIDEBAR_MENU_ITEMS.find(m => m.id === expandedMenu);
+              const ParentIcon = parentItem?.icon || LayoutDashboard;
+              const subItems = SIDEBAR_SUBMENUS[expandedMenu];
+              return (
+                <div
+                  data-sidebar-submenu-panel={expandedMenu}
+                  className="fixed w-[340px] max-w-[calc(100vw-24px)] bg-white border border-blue-200 rounded-xl shadow-2xl z-[9999] overflow-hidden animate-in fade-in duration-150"
+                  style={{ top: flyoutPosition.top, left: flyoutPosition.left }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="bg-gradient-to-r from-[#003366] to-[#1a4da6] px-4 py-3 flex items-center justify-between text-white">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                        <ParentIcon size={17} className="text-white" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-black uppercase tracking-wider truncate">{parentItem?.label || expandedMenu}</p>
+                        <p className="text-[10px] text-blue-100 font-medium">Selecione uma página para abrir</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedMenu(null)}
+                      aria-label="Fechar submenu"
+                      className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <div className="max-h-[calc(100vh-110px)] overflow-y-auto p-2.5 space-y-1.5 bg-white">
+                    {subItems.map((sub) => {
+                      const SubIcon = sub.icon;
+                      const isSubSelected =
+                        activeTab === expandedMenu &&
+                        ((selectedSubTab?.moduleId === expandedMenu && selectedSubTab?.subTabId === sub.id) ||
+                          (subItems.length === 1 && !selectedSubTab));
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          data-submenu-item={`${expandedMenu}:${sub.id}`}
+                          onClick={() => {
+                            const targetModuleId = expandedMenu;
+                            dispatchSidebarSubTab(targetModuleId, sub.id);
+                            setSelectedSubTab({ moduleId: targetModuleId, subTabId: sub.id });
+                            setExpandedMenu(null);
+                            setActiveTab(targetModuleId);
+                          }}
+                          className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-lg text-left transition-all group cursor-pointer border ${
+                            isSubSelected
+                              ? 'bg-blue-50 border-[#1a4da6] border-l-4 shadow-xs'
+                              : 'bg-white border-slate-100 hover:bg-blue-50/70 hover:border-blue-200'
+                          }`}
+                        >
+                          <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                            isSubSelected
+                              ? 'bg-[#1a4da6] text-white shadow-xs'
+                              : 'bg-blue-50 text-[#003366] group-hover:bg-[#1a4da6] group-hover:text-white'
+                          }`}>
+                            <SubIcon size={17} />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`text-xs font-bold truncate ${
+                                isSubSelected ? 'text-[#003366]' : 'text-slate-800 group-hover:text-[#003366]'
+                              }`}>
+                                {sub.label}
+                              </span>
+                              <ChevronRight size={13} className={`shrink-0 transition-transform group-hover:translate-x-0.5 ${
+                                isSubSelected ? 'text-[#1a4da6]' : 'text-slate-400 group-hover:text-[#1a4da6]'
+                              }`} />
+                            </div>
+                            <p className="text-[11px] text-slate-500 leading-snug mt-0.5 line-clamp-2">
+                              {sub.description}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+          </>
         )}
       </div>
     </div>
@@ -3892,12 +4096,12 @@ const HRModule = ({
 
   const { user } = useAuth();
   const professionsRef = useRef<HTMLDivElement>(null);
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(() => getPendingSidebarSubTab('hr') || 'dashboard');
 
   useEffect(() => {
     const handleSubTabSelect = (e: CustomEvent) => {
-      const { moduleId, subTabId } = e.detail;
-      if (moduleId === 'hr') {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'hr' && subTabId) {
         setActiveTab(subTabId);
       }
     };
@@ -13617,7 +13821,18 @@ const FinancialModule = ({
   fiscalYear?: string,
   companyData?: any
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState('menu');
+  const [activeSubTab, setActiveSubTab] = useState(() => getPendingSidebarSubTab('financial') || 'menu');
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'financial' && subTabId) {
+        setActiveSubTab(subTabId);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [description, setDescription] = useState('');
@@ -14693,7 +14908,18 @@ const POSModule = ({ products, onRefresh, caixas, onSaveDocument, sessions, fisc
 };
 
 const SpecializedManagementModule = ({ activeTab, setActiveTab }: { activeTab?: string, setActiveTab?: (x: string) => void }) => {
-  const [activeModule, setActiveModule] = useState<string | null>(null);
+  const [activeModule, setActiveModule] = useState<string | null>(() => getPendingSidebarSubTab('specialized'));
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'specialized' && subTabId) {
+        setActiveModule(subTabId);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
 
   if (activeModule === 'literacy') return (
     <div>
@@ -16303,7 +16529,18 @@ const MapaSalarios = ({ localEmployees, selectedMonthForMap, setSelectedMonthFor
 
 const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employee | null }) => {
   const { user } = useAuth();
-  const [activeSection, setActiveSection] = useState('docs');
+  const [activeSection, setActiveSection] = useState(() => getPendingSidebarSubTab('secretary') || 'docs');
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'secretary' && subTabId) {
+        setActiveSection(subTabId);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
   const [showForm, setShowForm] = useState(false);
   const [isCartaFormOpen, setIsCartaFormOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -17988,8 +18225,19 @@ const VisualIdentityModule = ({ companyData, onRefreshData }: { companyData: any
 };
 
 const SettingsModule = ({ user, companyData, onRefreshData, alerts, setAlerts, onEditAlert, onNewAlert }: { user: any, companyData: any, onRefreshData: () => void, alerts: any[], setAlerts: (a: any[]) => void, onEditAlert: (alert: any) => void, onNewAlert: () => void }) => {
-  const [activeTab, setActiveTab] = useState('geral');
+  const [activeTab, setActiveTab] = useState(() => getPendingSidebarSubTab('settings') || 'geral');
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'settings' && subTabId) {
+        setActiveTab(subTabId);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
 
   return (
     <div className="space-y-8">
@@ -18834,7 +19082,18 @@ const ReportsModule = ({
 }) => {
   const { user } = useAuth();
   const { exerciseYear } = useExercise();
-  const [activeReport, setActiveReport] = useState<string | null>(null);
+  const [activeReport, setActiveReport] = useState<string | null>(() => getPendingSidebarSubTab('reports'));
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'reports' && subTabId) {
+        setActiveReport(subTabId);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
 
   if (activeReport === 'sales') {
      return <SalesReport issuedDocuments={sales} warehouses={warehouses} user={user} fiscalYear={exerciseYear} onBack={() => setActiveReport(null)} />;
@@ -24449,12 +24708,12 @@ const AccountingModule = ({ invoices, clients, fiscalSeries, onRefresh, employee
   setFiscalYear: (year: string) => void
 }) => {
   const { user } = useAuth();
-  const [activeSubTab, setActiveSubTab] = useState<string | null>(null);
+  const [activeSubTab, setActiveSubTab] = useState<string | null>(() => getPendingSidebarSubTab('accounting'));
 
   useEffect(() => {
     const handleSubTabSelect = (e: CustomEvent) => {
-      const { moduleId, subTabId } = e.detail;
-      if (moduleId === 'accounting') {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'accounting' && subTabId) {
         setActiveSubTab(subTabId);
       }
     };
@@ -25495,19 +25754,15 @@ const InvoiceList = ({
   companyData?: any
 }) => {
   const { user } = useAuth();
-  const [activeSubTab, setActiveSubTab] = useState('emitidos');
+  const [activeSubTab, setActiveSubTab] = useState(() => {
+    return getPendingSidebarSubTab('invoices') || getPendingSidebarSubTab('electronic_invoices') || 'emitidos';
+  });
 
   useEffect(() => {
     const handleSubTabSelect = (e: CustomEvent) => {
-      const { moduleId, subTabId } = e.detail;
-      if (moduleId === 'invoices' || moduleId === 'electronic_invoices') {
-        if (subTabId === 'fiscal-series') {
-          setActiveTab('tax-series');
-        } else if (subTabId === 'sales_report') {
-          setActiveTab('reports');
-        } else {
-          setActiveSubTab(subTabId);
-        }
+      const { moduleId, subTabId } = e.detail || {};
+      if ((moduleId === 'invoices' || moduleId === 'electronic_invoices') && subTabId) {
+        setActiveSubTab(subTabId);
       }
     };
     window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
@@ -28584,7 +28839,11 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
   const [createData, setCreateData] = useState<Purchase | null>(null);
   const [createType, setCreateType] = useState<string | undefined>(undefined);
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeSubTab, setActiveSubTab] = useState('historico');
+  const [activeSubTab, setActiveSubTab] = useState(() => {
+    const pending = getPendingSidebarSubTab('suppliers');
+    const valid = ['historico', 'pendentes', 'fornecedores', 'lista_documentos', 'listagem_ordenada', 'antiguidades', 'movimentos', 'relatorio_compras'];
+    return pending && valid.includes(pending) ? pending : 'historico';
+  });
   const [selectedPurchase, setSelectedPurchase] = useState<Purchase | null>(null);
   const [showHashModal, setShowHashModal] = useState<Purchase | null>(null);
   const [showFileModal, setShowFileModal] = useState<Purchase | null>(null);
@@ -31343,17 +31602,26 @@ const SupplierAccount = ({ supplier, purchases, onBack }: {
 
 const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas, companyData, addMovement, globalUsers, fiscalYear }: { products: Product[], activeTaxes: any[], workSites: WorkSite[], fiscalSeries: FiscalSeries[], caixas: Caixa[], companyData?: any, addMovement?: (m: any) => Promise<void>, globalUsers?: any[], fiscalYear: string }) => {
   const { user } = useAuth();
-  const [activeSubTab, setActiveSubTab] = useState<string | null>(null);
+  const resolveSupplierSubTab = (subTabId: string | null): string | null => {
+    if (!subTabId) return null;
+    if (['historico', 'pendentes', 'lista_documentos', 'listagem_ordenada', 'relatorio_compras', 'purchases-list'].includes(subTabId)) {
+      return 'purchases-list';
+    }
+    if (subTabId === 'fornecedores' || subTabId === 'suppliers-list') return 'suppliers-list';
+    if (subTabId === 'antiguidades' || subTabId === 'current-accounts') return 'current-accounts';
+    if (subTabId === 'movimentos' || subTabId === 'payments') return 'payments';
+    if (subTabId === 'orders') return 'orders';
+    if (subTabId === 'reports') return 'reports';
+    return subTabId;
+  };
+  const [activeSubTab, setActiveSubTab] = useState<string | null>(() => resolveSupplierSubTab(getPendingSidebarSubTab('suppliers')));
 
   useEffect(() => {
     const handleSubTabSelect = (e: CustomEvent) => {
-      const { moduleId, subTabId } = e.detail;
-      if (moduleId === 'suppliers') {
-        if (subTabId === 'historico' || subTabId === 'pendentes' || subTabId === 'lista_documentos') setActiveSubTab('purchases-list');
-        else if (subTabId === 'fornecedores') setActiveSubTab('suppliers-list');
-        else if (subTabId === 'antiguidades') setActiveSubTab('current-accounts');
-        else if (subTabId === 'movimentos') setActiveSubTab('payments');
-        else if (subTabId === 'relatorio_compras') setActiveSubTab('reports');
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'suppliers' && subTabId) {
+        const resolved = resolveSupplierSubTab(subTabId);
+        if (resolved) setActiveSubTab(resolved);
       }
     };
     window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
@@ -31892,6 +32160,8 @@ const ProductList = ({
 }) => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState(() => {
+    const pending = getPendingSidebarSubTab('products');
+    if (pending) return pending;
     const route = parseStockSubRouteFromLocation();
     if (route) return route;
     return 'stock';
@@ -31899,16 +32169,16 @@ const ProductList = ({
 
   useEffect(() => {
     const handleSubTabSelect = (e: CustomEvent) => {
-      const { moduleId, subTabId } = e.detail;
-      if (moduleId === 'products') {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'products' && subTabId) {
         if (subTabId === 'atual') setActiveTab('stock');
         else if (subTabId === 'entradas') setActiveTab('reports');
         else if (subTabId === 'saidas') setActiveTab('gestao-saidas');
         else if (subTabId === 'requisicao') setActiveTab('requisicao-material');
-        else if (subTabId === 'producao') setActiveTab('producao');
         else if (subTabId === 'valorizacao') setActiveTab('valorizacao-stock');
         else if (subTabId === 'relatorios') setActiveTab('reports');
         else if (subTabId === 'artigos') setActiveTab('gestao-artigos');
+        else setActiveTab(subTabId);
       }
     };
     window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);

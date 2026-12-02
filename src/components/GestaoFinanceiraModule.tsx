@@ -30,6 +30,7 @@ import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { supabase } from '../lib/supabase';
 import { PriceTableModule } from './PriceTableModule';
+import { getPendingSidebarSubTab } from '../utils/sidebarNavigation';
 
 interface GestaoFinanceiraProps {
   companyData: any;
@@ -74,7 +75,20 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
   onNavigateToTab
 }) => {
   const currentYear = Number(fiscalYear) || new Date().getFullYear();
-  const [activeSubTab, setActiveSubTab] = useState<'tabela_precos' | 'centro_custos' | 'planeamento'>('centro_custos');
+  const [activeSubTab, setActiveSubTab] = useState<'tabela_precos' | 'centro_custos' | 'planeamento'>(() => {
+    return (getPendingSidebarSubTab('gestao_financeira') as any) || 'centro_custos';
+  });
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'gestao_financeira' && subTabId) {
+        setActiveSubTab(subTabId as any);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
 
   // Centro de Custos data matching exact PDF reference (media_1790037191531.png)
   const [centrosCustos, setCentrosCustos] = useState<CentroCustoRow[]>([

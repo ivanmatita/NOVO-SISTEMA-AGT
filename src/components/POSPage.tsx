@@ -22,6 +22,7 @@ import { authService } from '../services/authService';
 import { supabase } from '../lib/supabase';
 import { ClientForm } from './ClientForm';
 import posTerminalImg from '../assets/pos_terminal.png';
+import { getPendingSidebarSubTab } from '../utils/sidebarNavigation';
 
 const POSTerminalIllustration = () => (
   <div className="relative w-full max-w-[390px] aspect-[4/3] flex items-center justify-center select-none">
@@ -253,7 +254,21 @@ const POSPage = ({
   user?: any,
   companyData?: any
 }) => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('hub');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    const pending = getPendingSidebarSubTab('pos');
+    return (pending as ActiveTab) || 'hub';
+  });
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'pos' && subTabId) {
+        setActiveTab(subTabId as ActiveTab);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
   const [reportSubTab, setReportSubTab] = useState<ReportSubTab>('resumo');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [search, setSearch] = useState('');

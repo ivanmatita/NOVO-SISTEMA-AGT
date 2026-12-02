@@ -10,6 +10,7 @@ import { crmNegocioService } from '../../services/crmNegocioService';
 import { validarNIFAGT, NifConsultaResult } from '../../services/agt/validarNIF';
 import ClienteContaCorrenteModal from './ClienteContaCorrenteModal';
 import toast from 'react-hot-toast';
+import { getPendingSidebarSubTab } from '../../utils/sidebarNavigation';
 
 interface CRMClientesModuleProps {
   user: any;
@@ -19,7 +20,20 @@ interface CRMClientesModuleProps {
 
 export const CRMClientesModule: React.FC<CRMClientesModuleProps> = ({ user, companyData, onBack }) => {
   // Navegação limpa e simplificada
-  const [activeTab, setActiveTab] = useState<'lista' | 'dashboard' | 'novo' | 'perfil' | 'contactos' | 'interacoes' | 'atendimento' | 'segmentacao' | 'historico' | 'relatorios' | 'conta_corrente'>('lista');
+  const [activeTab, setActiveTab] = useState<'lista' | 'dashboard' | 'novo' | 'perfil' | 'contactos' | 'interacoes' | 'atendimento' | 'segmentacao' | 'historico' | 'relatorios' | 'conta_corrente'>(() => {
+    return (getPendingSidebarSubTab('clients') as any) || 'lista';
+  });
+
+  useEffect(() => {
+    const handleSubTabSelect = (e: CustomEvent) => {
+      const { moduleId, subTabId } = e.detail || {};
+      if (moduleId === 'clients' && subTabId) {
+        setActiveTab(subTabId as any);
+      }
+    };
+    window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
+  }, []);
   const [clientes, setClientes] = useState<any[]>([]);
   const [reclamacoes, setReclamacoes] = useState<any[]>([]);
   const [interacoes, setInteracoes] = useState<any[]>([]);

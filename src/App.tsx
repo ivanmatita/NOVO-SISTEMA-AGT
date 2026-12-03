@@ -14907,7 +14907,7 @@ const POSModule = ({ products, onRefresh, caixas, onSaveDocument, sessions, fisc
   />;
 };
 
-const SpecializedManagementModule = ({ activeTab, setActiveTab }: { activeTab?: string, setActiveTab?: (x: string) => void }) => {
+const SpecializedManagementModule = ({ activeTab, setActiveTab, companyData, user }: { activeTab?: string, setActiveTab?: (x: string) => void, companyData?: any, user?: any }) => {
   const [activeModule, setActiveModule] = useState<string | null>(() => getPendingSidebarSubTab('specialized'));
 
   useEffect(() => {
@@ -14931,7 +14931,7 @@ const SpecializedManagementModule = ({ activeTab, setActiveTab }: { activeTab?: 
   if (activeModule === 'school') return (
     <div>
       <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">â† Voltar para Gestão Especializada</button>
-      <SchoolModule onNavigate={setActiveTab} onEmitirFatura={() => setActiveTab && setActiveTab('invoices')} />
+      <SchoolModule empresaId={companyData?.id || user?.empresa_id} user={user} companyData={companyData} onNavigate={setActiveTab} onEmitirFatura={() => setActiveTab && setActiveTab('invoices')} />
     </div>
   );
   
@@ -36798,7 +36798,7 @@ export default function App() {
                                 </div>
                               );
                             case 'specialized':
-                              return <SpecializedManagementModule activeTab={activeTab} setActiveTab={setActiveTab} />;
+                              return <SpecializedManagementModule activeTab={activeTab} setActiveTab={setActiveTab} companyData={companyData} user={user} />;
                             case 'archive':
                               return <ArchiveModule fiscalYear={fiscalYear} />;
                             case 'cartas':

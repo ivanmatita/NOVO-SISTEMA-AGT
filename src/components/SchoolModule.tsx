@@ -15,6 +15,210 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { toast } from 'react-hot-toast';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HELPERS DE SERIALIZAÇÃO / HIDRATAÇÃO SUPABASE (GARANTE COMPATIBILIDADE DE SCHEMA)
+// ─────────────────────────────────────────────────────────────────────────────
+function hydrateAluno(row: any) {
+  let extras: any = {};
+  if (typeof row?.observacoes === 'string' && row.observacoes.trim().startsWith('{')) {
+    try { extras = JSON.parse(row.observacoes); } catch { extras = {}; }
+  }
+  return {
+    ...row,
+    grupo_sanguineo: row?.grupo_sanguineo || extras.grupo_sanguineo || 'O+',
+    encarregado_nif: row?.encarregado_nif || extras.encarregado_nif || '',
+    encarregado_profissao: row?.encarregado_profissao || extras.encarregado_profissao || '',
+    historico_medico: row?.historico_medico ?? extras.historico_medico ?? (typeof row?.observacoes === 'string' && !row.observacoes.trim().startsWith('{') ? row.observacoes : ''),
+    status: row?.status || row?.estado || 'ativo',
+    valor_propina: Number(row?.valor_propina || 0)
+  };
+}
+
+function hydrateProfessor(row: any) {
+  const arr: string[] = Array.isArray(row?.disciplinas) ? row.disciplinas : [];
+  const ibanTag = arr.find(x => typeof x === 'string' && x.startsWith('IBAN:'));
+  const chTag = arr.find(x => typeof x === 'string' && x.startsWith('CH:'));
+  return {
+    ...row,
+    bi_numero: row?.bi_numero || row?.bi || '',
+    iban: row?.iban || (ibanTag ? ibanTag.slice(5) : ''),
+    carga_horaria: row?.carga_horaria !== undefined ? Number(row.carga_horaria) : (chTag ? Number(chTag.slice(3)) : 0),
+    salario: Number(row?.salario || 0)
+  };
+}
+
+function hydrateNota(row: any) {
+  const mac = Number(row?.mac || 0);
+  const npp = Number(row?.npp || 0);
+  const npt = Number(row?.npt || 0);
+  const mt = row?.mt !== undefined && row?.mt !== null ? Number(row.mt) : (row?.nota !== undefined && row?.nota !== null ? Number(row.nota) : Math.round((mac + npp + npt) / 3));
+  return { ...row, mac, npp, npt, mt, status: row?.status || (mt >= 10 ? 'Aprovado' : 'Recurso') };
+}
+
+function hydratePropina(row: any) {
+  const valorBase = Number(row?.valor_base ?? row?.valor ?? 0);
+  const multa = Number(row?.multa || 0);
+  const desconto = Number(row?.desconto || 0);
+  const valorFinal = Number(row?.valor_final ?? row?.valor ?? Math.max(0, valorBase + multa - desconto));
+  return { ...row, valor_base: valorBase, multa, desconto, valor_final: valorFinal, status: row?.status || (row?.pago ? 'pago' : 'pendente') };
+}
+
+function sanitizeEscolaPayload(tableName: string, item: any, eid: string, alunosList: any[], turmasList: any[]) {
+  const alunoId = item.aluno_id || alunosList.find(a => (a.nome || '').toLowerCase() === (item.aluno_nome || '').toLowerCase())?.id || null;
+  const base = { id: item.id, empresa_id: eid };
+
+  switch (tableName) {
+    case 'escola_alunos': {
+      const turmaMatch = turmasList.find(t => (t.nome || '').toLowerCase() === (item.turma || '').toLowerCase());
+      return {
+        ...base,
+        matricula: item.matricula,
+        numero: item.matricula,
+        nome: item.nome,
+        nif: item.nif || null,
+        bi_numero: item.bi_numero || null,
+        data_nascimento: item.data_nascimento || null,
+        classe: item.classe,
+        turma: item.turma || null,
+        turma_id: turmaMatch?.id || item.turma_id || null,
+        turno: item.turno || 'Manhã',
+        curso: item.curso || 'Ensino Geral',
+        valor_propina: Number(item.valor_propina || 0),
+        encarregado: item.encarregado || null,
+        encarregado_tel: item.encarregado_tel || null,
+        telefone: item.encarregado_tel || null,
+        status: item.status || 'ativo',
+        estado: item.status || 'ativo',
+        data_matricula: item.data_matricula || null,
+        observacoes: JSON.stringify({
+          historico_medico: item.historico_medico || '',
+          grupo_sanguineo: item.grupo_sanguineo || 'O+',
+          encarregado_nif: item.encarregado_nif || '',
+          encarregado_profissao: item.encarregado_profissao || ''
+        })
+      };
+    }
+    case 'escola_professores':
+      return {
+        ...base,
+        nome: item.nome,
+        nif: item.nif || null,
+        bi_numero: item.bi_numero || null,
+        bi: item.bi_numero || null,
+        disciplina: item.disciplina,
+        disciplinas: [
+          item.disciplina,
+          item.iban ? `IBAN:${item.iban}` : '',
+          item.carga_horaria ? `CH:${item.carga_horaria}` : ''
+        ].filter(Boolean),
+        grau_academico: item.grau_academico || 'Licenciado',
+        contrato: item.contrato || 'Efetivo',
+        salario: Number(item.salario || 0),
+        telefone: item.telefone || null,
+        email: item.email || null,
+        status: item.status || 'ativo'
+      };
+    case 'escola_turmas':
+      return {
+        ...base,
+        nome: item.nome,
+        classe: item.classe,
+        nivel: item.classe,
+        sala: item.sala || null,
+        turno: item.turno || 'Manhã',
+        diretor_nome: item.diretor_nome || null,
+        vagas: Number(item.vagas || 40),
+        inscritos: Number(item.inscritos || 0),
+        ano_lectivo: item.ano_lectivo || String(new Date().getFullYear())
+      };
+    case 'escola_propinas':
+      return {
+        ...base,
+        aluno_id: alunoId,
+        aluno_nome: item.aluno_nome,
+        mes: item.mes,
+        ano_lectivo: item.ano_lectivo || String(new Date().getFullYear()),
+        valor_base: Number(item.valor_base || 0),
+        multa: Number(item.multa || 0),
+        desconto: Number(item.desconto || 0),
+        valor_final: Number(item.valor_final || 0),
+        valor: Number(item.valor_final || 0),
+        pago: item.status === 'pago',
+        status: item.status || 'pago',
+        data_pagamento: item.data_pagamento || null,
+        metodo: item.metodo || null,
+        recibo_n: item.recibo_n || null
+      };
+    case 'escola_notas':
+      return {
+        ...base,
+        aluno_id: alunoId,
+        aluno_nome: item.aluno_nome,
+        disciplina: item.disciplina,
+        trimestre: item.trimestre,
+        ano_lectivo: item.ano_lectivo || String(new Date().getFullYear()),
+        mac: Number(item.mac || 0),
+        npp: Number(item.npp || 0),
+        npt: Number(item.npt || 0),
+        mt: Number(item.mt || 0),
+        nota: Number(item.mt || 0),
+        status: item.status || (Number(item.mt || 0) >= 10 ? 'Aprovado' : 'Recurso')
+      };
+    case 'escola_documentos_secretaria':
+      return {
+        ...base,
+        aluno_id: alunoId,
+        aluno_nome: item.aluno_nome,
+        tipo_documento: item.tipo_documento,
+        tipo: item.tipo_documento,
+        numero_documento: item.numero_documento,
+        data_emissao: item.data_emissao || null,
+        finalidade: item.finalidade || null
+      };
+    case 'escola_disciplina':
+      return {
+        ...base,
+        aluno_id: alunoId,
+        aluno_nome: item.aluno_nome,
+        turma: item.turma,
+        nome: item.tipo_registo || item.aluno_nome,
+        tipo_registo: item.tipo_registo,
+        data_ocorrencia: item.data_ocorrencia || null,
+        justificada: Boolean(item.justificada),
+        descricao: item.descricao,
+        medidas_tomadas: item.medidas_tomadas || null
+      };
+    case 'escola_biblioteca':
+      return {
+        ...base,
+        titulo: item.titulo,
+        autor: item.autor,
+        isbn: item.isbn || null,
+        categoria: item.categoria || 'Didático',
+        quantidade: Number(item.quantidade || 1),
+        emprestados: Number(item.emprestados || 0),
+        status: item.status || 'Disponível'
+      };
+    case 'escola_transporte':
+      return {
+        ...base,
+        nome: item.nome,
+        rota: item.nome,
+        motorista: item.motorista,
+        telefone: item.telefone || null,
+        viatura: item.viatura,
+        veiculo: item.viatura,
+        capacidade: Number(item.capacidade || 30),
+        alunos_inscritos: Number(item.alunos_inscritos || 0),
+        valor_mensal: Number(item.valor_mensal || 0),
+        status: item.status || 'Em Rota'
+      };
+    default:
+      return { ...item, empresa_id: eid };
+  }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TIPOS E HELPER DE MOEDA
@@ -33,7 +237,7 @@ const fmtAOA = (v: number) => (v || 0).toLocaleString('pt-AO', { style: 'currenc
 async function apiFetch(url: string) { const res = await fetch(url); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
 async function apiPost(url: string, body: any) { const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
 async function apiPut(url: string, body: any) { const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
-async function apiDelete(url: string) { const res = await fetch(url); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
+async function apiDelete(url: string) { const res = await fetch(url, { method: 'DELETE' }); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
 
 type TabType = 'dashboard' | 'alunos' | 'professores' | 'turmas' | 'propinas' | 'notas' | 'secretaria' | 'disciplina' | 'biblioteca' | 'transporte' | 'relatorios';
 
@@ -77,8 +281,10 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [supabaseConnected, setSupabaseConnected] = useState(false);
-  const eid = empresaId || activeUser?.empresa_id || activeUser?.company_id || '00000000-0000-0000-0000-000000000000';
+  const [dbError, setDbError] = useState<string | null>(null);
+  const eid = empresaId || companyData?.id || activeUser?.empresa_id || activeUser?.company_id || '';
 
   // MODAIS DE CADASTRO
   const [showAlunoModal, setShowAlunoModal] = useState(false);
@@ -102,60 +308,29 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
   const [selectedReportAlunoNome, setSelectedReportAlunoNome] = useState<string>('');
   const [cartaoEstudanteAluno, setCartaoEstudanteAluno] = useState<any>(null);
 
-  // ESTADOS LOCAIS COM DEFAULTS INICIAIS
-  const [alunos, setAlunos] = useState<any[]>([
-    { id: '1', nome: 'João Baptista Silva', matricula: 'MAT-2026-001', nif: '005432190LA042', bi_numero: '005432190LA042', data_nascimento: '2008-04-12', grupo_sanguineo: 'O+', classe: '10ª Classe', turma: '10ª A', turno: 'Manhã', curso: 'Informática de Gestão', valor_propina: 35000, encarregado: 'Manuel Silva', encarregado_tel: '923111222', encarregado_nif: '001223344LA011', encarregado_profissao: 'Engenheiro', status: 'ativo', data_matricula: '2026-01-15', historico_medico: 'Nenhuma alergia conhecida' },
-    { id: '2', nome: 'Maria Antónia Santos', matricula: 'MAT-2026-002', nif: '008912344LA031', bi_numero: '008912344LA031', data_nascimento: '2006-09-20', grupo_sanguineo: 'A+', classe: '12ª Classe', turma: '12ª B', turno: 'Manhã', curso: 'Ciências Físicas e Biológicas', valor_propina: 40000, encarregado: 'Ana Santos', encarregado_tel: '912333444', encarregado_nif: '009887766LA022', encarregado_profissao: 'Médica', status: 'ativo', data_matricula: '2026-01-18', historico_medico: 'Asma moderada' },
-    { id: '3', nome: 'Carlos Eduardo Mendes', matricula: 'MAT-2026-003', nif: '003214567LA012', bi_numero: '003214567LA012', data_nascimento: '2010-11-05', grupo_sanguineo: 'B+', classe: '8ª Classe', turma: '8ª A', turno: 'Tarde', curso: 'Ensino Geral', valor_propina: 28000, encarregado: 'Pedro Mendes', encarregado_tel: '934555666', encarregado_nif: '004455667LA033', encarregado_profissao: 'Advogado', status: 'inativo', data_matricula: '2026-02-01', historico_medico: 'Sem restrições' }
-  ]);
-
-  const [professores, setProfessores] = useState<any[]>([
-    { id: '1', nome: 'Prof. Alberto Mário', nif: '001234567LA011', bi_numero: '001234567LA011', disciplina: 'Matemática', grau_academico: 'Mestre', contrato: 'Efetivo', salario: 280000, iban: 'AO06004000001234567890123', carga_horaria: 24, telefone: '923000111', email: 'alberto.mario@escola.co.ao', status: 'ativo' },
-    { id: '2', nome: 'Profa. Carla Dias', nif: '009876543LA022', bi_numero: '009876543LA022', disciplina: 'Língua Portuguesa', grau_academico: 'Licenciada', contrato: 'Efetivo', salario: 250000, iban: 'AO06005500009876543210144', carga_horaria: 20, telefone: '912333444', email: 'carla.dias@escola.co.ao', status: 'ativo' }
-  ]);
-
-  const [turmas, setTurmas] = useState<any[]>([
-    { id: '1', nome: '10ª Classe - A', classe: '10ª Classe', sala: 'Sala 12', turno: 'Manhã', diretor_nome: 'Prof. Alberto Mário', vagas: 40, inscritos: 35, ano_lectivo: '2026', propina_base: 35000 },
-    { id: '2', nome: '12ª Classe - B', classe: '12ª Classe', sala: 'Sala 08', turno: 'Manhã', diretor_nome: 'Profa. Carla Dias', vagas: 35, inscritos: 32, ano_lectivo: '2026', propina_base: 40000 }
-  ]);
-
-  const [propinas, setPropinas] = useState<any[]>([
-    { id: '1', aluno_nome: 'João Baptista Silva', mes: 'Março', ano_lectivo: '2026', valor_base: 35000, multa: 0, desconto: 0, valor_final: 35000, status: 'pago', data_pagamento: '2026-03-05', metodo: 'TPA / Multicaixa', recibo_n: 'REC-2026-041' },
-    { id: '2', aluno_nome: 'Maria Antónia Santos', mes: 'Março', ano_lectivo: '2026', valor_base: 40000, multa: 0, desconto: 0, valor_final: 40000, status: 'pago', data_pagamento: '2026-03-08', metodo: 'Transferência IBAN', recibo_n: 'REC-2026-052' },
-    { id: '3', aluno_nome: 'Carlos Eduardo Mendes', mes: 'Abril', ano_lectivo: '2026', valor_base: 28000, multa: 2800, desconto: 0, valor_final: 30800, status: 'pendente', data_pagamento: '', metodo: '', recibo_n: '' }
-  ]);
-
-  const [notas, setNotas] = useState<any[]>([
-    { id: '1', aluno_nome: 'João Baptista Silva', disciplina: 'Matemática', trimestre: '1º Trimestre', mac: 14, npp: 15, npt: 16, mt: 15, status: 'Aprovado' },
-    { id: '2', aluno_nome: 'Maria Antónia Santos', disciplina: 'Língua Portuguesa', trimestre: '1º Trimestre', mac: 16, npp: 17, npt: 15, mt: 16, status: 'Aprovado' },
-    { id: '3', aluno_nome: 'Carlos Eduardo Mendes', disciplina: 'Física', trimestre: '1º Trimestre', mac: 8, npp: 9, npt: 7, mt: 8, status: 'Recurso' }
-  ]);
-
-  const [documentos, setDocumentos] = useState<any[]>([
-    { id: '1', aluno_nome: 'João Baptista Silva', tipo_documento: 'DeclaracaoMatricula', numero_documento: 'DEC-2026-001', data_emissao: '2026-02-10', finalidade: 'Fins de Emprego do Encarregado' },
-    { id: '2', aluno_nome: 'Maria Antónia Santos', tipo_documento: 'CertificadoHabilitacoes', numero_documento: 'CERT-2026-042', data_emissao: '2026-02-14', finalidade: 'Inscrição Académica' }
-  ]);
-
-  const [disciplina, setDisciplina] = useState<any[]>([
-    { id: '1', aluno_nome: 'Carlos Eduardo Mendes', turma: '8ª Classe - A', tipo_registo: 'Falta', data_ocorrencia: '2026-03-10', justificada: false, descricao: 'Ausência não comunicada na aula de Física.', medidas_tomadas: 'Notificação enviada ao encarregado.' },
-    { id: '2', aluno_nome: 'João Baptista Silva', turma: '10ª Classe - A', tipo_registo: 'Elogio', data_ocorrencia: '2026-03-12', justificada: true, descricao: 'Excelente prestação na Olimpíada de Matemática.', medidas_tomadas: 'Louvor público em pauta.' }
-  ]);
-
-  const [livros, setLivros] = useState<any[]>([
-    { id: '1', titulo: 'Matemática 10ª Classe - Manual do Aluno', autor: 'António Silva', isbn: '978-989-12-001-1', categoria: 'Didático', quantidade: 50, emprestados: 12, status: 'Disponível' }
-  ]);
-
-  const [rotas, setRotas] = useState<any[]>([
-    { id: '1', nome: 'Rota Sul (Talatona / Camama)', motorista: 'João Pedro', telefone: '923999888', viatura: 'Toyota Coaster (LD-44-12-EC)', capacidade: 30, alunos_inscritos: 24, valor_mensal: 25000, status: 'Em Rota' }
-  ]);
+  // ESTADOS REAIS CARREGADOS DO SUPABASE (SEM REGISTOS FICTÍCIOS)
+  const [alunos, setAlunos] = useState<any[]>([]);
+  const [professores, setProfessores] = useState<any[]>([]);
+  const [turmas, setTurmas] = useState<any[]>([]);
+  const [propinas, setPropinas] = useState<any[]>([]);
+  const [notas, setNotas] = useState<any[]>([]);
+  const [documentos, setDocumentos] = useState<any[]>([]);
+  const [disciplina, setDisciplina] = useState<any[]>([]);
+  const [livros, setLivros] = useState<any[]>([]);
+  const [rotas, setRotas] = useState<any[]>([]);
 
   // ─────────────────────────────────────────────────────────────────────────
   // FETCH DE SUPABASE E REST API BACKEND
   // ─────────────────────────────────────────────────────────────────────────
   const fetchAllData = useCallback(async () => {
-    if (!eid) return;
+    if (!eid) {
+      setSupabaseConnected(false);
+      return;
+    }
     setLoading(true);
+    setDbError(null);
     let sbSuccess = false;
+    const errorsFound: string[] = [];
 
     try {
       if (supabase && (supabase as any).from) {
@@ -181,19 +356,25 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           supabase.from('escola_transporte').select('*').eq('empresa_id', eid).order('created_at', { ascending: false })
         ]);
 
-        if (!e1 && sbAlunos) { setAlunos(sbAlunos); sbSuccess = true; }
-        if (!e2 && sbProfs) setProfessores(sbProfs);
-        if (!e3 && sbTurmas) setTurmas(sbTurmas);
-        if (!e4 && sbPropinas) setPropinas(sbPropinas);
-        if (!e5 && sbNotas) setNotas(sbNotas);
-        if (!e6 && sbDocs) setDocumentos(sbDocs);
-        if (!e7 && sbDisc) setDisciplina(sbDisc);
-        if (!e8 && sbLivros) setLivros(sbLivros);
-        if (!e9 && sbRotas) setRotas(sbRotas);
+        if (!e1 && sbAlunos) { setAlunos(sbAlunos.map(hydrateAluno)); sbSuccess = true; } else if (e1) errorsFound.push(`Alunos: ${e1.message}`);
+        if (!e2 && sbProfs) { setProfessores(sbProfs.map(hydrateProfessor)); sbSuccess = true; } else if (e2) errorsFound.push(`Professores: ${e2.message}`);
+        if (!e3 && sbTurmas) { setTurmas(sbTurmas); sbSuccess = true; } else if (e3) errorsFound.push(`Turmas: ${e3.message}`);
+        if (!e4 && sbPropinas) { setPropinas(sbPropinas.map(hydratePropina)); sbSuccess = true; } else if (e4) errorsFound.push(`Propinas: ${e4.message}`);
+        if (!e5 && sbNotas) { setNotas(sbNotas.map(hydrateNota)); sbSuccess = true; } else if (e5) errorsFound.push(`Notas: ${e5.message}`);
+        if (!e6 && sbDocs) { setDocumentos(sbDocs); sbSuccess = true; } else if (e6) errorsFound.push(`Secretaria: ${e6.message}`);
+        if (!e7 && sbDisc) { setDisciplina(sbDisc); sbSuccess = true; } else if (e7) errorsFound.push(`Disciplina: ${e7.message}`);
+        if (!e8 && sbLivros) { setLivros(sbLivros); sbSuccess = true; } else if (e8) errorsFound.push(`Biblioteca: ${e8.message}`);
+        if (!e9 && sbRotas) { setRotas(sbRotas); sbSuccess = true; } else if (e9) errorsFound.push(`Transporte: ${e9.message}`);
       }
-    } catch (e) { console.warn('Supabase offline direct mode.'); }
+    } catch (e: any) {
+      errorsFound.push(e?.message || 'Erro de ligação Supabase');
+    }
 
-    setSupabaseConnected(sbSuccess);
+    if (errorsFound.length > 0) {
+      console.error('[SchoolModule] Erros Supabase:', errorsFound);
+      setDbError(errorsFound[0]);
+    }
+    setSupabaseConnected(sbSuccess && errorsFound.length === 0);
 
     if (!sbSuccess) {
       try {
@@ -209,15 +390,15 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           apiFetch(`/api/school/transport?empresa_id=${eid}`),
         ]);
 
-        if (resAlunos.status === 'fulfilled' && Array.isArray(resAlunos.value) && resAlunos.value.length > 0) setAlunos(resAlunos.value);
-        if (resProfs.status === 'fulfilled' && Array.isArray(resProfs.value) && resProfs.value.length > 0) setProfessores(resProfs.value);
-        if (resTurmas.status === 'fulfilled' && Array.isArray(resTurmas.value) && resTurmas.value.length > 0) setTurmas(resTurmas.value);
-        if (resPropinas.status === 'fulfilled' && Array.isArray(resPropinas.value) && resPropinas.value.length > 0) setPropinas(resPropinas.value);
-        if (resNotas.status === 'fulfilled' && Array.isArray(resNotas.value) && resNotas.value.length > 0) setNotas(resNotas.value);
-        if (resDocs.status === 'fulfilled' && Array.isArray(resDocs.value) && resDocs.value.length > 0) setDocumentos(resDocs.value);
-        if (resDisc.status === 'fulfilled' && Array.isArray(resDisc.value) && resDisc.value.length > 0) setDisciplina(resDisc.value);
-        if (resLivros.status === 'fulfilled' && Array.isArray(resLivros.value) && resLivros.value.length > 0) setLivros(resLivros.value);
-        if (resRotas.status === 'fulfilled' && Array.isArray(resRotas.value) && resRotas.value.length > 0) setRotas(resRotas.value);
+        if (resAlunos.status === 'fulfilled' && Array.isArray(resAlunos.value)) setAlunos(resAlunos.value.map(hydrateAluno));
+        if (resProfs.status === 'fulfilled' && Array.isArray(resProfs.value)) setProfessores(resProfs.value.map(hydrateProfessor));
+        if (resTurmas.status === 'fulfilled' && Array.isArray(resTurmas.value)) setTurmas(resTurmas.value);
+        if (resPropinas.status === 'fulfilled' && Array.isArray(resPropinas.value)) setPropinas(resPropinas.value.map(hydratePropina));
+        if (resNotas.status === 'fulfilled' && Array.isArray(resNotas.value)) setNotas(resNotas.value.map(hydrateNota));
+        if (resDocs.status === 'fulfilled' && Array.isArray(resDocs.value)) setDocumentos(resDocs.value);
+        if (resDisc.status === 'fulfilled' && Array.isArray(resDisc.value)) setDisciplina(resDisc.value);
+        if (resLivros.status === 'fulfilled' && Array.isArray(resLivros.value)) setLivros(resLivros.value);
+        if (resRotas.status === 'fulfilled' && Array.isArray(resRotas.value)) setRotas(resRotas.value);
       } catch (e) {}
     }
     setLoading(false);
@@ -227,35 +408,92 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
     fetchAllData();
   }, [fetchAllData]);
 
-  // SAVE E DELETE UNIFICADOS COM SUPABASE + REST API
-  const handleSave = async (tableName: string, endpoint: string, item: any, setFn: React.Dispatch<React.SetStateAction<any[]>>) => {
+  const hydrateRowByTable = (tableName: string, row: any) => {
+    if (tableName === 'escola_alunos') return hydrateAluno(row);
+    if (tableName === 'escola_professores') return hydrateProfessor(row);
+    if (tableName === 'escola_propinas') return hydratePropina(row);
+    if (tableName === 'escola_notas') return hydrateNota(row);
+    return row;
+  };
+
+  // SAVE E DELETE UNIFICADOS COM SUPABASE + VERIFICAÇÃO ESTRITA DE ERROS
+  const handleSave = async (tableName: string, endpoint: string, item: any, setFn: React.Dispatch<React.SetStateAction<any[]>>): Promise<boolean> => {
+    if (!eid) {
+      toast.error('Empresa não identificada na sessão. Faça login novamente.');
+      return false;
+    }
+
     const isEdit = Boolean(editingItem?.id);
-    const payload = { ...item, empresa_id: eid };
+    const dbPayload = sanitizeEscolaPayload(tableName, item, eid, alunos, turmas);
+    setSaving(true);
 
     try {
+      let savedRow: any = null;
+      let sbErr: any = null;
+
       if (supabase && (supabase as any).from) {
-        if (isEdit) await supabase.from(tableName).update(payload).eq('id', editingItem.id);
-        else await supabase.from(tableName).insert(payload);
+        const res = isEdit
+          ? await supabase.from(tableName).update(dbPayload).eq('id', editingItem.id).eq('empresa_id', eid).select().single()
+          : await supabase.from(tableName).insert(dbPayload).select().single();
+        savedRow = res.data;
+        sbErr = res.error;
       }
-    } catch (e) {}
 
-    try {
-      if (isEdit) await apiPut(`/api/school/${endpoint}/${editingItem.id}`, payload);
-      else await apiPost(`/api/school/${endpoint}`, payload);
-    } catch (e) {}
+      if (sbErr || !savedRow) {
+        try {
+          const apiRow = isEdit
+            ? await apiPut(`/api/school/${endpoint}/${editingItem.id}`, dbPayload)
+            : await apiPost(`/api/school/${endpoint}`, dbPayload);
+          savedRow = apiRow;
+        } catch (apiErr: any) {
+          const msg = sbErr?.message || apiErr?.message || 'Falha ao guardar registo na base de dados';
+          console.error(`[SchoolModule] Erro ao guardar em ${tableName}:`, sbErr || apiErr);
+          toast.error(`Erro ao guardar: ${msg}`);
+          return false;
+        }
+      }
 
-    setFn(prev => isEdit ? prev.map(x => x.id === editingItem.id ? payload : x) : [payload, ...prev]);
+      const finalRow = hydrateRowByTable(tableName, { ...item, ...savedRow });
+      setFn(prev => isEdit ? prev.map(x => x.id === editingItem.id ? finalRow : x) : [finalRow, ...prev]);
+      setEditingItem(null);
+      setSupabaseConnected(true);
+      toast.success(isEdit ? 'Registo actualizado no Supabase!' : 'Guardado com sucesso no Supabase!');
+      return true;
+    } catch (err: any) {
+      console.error(`[SchoolModule] Excepção ao guardar em ${tableName}:`, err);
+      toast.error(err?.message || 'Erro inesperado ao guardar no Supabase.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = async (tableName: string, endpoint: string, id: string, label: string, setFn: React.Dispatch<React.SetStateAction<any[]>>) => {
+    if (!eid) {
+      toast.error('Empresa não identificada.');
+      return;
+    }
     if (!window.confirm(`Confirma a eliminação permanente de "${label}"?`)) return;
 
     try {
-      if (supabase && (supabase as any).from) await supabase.from(tableName).delete().eq('id', id);
-    } catch (e) {}
-
-    try { await apiDelete(`/api/school/${endpoint}/${id}`); } catch (e) {}
-    setFn(prev => prev.filter(x => x.id !== id));
+      let sbErr: any = null;
+      if (supabase && (supabase as any).from) {
+        const { error } = await supabase.from(tableName).delete().eq('id', id).eq('empresa_id', eid);
+        sbErr = error;
+      }
+      if (sbErr) {
+        try {
+          await apiDelete(`/api/school/${endpoint}/${id}`);
+        } catch (apiErr: any) {
+          toast.error(`Erro ao eliminar no Supabase: ${sbErr.message}`);
+          return;
+        }
+      }
+      setFn(prev => prev.filter(x => x.id !== id));
+      toast.success(`"${label}" eliminado da base de dados.`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao eliminar registo.');
+    }
   };
 
   // EXPORTAR EXCEL CSV
@@ -287,31 +525,51 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
     setActiveTab('secretaria');
   };
 
-  // CÁLCULOS DO DASHBOARD
+  // CÁLCULOS REAIS DO DASHBOARD
   const totalAlunos = alunos.length;
-  const alunosAtivos = alunos.filter(a => a.status === 'ativo').length;
+  const alunosAtivos = alunos.filter(a => (a.status || 'ativo') === 'ativo').length;
+  const alunosInativos = alunos.filter(a => a.status === 'inativo' || a.status === 'suspenso').length;
+  const alunosTransferidos = alunos.filter(a => a.status === 'transferido').length;
   const totalProfessores = professores.length;
   const totalTurmas = turmas.length;
   const propinasPagas = propinas.filter(p => p.status === 'pago').reduce((s, p) => s + (Number(p.valor_final) || 0), 0);
-  const propinasPendentes = propinas.filter(p => p.status === 'pendente').reduce((s, p) => s + (Number(p.valor_final) || 0), 0);
+  const propinasPendentes = propinas.filter(p => p.status !== 'pago').reduce((s, p) => s + (Number(p.valor_final) || 0), 0);
 
-  const chartDataPropinas = [
-    { name: 'Jan', Pagas: 2500000, Pendentes: 400000 },
-    { name: 'Fev', Pagas: 2800000, Pendentes: 350000 },
-    { name: 'Mar', Pagas: propinasPagas || 3100000, Pendentes: propinasPendentes || 500000 },
-    { name: 'Abr', Pagas: 1800000, Pendentes: 950000 },
-  ];
+  const chartDataPropinas = useMemo(() => {
+    const mesesShort = [
+      { key: 'Janeiro', name: 'Jan' },
+      { key: 'Fevereiro', name: 'Fev' },
+      { key: 'Março', name: 'Mar' },
+      { key: 'Abril', name: 'Abr' },
+      { key: 'Maio', name: 'Mai' },
+      { key: 'Junho', name: 'Jun' }
+    ];
+    return mesesShort.map(m => {
+      const doMes = propinas.filter(p => (p.mes || '').toLowerCase() === m.key.toLowerCase());
+      return {
+        name: m.name,
+        Pagas: doMes.filter(p => p.status === 'pago').reduce((s, p) => s + Number(p.valor_final || 0), 0),
+        Pendentes: doMes.filter(p => p.status !== 'pago').reduce((s, p) => s + Number(p.valor_final || 0), 0),
+      };
+    });
+  }, [propinas]);
 
   const chartDataAlunosStatus = [
-    { name: 'Ativos', value: alunosAtivos || 3 },
-    { name: 'Inativos', value: totalAlunos - alunosAtivos || 1 },
-    { name: 'Transferidos', value: 0 }
+    { name: 'Ativos', value: alunosAtivos },
+    { name: 'Inativos', value: alunosInativos },
+    { name: 'Transferidos', value: alunosTransferidos }
   ];
   const PIE_COLORS = ['#10b981', '#f59e0b', '#ef4444'];
 
   return (
     <div className="space-y-0 min-h-screen bg-zinc-50/80 font-sans text-zinc-900">
-      {/* CAMEÇALHO MODERNO */}
+      {dbError && (
+        <div className="bg-amber-50 border-b border-amber-200 px-6 py-2.5 flex items-center justify-between text-xs text-amber-900">
+          <span className="font-bold flex items-center gap-2"><AlertTriangle size={14} className="text-amber-600" /> Aviso de Ligação Supabase: {dbError}</span>
+          <button type="button" onClick={fetchAllData} className="px-3 py-1 bg-amber-600 text-white font-black uppercase text-[10px] rounded-xs">Tentar Novamente</button>
+        </div>
+      )}
+      {/* CABEÇALHO MODERNO */}
       <header className="bg-white px-6 py-4 border-b border-zinc-200 shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-4 sticky top-0 z-20">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-blue-900 flex items-center justify-center rounded-xs shadow-xs">
@@ -692,6 +950,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                         <th className="px-4 py-3 text-center">NPT</th>
                         <th className="px-4 py-3 text-center font-black">Média Trim. (MT)</th>
                         <th className="px-4 py-3 text-center">Conceito</th>
+                        <th className="px-4 py-3 text-right">Ações</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100 font-mono">
@@ -708,6 +967,12 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                             <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${n.mt >= 10 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
                               {n.mt >= 10 ? 'Aprovado' : 'Recurso'}
                             </span>
+                          </td>
+                          <td className="px-4 py-3 text-right font-sans">
+                            <div className="flex justify-end gap-1">
+                              <button onClick={() => { setEditingItem(n); setShowNotaModal(true); }} className="p-1 text-zinc-400 hover:text-blue-900"><Edit2 size={13} /></button>
+                              <button onClick={() => handleDelete('escola_notas', 'grades', n.id, `${n.aluno_nome} - ${n.disciplina}`, setNotas)} className="p-1 text-zinc-400 hover:text-red-600"><Trash2 size={13} /></button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -844,6 +1109,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                         <th className="px-4 py-3">Categoria</th>
                         <th className="px-4 py-3 text-center">Qtd. Total / Emprestados</th>
                         <th className="px-4 py-3 text-center">Status</th>
+                        <th className="px-4 py-3 text-right">Ações</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100">
@@ -858,6 +1124,12 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                             <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${l.status === 'Disponível' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
                               {l.status}
                             </span>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex justify-end gap-1">
+                              <button onClick={() => { setEditingItem(l); setShowLivroModal(true); }} className="p-1 text-zinc-400 hover:text-blue-900"><Edit2 size={13} /></button>
+                              <button onClick={() => handleDelete('escola_biblioteca', 'library', l.id, l.titulo, setLivros)} className="p-1 text-zinc-400 hover:text-red-600"><Trash2 size={13} /></button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -889,6 +1161,10 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                       <div className="text-right">
                         <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${r.status === 'Em Rota' ? 'bg-blue-100 text-blue-900' : 'bg-zinc-100 text-zinc-600'}`}>{r.status}</span>
                         <p className="text-xs font-bold text-zinc-700 mt-3">{r.alunos_inscritos} / {r.capacidade} Alunos</p>
+                        <div className="flex justify-end gap-1 mt-2">
+                          <button onClick={() => { setEditingItem(r); setShowRotaModal(true); }} className="p-1 text-zinc-400 hover:text-blue-900"><Edit2 size={13} /></button>
+                          <button onClick={() => handleDelete('escola_transporte', 'transport', r.id, r.nome, setRotas)} className="p-1 text-zinc-400 hover:text-red-600"><Trash2 size={13} /></button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -1759,7 +2035,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
       {/* MODAL ALUNO (FORMULÁRIO TOTALMENTE EM BRANCO NA CRIAÇÃO) */}
       {/* ─────────────────────────────────────────────────────────────────── */}
       {showAlunoModal && (
-        <ModalBase key={editingItem?.id || 'new'} title={editingItem?.id ? 'Editar Aluno' : 'Nova Matrícula (Formulário Limpo)'} icon={Users} onClose={() => setShowAlunoModal(false)} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Aluno' : 'Nova Matrícula (Formulário Limpo)'} icon={Users} onClose={() => { setShowAlunoModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const newAluno = {
@@ -1769,7 +2045,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             matricula: editingItem?.matricula || `MAT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
             nif: form.nif.value,
             bi_numero: form.bi_numero.value,
-            data_nascimento: form.data_nascimento.value,
+            data_nascimento: form.data_nascimento.value || null,
             grupo_sanguineo: form.grupo_sanguineo.value,
             classe: form.classe.value,
             turma: form.turma.value,
@@ -1784,13 +2060,14 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             data_matricula: form.data_matricula.value || new Date().toISOString().split('T')[0],
             historico_medico: form.historico_medico.value
           };
-          await handleSave('escola_alunos', 'students', newAluno, setAlunos);
-          setShowAlunoModal(false);
+          if (await handleSave('escola_alunos', 'students', newAluno, setAlunos)) {
+            setShowAlunoModal(false);
+          }
         }}>
           <Field label="Nome Completo do Aluno"><Input name="nome" required defaultValue={editingItem ? editingItem.nome : ''} placeholder="Insira o nome completo" /></Field>
           <Field label="NIF do Aluno" half><Input name="nif" defaultValue={editingItem ? editingItem.nif : ''} placeholder="NIF" /></Field>
           <Field label="Número B.I. / Passaporte" half><Input name="bi_numero" defaultValue={editingItem ? editingItem.bi_numero : ''} placeholder="Ex: 005432190LA042" /></Field>
-          <Field label="Data de Nascimento" half><Input name="data_nascimento" type="date" defaultValue={editingItem ? editingItem.data_nascimento : ''} /></Field>
+          <Field label="Data de Nascimento" half><Input name="data_nascimento" type="date" defaultValue={editingItem ? (editingItem.data_nascimento || '') : ''} /></Field>
           <Field label="Grupo Sanguíneo" half>
             <Select name="grupo_sanguineo" defaultValue={editingItem ? editingItem.grupo_sanguineo : 'O+'}>
               {['O+','O-','A+','A-','B+','B-','AB+','AB-'].map(g => <option key={g} value={g}>{g}</option>)}
@@ -1819,7 +2096,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             </Select>
           </Field>
           <Field label="Valor Propina Base (AOA)" half><Input name="valor_propina" type="number" required defaultValue={editingItem ? editingItem.valor_propina : ''} placeholder="Ex: 35000" /></Field>
-          <Field label="Data de Matrícula" half><Input name="data_matricula" type="date" defaultValue={editingItem ? editingItem.data_matricula : new Date().toISOString().split('T')[0]} /></Field>
+          <Field label="Data de Matrícula" half><Input name="data_matricula" type="date" defaultValue={editingItem ? (editingItem.data_matricula || '') : new Date().toISOString().split('T')[0]} /></Field>
           <Field label="Encarregado de Educação"><Input name="encarregado" defaultValue={editingItem ? editingItem.encarregado : ''} placeholder="Nome do encarregado/pai/mãe" /></Field>
           <Field label="Telefone Encarregado" half><Input name="encarregado_tel" defaultValue={editingItem ? editingItem.encarregado_tel : ''} placeholder="+244 9XX XXX XXX" /></Field>
           <Field label="NIF Encarregado" half><Input name="encarregado_nif" defaultValue={editingItem ? editingItem.encarregado_nif : ''} placeholder="NIF encarregado" /></Field>
@@ -1838,7 +2115,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
 
       {/* MODAL PROFESSOR (FORMULÁRIO EM BRANCO) */}
       {showProfessorModal && (
-        <ModalBase key={editingItem?.id || 'new'} title={editingItem?.id ? 'Editar Professor' : 'Novo Professor (Formulário Limpo)'} icon={BookOpen} onClose={() => setShowProfessorModal(false)} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Professor' : 'Novo Professor (Formulário Limpo)'} icon={BookOpen} onClose={() => { setShowProfessorModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const newProf = {
@@ -1856,8 +2133,9 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             email: form.email.value,
             status: 'ativo'
           };
-          await handleSave('escola_professores', 'teachers', newProf, setProfessores);
-          setShowProfessorModal(false);
+          if (await handleSave('escola_professores', 'teachers', newProf, setProfessores)) {
+            setShowProfessorModal(false);
+          }
         }}>
           <Field label="Nome Completo Professor"><Input name="nome" required defaultValue={editingItem ? editingItem.nome : ''} placeholder="Nome completo do docente" /></Field>
           <Field label="NIF" half><Input name="nif" defaultValue={editingItem ? editingItem.nif : ''} placeholder="NIF" /></Field>
@@ -1887,7 +2165,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
 
       {/* MODAL TURMA (FORMULÁRIO EM BRANCO) */}
       {showTurmaModal && (
-        <ModalBase key={editingItem?.id || 'new'} title={editingItem?.id ? 'Editar Turma' : 'Nova Turma (Formulário Limpo)'} icon={Calendar} onClose={() => setShowTurmaModal(false)} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Turma' : 'Nova Turma (Formulário Limpo)'} icon={Calendar} onClose={() => { setShowTurmaModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const newTurma = {
@@ -1900,10 +2178,11 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             diretor_nome: form.diretor_nome.value,
             vagas: Number(form.vagas.value || 40),
             inscritos: editingItem?.inscritos || 0,
-            ano_lectivo: '2026'
+            ano_lectivo: editingItem?.ano_lectivo || '2026'
           };
-          await handleSave('escola_turmas', 'classes', newTurma, setTurmas);
-          setShowTurmaModal(false);
+          if (await handleSave('escola_turmas', 'classes', newTurma, setTurmas)) {
+            setShowTurmaModal(false);
+          }
         }}>
           <Field label="Nome da Turma"><Input name="nome" required defaultValue={editingItem ? editingItem.nome : ''} placeholder="Ex: 10ª Classe - A" /></Field>
           <Field label="Classe" half><Input name="classe" required defaultValue={editingItem ? editingItem.classe : ''} placeholder="Ex: 10ª Classe" /></Field>
@@ -1922,7 +2201,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
 
       {/* MODAL PROPINA (FORMULÁRIO EM BRANCO) */}
       {showPropinaModal && (
-        <ModalBase key={editingItem?.id || 'new'} title={editingItem?.id ? 'Editar Propina' : 'Registar Pagamento de Propina'} icon={Wallet} onClose={() => setShowPropinaModal(false)} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Propina' : 'Registar Pagamento de Propina'} icon={Wallet} onClose={() => { setShowPropinaModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const vBase = Number(form.valor_base.value || 0);
@@ -1933,23 +2212,28 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             empresa_id: eid,
             aluno_nome: form.aluno_nome.value,
             mes: form.mes.value,
-            ano_lectivo: '2026',
+            ano_lectivo: editingItem?.ano_lectivo || '2026',
             valor_base: vBase,
             multa: vMulta,
             desconto: vDesc,
-            valor_final: vBase + vMulta - vDesc,
+            valor_final: Math.max(0, vBase + vMulta - vDesc),
             status: form.status.value,
             data_pagamento: form.data_pagamento.value || new Date().toISOString().split('T')[0],
             metodo: form.metodo.value,
             recibo_n: editingItem?.recibo_n || `REC-2026-${Math.floor(1000 + Math.random() * 9000)}`
           };
-          await handleSave('escola_propinas', 'tuitions', newPropina, setPropinas);
-          setShowPropinaModal(false);
+          if (await handleSave('escola_propinas', 'tuitions', newPropina, setPropinas)) {
+            setShowPropinaModal(false);
+          }
         }}>
           <Field label="Nome do Aluno">
-            <Select name="aluno_nome" defaultValue={editingItem ? editingItem.aluno_nome : (alunos[0]?.nome || '')}>
-              {alunos.map(a => <option key={a.id} value={a.nome}>{a.nome} ({a.classe})</option>)}
-            </Select>
+            {alunos.length > 0 ? (
+              <Select name="aluno_nome" defaultValue={editingItem ? editingItem.aluno_nome : (alunos[0]?.nome || '')}>
+                {alunos.map(a => <option key={a.id} value={a.nome}>{a.nome} ({a.classe})</option>)}
+              </Select>
+            ) : (
+              <Input name="aluno_nome" required defaultValue={editingItem ? editingItem.aluno_nome : ''} placeholder="Nome do aluno" />
+            )}
           </Field>
           <Field label="Mês de Referência" half>
             <Select name="mes" defaultValue={editingItem ? editingItem.mes : 'Março'}>
@@ -1966,7 +2250,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           <Field label="Valor Base (AOA)" half><Input name="valor_base" type="number" required defaultValue={editingItem ? editingItem.valor_base : ''} placeholder="Ex: 35000" /></Field>
           <Field label="Multa por Atraso (AOA)" half><Input name="multa" type="number" defaultValue={editingItem ? editingItem.multa : '0'} placeholder="Ex: 0" /></Field>
           <Field label="Desconto (AOA)" half><Input name="desconto" type="number" defaultValue={editingItem ? editingItem.desconto : '0'} placeholder="Ex: 0" /></Field>
-          <Field label="Data Pagamento" half><Input name="data_pagamento" type="date" defaultValue={editingItem ? editingItem.data_pagamento : new Date().toISOString().split('T')[0]} /></Field>
+          <Field label="Data Pagamento" half><Input name="data_pagamento" type="date" defaultValue={editingItem ? (editingItem.data_pagamento || '') : new Date().toISOString().split('T')[0]} /></Field>
           <Field label="Método de Pagamento">
             <Select name="metodo" defaultValue={editingItem ? editingItem.metodo : 'TPA / Multicaixa'}>
               <option value="TPA / Multicaixa">TPA / Multicaixa</option>
@@ -1980,7 +2264,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
 
       {/* MODAL NOTAS (FORMULÁRIO EM BRANCO) */}
       {showNotaModal && (
-        <ModalBase key={editingItem?.id || 'new'} title="Lançar Nota de Avaliação" icon={FileText} onClose={() => setShowNotaModal(false)} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Nota de Avaliação' : 'Lançar Nota de Avaliação'} icon={FileText} onClose={() => { setShowNotaModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const mac = Number(form.mac.value || 0);
@@ -1996,13 +2280,18 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             mac, npp, npt, mt,
             status: mt >= 10 ? 'Aprovado' : 'Recurso'
           };
-          await handleSave('escola_notas', 'grades', newNota, setNotas);
-          setShowNotaModal(false);
+          if (await handleSave('escola_notas', 'grades', newNota, setNotas)) {
+            setShowNotaModal(false);
+          }
         }}>
           <Field label="Aluno">
-            <Select name="aluno_nome" defaultValue={editingItem ? editingItem.aluno_nome : (alunos[0]?.nome || '')}>
-              {alunos.map(a => <option key={a.id} value={a.nome}>{a.nome}</option>)}
-            </Select>
+            {alunos.length > 0 ? (
+              <Select name="aluno_nome" defaultValue={editingItem ? editingItem.aluno_nome : (alunos[0]?.nome || '')}>
+                {alunos.map(a => <option key={a.id} value={a.nome}>{a.nome}</option>)}
+              </Select>
+            ) : (
+              <Input name="aluno_nome" required defaultValue={editingItem ? editingItem.aluno_nome : ''} placeholder="Nome do aluno" />
+            )}
           </Field>
           <Field label="Disciplina" half><Input name="disciplina" required defaultValue={editingItem ? editingItem.disciplina : ''} placeholder="Ex: Matemática" /></Field>
           <Field label="Trimestre" half>
@@ -2020,7 +2309,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
 
       {/* MODAL SECRETARIA DIGITAL (FORMULÁRIO EM BRANCO) */}
       {showSecretariaModal && (
-        <ModalBase key={editingItem?.id || 'new'} title="Emitir Documento Oficial de Secretaria" icon={FileCheck} onClose={() => setShowSecretariaModal(false)} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title="Emitir Documento Oficial de Secretaria" icon={FileCheck} onClose={() => { setShowSecretariaModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const newDoc = {
@@ -2028,32 +2317,37 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             empresa_id: eid,
             aluno_nome: form.aluno_nome.value,
             tipo_documento: form.tipo_documento.value,
-            numero_documento: `DEC-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-            data_emissao: new Date().toISOString().split('T')[0],
+            numero_documento: editingItem?.numero_documento || `DEC-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+            data_emissao: editingItem?.data_emissao || new Date().toISOString().split('T')[0],
             finalidade: form.finalidade.value
           };
-          await handleSave('escola_documentos_secretaria', 'secretaria', newDoc, setDocumentos);
-          setShowSecretariaModal(false);
+          if (await handleSave('escola_documentos_secretaria', 'secretaria', newDoc, setDocumentos)) {
+            setShowSecretariaModal(false);
+          }
         }}>
           <Field label="Aluno Solicitante">
-            <Select name="aluno_nome" defaultValue={alunos[0]?.nome || ''}>
-              {alunos.map(a => <option key={a.id} value={a.nome}>{a.nome} ({a.classe})</option>)}
-            </Select>
+            {alunos.length > 0 ? (
+              <Select name="aluno_nome" defaultValue={editingItem ? editingItem.aluno_nome : (alunos[0]?.nome || '')}>
+                {alunos.map(a => <option key={a.id} value={a.nome}>{a.nome} ({a.classe})</option>)}
+              </Select>
+            ) : (
+              <Input name="aluno_nome" required defaultValue={editingItem ? editingItem.aluno_nome : ''} placeholder="Nome do aluno solicitante" />
+            )}
           </Field>
           <Field label="Tipo de Documento">
-            <Select name="tipo_documento" defaultValue="DeclaracaoMatricula">
+            <Select name="tipo_documento" defaultValue={editingItem ? editingItem.tipo_documento : 'DeclaracaoMatricula'}>
               <option value="DeclaracaoMatricula">Declaração de Matrícula</option>
               <option value="CertificadoHabilitacoes">Certificado de Habilitações Literárias</option>
               <option value="GuiaTransferencia">Guia de Transferência</option>
             </Select>
           </Field>
-          <Field label="Finalidade do Documento"><Input name="finalidade" required placeholder="Ex: Fins de Emprego do Encarregado / Obtenção de Visto" /></Field>
+          <Field label="Finalidade do Documento"><Input name="finalidade" required defaultValue={editingItem ? editingItem.finalidade : ''} placeholder="Ex: Fins de Emprego do Encarregado / Obtenção de Visto" /></Field>
         </ModalBase>
       )}
 
       {/* MODAL DISCIPLINA (FORMULÁRIO EM BRANCO) */}
       {showDisciplinaModal && (
-        <ModalBase key={editingItem?.id || 'new'} title="Registar Ocorrência Disciplinar" icon={ShieldAlert} onClose={() => setShowDisciplinaModal(false)} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title="Registar Ocorrência Disciplinar" icon={ShieldAlert} onClose={() => { setShowDisciplinaModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const newDisc = {
@@ -2067,38 +2361,43 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             descricao: form.descricao.value,
             medidas_tomadas: form.medidas_tomadas.value
           };
-          await handleSave('escola_disciplina', 'discipline', newDisc, setDisciplina);
-          setShowDisciplinaModal(false);
+          if (await handleSave('escola_disciplina', 'discipline', newDisc, setDisciplina)) {
+            setShowDisciplinaModal(false);
+          }
         }}>
           <Field label="Aluno">
-            <Select name="aluno_nome" defaultValue={alunos[0]?.nome || ''}>
-              {alunos.map(a => <option key={a.id} value={a.nome}>{a.nome}</option>)}
-            </Select>
+            {alunos.length > 0 ? (
+              <Select name="aluno_nome" defaultValue={editingItem ? editingItem.aluno_nome : (alunos[0]?.nome || '')}>
+                {alunos.map(a => <option key={a.id} value={a.nome}>{a.nome}</option>)}
+              </Select>
+            ) : (
+              <Input name="aluno_nome" required defaultValue={editingItem ? editingItem.aluno_nome : ''} placeholder="Nome do aluno" />
+            )}
           </Field>
-          <Field label="Turma" half><Input name="turma" required placeholder="Ex: 10ª A" /></Field>
+          <Field label="Turma" half><Input name="turma" required defaultValue={editingItem ? editingItem.turma : ''} placeholder="Ex: 10ª A" /></Field>
           <Field label="Tipo de Ocorrência" half>
-            <Select name="tipo_registo" defaultValue="Falta">
+            <Select name="tipo_registo" defaultValue={editingItem ? editingItem.tipo_registo : 'Falta'}>
               <option value="Falta">Falta de Assiduidade</option>
               <option value="Advertência">Advertência Escrita</option>
               <option value="Suspensão">Suspensão Disciplinar</option>
               <option value="Elogio">Elogio / Mérito Académico</option>
             </Select>
           </Field>
-          <Field label="Data Ocorrência" half><Input name="data_ocorrencia" type="date" defaultValue={new Date().toISOString().split('T')[0]} /></Field>
+          <Field label="Data Ocorrência" half><Input name="data_ocorrencia" type="date" defaultValue={editingItem ? (editingItem.data_ocorrencia || '') : new Date().toISOString().split('T')[0]} /></Field>
           <Field label="Justificada?" half>
-            <Select name="justificada" defaultValue="false">
+            <Select name="justificada" defaultValue={editingItem ? String(Boolean(editingItem.justificada)) : 'false'}>
               <option value="false">Não</option>
               <option value="true">Sim</option>
             </Select>
           </Field>
-          <Field label="Descrição da Ocorrência"><Input name="descricao" required placeholder="Detalhes do comportamento / falta" /></Field>
-          <Field label="Medidas Aplicadas"><Input name="medidas_tomadas" placeholder="Ex: Comunicação ao Encarregado / Advertência em Pauta" /></Field>
+          <Field label="Descrição da Ocorrência"><Input name="descricao" required defaultValue={editingItem ? editingItem.descricao : ''} placeholder="Detalhes do comportamento / falta" /></Field>
+          <Field label="Medidas Aplicadas"><Input name="medidas_tomadas" defaultValue={editingItem ? editingItem.medidas_tomadas : ''} placeholder="Ex: Comunicação ao Encarregado / Advertência em Pauta" /></Field>
         </ModalBase>
       )}
 
       {/* MODAL LIVRO (FORMULÁRIO EM BRANCO) */}
       {showLivroModal && (
-        <ModalBase key={editingItem?.id || 'new'} title="Registar Livro no Acervo" icon={Library} onClose={() => setShowLivroModal(false)} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Livro' : 'Registar Livro no Acervo'} icon={Library} onClose={() => { setShowLivroModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const newLivro = {
@@ -2109,11 +2408,12 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             isbn: form.isbn.value,
             categoria: form.categoria.value,
             quantidade: Number(form.quantidade.value || 1),
-            emprestados: 0,
-            status: 'Disponível'
+            emprestados: editingItem?.emprestados || 0,
+            status: editingItem?.status || 'Disponível'
           };
-          await handleSave('escola_biblioteca', 'library', newLivro, setLivros);
-          setShowLivroModal(false);
+          if (await handleSave('escola_biblioteca', 'library', newLivro, setLivros)) {
+            setShowLivroModal(false);
+          }
         }}>
           <Field label="Título do Livro"><Input name="titulo" required defaultValue={editingItem ? editingItem.titulo : ''} placeholder="Título completo do livro" /></Field>
           <Field label="Autor" half><Input name="autor" required defaultValue={editingItem ? editingItem.autor : ''} placeholder="Nome do autor" /></Field>
@@ -2125,7 +2425,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
 
       {/* MODAL ROTA (FORMULÁRIO EM BRANCO) */}
       {showRotaModal && (
-        <ModalBase key={editingItem?.id || 'new'} title="Criar Rota de Transporte" icon={Truck} onClose={() => setShowRotaModal(false)} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Rota de Transporte' : 'Criar Rota de Transporte'} icon={Truck} onClose={() => { setShowRotaModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const newRota = {
@@ -2136,12 +2436,13 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             telefone: form.telefone.value,
             viatura: form.viatura.value,
             capacidade: Number(form.capacidade.value || 30),
-            alunos_inscritos: 0,
+            alunos_inscritos: editingItem?.alunos_inscritos || 0,
             valor_mensal: Number(form.valor_mensal.value || 0),
-            status: 'Garagem'
+            status: editingItem?.status || 'Em Rota'
           };
-          await handleSave('escola_transporte', 'transport', newRota, setRotas);
-          setShowRotaModal(false);
+          if (await handleSave('escola_transporte', 'transport', newRota, setRotas)) {
+            setShowRotaModal(false);
+          }
         }}>
           <Field label="Nome da Rota"><Input name="nome" required defaultValue={editingItem ? editingItem.nome : ''} placeholder="Ex: Rota Sul (Talatona / Camama)" /></Field>
           <Field label="Motorista" half><Input name="motorista" required defaultValue={editingItem ? editingItem.motorista : ''} placeholder="Nome do motorista" /></Field>
@@ -2158,7 +2459,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
 // ─────────────────────────────────────────────────────────────────────────────
 // MODAL BASE REUTILIZÁVEL (DESIGN ELEGANTE E MODERNO)
 // ─────────────────────────────────────────────────────────────────────────────
-function ModalBase({ title, icon: Icon, onClose, onSubmit, children }: any) {
+function ModalBase({ title, icon: Icon, onClose, onSubmit, saving, children }: any) {
   return (
     <div className="fixed inset-0 bg-black/65 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
       <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="bg-white w-full max-w-2xl shadow-2xl border border-zinc-200 my-6 rounded-xs">
@@ -2166,16 +2467,17 @@ function ModalBase({ title, icon: Icon, onClose, onSubmit, children }: any) {
           <h3 className="text-sm font-black uppercase tracking-wider flex items-center gap-2">
             <Icon size={16} /> {title}
           </h3>
-          <button onClick={onClose} className="p-1 text-white/70 hover:text-white transition-all"><X size={16} /></button>
+          <button type="button" onClick={onClose} className="p-1 text-white/70 hover:text-white transition-all"><X size={16} /></button>
         </div>
         <form onSubmit={onSubmit}>
           <div className="p-6 grid grid-cols-2 gap-4 max-h-[75vh] overflow-y-auto">
             {children}
           </div>
           <div className="flex justify-end gap-3 px-6 py-4 border-t border-zinc-100 bg-zinc-50 rounded-b-xs">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-bold uppercase text-zinc-500 hover:text-zinc-800">Cancelar</button>
-            <button type="submit" className="bg-blue-900 text-white px-6 py-2 text-xs font-black uppercase tracking-wider hover:bg-blue-950 flex items-center gap-2 rounded-xs shadow-xs">
-              <CheckCircle2 size={14} /> Guardar no Supabase
+            <button type="button" onClick={onClose} disabled={saving} className="px-4 py-2 text-xs font-bold uppercase text-zinc-500 hover:text-zinc-800 disabled:opacity-50">Cancelar</button>
+            <button type="submit" disabled={saving} className="bg-blue-900 text-white px-6 py-2 text-xs font-black uppercase tracking-wider hover:bg-blue-950 flex items-center gap-2 rounded-xs shadow-xs disabled:opacity-60 cursor-pointer">
+              {saving ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+              {saving ? 'A guardar...' : 'Guardar no Supabase'}
             </button>
           </div>
         </form>

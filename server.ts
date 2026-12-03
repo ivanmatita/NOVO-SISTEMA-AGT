@@ -9823,23 +9823,30 @@ app.use((req, res, next) => {
     app.get(`/api/school/${resourceName}`, async (req, res) => {
       const { empresa_id } = req.query;
       if (!empresa_id) return res.json([]);
-      try {
-        if (supabaseAdmin) {
+      if (supabaseAdmin) {
+        try {
           const { data, error } = await supabaseAdmin.from(tableName).select('*').eq('empresa_id', empresa_id).order('created_at', { ascending: false });
-          if (!error && data) return res.json(data);
+          if (error) return res.status(400).json({ error: error.message });
+          return res.json(data || []);
+        } catch (e: any) {
+          return res.status(500).json({ error: e.message });
         }
-      } catch (e) {}
+      }
       return res.json(memoryArr.filter(x => String(x.empresa_id) === String(empresa_id)));
     });
 
     app.post(`/api/school/${resourceName}`, async (req, res) => {
       const item = { ...req.body, id: req.body.id || crypto.randomUUID(), created_at: new Date().toISOString() };
-      try {
-        if (supabaseAdmin && item.empresa_id) {
+      if (supabaseAdmin) {
+        if (!item.empresa_id) return res.status(400).json({ error: 'empresa_id obrigatório' });
+        try {
           const { data, error } = await supabaseAdmin.from(tableName).insert(item).select().single();
-          if (!error && data) return res.json(data);
+          if (error) return res.status(400).json({ error: error.message });
+          return res.json(data);
+        } catch (e: any) {
+          return res.status(500).json({ error: e.message });
         }
-      } catch (e) {}
+      }
       memoryArr.unshift(item);
       return res.json(item);
     });
@@ -9847,12 +9854,15 @@ app.use((req, res, next) => {
     app.put(`/api/school/${resourceName}/:id`, async (req, res) => {
       const { id } = req.params;
       const updates = { ...req.body, updated_at: new Date().toISOString() };
-      try {
-        if (supabaseAdmin) {
+      if (supabaseAdmin) {
+        try {
           const { data, error } = await supabaseAdmin.from(tableName).update(updates).eq('id', id).select().single();
-          if (!error && data) return res.json(data);
+          if (error) return res.status(400).json({ error: error.message });
+          return res.json(data);
+        } catch (e: any) {
+          return res.status(500).json({ error: e.message });
         }
-      } catch (e) {}
+      }
       const idx = memoryArr.findIndex(x => String(x.id) === String(id));
       if (idx !== -1) { memoryArr[idx] = { ...memoryArr[idx], ...updates }; return res.json(memoryArr[idx]); }
       return res.status(404).json({ error: 'Not found' });
@@ -9860,9 +9870,15 @@ app.use((req, res, next) => {
 
     app.delete(`/api/school/${resourceName}/:id`, async (req, res) => {
       const { id } = req.params;
-      try {
-        if (supabaseAdmin) { await supabaseAdmin.from(tableName).delete().eq('id', id); }
-      } catch (e) {}
+      if (supabaseAdmin) {
+        try {
+          const { error } = await supabaseAdmin.from(tableName).delete().eq('id', id);
+          if (error) return res.status(400).json({ error: error.message });
+          return res.json({ success: true });
+        } catch (e: any) {
+          return res.status(500).json({ error: e.message });
+        }
+      }
       const idx = memoryArr.findIndex(x => String(x.id) === String(id));
       if (idx !== -1) memoryArr.splice(idx, 1);
       return res.json({ success: true });

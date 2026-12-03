@@ -5,7 +5,7 @@ import {
   BookCopy, Wallet, Library, Truck, SearchCode, Printer, Download, RefreshCw,
   Edit2, Trash2, X, Eye, Phone, Mail, Award, AlertCircle, ChevronDown, CheckCircle2,
   TrendingUp, Activity, ShieldCheck, ShieldAlert, FileCheck, QrCode, AlertTriangle,
-  FileSpreadsheet, Filter, ArrowRight, ExternalLink, UserPlus, FilePlus
+  FileSpreadsheet, Filter, ArrowRight, ArrowLeft, ExternalLink, UserPlus, FilePlus
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../contexts/AuthContext';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TIPOS E HELPER DE MOEDA
@@ -71,11 +72,13 @@ const Select = ({ children, ...props }: React.SelectHTMLAttributes<HTMLSelectEle
 // COMPONENTE PRINCIPAL
 // ─────────────────────────────────────────────────────────────────────────────
 export default function SchoolModule({ empresaId, user, companyData, onNavigate, onEmitirFatura }: SchoolModuleProps) {
+  const { user: authUser } = useAuth();
+  const activeUser = user || authUser;
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
   const [supabaseConnected, setSupabaseConnected] = useState(false);
-  const eid = empresaId || '00000000-0000-0000-0000-000000000000';
+  const eid = empresaId || activeUser?.empresa_id || activeUser?.company_id || '00000000-0000-0000-0000-000000000000';
 
   // MODAIS DE CADASTRO
   const [showAlunoModal, setShowAlunoModal] = useState(false);
@@ -91,10 +94,12 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
   // ITEM EM EDIÇÃO (NULO INDICA NOVO CADASTRO EM BRANCO)
   const [editingItem, setEditingItem] = useState<any>(null);
 
-  // MODAL DE RELATÓRIO INTERATIVO E FILTROS
+  // PÁGINA DE RELATÓRIO INTERATIVO E FILTROS
   const [activeReportModal, setActiveReportModal] = useState<string | null>(null);
   const [reportTurmaFilter, setReportTurmaFilter] = useState<string>('Todas');
   const [reportMesFilter, setReportMesFilter] = useState<string>('Todos');
+  const [reportTrimestreFilter, setReportTrimestreFilter] = useState<string>('Todos');
+  const [selectedReportAlunoNome, setSelectedReportAlunoNome] = useState<string>('');
   const [cartaoEstudanteAluno, setCartaoEstudanteAluno] = useState<any>(null);
 
   // ESTADOS LOCAIS COM DEFAULTS INICIAIS
@@ -892,230 +897,830 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             )}
 
             {/* 11. RELATÓRIOS INTERATIVOS E MAPAS */}
-            {activeTab === 'relatorios' && (
-              <div className="bg-white border border-zinc-200 p-6 shadow-xs rounded-xs space-y-6">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-zinc-200 pb-4">
-                  <div>
-                    <h3 className="text-sm font-black text-zinc-900 uppercase tracking-wider">Centro de Relatórios & Mapas de Controlo</h3>
-                    <p className="text-[10px] text-zinc-500">Selecione o mapa pretendido para pré-visualização A4, filtros avançados e exportação</p>
-                  </div>
+            {activeTab === 'relatorios' && (() => {
+              const MESES_LIST = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+              const normTurma = (s: string) => (s || '').toLowerCase().replace(/classe|turma|-|\s+/g, '');
+              const findAlunoByNome = (nome?: string) => alunos.find(a => (a.nome || '').toLowerCase() === (nome || '').toLowerCase());
+              const matchesTurmaFilter = (obj: { turma?: string; classe?: string } | undefined) => {
+                if (!reportTurmaFilter || reportTurmaFilter === 'Todas') return true;
+                if (!obj) return false;
+                const f = normTurma(reportTurmaFilter);
+                const t = normTurma(obj.turma || '');
+                const combined = normTurma(`${obj.classe || ''}${obj.turma || ''}`);
+                return t === f || combined === f || (t.length > 0 && (t.includes(f) || f.includes(t)));
+              };
+              const matchesMesFilter = (mesOrDate?: string) => {
+                if (!reportMesFilter || reportMesFilter === 'Todos') return true;
+                if (!mesOrDate) return false;
+                if (mesOrDate.toLowerCase().includes(reportMesFilter.toLowerCase())) return true;
+                const monthIdx = MESES_LIST.findIndex(m => m.toLowerCase() === reportMesFilter.toLowerCase());
+                if (monthIdx >= 0 && /^\d{4}-\d{2}/.test(mesOrDate)) {
+                  return Number(mesOrDate.slice(5, 7)) === monthIdx + 1;
+                }
+                return false;
+              };
 
-                  {/* FILTROS DO PAINEL DE RELATÓRIOS */}
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-1.5 bg-zinc-50 p-1 border border-zinc-200 rounded-xs">
-                      <Filter size={13} className="text-zinc-400 ml-1" />
-                      <select value={reportTurmaFilter} onChange={e => setReportTurmaFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-700 focus:outline-none">
-                        <option value="Todas">Todas as Turmas</option>
-                        {turmas.map(t => <option key={t.id} value={t.nome}>{t.nome}</option>)}
-                      </select>
-                    </div>
+              const REPORT_CATALOG = [
+                { id: 'pauta_geral', title: 'Pauta Geral Trimestral', desc: 'Resumo completo das médias (MAC, NPP, NPT, MT) e taxa de aprovação por turma', icon: FileText, color: 'border-blue-900 text-blue-900' },
+                { id: 'inadimplencia', title: 'Relatório de Inadimplência', desc: 'Alunos devedores, valor base, multas acumuladas e saldo total por mês', icon: Wallet, color: 'border-emerald-700 text-emerald-700' },
+                { id: 'ficha_aluno', title: 'Ficha Biográfica do Aluno', desc: 'Dados biográficos, encarregado, desempenho académico, propinas e disciplina', icon: Users, color: 'border-indigo-900 text-indigo-900' },
+                { id: 'corpo_docente', title: 'Mapa de Corpo Docente', desc: 'Relação de professores, carga horária semanal, vínculos e folha salarial', icon: BookOpen, color: 'border-amber-800 text-amber-800' },
+                { id: 'assiduidade', title: 'Mapa de Assiduidade & Disciplina', desc: 'Registo mensal de faltas justificadas/injustificadas, elogios e medidas', icon: ShieldAlert, color: 'border-red-700 text-red-700' },
+                { id: 'transporte', title: 'Mapa de Transporte Escolar', desc: 'Lotação de viaturas, taxa de ocupação, mensalidades e receita por rota', icon: Truck, color: 'border-purple-800 text-purple-800' },
+              ];
 
-                    <div className="flex items-center gap-1.5 bg-zinc-50 p-1 border border-zinc-200 rounded-xs">
-                      <select value={reportMesFilter} onChange={e => setReportMesFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-700 focus:outline-none">
-                        <option value="Todos">Todos os Meses</option>
-                        {['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map(m => <option key={m} value={m}>{m}</option>)}
-                      </select>
-                    </div>
-                  </div>
-                </div>
+              // 1. Dados computados: Pauta Geral
+              const pautaRows = notas
+                .map(n => {
+                  const alunoMatch = findAlunoByNome(n.aluno_nome);
+                  const mac = Number(n.mac || 0);
+                  const npp = Number(n.npp || 0);
+                  const npt = Number(n.npt || 0);
+                  const mt = n.mt !== undefined && n.mt !== null && n.mt !== '' ? Number(n.mt) : Math.round(((mac + npp + npt) / 3) * 10) / 10;
+                  return {
+                    ...n,
+                    matricula: alunoMatch?.matricula || '—',
+                    turma: n.turma || alunoMatch?.turma || '—',
+                    classe: alunoMatch?.classe || '',
+                    mac, npp, npt, mt,
+                    situacao: mt >= 10 ? 'APROVADO' : 'RECURSO'
+                  };
+                })
+                .filter(r => matchesTurmaFilter({ turma: r.turma, classe: r.classe }) && (reportTrimestreFilter === 'Todos' || r.trimestre === reportTrimestreFilter));
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {[
-                    { id: 'pauta_geral', title: 'Pauta Geral Trimestral', desc: 'Resumo completo das médias e aprovação por turma', icon: FileText, color: 'border-blue-900 text-blue-900' },
-                    { id: 'inadimplencia', title: 'Relatório de Inadimplência', desc: 'Alunos devedores e multas acumuladas por mês', icon: Wallet, color: 'border-emerald-700 text-emerald-700' },
-                    { id: 'ficha_aluno', title: 'Ficha Biográfica do Aluno', desc: 'Dados biográficos, encarregado e histórico de notas', icon: Users, color: 'border-indigo-900 text-indigo-900' },
-                    { id: 'corpo_docente', title: 'Mapa de Corpo Docente', desc: 'Relação de professores, disciplinas e salários', icon: BookOpen, color: 'border-amber-800 text-amber-800' },
-                    { id: 'assiduidade', title: 'Mapa de Assiduidade & Disciplina', desc: 'Registo mensal de faltas e medidas disciplinares', icon: ShieldAlert, color: 'border-red-700 text-red-700' },
-                    { id: 'transporte', title: 'Mapa de Transporte Escolar', desc: 'Lotação de autocarros e mensalidades de rota', icon: Truck, color: 'border-purple-800 text-purple-800' },
-                  ].map((r) => (
-                    <div key={r.id} onClick={() => setActiveReportModal(r.id)} className={`p-5 border ${r.color} hover:shadow-md cursor-pointer transition-all bg-white flex flex-col justify-between h-36 group rounded-xs`}>
-                      <div className="flex items-start gap-3">
-                        <div className="w-10 h-10 bg-zinc-100 group-hover:bg-blue-900 group-hover:text-white flex items-center justify-center transition-colors rounded-xs">
-                          <r.icon size={18} />
-                        </div>
+              const pautaAprovados = pautaRows.filter(r => r.mt >= 10).length;
+              const pautaRecurso = pautaRows.length - pautaAprovados;
+              const pautaTaxaAprov = pautaRows.length > 0 ? Math.round((pautaAprovados / pautaRows.length) * 100) : 0;
+              const pautaMediaGeral = pautaRows.length > 0 ? (pautaRows.reduce((s, r) => s + r.mt, 0) / pautaRows.length).toFixed(1) : '0.0';
+
+              // 2. Dados computados: Inadimplência
+              const inadimplenciaRows = propinas
+                .filter(p => p.status !== 'pago')
+                .map(p => {
+                  const alunoMatch = findAlunoByNome(p.aluno_nome);
+                  const valorBase = Number(p.valor_base || 0);
+                  const multa = Number(p.multa || 0);
+                  const desconto = Number(p.desconto || 0);
+                  const valorFinal = p.valor_final !== undefined && p.valor_final !== null ? Number(p.valor_final) : Math.max(0, valorBase + multa - desconto);
+                  return {
+                    ...p,
+                    turma: alunoMatch?.turma || '—',
+                    classe: alunoMatch?.classe || '',
+                    encarregado: alunoMatch?.encarregado || '—',
+                    encarregado_tel: alunoMatch?.encarregado_tel || '—',
+                    valorBase, multa, desconto, valorFinal
+                  };
+                })
+                .filter(r => matchesTurmaFilter({ turma: r.turma, classe: r.classe }) && matchesMesFilter(r.mes));
+
+              const inadTotalBase = inadimplenciaRows.reduce((s, r) => s + r.valorBase, 0);
+              const inadTotalMulta = inadimplenciaRows.reduce((s, r) => s + r.multa, 0);
+              const inadTotalDesconto = inadimplenciaRows.reduce((s, r) => s + r.desconto, 0);
+              const inadTotalFinal = inadimplenciaRows.reduce((s, r) => s + r.valorFinal, 0);
+
+              // 3. Dados computados: Ficha Biográfica do Aluno
+              const alunosFiltradosFicha = alunos.filter(a => matchesTurmaFilter({ turma: a.turma, classe: a.classe }));
+              const fichaAlunoAtual = alunosFiltradosFicha.find(a => a.nome === selectedReportAlunoNome) || alunosFiltradosFicha[0] || null;
+              const fichaNotas = fichaAlunoAtual ? notas.filter(n => (n.aluno_nome || '').toLowerCase() === (fichaAlunoAtual.nome || '').toLowerCase()) : [];
+              const fichaMedia = fichaNotas.length > 0 ? (fichaNotas.reduce((s, n) => s + Number(n.mt ?? ((Number(n.mac || 0) + Number(n.npp || 0) + Number(n.npt || 0)) / 3)), 0) / fichaNotas.length).toFixed(1) : '—';
+              const fichaPropinas = fichaAlunoAtual ? propinas.filter(p => (p.aluno_nome || '').toLowerCase() === (fichaAlunoAtual.nome || '').toLowerCase()) : [];
+              const fichaTotalPago = fichaPropinas.filter(p => p.status === 'pago').reduce((s, p) => s + Number(p.valor_final || p.valor_base || 0), 0);
+              const fichaTotalDivida = fichaPropinas.filter(p => p.status !== 'pago').reduce((s, p) => s + Number(p.valor_final || p.valor_base || 0), 0);
+              const fichaDisciplina = fichaAlunoAtual ? disciplina.filter(d => (d.aluno_nome || '').toLowerCase() === (fichaAlunoAtual.nome || '').toLowerCase()) : [];
+
+              // 4. Dados computados: Corpo Docente
+              const docentesRows = professores.map(p => ({
+                ...p,
+                salarioNum: Number(p.salario || 0),
+                cargaNum: Number(p.carga_horaria || 0)
+              }));
+              const docenteTotalSalario = docentesRows.reduce((s, p) => s + p.salarioNum, 0);
+              const docenteTotalCarga = docentesRows.reduce((s, p) => s + p.cargaNum, 0);
+              const docenteMediaSalario = docentesRows.length > 0 ? docenteTotalSalario / docentesRows.length : 0;
+
+              // 5. Dados computados: Assiduidade & Disciplina
+              const assiduidadeRows = disciplina
+                .map(dc => {
+                  const alunoMatch = findAlunoByNome(dc.aluno_nome);
+                  return {
+                    ...dc,
+                    turmaReal: dc.turma || alunoMatch?.turma || '—',
+                    classe: alunoMatch?.classe || ''
+                  };
+                })
+                .filter(r => matchesTurmaFilter({ turma: r.turmaReal, classe: r.classe }) && matchesMesFilter(r.data_ocorrencia));
+
+              const totalFaltas = assiduidadeRows.filter(d => (d.tipo_registo || '').toLowerCase().includes('falta')).length;
+              const faltasJustificadas = assiduidadeRows.filter(d => (d.tipo_registo || '').toLowerCase().includes('falta') && d.justificada).length;
+              const totalElogios = assiduidadeRows.filter(d => (d.tipo_registo || '').toLowerCase().includes('elogio')).length;
+              const totalAdvertencias = assiduidadeRows.length - totalFaltas - totalElogios;
+
+              // 6. Dados computados: Transporte Escolar
+              const transporteRows = rotas.map(r => {
+                const cap = Number(r.capacidade || 0);
+                const ins = Number(r.alunos_inscritos || 0);
+                const mensal = Number(r.valor_mensal || 0);
+                const ocupacaoPct = cap > 0 ? Math.round((ins / cap) * 100) : 0;
+                const receitaMensal = ins * mensal;
+                return { ...r, cap, ins, mensal, ocupacaoPct, vagasLivres: Math.max(0, cap - ins), receitaMensal };
+              });
+              const transpCapTotal = transporteRows.reduce((s, r) => s + r.cap, 0);
+              const transpInsTotal = transporteRows.reduce((s, r) => s + r.ins, 0);
+              const transpOcupMedia = transpCapTotal > 0 ? Math.round((transpInsTotal / transpCapTotal) * 100) : 0;
+              const transpReceitaTotal = transporteRows.reduce((s, r) => s + r.receitaMensal, 0);
+
+              const escolaNome = companyData?.nome_empresa || companyData?.name || activeUser?.empresa_nome || 'COMPLEXO ESCOLAR ERP';
+              const escolaNif = companyData?.nif || activeUser?.empresa_nif || '—';
+              const escolaLocal = companyData?.municipio ? `${companyData.municipio}, ${companyData?.provincia || 'Angola'}` : (companyData?.provincia || 'Luanda, Angola');
+
+              const exportCurrentReport = () => {
+                if (!activeReportModal) return;
+                if (activeReportModal === 'pauta_geral') {
+                  handleExportCSV('mapa_pauta_geral', pautaRows.map((r, i) => ({
+                    No: i + 1, Matricula: r.matricula, Aluno: r.aluno_nome, Turma: r.turma,
+                    Disciplina: r.disciplina, Trimestre: r.trimestre || '1º Trimestre',
+                    MAC: r.mac, NPP: r.npp, NPT: r.npt, Media_MT: r.mt, Situacao: r.situacao
+                  })));
+                } else if (activeReportModal === 'inadimplencia') {
+                  handleExportCSV('mapa_inadimplencia', inadimplenciaRows.map((r, i) => ({
+                    No: i + 1, Aluno: r.aluno_nome, Turma: r.turma, Encarregado: r.encarregado,
+                    Telefone: r.encarregado_tel, Mes: `${r.mes}/${r.ano_lectivo}`,
+                    Valor_Base: r.valorBase, Multa: r.multa, Desconto: r.desconto, Total_Divida: r.valorFinal
+                  })));
+                } else if (activeReportModal === 'ficha_aluno') {
+                  if (!fichaAlunoAtual) return alert('Nenhum aluno selecionado para exportar.');
+                  handleExportCSV(`ficha_${fichaAlunoAtual.matricula || fichaAlunoAtual.nome}`, [{
+                    Matricula: fichaAlunoAtual.matricula, Nome: fichaAlunoAtual.nome,
+                    BI_NIF: fichaAlunoAtual.bi_numero || fichaAlunoAtual.nif,
+                    Classe: fichaAlunoAtual.classe, Turma: fichaAlunoAtual.turma, Turno: fichaAlunoAtual.turno,
+                    Curso: fichaAlunoAtual.curso, Encarregado: fichaAlunoAtual.encarregado,
+                    Telefone_Encarregado: fichaAlunoAtual.encarregado_tel,
+                    Media_Academica: fichaMedia, Total_Propinas_Pagas: fichaTotalPago, Total_Divida: fichaTotalDivida,
+                    Ocorrencias_Disciplinares: fichaDisciplina.length
+                  }]);
+                } else if (activeReportModal === 'corpo_docente') {
+                  handleExportCSV('mapa_corpo_docente', docentesRows.map((p, i) => ({
+                    No: i + 1, Docente: p.nome, NIF: p.nif || '—', Disciplina: p.disciplina,
+                    Grau: p.grau_academico, Contrato: p.contrato || 'Efetivo',
+                    Carga_Horaria_Semanal: p.cargaNum, Telefone: p.telefone || '—',
+                    Email: p.email || '—', Salario_Base: p.salarioNum
+                  })));
+                } else if (activeReportModal === 'assiduidade') {
+                  handleExportCSV('mapa_assiduidade_disciplina', assiduidadeRows.map((d, i) => ({
+                    No: i + 1, Data: d.data_ocorrencia, Aluno: d.aluno_nome, Turma: d.turmaReal,
+                    Tipo: d.tipo_registo, Descricao: d.descricao,
+                    Justificada: d.justificada ? 'Sim' : 'Não', Medidas: d.medidas_tomadas || '—'
+                  })));
+                } else if (activeReportModal === 'transporte') {
+                  handleExportCSV('mapa_transporte_escolar', transporteRows.map((r, i) => ({
+                    No: i + 1, Rota: r.nome, Motorista: r.motorista, Telefone: r.telefone,
+                    Viatura: r.viatura, Inscritos: r.ins, Capacidade: r.cap,
+                    Ocupacao_Pct: `${r.ocupacaoPct}%`, Mensalidade: r.mensal,
+                    Receita_Mensal_Estimada: r.receitaMensal, Status: r.status
+                  })));
+                }
+              };
+
+              // SE UM MAPA FOI SELECIONADO: ABRE NA PRÓPRIA PÁGINA DEDICADA (NUNCA MODAL EM FRENTE À PÁGINA)
+              if (activeReportModal) {
+                const currentMeta = REPORT_CATALOG.find(c => c.id === activeReportModal);
+                return (
+                  <div className="space-y-5">
+                    {/* BARRA DE NAVEGAÇÃO DA PÁGINA DO MAPA */}
+                    <div className="bg-white border border-zinc-200 p-4 shadow-xs rounded-xs flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setActiveReportModal(null)}
+                          className="bg-blue-900 hover:bg-blue-950 text-white px-4 py-2 text-xs font-black uppercase tracking-wider flex items-center gap-2 rounded-xs shadow-xs cursor-pointer transition-all"
+                        >
+                          <ArrowLeft size={14} /> Voltar aos Mapas
+                        </button>
                         <div>
-                          <h4 className="font-black uppercase text-xs text-zinc-900">{r.title}</h4>
-                          <p className="text-[10px] text-zinc-400 mt-1">{r.desc}</p>
+                          <h3 className="text-sm font-black text-blue-950 uppercase tracking-wider">{currentMeta?.title}</h3>
+                          <p className="text-[11px] text-zinc-500">{currentMeta?.desc}</p>
                         </div>
                       </div>
-                      <div className="flex justify-between items-center pt-2 border-t border-zinc-100">
-                        <span className="text-[9px] font-bold text-zinc-400 uppercase">A4 • PDF • EXCEL</span>
-                        <span className="text-[10px] font-black uppercase text-blue-900 group-hover:underline flex items-center gap-1">
-                          Abrir Mapa <ArrowRight size={12} />
-                        </span>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(activeReportModal === 'pauta_geral' || activeReportModal === 'inadimplencia' || activeReportModal === 'ficha_aluno' || activeReportModal === 'assiduidade') && (
+                          <div className="flex items-center gap-1.5 bg-zinc-50 px-2.5 py-1.5 border border-zinc-200 rounded-xs">
+                            <Filter size={13} className="text-blue-900" />
+                            <select value={reportTurmaFilter} onChange={e => setReportTurmaFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-800 focus:outline-none">
+                              <option value="Todas">Todas as Turmas</option>
+                              {turmas.map(t => <option key={t.id} value={t.nome}>{t.nome}</option>)}
+                            </select>
+                          </div>
+                        )}
+
+                        {activeReportModal === 'pauta_geral' && (
+                          <div className="flex items-center gap-1.5 bg-zinc-50 px-2.5 py-1.5 border border-zinc-200 rounded-xs">
+                            <select value={reportTrimestreFilter} onChange={e => setReportTrimestreFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-800 focus:outline-none">
+                              <option value="Todos">Todos Trimestres</option>
+                              <option value="1º Trimestre">1º Trimestre</option>
+                              <option value="2º Trimestre">2º Trimestre</option>
+                              <option value="3º Trimestre">3º Trimestre</option>
+                            </select>
+                          </div>
+                        )}
+
+                        {(activeReportModal === 'inadimplencia' || activeReportModal === 'assiduidade') && (
+                          <div className="flex items-center gap-1.5 bg-zinc-50 px-2.5 py-1.5 border border-zinc-200 rounded-xs">
+                            <select value={reportMesFilter} onChange={e => setReportMesFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-800 focus:outline-none">
+                              <option value="Todos">Todos os Meses</option>
+                              {MESES_LIST.map(m => <option key={m} value={m}>{m}</option>)}
+                            </select>
+                          </div>
+                        )}
+
+                        {activeReportModal === 'ficha_aluno' && (
+                          <div className="flex items-center gap-1.5 bg-zinc-50 px-2.5 py-1.5 border border-zinc-200 rounded-xs">
+                            <Users size={13} className="text-blue-900" />
+                            <select
+                              value={fichaAlunoAtual?.nome || ''}
+                              onChange={e => setSelectedReportAlunoNome(e.target.value)}
+                              className="bg-transparent text-xs font-bold text-zinc-800 focus:outline-none max-w-[220px]"
+                            >
+                              {alunosFiltradosFicha.map(a => (
+                                <option key={a.id} value={a.nome}>{a.nome} ({a.matricula})</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        <button type="button" onClick={() => window.print()} className="bg-blue-900 hover:bg-blue-950 text-white px-3.5 py-2 text-xs font-black uppercase flex items-center gap-1.5 rounded-xs cursor-pointer">
+                          <Printer size={14} /> Imprimir A4
+                        </button>
+                        <button type="button" onClick={exportCurrentReport} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-black uppercase flex items-center gap-1.5 rounded-xs cursor-pointer">
+                          <FileSpreadsheet size={14} /> Exportar Excel
+                        </button>
                       </div>
                     </div>
-                  ))}
+
+                    {/* ATALHOS RÁPIDOS PARA ALTERNAR ENTRE MAPAS NA PRÓPRIA PÁGINA */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                      {REPORT_CATALOG.map(cat => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setActiveReportModal(cat.id)}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-xs border whitespace-nowrap transition-all cursor-pointer ${
+                            activeReportModal === cat.id
+                              ? 'bg-blue-900 text-white border-blue-900 shadow-xs'
+                              : 'bg-white text-zinc-600 border-zinc-200 hover:border-blue-900 hover:text-blue-900'
+                          }`}
+                        >
+                          <cat.icon size={13} />
+                          {cat.title}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* CORPO DA PÁGINA DEDICADA DO MAPA */}
+                    <div className="bg-white border border-zinc-200 p-6 md:p-8 shadow-xs rounded-xs space-y-6 font-sans text-xs">
+                      {/* TIMBRE ESCOLAR */}
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b-2 border-blue-900 pb-4">
+                        <div>
+                          <h2 className="text-base font-black text-blue-950 uppercase">{escolaNome}</h2>
+                          <h3 className="text-xs font-bold text-zinc-600 uppercase">MINISTÉRIO DA EDUCAÇÃO • GESTÃO ESCOLAR</h3>
+                          <p className="text-[10px] text-zinc-500 font-mono mt-0.5">NIF: {escolaNif} • {escolaLocal}</p>
+                        </div>
+                        <div className="sm:text-right">
+                          <span className="text-[10px] font-black text-blue-900 uppercase block">{currentMeta?.title}</span>
+                          <span className="text-[10px] text-zinc-500 uppercase block mt-0.5">
+                            Filtros: Turma: {reportTurmaFilter} • Mês: {reportMesFilter}
+                          </span>
+                          <span className="font-mono font-bold text-zinc-900 text-xs mt-0.5 block">Emitido em: {new Date().toLocaleDateString('pt-AO')}</span>
+                        </div>
+                      </div>
+
+                      {/* 1. PAUTA GERAL TRIMESTRAL */}
+                      {activeReportModal === 'pauta_geral' && (
+                        <div className="space-y-5">
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            <div className="bg-blue-50/60 border border-blue-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-blue-900 uppercase">Total Avaliações</span>
+                              <p className="text-xl font-black text-blue-950 mt-1">{pautaRows.length}</p>
+                            </div>
+                            <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-emerald-800 uppercase">Aprovados (MT ≥ 10)</span>
+                              <p className="text-xl font-black text-emerald-700 mt-1">{pautaAprovados} <span className="text-xs font-bold">({pautaTaxaAprov}%)</span></p>
+                            </div>
+                            <div className="bg-rose-50/70 border border-rose-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-rose-800 uppercase">Em Recurso</span>
+                              <p className="text-xl font-black text-rose-700 mt-1">{pautaRecurso}</p>
+                            </div>
+                            <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-zinc-600 uppercase">Média Geral da Pauta</span>
+                              <p className="text-xl font-black text-blue-900 mt-1">{pautaMediaGeral} val.</p>
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs border-collapse">
+                              <thead>
+                                <tr className="bg-blue-900 text-white text-[10px] font-black uppercase tracking-wider">
+                                  <th className="p-2.5 text-center w-10">Nº</th>
+                                  <th className="p-2.5">Matrícula</th>
+                                  <th className="p-2.5">Aluno</th>
+                                  <th className="p-2.5">Turma</th>
+                                  <th className="p-2.5">Disciplina</th>
+                                  <th className="p-2.5">Trimestre</th>
+                                  <th className="p-2.5 text-center">MAC</th>
+                                  <th className="p-2.5 text-center">NPP</th>
+                                  <th className="p-2.5 text-center">NPT</th>
+                                  <th className="p-2.5 text-center">Média (MT)</th>
+                                  <th className="p-2.5 text-center">Situação</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-200 font-mono">
+                                {pautaRows.length === 0 ? (
+                                  <tr><td colSpan={11} className="p-8 text-center font-sans text-zinc-400 italic">Sem avaliações encontradas para os filtros seleccionados.</td></tr>
+                                ) : pautaRows.map((n, idx) => (
+                                  <tr key={n.id || idx} className="hover:bg-blue-50/30">
+                                    <td className="p-2.5 text-center text-zinc-500">{idx + 1}</td>
+                                    <td className="p-2.5 text-zinc-600">{n.matricula}</td>
+                                    <td className="p-2.5 font-sans font-bold text-zinc-900">{n.aluno_nome}</td>
+                                    <td className="p-2.5 font-sans text-zinc-700">{n.turma}</td>
+                                    <td className="p-2.5 font-sans text-zinc-700">{n.disciplina}</td>
+                                    <td className="p-2.5 font-sans text-zinc-500">{n.trimestre || '1º Trimestre'}</td>
+                                    <td className="p-2.5 text-center">{n.mac}</td>
+                                    <td className="p-2.5 text-center">{n.npp}</td>
+                                    <td className="p-2.5 text-center">{n.npt}</td>
+                                    <td className="p-2.5 text-center font-black text-blue-900">{n.mt}</td>
+                                    <td className="p-2.5 text-center font-sans font-bold">
+                                      <span className={`px-2 py-0.5 text-[10px] font-black rounded-xs ${n.mt >= 10 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}`}>
+                                        {n.situacao}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 2. INADIMPLÊNCIA */}
+                      {activeReportModal === 'inadimplencia' && (
+                        <div className="space-y-5">
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-zinc-600 uppercase">Registos Pendentes</span>
+                              <p className="text-xl font-black text-zinc-900 mt-1">{inadimplenciaRows.length}</p>
+                            </div>
+                            <div className="bg-blue-50/60 border border-blue-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-blue-900 uppercase">Valor Base em Aberto</span>
+                              <p className="text-xl font-black text-blue-950 mt-1">{fmtAOA(inadTotalBase)}</p>
+                            </div>
+                            <div className="bg-amber-50 border border-amber-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-amber-800 uppercase">Multas Acumuladas</span>
+                              <p className="text-xl font-black text-amber-700 mt-1">{fmtAOA(inadTotalMulta)}</p>
+                            </div>
+                            <div className="bg-rose-50 border border-rose-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-rose-800 uppercase">Total em Dívida</span>
+                              <p className="text-xl font-black text-rose-700 mt-1">{fmtAOA(inadTotalFinal)}</p>
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs border-collapse">
+                              <thead>
+                                <tr className="bg-blue-900 text-white text-[10px] font-black uppercase tracking-wider">
+                                  <th className="p-2.5 text-center w-10">Nº</th>
+                                  <th className="p-2.5">Aluno</th>
+                                  <th className="p-2.5">Turma</th>
+                                  <th className="p-2.5">Encarregado / Tel.</th>
+                                  <th className="p-2.5">Mês Ref.</th>
+                                  <th className="p-2.5 text-right">Valor Base</th>
+                                  <th className="p-2.5 text-right">Multa Atraso</th>
+                                  <th className="p-2.5 text-right">Desconto</th>
+                                  <th className="p-2.5 text-right">Total Devedor</th>
+                                  <th className="p-2.5 text-center">Estado</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-200">
+                                {inadimplenciaRows.length === 0 ? (
+                                  <tr><td colSpan={10} className="p-8 text-center text-zinc-400 italic">Nenhuma propina em atraso encontrada para os filtros aplicados.</td></tr>
+                                ) : inadimplenciaRows.map((p, idx) => (
+                                  <tr key={p.id || idx} className="hover:bg-rose-50/20">
+                                    <td className="p-2.5 text-center text-zinc-500 font-mono">{idx + 1}</td>
+                                    <td className="p-2.5 font-bold text-zinc-900">{p.aluno_nome}</td>
+                                    <td className="p-2.5 text-zinc-600">{p.turma}</td>
+                                    <td className="p-2.5 text-zinc-600">{p.encarregado} <span className="font-mono text-[10px] text-zinc-400 block">{p.encarregado_tel}</span></td>
+                                    <td className="p-2.5 text-zinc-700">{p.mes} / {p.ano_lectivo}</td>
+                                    <td className="p-2.5 text-right font-mono text-zinc-700">{fmtAOA(p.valorBase)}</td>
+                                    <td className="p-2.5 text-right font-mono text-red-600">+{fmtAOA(p.multa)}</td>
+                                    <td className="p-2.5 text-right font-mono text-emerald-700">-{fmtAOA(p.desconto)}</td>
+                                    <td className="p-2.5 text-right font-mono font-black text-red-700">{fmtAOA(p.valorFinal)}</td>
+                                    <td className="p-2.5 text-center">
+                                      <span className="px-2 py-0.5 text-[9px] font-black uppercase bg-red-100 text-red-800 rounded-xs">PENDENTE</span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                              <tfoot>
+                                <tr className="bg-zinc-100 font-black text-xs border-t-2 border-blue-900">
+                                  <td colSpan={5} className="p-2.5 text-blue-950 uppercase">TOTAIS CONSOLIDADOS</td>
+                                  <td className="p-2.5 text-right font-mono">{fmtAOA(inadTotalBase)}</td>
+                                  <td className="p-2.5 text-right font-mono text-red-600">+{fmtAOA(inadTotalMulta)}</td>
+                                  <td className="p-2.5 text-right font-mono text-emerald-700">-{fmtAOA(inadTotalDesconto)}</td>
+                                  <td className="p-2.5 text-right font-mono text-red-700">{fmtAOA(inadTotalFinal)}</td>
+                                  <td />
+                                </tr>
+                              </tfoot>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 3. FICHA BIOGRÁFICA DO ALUNO */}
+                      {activeReportModal === 'ficha_aluno' && (
+                        <div className="space-y-6">
+                          {!fichaAlunoAtual ? (
+                            <div className="p-8 text-center text-zinc-400 italic border border-zinc-200">Nenhum aluno encontrado para a turma selecionada.</div>
+                          ) : (
+                            <>
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-blue-50/40 border border-blue-200 p-5 rounded-xs">
+                                <div className="space-y-1.5">
+                                  <span className="text-[10px] font-black text-blue-900 uppercase tracking-wider">Identificação do Aluno</span>
+                                  <h4 className="text-base font-black text-blue-950 uppercase">{fichaAlunoAtual.nome}</h4>
+                                  <p className="text-xs text-zinc-700"><strong>Matrícula:</strong> <span className="font-mono text-blue-900">{fichaAlunoAtual.matricula}</span></p>
+                                  <p className="text-xs text-zinc-700"><strong>B.I. / NIF:</strong> <span className="font-mono">{fichaAlunoAtual.bi_numero || fichaAlunoAtual.nif || '—'}</span></p>
+                                  <p className="text-xs text-zinc-700"><strong>Nascimento:</strong> {fichaAlunoAtual.data_nascimento || '—'} • <strong>Grupo Sang.:</strong> {fichaAlunoAtual.grupo_sanguineo || '—'}</p>
+                                </div>
+                                <div className="space-y-1.5">
+                                  <span className="text-[10px] font-black text-blue-900 uppercase tracking-wider">Enquadramento Académico</span>
+                                  <p className="text-xs text-zinc-700"><strong>Classe / Turma:</strong> {fichaAlunoAtual.classe} • {fichaAlunoAtual.turma}</p>
+                                  <p className="text-xs text-zinc-700"><strong>Curso:</strong> {fichaAlunoAtual.curso || 'Ensino Geral'}</p>
+                                  <p className="text-xs text-zinc-700"><strong>Turno:</strong> {fichaAlunoAtual.turno || 'Manhã'} • <strong>Data Matrícula:</strong> {fichaAlunoAtual.data_matricula || '—'}</p>
+                                  <p className="text-xs text-zinc-700"><strong>Propina Mensal Base:</strong> <span className="font-bold text-blue-950">{fmtAOA(fichaAlunoAtual.valor_propina || 0)}</span></p>
+                                </div>
+                                <div className="space-y-1.5">
+                                  <span className="text-[10px] font-black text-blue-900 uppercase tracking-wider">Encarregado de Educação & Saúde</span>
+                                  <p className="text-xs text-zinc-700"><strong>Encarregado:</strong> {fichaAlunoAtual.encarregado || '—'}</p>
+                                  <p className="text-xs text-zinc-700"><strong>Telefone:</strong> <span className="font-mono">{fichaAlunoAtual.encarregado_tel || '—'}</span> • <strong>NIF:</strong> <span className="font-mono">{fichaAlunoAtual.encarregado_nif || '—'}</span></p>
+                                  <p className="text-xs text-zinc-700"><strong>Profissão:</strong> {fichaAlunoAtual.encarregado_profissao || '—'}</p>
+                                  <p className="text-xs text-zinc-700"><strong>Registo Médico:</strong> {fichaAlunoAtual.historico_medico || 'Sem observações'}</p>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                <div className="bg-white border border-zinc-200 p-3 rounded-xs">
+                                  <span className="text-[10px] font-black text-zinc-500 uppercase">Média Académica</span>
+                                  <p className="text-xl font-black text-blue-900 mt-1">{fichaMedia} val.</p>
+                                </div>
+                                <div className="bg-white border border-zinc-200 p-3 rounded-xs">
+                                  <span className="text-[10px] font-black text-zinc-500 uppercase">Disciplinas Avaliadas</span>
+                                  <p className="text-xl font-black text-zinc-900 mt-1">{fichaNotas.length}</p>
+                                </div>
+                                <div className="bg-emerald-50/60 border border-emerald-200 p-3 rounded-xs">
+                                  <span className="text-[10px] font-black text-emerald-800 uppercase">Total Propinas Pagas</span>
+                                  <p className="text-xl font-black text-emerald-700 mt-1">{fmtAOA(fichaTotalPago)}</p>
+                                </div>
+                                <div className="bg-rose-50/60 border border-rose-200 p-3 rounded-xs">
+                                  <span className="text-[10px] font-black text-rose-800 uppercase">Dívida em Aberto</span>
+                                  <p className="text-xl font-black text-rose-700 mt-1">{fmtAOA(fichaTotalDivida)}</p>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <div className="space-y-2">
+                                  <h4 className="text-xs font-black text-blue-950 uppercase border-b border-zinc-200 pb-1">Histórico de Avaliações ({fichaNotas.length})</h4>
+                                  <table className="w-full text-left text-xs border-collapse">
+                                    <thead>
+                                      <tr className="bg-zinc-100 text-[10px] font-black text-zinc-600 uppercase">
+                                        <th className="p-2">Disciplina</th>
+                                        <th className="p-2">Trim.</th>
+                                        <th className="p-2 text-center">MAC</th>
+                                        <th className="p-2 text-center">NPP</th>
+                                        <th className="p-2 text-center">NPT</th>
+                                        <th className="p-2 text-center">MT</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-zinc-200 font-mono">
+                                      {fichaNotas.length === 0 ? (
+                                        <tr><td colSpan={6} className="p-4 text-center font-sans text-zinc-400 italic">Sem notas registadas.</td></tr>
+                                      ) : fichaNotas.map((n, i) => (
+                                        <tr key={n.id || i}>
+                                          <td className="p-2 font-sans font-bold text-zinc-800">{n.disciplina}</td>
+                                          <td className="p-2 font-sans text-zinc-500">{n.trimestre}</td>
+                                          <td className="p-2 text-center">{n.mac}</td>
+                                          <td className="p-2 text-center">{n.npp}</td>
+                                          <td className="p-2 text-center">{n.npt}</td>
+                                          <td className="p-2 text-center font-black text-blue-900">{n.mt}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+
+                                <div className="space-y-2">
+                                  <h4 className="text-xs font-black text-blue-950 uppercase border-b border-zinc-200 pb-1">Propinas & Assiduidade</h4>
+                                  <table className="w-full text-left text-xs border-collapse">
+                                    <thead>
+                                      <tr className="bg-zinc-100 text-[10px] font-black text-zinc-600 uppercase">
+                                        <th className="p-2">Mês</th>
+                                        <th className="p-2 text-right">Valor</th>
+                                        <th className="p-2 text-center">Estado</th>
+                                        <th className="p-2">Recibo / Data</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-zinc-200">
+                                      {fichaPropinas.length === 0 ? (
+                                        <tr><td colSpan={4} className="p-4 text-center text-zinc-400 italic">Sem movimentos financeiros.</td></tr>
+                                      ) : fichaPropinas.map((pr, i) => (
+                                        <tr key={pr.id || i}>
+                                          <td className="p-2 font-bold text-zinc-800">{pr.mes} / {pr.ano_lectivo}</td>
+                                          <td className="p-2 text-right font-mono font-bold">{fmtAOA(pr.valor_final || pr.valor_base || 0)}</td>
+                                          <td className="p-2 text-center">
+                                            <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${pr.status === 'pago' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}`}>
+                                              {pr.status === 'pago' ? 'PAGO' : 'PENDENTE'}
+                                            </span>
+                                          </td>
+                                          <td className="p-2 font-mono text-zinc-500">{pr.recibo_n || '—'}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                  {fichaDisciplina.length > 0 && (
+                                    <div className="pt-2 space-y-1">
+                                      <span className="text-[10px] font-black text-zinc-500 uppercase block">Registos Disciplinares ({fichaDisciplina.length}):</span>
+                                      {fichaDisciplina.map((dc, i) => (
+                                        <div key={dc.id || i} className="text-[11px] bg-zinc-50 border border-zinc-200 px-2.5 py-1.5 rounded-xs flex justify-between gap-2">
+                                          <span><strong>{dc.tipo_registo}:</strong> {dc.descricao}</span>
+                                          <span className="font-mono text-zinc-400 shrink-0">{dc.data_ocorrencia}</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {/* 4. CORPO DOCENTE */}
+                      {activeReportModal === 'corpo_docente' && (
+                        <div className="space-y-5">
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            <div className="bg-blue-50/60 border border-blue-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-blue-900 uppercase">Total Docentes</span>
+                              <p className="text-xl font-black text-blue-950 mt-1">{docentesRows.length}</p>
+                            </div>
+                            <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-zinc-600 uppercase">Carga Horária Total</span>
+                              <p className="text-xl font-black text-zinc-900 mt-1">{docenteTotalCarga}h / sem.</p>
+                            </div>
+                            <div className="bg-amber-50 border border-amber-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-amber-800 uppercase">Média Salarial</span>
+                              <p className="text-xl font-black text-amber-900 mt-1">{fmtAOA(docenteMediaSalario)}</p>
+                            </div>
+                            <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-emerald-800 uppercase">Folha Salarial Mensal</span>
+                              <p className="text-xl font-black text-emerald-700 mt-1">{fmtAOA(docenteTotalSalario)}</p>
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs border-collapse">
+                              <thead>
+                                <tr className="bg-blue-900 text-white text-[10px] font-black uppercase tracking-wider">
+                                  <th className="p-2.5 text-center w-10">Nº</th>
+                                  <th className="p-2.5">Docente</th>
+                                  <th className="p-2.5">NIF / B.I.</th>
+                                  <th className="p-2.5">Disciplina</th>
+                                  <th className="p-2.5">Grau Académico</th>
+                                  <th className="p-2.5">Contrato</th>
+                                  <th className="p-2.5 text-center">Carga Horária</th>
+                                  <th className="p-2.5">Contacto</th>
+                                  <th className="p-2.5 text-right">Salário Base</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-200">
+                                {docentesRows.length === 0 ? (
+                                  <tr><td colSpan={9} className="p-8 text-center text-zinc-400 italic">Nenhum docente registado.</td></tr>
+                                ) : docentesRows.map((p, idx) => (
+                                  <tr key={p.id || idx} className="hover:bg-amber-50/20">
+                                    <td className="p-2.5 text-center text-zinc-500 font-mono">{idx + 1}</td>
+                                    <td className="p-2.5 font-bold text-zinc-900">{p.nome}</td>
+                                    <td className="p-2.5 font-mono text-zinc-500">{p.nif || p.bi_numero || '—'}</td>
+                                    <td className="p-2.5 font-semibold text-blue-900">{p.disciplina}</td>
+                                    <td className="p-2.5 text-zinc-700">{p.grau_academico}</td>
+                                    <td className="p-2.5 text-zinc-600">{p.contrato || 'Efetivo'}</td>
+                                    <td className="p-2.5 text-center font-mono">{p.cargaNum}h</td>
+                                    <td className="p-2.5 text-zinc-600">{p.telefone || '—'} <span className="text-[10px] text-zinc-400 block">{p.email || ''}</span></td>
+                                    <td className="p-2.5 text-right font-mono font-bold text-zinc-900">{fmtAOA(p.salarioNum)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                              <tfoot>
+                                <tr className="bg-zinc-100 font-black text-xs border-t-2 border-blue-900">
+                                  <td colSpan={6} className="p-2.5 text-blue-950 uppercase">TOTAIS DO CORPO DOCENTE ({docentesRows.length})</td>
+                                  <td className="p-2.5 text-center font-mono">{docenteTotalCarga}h</td>
+                                  <td />
+                                  <td className="p-2.5 text-right font-mono text-blue-950">{fmtAOA(docenteTotalSalario)}</td>
+                                </tr>
+                              </tfoot>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 5. ASSIDUIDADE & DISCIPLINA */}
+                      {activeReportModal === 'assiduidade' && (
+                        <div className="space-y-5">
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-zinc-600 uppercase">Total Registos</span>
+                              <p className="text-xl font-black text-zinc-900 mt-1">{assiduidadeRows.length}</p>
+                            </div>
+                            <div className="bg-amber-50 border border-amber-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-amber-800 uppercase">Faltas Registadas</span>
+                              <p className="text-xl font-black text-amber-800 mt-1">{totalFaltas} <span className="text-xs font-bold">({faltasJustificadas} just.)</span></p>
+                            </div>
+                            <div className="bg-rose-50 border border-rose-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-rose-800 uppercase">Advertências / Sanções</span>
+                              <p className="text-xl font-black text-rose-700 mt-1">{totalAdvertencias}</p>
+                            </div>
+                            <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-emerald-800 uppercase">Elogios & Mérito</span>
+                              <p className="text-xl font-black text-emerald-700 mt-1">{totalElogios}</p>
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs border-collapse">
+                              <thead>
+                                <tr className="bg-blue-900 text-white text-[10px] font-black uppercase tracking-wider">
+                                  <th className="p-2.5 text-center w-10">Nº</th>
+                                  <th className="p-2.5">Data</th>
+                                  <th className="p-2.5">Aluno</th>
+                                  <th className="p-2.5">Turma</th>
+                                  <th className="p-2.5">Tipo</th>
+                                  <th className="p-2.5">Descrição da Ocorrência</th>
+                                  <th className="p-2.5 text-center">Justificada</th>
+                                  <th className="p-2.5">Medidas Tomadas</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-200">
+                                {assiduidadeRows.length === 0 ? (
+                                  <tr><td colSpan={8} className="p-8 text-center text-zinc-400 italic">Nenhum registo de assiduidade/disciplina encontrado para os filtros selecionados.</td></tr>
+                                ) : assiduidadeRows.map((dc, idx) => (
+                                  <tr key={dc.id || idx} className="hover:bg-amber-50/20">
+                                    <td className="p-2.5 text-center font-mono text-zinc-500">{idx + 1}</td>
+                                    <td className="p-2.5 font-mono text-zinc-600">{dc.data_ocorrencia}</td>
+                                    <td className="p-2.5 font-bold text-zinc-900">{dc.aluno_nome}</td>
+                                    <td className="p-2.5 text-zinc-600">{dc.turmaReal}</td>
+                                    <td className="p-2.5">
+                                      <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${
+                                        dc.tipo_registo === 'Elogio' ? 'bg-emerald-100 text-emerald-800' :
+                                        dc.tipo_registo === 'Falta' ? 'bg-amber-100 text-amber-800' :
+                                        'bg-red-100 text-red-800'
+                                      }`}>{dc.tipo_registo}</span>
+                                    </td>
+                                    <td className="p-2.5 text-zinc-700">{dc.descricao}</td>
+                                    <td className="p-2.5 text-center font-bold">{dc.justificada ? 'Sim' : 'Não'}</td>
+                                    <td className="p-2.5 text-zinc-600">{dc.medidas_tomadas || '—'}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 6. TRANSPORTE ESCOLAR */}
+                      {activeReportModal === 'transporte' && (
+                        <div className="space-y-5">
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            <div className="bg-blue-50/60 border border-blue-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-blue-900 uppercase">Rotas Activas</span>
+                              <p className="text-xl font-black text-blue-950 mt-1">{transporteRows.length}</p>
+                            </div>
+                            <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-zinc-600 uppercase">Inscritos / Capacidade</span>
+                              <p className="text-xl font-black text-zinc-900 mt-1">{transpInsTotal} / {transpCapTotal}</p>
+                            </div>
+                            <div className="bg-indigo-50 border border-indigo-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-indigo-800 uppercase">Ocupação Média</span>
+                              <p className="text-xl font-black text-indigo-900 mt-1">{transpOcupMedia}%</p>
+                            </div>
+                            <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-emerald-800 uppercase">Receita Mensal Estimada</span>
+                              <p className="text-xl font-black text-emerald-700 mt-1">{fmtAOA(transpReceitaTotal)}</p>
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs border-collapse">
+                              <thead>
+                                <tr className="bg-blue-900 text-white text-[10px] font-black uppercase tracking-wider">
+                                  <th className="p-2.5 text-center w-10">Nº</th>
+                                  <th className="p-2.5">Rota / Percurso</th>
+                                  <th className="p-2.5">Motorista & Tel.</th>
+                                  <th className="p-2.5">Viatura</th>
+                                  <th className="p-2.5 text-center">Inscritos / Cap.</th>
+                                  <th className="p-2.5 text-center">Ocupação</th>
+                                  <th className="p-2.5 text-right">Mensalidade</th>
+                                  <th className="p-2.5 text-right">Receita Mensal</th>
+                                  <th className="p-2.5 text-center">Estado</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-200">
+                                {transporteRows.length === 0 ? (
+                                  <tr><td colSpan={9} className="p-8 text-center text-zinc-400 italic">Nenhuma rota de transporte registada.</td></tr>
+                                ) : transporteRows.map((r, idx) => (
+                                  <tr key={r.id || idx} className="hover:bg-blue-50/20">
+                                    <td className="p-2.5 text-center font-mono text-zinc-500">{idx + 1}</td>
+                                    <td className="p-2.5 font-bold text-blue-950">{r.nome}</td>
+                                    <td className="p-2.5 text-zinc-700">{r.motorista} <span className="font-mono text-[10px] text-zinc-400 block">{r.telefone}</span></td>
+                                    <td className="p-2.5 text-zinc-700">{r.viatura}</td>
+                                    <td className="p-2.5 text-center font-mono font-bold">{r.ins} / {r.cap} <span className="text-[10px] text-zinc-400">({r.vagasLivres} livres)</span></td>
+                                    <td className="p-2.5 text-center font-mono font-bold text-blue-900">{r.ocupacaoPct}%</td>
+                                    <td className="p-2.5 text-right font-mono">{fmtAOA(r.mensal)}</td>
+                                    <td className="p-2.5 text-right font-mono font-bold text-emerald-700">{fmtAOA(r.receitaMensal)}</td>
+                                    <td className="p-2.5 text-center">
+                                      <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${r.status === 'Em Rota' ? 'bg-blue-100 text-blue-900' : 'bg-zinc-100 text-zinc-600'}`}>{r.status}</span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                              <tfoot>
+                                <tr className="bg-zinc-100 font-black text-xs border-t-2 border-blue-900">
+                                  <td colSpan={4} className="p-2.5 text-blue-950 uppercase">TOTAIS DO TRANSPORTE ESCOLAR</td>
+                                  <td className="p-2.5 text-center font-mono">{transpInsTotal} / {transpCapTotal}</td>
+                                  <td className="p-2.5 text-center font-mono">{transpOcupMedia}%</td>
+                                  <td />
+                                  <td className="p-2.5 text-right font-mono text-emerald-700">{fmtAOA(transpReceitaTotal)}</td>
+                                  <td />
+                                </tr>
+                              </tfoot>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              // GRELA PRINCIPAL DE CARTÕES (SEM MODAL OVERLAY)
+              return (
+                <div className="bg-white border border-zinc-200 p-6 shadow-xs rounded-xs space-y-6">
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-zinc-200 pb-4">
+                    <div>
+                      <h3 className="text-sm font-black text-zinc-900 uppercase tracking-wider">Centro de Relatórios & Mapas de Controlo</h3>
+                      <p className="text-[10px] text-zinc-500">Selecione o mapa pretendido para abrir na respectiva página com filtros, cálculos e exportação</p>
+                    </div>
+
+                    {/* FILTROS DO PAINEL DE RELATÓRIOS */}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-1.5 bg-zinc-50 p-1 border border-zinc-200 rounded-xs">
+                        <Filter size={13} className="text-zinc-400 ml-1" />
+                        <select value={reportTurmaFilter} onChange={e => setReportTurmaFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-700 focus:outline-none">
+                          <option value="Todas">Todas as Turmas</option>
+                          {turmas.map(t => <option key={t.id} value={t.nome}>{t.nome}</option>)}
+                        </select>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 bg-zinc-50 p-1 border border-zinc-200 rounded-xs">
+                        <select value={reportMesFilter} onChange={e => setReportMesFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-700 focus:outline-none">
+                          <option value="Todos">Todos os Meses</option>
+                          {MESES_LIST.map(m => <option key={m} value={m}>{m}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {REPORT_CATALOG.map((r) => (
+                      <div key={r.id} onClick={() => setActiveReportModal(r.id)} className={`p-5 border ${r.color} hover:shadow-md cursor-pointer transition-all bg-white flex flex-col justify-between min-h-[9.5rem] group rounded-xs`}>
+                        <div className="flex items-start gap-3">
+                          <div className="w-10 h-10 bg-zinc-100 group-hover:bg-blue-900 group-hover:text-white flex items-center justify-center transition-colors rounded-xs shrink-0">
+                            <r.icon size={18} />
+                          </div>
+                          <div>
+                            <h4 className="font-black uppercase text-xs text-zinc-900">{r.title}</h4>
+                            <p className="text-[11px] text-zinc-500 mt-1 leading-snug">{r.desc}</p>
+                          </div>
+                        </div>
+                        <div className="flex justify-between items-center pt-2 border-t border-zinc-100 mt-3">
+                          <span className="text-[9px] font-bold text-zinc-400 uppercase">A4 • PDF • EXCEL</span>
+                          <span className="text-[10px] font-black uppercase text-blue-900 group-hover:underline flex items-center gap-1">
+                            Abrir Página <ArrowRight size={12} />
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </motion.div>
         </AnimatePresence>
       </div>
-
-      {/* ─────────────────────────────────────────────────────────────────── */}
-      {/* MODAL DE VISUALIZAÇÃO INTERATIVA DE RELATÓRIOS E MAPAS */}
-      {/* ─────────────────────────────────────────────────────────────────── */}
-      {activeReportModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="bg-white w-full max-w-4xl shadow-2xl border border-zinc-200 my-6 rounded-xs">
-            
-            {/* CABEÇALHO DO MODAL DE RELATÓRIO */}
-            <div className="flex justify-between items-center px-6 py-4 border-b border-zinc-200 bg-blue-900 text-white">
-              <h3 className="text-sm font-black uppercase tracking-wider flex items-center gap-2">
-                <Printer size={16} /> Mapa de Relatório: {
-                  activeReportModal === 'pauta_geral' ? 'Pauta Geral Trimestral' :
-                  activeReportModal === 'inadimplencia' ? 'Relatório de Inadimplência' :
-                  activeReportModal === 'ficha_aluno' ? 'Ficha Biográfica do Aluno' :
-                  activeReportModal === 'corpo_docente' ? 'Mapa de Corpo Docente' :
-                  activeReportModal === 'assiduidade' ? 'Mapa de Assiduidade & Disciplina' :
-                  'Mapa de Transporte Escolar'
-                }
-              </h3>
-              <div className="flex items-center gap-2">
-                <button onClick={() => window.print()} className="bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 text-xs font-black uppercase flex items-center gap-1.5 rounded-xs">
-                  <Printer size={14} /> Imprimir A4
-                </button>
-                <button onClick={() => {
-                  const dataToExport = 
-                    activeReportModal === 'pauta_geral' ? notas :
-                    activeReportModal === 'inadimplencia' ? propinas.filter(p => p.status !== 'pago') :
-                    activeReportModal === 'corpo_docente' ? professores :
-                    alunos;
-                  handleExportCSV(activeReportModal, dataToExport);
-                }} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-black uppercase flex items-center gap-1.5 rounded-xs">
-                  <FileSpreadsheet size={14} /> Exportar Excel
-                </button>
-                <button onClick={() => setActiveReportModal(null)} className="text-white/70 hover:text-white p-1">
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-
-            {/* CORPO DO RELATÓRIO FORMATADO A4 */}
-            <div className="p-8 space-y-6 max-h-[75vh] overflow-y-auto font-sans text-xs bg-white">
-              
-              {/* TIMBRE ESCOLAR */}
-              <div className="flex justify-between items-start border-b-2 border-blue-900 pb-4">
-                <div>
-                  <h2 className="text-base font-black text-blue-950 uppercase">REPÚBLICA DE ANGOLA</h2>
-                  <h3 className="text-xs font-bold text-zinc-700 uppercase">MINISTÉRIO DA EDUCAÇÃO • COMPLEXO ESCOLAR ERP</h3>
-                  <p className="text-[10px] text-zinc-400 font-mono mt-0.5">NIF: 5417009822 • Luanda, Angola</p>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] font-black text-zinc-500 uppercase block">Data de Emissão</span>
-                  <span className="font-mono font-bold text-zinc-900 text-xs">{new Date().toLocaleDateString('pt-AO')}</span>
-                </div>
-              </div>
-
-              {/* CONTEÚDO ESPECÍFICO DE CADA RELATÓRIO */}
-              {activeReportModal === 'pauta_geral' && (
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <h3 className="text-sm font-black text-zinc-900 uppercase">PAUTA GERAL TRIMESTRAL DE AVALIAÇÃO</h3>
-                    <span className="text-xs font-bold text-blue-900 bg-blue-50 px-2 py-1 rounded-xs">1º Trimestre - Ano 2026</span>
-                  </div>
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-zinc-100 font-black text-zinc-600 border-b border-zinc-300">
-                        <th className="p-2">Aluno</th>
-                        <th className="p-2">Disciplina</th>
-                        <th className="p-2 text-center">MAC</th>
-                        <th className="p-2 text-center">NPP</th>
-                        <th className="p-2 text-center">NPT</th>
-                        <th className="p-2 text-center font-black">Média (MT)</th>
-                        <th className="p-2 text-center">Conceito Final</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-200 font-mono">
-                      {notas.map(n => (
-                        <tr key={n.id}>
-                          <td className="p-2 font-sans font-bold text-zinc-900">{n.aluno_nome}</td>
-                          <td className="p-2 font-sans text-zinc-700">{n.disciplina}</td>
-                          <td className="p-2 text-center">{n.mac}</td>
-                          <td className="p-2 text-center">{n.npp}</td>
-                          <td className="p-2 text-center">{n.npt}</td>
-                          <td className="p-2 text-center font-black text-blue-900">{n.mt}</td>
-                          <td className="p-2 text-center font-sans font-bold">
-                            <span className={n.mt >= 10 ? 'text-emerald-700' : 'text-red-600'}>
-                              {n.mt >= 10 ? 'APROVADO' : 'RECURSO'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {activeReportModal === 'inadimplencia' && (
-                <div className="space-y-4">
-                  <h3 className="text-sm font-black text-red-800 uppercase border-b border-zinc-200 pb-1">MAPA DE ALUNOS INADIMPLENTES & MULTAS ACUMULADAS</h3>
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-zinc-100 font-black text-zinc-600 border-b border-zinc-300">
-                        <th className="p-2">Aluno</th>
-                        <th className="p-2">Mês Ref.</th>
-                        <th className="p-2">Valor Base</th>
-                        <th className="p-2">Multa Atraso</th>
-                        <th className="p-2 font-black">Total Devedor</th>
-                        <th className="p-2 text-center">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-200">
-                      {propinas.filter(p => p.status !== 'pago').map(p => (
-                        <tr key={p.id}>
-                          <td className="p-2 font-bold text-zinc-900">{p.aluno_nome}</td>
-                          <td className="p-2 text-zinc-700">{p.mes} / {p.ano_lectivo}</td>
-                          <td className="p-2 text-zinc-600">{fmtAOA(p.valor_base)}</td>
-                          <td className="p-2 text-red-600 font-mono">+{fmtAOA(p.multa || 0)}</td>
-                          <td className="p-2 font-black text-red-700 text-sm">{fmtAOA(p.valor_final)}</td>
-                          <td className="p-2 text-center">
-                            <span className="px-2 py-0.5 text-[9px] font-black uppercase bg-red-100 text-red-800 rounded-xs">PENDENTE</span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {activeReportModal === 'corpo_docente' && (
-                <div className="space-y-4">
-                  <h3 className="text-sm font-black text-amber-900 uppercase border-b border-zinc-200 pb-1">MAPA DE CORPO DOCENTE & CARGA HORÁRIA</h3>
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-zinc-100 font-black text-zinc-600 border-b border-zinc-300">
-                        <th className="p-2">Docente</th>
-                        <th className="p-2">NIF</th>
-                        <th className="p-2">Disciplina</th>
-                        <th className="p-2">Grau Académico</th>
-                        <th className="p-2 text-right">Salário Base</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-200">
-                      {professores.map(p => (
-                        <tr key={p.id}>
-                          <td className="p-2 font-bold text-zinc-900">{p.nome}</td>
-                          <td className="p-2 font-mono text-zinc-500">{p.nif || '—'}</td>
-                          <td className="p-2 font-semibold text-amber-900">{p.disciplina}</td>
-                          <td className="p-2 text-zinc-700">{p.grau_academico}</td>
-                          <td className="p-2 text-right font-bold text-zinc-900">{fmtAOA(p.salario || 0)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-
-            {/* RODAPÉ DO MODAL */}
-            <div className="flex justify-end gap-3 px-6 py-4 border-t border-zinc-100 bg-zinc-50">
-              <button onClick={() => setActiveReportModal(null)} className="bg-zinc-200 text-zinc-700 px-4 py-2 text-xs font-bold uppercase rounded-xs">Fechar</button>
-            </div>
-          </motion.div>
-        </div>
-      )}
 
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* MODAL CARTÃO DE ESTUDANTE COM QR CODE */}

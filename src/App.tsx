@@ -506,18 +506,22 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   const [activeTab, setActiveTab] = useState<'finance' | 'invoices' | 'stock' | 'employees'>('finance');
   useEffect(() => {
     const handleNavPurchases = () => {
-      setActiveTab('finance' as any); // navega para compras via hash/redirect
+      setActiveTab('finance' as any);
     };
     window.addEventListener('navigate_to_purchases', handleNavPurchases);
     return () => window.removeEventListener('navigate_to_purchases', handleNavPurchases);
   }, []);
+
   const [staffSearch, setStaffSearch] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [startDateFilter, setStartDateFilter] = useState<string>('');
+  const [endDateFilter, setEndDateFilter] = useState<string>('');
   const [movingEmployee, setMovingEmployee] = useState<Employee | null>(null);
 
-  const siteEmployees = (employees ?? []).filter(emp => emp.local_trabalho_id?.toString() === workSite.id?.toString());
+  const siteEmployees = (employees ?? []).filter(emp => String(emp.local_trabalho_id || '') === String(workSite.id || ''));
   const filteredSiteEmployees = siteEmployees.filter(emp => 
-    emp.name.toLowerCase().includes(staffSearch.toLowerCase()) || 
-    emp.role.toLowerCase().includes(staffSearch.toLowerCase()) ||
+    (emp.name || '').toLowerCase().includes(staffSearch.toLowerCase()) || 
+    (emp.role || '').toLowerCase().includes(staffSearch.toLowerCase()) ||
     String(emp.id).includes(staffSearch)
   );
 
@@ -529,81 +533,149 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
         .eq('id', employeeId);
 
       if (error) throw error;
-      alert('Colaborador transferido com sucesso!');
+      toast.success('Colaborador transferido com sucesso!');
       setMovingEmployee(null);
       if (onRefreshEmployees) onRefreshEmployees();
     } catch (err) {
       console.error('Error moving employee:', err);
-      alert('Erro ao transferir colaborador.');
+      toast.error('Erro ao transferir colaborador.');
     }
   };
 
-  const handlePrintEmployeeList = () => {
-    window.print();
+  // Helpers de data e correspondência segura ao Local de Trabalho
+  const toIsoDate = (raw: any): string => {
+    if (!raw) return '';
+    const str = String(raw).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+    const parsed = new Date(str);
+    return isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
   };
 
-  const handleDownloadEmployeePDF = () => {
-    const doc = new jsPDF('p', 'mm', 'a4');
-    doc.setFontSize(16);
-    doc.text(`Lista de Colaboradores - ${workSite?.title || 'Todos'}`, 14, 20);
-    doc.setFontSize(10);
-    
-    let y = 30;
-    doc.text('Nome', 14, y);
-    doc.text('Cargo', 80, y);
-    doc.text('Contacto', 140, y);
-    doc.text('Estado', 180, y);
-    y += 10;
-    
-    filteredSiteEmployees.forEach(emp => {
-      if (y > 270) {
-        doc.addPage();
-        y = 20;
-      }
-      doc.text(emp.name.substring(0, 30), 14, y);
-      doc.text((emp.role || '---').substring(0, 25), 80, y);
-      doc.text(emp.phone || emp.email || '---', 140, y);
-      doc.text(emp.status === 'active' ? 'Presente' : 'Ausente', 180, y);
-      y += 8;
-    });
-
-    doc.save(`colaboradores_${(workSite?.title || 'lista').replace(/ /g, '_')}.pdf`);
+  const inDateRange = (rawDate: any): boolean => {
+    if (!startDateFilter && !endDateFilter) return true;
+    const d = toIsoDate(rawDate);
+    if (!d) return false;
+    if (startDateFilter && d < startDateFilter) return false;
+    if (endDateFilter && d > endDateFilter) return false;
+    return true;
   };
-  
-  // Show all certified issued documents for the company in the work site view
-  // (documentos_emitidos does not have a work_site_id column, so we show all certified docs)
-  const siteInvoices = (invoices ?? []).filter(inv => inv.is_certified === true || (inv as any).estado_documento === 'CERTIFICADO' || (inv as any).estado === 'ATIVO' || (inv as any).estado_documento === 'ativo');
-  const totalInvoiced = (siteInvoices ?? []).reduce((sum, inv) => sum + (inv.contravalor || inv.total || 0), 0);
-  const totalPaid = (siteInvoices ?? []).filter(inv => inv.status === 'paid' || (inv.estado_documento as string) === 'pago' || (inv.estado_documento as string) === 'ativo' || inv.payment_status === 'paid').reduce((sum, inv) => sum + (inv.contravalor || inv.total || 0), 0);
-  const totalPending = totalInvoiced - totalPaid;
-  const totalVoided = (siteInvoices ?? []).filter(inv => inv.status === 'anulado' || (inv.estado_documento as string) === 'anulado').reduce((sum, inv) => sum + (inv.contravalor || inv.total || 0), 0);
-  
-  // Calculate specific site costs based on invoices related to the site (purchases or direct expenses)
-  const siteMovements = (movements ?? []).filter(m => m.work_site_id?.toString() === workSite.id?.toString());
-  
-  // Combine movements with sales (all invoices related to site) for a full financial view
+
+  const formatDisplayDate = (raw: any): string => {
+    const iso = toIsoDate(raw);
+    if (!iso) return '—';
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  };
+
+  const wsIdStr = String(workSite.id || '');
+  const wsNameNorm = String(workSite.title || workSite.name || '').trim().toLowerCase();
+  const wsClientIdStr = workSite.client_id ? String(workSite.client_id) : '';
+
+  const hasAnyTaggedDocs = (invoices ?? []).some(inv => Boolean((inv as any).work_site_id || (inv as any).local_trabalho_id || (inv as any).work_site_title || (inv as any).local_trabalho));
+
+  const siteAllInvoices = (invoices ?? []).filter(inv => {
+    const isCertOrActive = inv.is_certified === true || ['CERTIFICADO', 'ATIVO', 'ANULADO', 'PAGO'].includes(String((inv as any).estado_documento || (inv as any).estado || '').toUpperCase());
+    if (!isCertOrActive) return false;
+
+    const invWsId = String((inv as any).work_site_id || (inv as any).local_trabalho_id || (inv as any).detalhes?.work_site_id || '');
+    const invWsName = String((inv as any).work_site_title || (inv as any).local_trabalho || '').trim().toLowerCase();
+    const invClientId = String((inv as any).cliente_id || (inv as any).client_id || '');
+
+    if (invWsId) return invWsId === wsIdStr;
+    if (invWsName && wsNameNorm) return invWsName === wsNameNorm;
+    if (wsClientIdStr && invClientId) return invClientId === wsClientIdStr;
+    return !hasAnyTaggedDocs && !wsClientIdStr;
+  }).filter(inv => inDateRange((inv as any).data_emissao || inv.date || (inv as any).created_at));
+
+  const isDocVoided = (inv: any) => {
+    const st = String(inv.status || '').toLowerCase();
+    const ed = String(inv.estado_documento || inv.estado || '').toUpperCase();
+    return st === 'anulado' || ed === 'ANULADO';
+  };
+
+  const getDocTypeCode = (inv: any) => String(inv.tipo_documento || inv.document_type || '').toUpperCase();
+  const getDocVal = (inv: any) => Number(inv.contravalor ?? inv.counter_value ?? inv.total ?? 0);
+
+  const isFinancialSaleDoc = (inv: any) => {
+    const t = getDocTypeCode(inv);
+    return !t.includes('PROFORMA') && t !== 'PP' && !t.includes('ORÇAMENTO') && !t.includes('ORCAMENTO') && t !== 'OR' && t !== 'DRAFT';
+  };
+
+  const validSalesInvoices = siteAllInvoices.filter(inv => !isDocVoided(inv) && isFinancialSaleDoc(inv));
+  const voidedInvoices = siteAllInvoices.filter(inv => isDocVoided(inv));
+
+  // Facturado: soma das faturas válidas (excluindo RC para não duplicar FT; NC deduz)
+  const totalInvoiced = validSalesInvoices.reduce((sum, inv) => {
+    const t = getDocTypeCode(inv);
+    if (t === 'RC' || t.includes('RECIBO')) {
+      if (t.includes('FATURA')) return sum + getDocVal(inv); // FR conta
+      return sum;
+    }
+    if (t === 'NC' || t.includes('CRÉDITO') || t.includes('CREDITO')) {
+      return sum - getDocVal(inv);
+    }
+    return sum + getDocVal(inv);
+  }, 0);
+
+  // Pago real: FR, FS, RC ou FT liquidada
+  const totalPaid = validSalesInvoices.reduce((sum, inv) => {
+    const t = getDocTypeCode(inv);
+    const isImmediate = t === 'FR' || t.includes('FATURA RECIBO') || t.includes('FATURA-RECIBO') || t === 'FS' || t === 'RC' || (t.includes('RECIBO') && !t.includes('COMPRA'));
+    const isMarkedPaid = inv.status === 'paid' || inv.payment_status === 'paid' || String((inv as any).estado_documento || '').toLowerCase() === 'pago';
+    if (t === 'NC' || t.includes('CRÉDITO') || t.includes('CREDITO')) return sum;
+    return (isImmediate || isMarkedPaid) ? sum + getDocVal(inv) : sum;
+  }, 0);
+
+  const totalPending = Math.max(0, totalInvoiced - totalPaid);
+  const totalVoided = voidedInvoices.reduce((sum, inv) => sum + getDocVal(inv), 0);
+
+  // Movimentos filtrados por Local de Trabalho e por Data Inicial/Final
+  const siteMovements = (movements ?? [])
+    .filter(m => String(m.work_site_id || '') === wsIdStr)
+    .filter(m => inDateRange(m.date || (m as any).created_at));
+
+  const financialSiteMovements = siteMovements.filter(m => Number(m.debit || 0) > 0 || Number(m.credit || 0) > 0);
+  const stockSiteMovements = siteMovements.filter(m => Number((m as any).quantity || 0) > 0 || (m as any).product_name);
+
+  // Combinar movimentos financeiros com faturas válidas (sem duplicar RC quando é só liquidação de FT)
   const combinedMovements = [
-    ...siteMovements.map(m => ({ 
-      id: m.id, 
-      date: m.date, 
-      doc_no: m.doc_no || 'TRF', 
-      company: m.company || 'Diversos',
-      description: m.description, 
-      debit: m.debit || 0,
-      credit: m.credit || 0,
-      source: 'expense' 
+    ...financialSiteMovements.map(m => ({
+      id: m.id,
+      date: m.date || (m as any).created_at || '',
+      doc_no: m.doc_no || 'TRF',
+      company: m.company || workSite.client_name || 'Diversos',
+      description: m.description || 'Movimento financeiro do local',
+      debit: Number(m.debit || 0),
+      credit: Number(m.credit || 0),
+      source: 'expense'
     })),
-    ...siteInvoices.filter(inv => inv.status !== 'anulado').map(inv => ({
-      id: inv.id,
-      date: inv.date,
-      doc_no: inv.numero_documento,
-      company: inv.client_name,
-      description: `Faturação - ${inv.document_type} ${inv.is_certified ? '(Certificada)' : '(Rascunho)'}`,
-      debit: 0,
-      credit: inv.total || inv.counter_value || 0,
-      source: 'sale'
-    }))
-  ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    ...validSalesInvoices
+      .filter(inv => {
+        const t = getDocTypeCode(inv);
+        return !(t === 'RC' || (t.includes('RECIBO') && !t.includes('FATURA')));
+      })
+      .map(inv => {
+        const t = getDocTypeCode(inv);
+        const val = getDocVal(inv);
+        const isNC = t === 'NC' || t.includes('CRÉDITO') || t.includes('CREDITO');
+        return {
+          id: inv.id,
+          date: (inv as any).data_emissao || inv.date || (inv as any).created_at || '',
+          doc_no: inv.numero_documento || inv.invoice_number || 'DOC',
+          company: (inv as any).cliente_nome || inv.client_name || workSite.client_name || 'Consumidor Final',
+          description: `${inv.document_type || (inv as any).tipo_documento || 'Fatura'}${inv.is_certified ? ' (Certificada)' : ''}`,
+          debit: isNC ? val : 0,
+          credit: isNC ? 0 : val,
+          source: 'sale'
+        };
+      })
+  ]
+    .filter(m => {
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return (m.doc_no || '').toLowerCase().includes(q) || (m.company || '').toLowerCase().includes(q) || (m.description || '').toLowerCase().includes(q);
+    })
+    .sort((a, b) => (toIsoDate(a.date) || '').localeCompare(toIsoDate(b.date) || ''));
 
   let rollingBalance = 0;
   const processedMovements = combinedMovements.map(m => {
@@ -615,179 +687,458 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   const actualCredit = processedMovements.reduce((sum, m) => sum + (m.credit || 0), 0);
   const actualBalance = actualCredit - actualDebit;
 
-  return (
-    <div className="bg-white min-h-screen p-8 sm:p-12 space-y-10 max-w-6xl mx-auto shadow-2xl border border-zinc-100">
-      {/* Report Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start gap-8 border-b-2 border-[#003366] pb-8">
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-[#003366] flex items-center justify-center text-white">
-              <BarChart3 size={24} />
-            </div>
-            <div>
-              <h1 className="text-2xl font-black text-[#003366] tracking-tighter uppercase">Gestão do Local de Trabalho</h1>
-              <p className="text-zinc-400 text-[10px] font-bold uppercase tracking-[0.2em]">Controlo de Movimentação e Faturação</p>
-            </div>
+  const filteredDocsTab = siteAllInvoices.filter(inv => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    const num = String(inv.numero_documento || inv.invoice_number || '').toLowerCase();
+    const cli = String((inv as any).cliente_nome || inv.client_name || '').toLowerCase();
+    return num.includes(q) || cli.includes(q);
+  });
+
+  // Impressão A4 limpa com quebra de linha adequada em todas as colunas
+  const escapeHtml = (val: any) => String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+  const handlePrintCleanReport = (section: 'finance' | 'invoices' | 'stock' | 'employees') => {
+    const titles: Record<string, string> = {
+      finance: 'Movimentação Financeira do Local de Trabalho',
+      invoices: 'Documentos Emitidos no Local de Trabalho',
+      stock: 'Entregas e Matérias-Primas no Local',
+      employees: 'Lista de Colaboradores Alocados'
+    };
+    const periodLabel = (startDateFilter || endDateFilter)
+      ? `De ${startDateFilter ? formatDisplayDate(startDateFilter) : 'Início'} até ${endDateFilter ? formatDisplayDate(endDateFilter) : 'Hoje'}`
+      : 'Todo o período';
+
+    let tableHtml = '';
+    if (section === 'finance') {
+      tableHtml = `
+        <table>
+          <colgroup>
+            <col style="width:11%" />
+            <col style="width:14%" />
+            <col style="width:19%" />
+            <col style="width:24%" />
+            <col style="width:11%" />
+            <col style="width:11%" />
+            <col style="width:10%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Documento</th>
+              <th>Entidade</th>
+              <th>Descrição</th>
+              <th class="num">Débito</th>
+              <th class="num">Crédito</th>
+              <th class="num">Saldo</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${processedMovements.length === 0 ? '<tr><td colspan="7" class="empty">Nenhum movimento encontrado no período selecionado.</td></tr>' :
+              processedMovements.map(m => `
+                <tr>
+                  <td>${escapeHtml(formatDisplayDate(m.date))}</td>
+                  <td class="bold">${escapeHtml(m.doc_no)}</td>
+                  <td>${escapeHtml(m.company)}</td>
+                  <td>${escapeHtml(m.description)}</td>
+                  <td class="num neg">${m.debit > 0 ? escapeHtml(formatCurrency(m.debit)) : '—'}</td>
+                  <td class="num pos">${m.credit > 0 ? escapeHtml(formatCurrency(m.credit)) : '—'}</td>
+                  <td class="num bold">${escapeHtml(formatCurrency(m.balance))}</td>
+                </tr>
+              `).join('')
+            }
+          </tbody>
+          ${processedMovements.length > 0 ? `
+            <tfoot>
+              <tr>
+                <td colspan="4" class="num bold">TOTAIS DO PERÍODO</td>
+                <td class="num neg bold">${escapeHtml(formatCurrency(actualDebit))}</td>
+                <td class="num pos bold">${escapeHtml(formatCurrency(actualCredit))}</td>
+                <td class="num bold">${escapeHtml(formatCurrency(actualBalance))}</td>
+              </tr>
+            </tfoot>
+          ` : ''}
+        </table>
+      `;
+    } else if (section === 'invoices') {
+      const docsTotal = filteredDocsTab.filter(d => !isDocVoided(d)).reduce((s, d) => s + getDocVal(d), 0);
+      tableHtml = `
+        <table>
+          <colgroup>
+            <col style="width:13%" />
+            <col style="width:20%" />
+            <col style="width:15%" />
+            <col style="width:27%" />
+            <col style="width:10%" />
+            <col style="width:15%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Documento</th>
+              <th>Tipo</th>
+              <th>Cliente</th>
+              <th>Estado</th>
+              <th class="num">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filteredDocsTab.length === 0 ? '<tr><td colspan="6" class="empty">Nenhum documento encontrado no período.</td></tr>' :
+              filteredDocsTab.map(inv => `
+                <tr>
+                  <td>${escapeHtml(formatDisplayDate((inv as any).data_emissao || inv.date))}</td>
+                  <td class="bold">${escapeHtml(inv.numero_documento || inv.invoice_number || '—')}</td>
+                  <td>${escapeHtml(inv.document_type || (inv as any).tipo_documento || 'Fatura')}</td>
+                  <td>${escapeHtml((inv as any).cliente_nome || inv.client_name || 'Consumidor Final')}</td>
+                  <td>${isDocVoided(inv) ? 'ANULADO' : 'VÁLIDO'}</td>
+                  <td class="num bold">${escapeHtml(formatCurrency(getDocVal(inv)))}</td>
+                </tr>
+              `).join('')
+            }
+          </tbody>
+          ${filteredDocsTab.length > 0 ? `
+            <tfoot>
+              <tr>
+                <td colspan="5" class="num bold">TOTAL VÁLIDO (${filteredDocsTab.filter(d => !isDocVoided(d)).length} docs)</td>
+                <td class="num bold">${escapeHtml(formatCurrency(docsTotal))}</td>
+              </tr>
+            </tfoot>
+          ` : ''}
+        </table>
+      `;
+    } else if (section === 'stock') {
+      tableHtml = `
+        <table>
+          <colgroup>
+            <col style="width:14%" />
+            <col style="width:30%" />
+            <col style="width:12%" />
+            <col style="width:12%" />
+            <col style="width:32%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Produto / Material</th>
+              <th>Tipo</th>
+              <th class="num">Qtd</th>
+              <th>Observação / Responsável</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${stockSiteMovements.length === 0 ? '<tr><td colspan="5" class="empty">Nenhum movimento de stock encontrado no período.</td></tr>' :
+              stockSiteMovements.map((m: any) => `
+                <tr>
+                  <td>${escapeHtml(formatDisplayDate(m.date || m.created_at))}</td>
+                  <td class="bold">${escapeHtml(m.product_name || '—')}</td>
+                  <td>${escapeHtml(m.type === 'entry' ? 'Entrada' : m.type === 'exit' ? 'Saída' : (m.type || 'Mov.'))}</td>
+                  <td class="num bold">${escapeHtml(m.quantity ?? 0)}</td>
+                  <td>${escapeHtml(m.description || '—')}</td>
+                </tr>
+              `).join('')
+            }
+          </tbody>
+        </table>
+      `;
+    } else {
+      tableHtml = `
+        <table>
+          <colgroup>
+            <col style="width:10%" />
+            <col style="width:34%" />
+            <col style="width:26%" />
+            <col style="width:18%" />
+            <col style="width:12%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Nome Completo</th>
+              <th>Cargo / Função</th>
+              <th>Contacto</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filteredSiteEmployees.length === 0 ? '<tr><td colspan="5" class="empty">Nenhum colaborador alocado a este local.</td></tr>' :
+              filteredSiteEmployees.map(emp => `
+                <tr>
+                  <td>${escapeHtml(String(emp.id).padStart(4, '0'))}</td>
+                  <td class="bold">${escapeHtml(emp.name)}</td>
+                  <td>${escapeHtml(emp.role || '—')}</td>
+                  <td>${escapeHtml(emp.phone || emp.email || '—')}</td>
+                  <td>${emp.status === 'active' ? 'Presente' : 'Ausente'}</td>
+                </tr>
+              `).join('')
+            }
+          </tbody>
+        </table>
+      `;
+    }
+
+    const html = `<!DOCTYPE html>
+      <html lang="pt">
+      <head>
+        <meta charset="utf-8" />
+        <title>${escapeHtml(titles[section])} - ${escapeHtml(workSite.title || workSite.name)}</title>
+        <style>
+          @page { size: A4 portrait; margin: 12mm; }
+          * { box-sizing: border-box; }
+          body { font-family: Arial, Helvetica, sans-serif; color: #1e293b; margin: 0; padding: 12px; font-size: 11px; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #003366; padding-bottom: 10px; margin-bottom: 12px; gap: 16px; }
+          .title { font-size: 15px; font-weight: 800; color: #003366; text-transform: uppercase; margin: 0 0 3px 0; }
+          .subtitle { font-size: 10px; color: #64748b; margin: 0; }
+          .meta { text-align: right; font-size: 10px; line-height: 1.4; }
+          .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
+          .kpi { border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 8px; background: #f8fafc; }
+          .kpi.main { background: #003366; color: #fff; border-color: #003366; }
+          .kpi-lbl { font-size: 8px; text-transform: uppercase; font-weight: 700; opacity: 0.75; margin-bottom: 2px; }
+          .kpi-val { font-size: 11px; font-weight: 800; word-break: break-word; }
+          table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 6px; }
+          th, td { border: 1px solid #cbd5e1; padding: 5px 6px; font-size: 9.5px; line-height: 1.35; vertical-align: top; white-space: normal; word-wrap: break-word; overflow-wrap: anywhere; text-align: left; }
+          th { background: #003366; color: #fff; font-size: 8.5px; text-transform: uppercase; font-weight: 700; }
+          th.num, td.num { text-align: right; white-space: nowrap; }
+          td.bold { font-weight: 700; }
+          td.neg { color: #dc2626; }
+          td.pos { color: #059669; }
+          td.empty { text-align: center; color: #94a3b8; font-style: italic; padding: 18px; }
+          tfoot td { background: #f1f5f9; border-top: 2px solid #003366; }
+          .signs { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 32px; text-align: center; }
+          .sign-line { border-top: 1px solid #94a3b8; padding-top: 5px; font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div>
+            <h1 class="title">${escapeHtml(titles[section])}</h1>
+            <p class="subtitle"><strong>Obra / Local:</strong> ${escapeHtml(workSite.title || workSite.name)} ${workSite.code ? `(${escapeHtml(workSite.code)})` : ''}</p>
+            <p class="subtitle"><strong>Cliente:</strong> ${escapeHtml(workSite.client_name || '—')} • <strong>Localização:</strong> ${escapeHtml(workSite.location || '—')}</p>
           </div>
-          <div className="space-y-1">
-            <h2 className="text-xl font-bold text-zinc-800">{workSite.title}</h2>
-            <p className="text-zinc-500 text-sm font-medium flex items-center gap-2">
-              <span className="bg-zinc-100 px-2 py-0.5 text-[#003366] font-bold text-[10px]">{workSite.code}</span>
-              <span>{workSite.location}</span>
+          <div class="meta">
+            <div><strong>Período:</strong> ${escapeHtml(periodLabel)}</div>
+            <div><strong>Emitido em:</strong> ${escapeHtml(new Date().toLocaleString('pt-PT'))}</div>
+          </div>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><div class="kpi-lbl">Facturado</div><div class="kpi-val">${escapeHtml(formatCurrency(totalInvoiced))}</div></div>
+          <div class="kpi"><div class="kpi-lbl">Anulados</div><div class="kpi-val">${escapeHtml(formatCurrency(totalVoided))}</div></div>
+          <div class="kpi"><div class="kpi-lbl">Débito (Custos)</div><div class="kpi-val">${escapeHtml(formatCurrency(actualDebit))}</div></div>
+          <div class="kpi"><div class="kpi-lbl">Crédito</div><div class="kpi-val">${escapeHtml(formatCurrency(actualCredit))}</div></div>
+          <div class="kpi main"><div class="kpi-lbl">Saldo Obra</div><div class="kpi-val">${escapeHtml(formatCurrency(actualBalance))}</div></div>
+        </div>
+        ${tableHtml}
+        <div class="signs">
+          <div class="sign-line">Responsável pela Obra</div>
+          <div class="sign-line">Administração / Contabilidade</div>
+        </div>
+        <script>window.onload = function() { window.print(); };</script>
+      </body>
+      </html>`;
+
+    const win = window.open('', '_blank', 'width=960,height=720');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    } else {
+      window.print();
+    }
+  };
+
+  const handleDownloadEmployeePDF = () => handlePrintCleanReport('employees');
+
+  return (
+    <div className="bg-white rounded-xl p-4 sm:p-6 space-y-5 max-w-6xl mx-auto shadow-sm border border-slate-200">
+      {/* Cabeçalho Compacto */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-lg bg-[#003366] flex items-center justify-center text-white shrink-0 shadow-xs">
+            <BarChart3 size={20} />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg font-black text-[#003366] tracking-tight uppercase">Gestão do Local de Trabalho</h1>
+              {workSite.code && (
+                <span className="bg-blue-50 border border-blue-200 px-2 py-0.5 rounded text-[#003366] font-bold text-[10px]">
+                  {workSite.code}
+                </span>
+              )}
+            </div>
+            <p className="text-sm font-bold text-slate-800 mt-0.5">{workSite.title || workSite.name}</p>
+            <p className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
+              <span><strong>Local:</strong> {workSite.location || '—'}</span>
+              <span><strong>Cliente:</strong> {workSite.client_name || '—'}</span>
+              {workSite.contact && <span><strong>Tel:</strong> {workSite.contact}</span>}
+              <span><strong>Vigência:</strong> {formatDisplayDate(workSite.start_date)} a {formatDisplayDate(workSite.end_date)}</span>
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-12 gap-y-4 text-sm">
-          <div className="space-y-1">
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Data de InÃ­cio</p>
-            <p className="font-bold text-zinc-700">{formatDate(workSite.start_date)}</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Data de Fim</p>
-            <p className="font-bold text-zinc-700">{formatDate(workSite.end_date)}</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Cliente ResponsÃ¡vel</p>
-            <p className="font-bold text-zinc-700">{workSite.client_name}</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Contacto</p>
-            <p className="font-bold text-zinc-700">{workSite.contact}</p>
-          </div>
+        <div className="flex items-center gap-2 no-print shrink-0">
+          <button
+            type="button"
+            onClick={() => handlePrintCleanReport(activeTab)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#003366] hover:bg-[#002244] text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs"
+          >
+            <Printer size={14} /> Imprimir Lista
+          </button>
+          <button
+            type="button"
+            onClick={onBack}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+          >
+            <ArrowLeft size={14} /> Voltar
+          </button>
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-0 border border-zinc-200 divide-x divide-zinc-200">
-        <div className="p-8 bg-zinc-50/50">
-          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2">Facturado</p>
-          <p className="text-xl font-black text-[#003366]">{formatCurrency(totalInvoiced)}</p>
-          <div className="flex items-center gap-2 mt-2">
-            <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5">PAGO: {formatCurrency(totalPaid)}</span>
+      {/* Barra de Pesquisa por Data Inicial, Data Final e Termo */}
+      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-wrap items-end gap-3 no-print">
+        <div className="space-y-1">
+          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data Inicial</label>
+          <input
+            type="date"
+            value={startDateFilter}
+            onChange={(e) => setStartDateFilter(e.target.value)}
+            className="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#003366]"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data Final</label>
+          <input
+            type="date"
+            value={endDateFilter}
+            onChange={(e) => setEndDateFilter(e.target.value)}
+            className="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#003366]"
+          />
+        </div>
+        <div className="flex-1 min-w-[180px] space-y-1">
+          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Pesquisar</label>
+          <div className="relative">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Documento, entidade ou descrição..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-white border border-slate-300 rounded-md pl-8 pr-3 py-1.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#003366]"
+            />
           </div>
         </div>
-        <div className="p-8 bg-zinc-50/50">
-          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2">Anulados</p>
-          <p className="text-xl font-black text-red-400">{formatCurrency(totalVoided)}</p>
-          <p className="text-[9px] text-zinc-400 font-bold mt-1 uppercase tracking-tighter">S/ Impacto Financeiro</p>
+        {(startDateFilter || endDateFilter || searchQuery) && (
+          <button
+            type="button"
+            onClick={() => { setStartDateFilter(''); setEndDateFilter(''); setSearchQuery(''); }}
+            className="px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 text-xs font-bold cursor-pointer"
+          >
+            Limpar Filtros
+          </button>
+        )}
+      </div>
+
+      {/* Cartões Resumo Compactos, Leves e Equilibrados */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="p-3.5 rounded-lg bg-blue-50/50 border border-blue-200 flex flex-col justify-between">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Facturado</span>
+          <p className="text-sm sm:text-base font-black text-[#003366] tabular-nums break-words mt-1">{formatCurrency(totalInvoiced)}</p>
+          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded mt-1.5 w-fit">
+            Pago: {formatCurrency(totalPaid)}
+          </span>
         </div>
-        <div className="p-8">
-          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2">Débito (Custos)</p>
-          <p className="text-xl font-black text-red-600">{formatCurrency(actualDebit)}</p>
+
+        <div className="p-3.5 rounded-lg bg-rose-50/40 border border-rose-200 flex flex-col justify-between">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Anulados</span>
+          <p className="text-sm sm:text-base font-black text-rose-500 tabular-nums break-words mt-1">{formatCurrency(totalVoided)}</p>
+          <span className="text-[10px] text-slate-400 font-semibold mt-1.5">S/ Impacto Financeiro</span>
         </div>
-        <div className="p-8">
-          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2">Crédito</p>
-          <p className="text-xl font-black text-emerald-600">{formatCurrency(actualCredit)}</p>
+
+        <div className="p-3.5 rounded-lg bg-red-50/40 border border-red-200 flex flex-col justify-between">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Débito (Custos)</span>
+          <p className="text-sm sm:text-base font-black text-red-600 tabular-nums break-words mt-1">{formatCurrency(actualDebit)}</p>
+          <span className="text-[10px] text-red-500/80 font-semibold mt-1.5">Despesas e saídas</span>
         </div>
-        <div className="p-8 bg-[#003366] text-white">
-          <p className="text-[10px] font-bold text-white/60 uppercase tracking-widest mb-2">Saldo Obra</p>
-          <p className="text-xl font-black">{formatCurrency(actualBalance)}</p>
-          <p className="text-[9px] text-white/40 mt-1 font-bold italic uppercase tracking-tighter">Pendente: {formatCurrency(totalPending)}</p>
+
+        <div className="p-3.5 rounded-lg bg-emerald-50/40 border border-emerald-200 flex flex-col justify-between">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Crédito</span>
+          <p className="text-sm sm:text-base font-black text-emerald-700 tabular-nums break-words mt-1">{formatCurrency(actualCredit)}</p>
+          <span className="text-[10px] text-emerald-600/80 font-semibold mt-1.5">Receitas e entradas</span>
+        </div>
+
+        <div className="col-span-2 sm:col-span-1 p-3.5 rounded-lg bg-gradient-to-br from-[#003366] to-[#1a4da6] text-white border border-[#003366] shadow-xs flex flex-col justify-between">
+          <span className="text-[10px] font-bold text-blue-100 uppercase tracking-wider">Saldo Obra</span>
+          <p className="text-sm sm:text-base font-black tabular-nums break-words mt-1">{formatCurrency(actualBalance)}</p>
+          <span className="text-[10px] text-blue-100/90 font-semibold mt-1.5">Pendente: {formatCurrency(totalPending)}</span>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-4 border-b border-zinc-200 no-print">
-        <button 
-          onClick={() => setActiveTab('finance')}
-          className={`pb-4 px-4 text-xs font-bold uppercase tracking-widest transition-all relative ${
-            activeTab === 'finance' ? 'text-[#003366]' : 'text-zinc-400 hover:text-zinc-600'
-          }`}
-        >
-          Movimentação Financeira
-          {activeTab === 'finance' && <motion.div layoutId="activeTabWork" className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#003366]" />}
-        </button>
-        <button 
-          onClick={() => setActiveTab('invoices')}
-          className={`pb-4 px-4 text-xs font-bold uppercase tracking-widest transition-all relative ${
-            activeTab === 'invoices' ? 'text-[#003366]' : 'text-zinc-400 hover:text-zinc-600'
-          }`}
-        >
-          Documentos Emitidos
-          {activeTab === 'invoices' && <motion.div layoutId="activeTabWork" className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#003366]" />}
-        </button>
-        <button 
-          onClick={() => setActiveTab('stock')}
-          className={`pb-4 px-4 text-xs font-bold uppercase tracking-widest transition-all relative ${
-            activeTab === 'stock' ? 'text-[#003366]' : 'text-zinc-400 hover:text-zinc-600'
-          }`}
-        >
-          Entregas / Matérias Primas
-          {activeTab === 'stock' && <motion.div layoutId="activeTabWork" className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#003366]" />}
-        </button>
-        <button 
-          onClick={() => setActiveTab('employees')}
-          className={`pb-4 px-4 text-xs font-bold uppercase tracking-widest transition-all relative ${
-            activeTab === 'employees' ? 'text-[#003366]' : 'text-zinc-400 hover:text-zinc-600'
-          }`}
-        >
-          Gestão de Colaboradores
-          {activeTab === 'employees' && <motion.div layoutId="activeTabWork" className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#003366]" />}
-        </button>
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 no-print">
+        {[
+          { id: 'finance', label: 'Movimentação Financeira' },
+          { id: 'invoices', label: `Documentos Emitidos (${filteredDocsTab.length})` },
+          { id: 'stock', label: `Entregas / Matérias-Primas (${stockSiteMovements.length})` },
+          { id: 'employees', label: `Colaboradores (${siteEmployees.length})` }
+        ].map(t => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id as any)}
+            className={`pb-2.5 px-3 text-xs font-bold uppercase tracking-wider transition-all relative cursor-pointer ${
+              activeTab === t.id ? 'text-[#003366]' : 'text-slate-400 hover:text-slate-700'
+            }`}
+          >
+            {t.label}
+            {activeTab === t.id && <motion.div layoutId="activeTabWork" className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#003366]" />}
+          </button>
+        ))}
       </div>
 
       {activeTab === 'finance' ? (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-black text-[#003366] uppercase tracking-widest flex items-center gap-2">
-              <div className="w-1 h-4 bg-[#003366]"></div>
-              Histórico de Movimentação Financeira (Vendas e Despesas)
-            </h3>
-            <div className="flex gap-2 no-print">
-              <button 
-                onClick={() => window.print()} 
-                className="flex items-center gap-2 px-4 py-2 border border-zinc-200 hover:bg-zinc-50 transition-colors text-zinc-600 text-[10px] font-bold uppercase tracking-widest"
-              >
-                <Printer size={16} />
-                Imprimir Relatório
-              </button>
-              <button onClick={onBack} className="px-4 py-2 bg-zinc-100 text-zinc-600 text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 transition-colors">
-                Voltar
-              </button>
-            </div>
-          </div>
-
-          <div className="border border-zinc-200">
-            <table className="w-full text-left border-collapse">
+        <div className="space-y-3">
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <table className="w-full table-fixed text-left border-collapse">
               <thead>
-                <tr className="bg-zinc-100 border-b border-zinc-200 text-[10px] font-black text-zinc-500 uppercase tracking-widest">
-                  <th className="px-6 py-4">Data</th>
-                  <th className="px-6 py-4">Documento</th>
-                  <th className="px-6 py-4">Entidade</th>
-                  <th className="px-6 py-4">Descrição</th>
-                  <th className="px-6 py-4 text-right">Débito</th>
-                  <th className="px-6 py-4 text-right">Crédito</th>
-                  <th className="px-6 py-4 text-right bg-zinc-200/50">Saldo</th>
+                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                  <th className="px-3 py-2.5 w-[11%]">Data</th>
+                  <th className="px-3 py-2.5 w-[14%]">Documento</th>
+                  <th className="px-3 py-2.5 w-[19%]">Entidade</th>
+                  <th className="px-3 py-2.5 w-[24%]">Descrição</th>
+                  <th className="px-3 py-2.5 w-[11%] text-right">Débito</th>
+                  <th className="px-3 py-2.5 w-[11%] text-right">Crédito</th>
+                  <th className="px-3 py-2.5 w-[10%] text-right bg-slate-200/60">Saldo</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 text-xs text-zinc-800">
+              <tbody className="divide-y divide-slate-100 text-xs text-slate-800">
                 {processedMovements.map((m: any) => (
-                  <tr key={m.id} className="hover:bg-zinc-50 transition-colors">
-                    <td className="px-6 py-4 font-medium text-zinc-500">{new Date(m.date).toLocaleDateString('pt-PT')}</td>
-                    <td className="px-6 py-4 font-bold text-zinc-800">{m.doc_no}</td>
-                    <td className="px-6 py-4 text-zinc-600">{m.company}</td>
-                    <td className="px-6 py-4 text-zinc-500 italic">{m.description}</td>
-                    <td className="px-6 py-4 text-right text-red-600 font-bold">{m.debit > 0 ? formatCurrency(m.debit) : '-'}</td>
-                    <td className="px-6 py-4 text-right text-emerald-600 font-bold">{m.credit > 0 ? formatCurrency(m.credit) : '-'}</td>
-                    <td className="px-6 py-4 text-right font-black text-[#003366] bg-zinc-50/50">{formatCurrency(m.balance)}</td>
+                  <tr key={m.id} className="hover:bg-blue-50/30 transition-colors">
+                    <td className="px-3 py-2.5 font-medium text-slate-500 whitespace-nowrap">{formatDisplayDate(m.date)}</td>
+                    <td className="px-3 py-2.5 font-bold text-slate-800 break-words whitespace-normal">{m.doc_no}</td>
+                    <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{m.company}</td>
+                    <td className="px-3 py-2.5 text-slate-500 break-words whitespace-normal">{m.description}</td>
+                    <td className="px-3 py-2.5 text-right text-red-600 font-bold tabular-nums whitespace-nowrap">{m.debit > 0 ? formatCurrency(m.debit) : '—'}</td>
+                    <td className="px-3 py-2.5 text-right text-emerald-700 font-bold tabular-nums whitespace-nowrap">{m.credit > 0 ? formatCurrency(m.credit) : '—'}</td>
+                    <td className="px-3 py-2.5 text-right font-black text-[#003366] bg-slate-50/70 tabular-nums whitespace-nowrap">{formatCurrency(m.balance)}</td>
                   </tr>
                 ))}
                 {processedMovements.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="px-6 py-20 text-center text-zinc-400 font-medium italic">
-                      Nenhum registo de movimentação encontrado para este local.
+                    <td colSpan={7} className="px-4 py-12 text-center text-slate-400 font-medium italic">
+                      Nenhum registo de movimentação encontrado para este local/período.
                     </td>
                   </tr>
                 )}
               </tbody>
               {processedMovements.length > 0 && (
                 <tfoot>
-                  <tr className="bg-zinc-50 border-t-2 border-zinc-200 font-black text-xs">
-                    <td colSpan={4} className="px-6 py-4 text-right uppercase tracking-widest text-zinc-400">Totais Acumulados</td>
-                    <td className="px-6 py-4 text-right text-red-600">{formatCurrency(actualDebit)}</td>
-                    <td className="px-6 py-4 text-right text-emerald-600">{formatCurrency(actualCredit)}</td>
-                    <td className="px-6 py-4 text-right text-[#003366] bg-zinc-200/50">{formatCurrency(actualBalance)}</td>
+                  <tr className="bg-slate-50 border-t-2 border-slate-200 font-black text-xs">
+                    <td colSpan={4} className="px-3 py-2.5 text-right uppercase tracking-wider text-slate-500">Totais Acumulados</td>
+                    <td className="px-3 py-2.5 text-right text-red-600 tabular-nums whitespace-nowrap">{formatCurrency(actualDebit)}</td>
+                    <td className="px-3 py-2.5 text-right text-emerald-700 tabular-nums whitespace-nowrap">{formatCurrency(actualCredit)}</td>
+                    <td className="px-3 py-2.5 text-right text-[#003366] bg-slate-200/60 tabular-nums whitespace-nowrap">{formatCurrency(actualBalance)}</td>
                   </tr>
                 </tfoot>
               )}
@@ -795,217 +1146,206 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
           </div>
         </div>
       ) : activeTab === 'stock' ? (
-        <div className="space-y-4">
-           <h3 className="text-sm font-black text-[#003366] uppercase tracking-widest flex items-center gap-2">
-              <div className="w-1 h-4 bg-[#003366]"></div>
-              Movimentos de Stock no Local (Entregas e Saídas)
-            </h3>
-            <div className="border border-zinc-200">
-               <table className="w-full text-left border-collapse">
-                  <thead>
-                     <tr className="bg-zinc-100 border-b border-zinc-200 text-[10px] font-black text-zinc-500 uppercase tracking-widest">
-                        <th className="px-6 py-4">Data</th>
-                        <th className="px-6 py-4">Produto</th>
-                        <th className="px-6 py-4 text-center">Tipo</th>
-                        <th className="px-6 py-4 text-right">Qtd</th>
-                        <th className="px-6 py-4">ResponsÃ¡vel</th>
-                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100 text-xs text-zinc-800">
-                    {movements.filter(m => m.work_site_id?.toString() === workSite.id?.toString()).map((m: any) => (
-                      <tr key={m.id} className="hover:bg-zinc-50 transition-colors">
-                        <td className="px-6 py-4 font-medium text-zinc-500">{new Date(m.created_at).toLocaleDateString('pt-PT')}</td>
-                        <td className="px-6 py-4 font-bold text-zinc-900">{m.product_name}</td>
-                        <td className="px-6 py-4 text-center">
-                          <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-none ${
-                            m.type === 'entry' ? 'bg-emerald-50 text-emerald-600' :
-                            m.type === 'exit' ? 'bg-red-50 text-red-600' :
-                            'bg-zinc-100 text-zinc-600'
-                          }`}>
-                            {m.type === 'entry' ? 'Entrada' : m.type === 'exit' ? 'Saída' : m.type}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right font-black">{m.quantity}</td>
-                        <td className="px-6 py-4 text-zinc-500 italic font-medium">{m.description || '---'}</td>
-                      </tr>
-                    ))}
-                    {movements.filter(m => m.work_site_id?.toString() === workSite.id?.toString()).length === 0 && (
-                      <tr>
-                        <td colSpan={5} className="px-6 py-20 text-center text-zinc-400 font-medium italic">
-                          Nenhum movimento de stock registado para este local.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-               </table>
-            </div>
+        <div className="space-y-3">
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <table className="w-full table-fixed text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                  <th className="px-3 py-2.5 w-[14%]">Data</th>
+                  <th className="px-3 py-2.5 w-[30%]">Produto</th>
+                  <th className="px-3 py-2.5 w-[12%] text-center">Tipo</th>
+                  <th className="px-3 py-2.5 w-[12%] text-right">Qtd</th>
+                  <th className="px-3 py-2.5 w-[32%]">Responsável / Descrição</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs text-slate-800">
+                {stockSiteMovements.map((m: any) => (
+                  <tr key={m.id} className="hover:bg-blue-50/30 transition-colors">
+                    <td className="px-3 py-2.5 font-medium text-slate-500 whitespace-nowrap">{formatDisplayDate(m.date || m.created_at)}</td>
+                    <td className="px-3 py-2.5 font-bold text-slate-900 break-words whitespace-normal">{m.product_name || '—'}</td>
+                    <td className="px-3 py-2.5 text-center">
+                      <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded ${
+                        m.type === 'entry' ? 'bg-emerald-50 text-emerald-600' :
+                        m.type === 'exit' ? 'bg-red-50 text-red-600' :
+                        'bg-slate-100 text-slate-600'
+                      }`}>
+                        {m.type === 'entry' ? 'Entrada' : m.type === 'exit' ? 'Saída' : m.type || 'Mov.'}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-black tabular-nums">{m.quantity ?? 0}</td>
+                    <td className="px-3 py-2.5 text-slate-500 break-words whitespace-normal">{m.description || '—'}</td>
+                  </tr>
+                ))}
+                {stockSiteMovements.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-12 text-center text-slate-400 font-medium italic">
+                      Nenhum movimento de stock registado para este local/período.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : activeTab === 'employees' ? (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
-           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 no-print bg-zinc-50 p-4 border border-zinc-200">
-              <div className="relative w-full sm:w-96">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
-                <input 
-                  type="text" 
-                  placeholder="Pesquisar colaborador neste local..." 
-                  value={staffSearch}
-                  onChange={(e) => setStaffSearch(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 bg-white border border-zinc-200 text-xs font-bold focus:outline-none focus:border-[#003366]"
-                />
-              </div>
-              <div className="flex gap-2 w-full sm:w-auto">
-                <button 
-                  onClick={handlePrintEmployeeList}
-                  className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2 bg-white border border-zinc-200 text-zinc-600 text-[10px] font-black uppercase tracking-widest hover:bg-zinc-50 transition-all shadow-sm"
-                >
-                  <Printer size={16} /> Imprimir Lista
-                </button>
-                <button 
-                  onClick={handleDownloadEmployeePDF}
-                  className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2 bg-[#003366] text-white text-[10px] font-black uppercase tracking-widest hover:bg-[#002244] transition-all shadow-md"
-                >
-                  <Download size={16} /> Baixar PDF
-                </button>
-              </div>
-           </div>
-
-           <div className="border border-zinc-200 shadow-sm overflow-hidden bg-white">
-              <table className="w-full text-left border-collapse">
-                 <thead>
-                    <tr className="bg-zinc-100 border-b border-zinc-200 text-[10px] font-black text-zinc-500 uppercase tracking-widest">
-                       <th className="px-6 py-4 w-16">ID</th>
-                       <th className="px-6 py-4">Nome Completo</th>
-                       <th className="px-6 py-4">Cargo / Função</th>
-                       <th className="px-6 py-4">Contacto</th>
-                       <th className="px-6 py-4 text-center no-print">Estado</th>
-                       <th className="px-6 py-4 text-right no-print">OpÃ§Ãµes</th>
-                    </tr>
-                 </thead>
-                 <tbody className="divide-y divide-zinc-100 text-xs">
-                    {filteredSiteEmployees.length > 0 ? (
-                      filteredSiteEmployees.map(emp => (
-                        <tr key={emp.id} className="hover:bg-zinc-50 transition-colors group">
-                           <td className="px-6 py-4 font-mono text-[#003366]">{String(emp.id).padStart(4, '0')}</td>
-                           <td className="px-6 py-4">
-                              <div className="flex items-center gap-3">
-                                 <div className="w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center text-[#003366] font-black uppercase border-2 border-white shadow-sm overflow-hidden">
-                                    {emp.image_url ? <img src={emp.image_url} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" /> : emp.name.charAt(0)}
-                                 </div>
-                                 <span className="font-bold text-zinc-800 uppercase">{emp.name}</span>
-                              </div>
-                           </td>
-                           <td className="px-6 py-4 font-medium text-zinc-500">{emp.role}</td>
-                           <td className="px-6 py-4 font-medium text-zinc-500">{emp.phone || emp.email || '---'}</td>
-                           <td className="px-6 py-4 text-center no-print">
-                              <span className={`px-2 py-0.5 text-[9px] font-black uppercase border ${
-                                emp.status === 'active' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-red-50 text-red-600 border-red-100'
-                              }`}>
-                                {emp.status === 'active' ? 'Presente' : 'Ausente'}
-                              </span>
-                           </td>
-                           <td className="px-6 py-4 text-right no-print">
-                              <button 
-                                onClick={() => setMovingEmployee(emp)}
-                                className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#003366] text-white text-[9px] font-black uppercase tracking-widest hover:bg-[#002244] transition-all"
-                              >
-                                <ArrowRightLeft size={12} /> Transferir
-                              </button>
-                           </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={6} className="px-6 py-20 text-center text-zinc-300 italic font-black uppercase tracking-widest opacity-50">
-                           {staffSearch ? 'Nenhum resultado para a pesquisa' : 'Nenhum funcionÃ¡rio alocado a este local de trabalho'}
-                        </td>
-                      </tr>
-                    )}
-                 </tbody>
-              </table>
-           </div>
-
-           {/* Transfer Modal */}
-           <AnimatePresence>
-              {movingEmployee && (
-                <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-zinc-900/60 backdrop-blur-sm">
-                  <motion.div 
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    className="bg-white w-full max-w-md shadow-2xl p-8"
-                  >
-                    <header className="mb-6">
-                      <h3 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Transferir Colaborador</h3>
-                      <p className="text-xs text-zinc-500 font-medium">Selecione o novo destino para <span className="font-bold text-[#003366] uppercase">{movingEmployee.name}</span></p>
-                    </header>
-
-                    <div className="space-y-4">
-                       <label className="block text-[10px] font-black text-zinc-400 uppercase tracking-widest text-[10px]">Novo Local de Trabalho</label>
-                       <div className="grid grid-cols-1 gap-2 max-h-60 overflow-y-auto pr-2">
-                          {allWorkSites.filter(ws => ws.id?.toString() !== workSite.id?.toString()).map(ws => (
-                            <button 
-                              key={ws.id}
-                              onClick={() => handleMoveEmployee(movingEmployee.id, ws.id.toString())}
-                              className="text-left p-4 border border-zinc-200 hover:border-[#003366] hover:bg-zinc-50 transition-all group flex items-center justify-between"
-                            >
-                               <div>
-                                  <p className="text-xs font-black text-zinc-800 uppercase">{ws.title}</p>
-                                  <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-tight">{ws.location}</p>
-                               </div>
-                               <ChevronRight size={16} className="text-zinc-300 group-hover:text-[#003366]" />
-                            </button>
-                          ))}
-                       </div>
-                    </div>
-
-                    <button 
-                      onClick={() => setMovingEmployee(null)}
-                      className="w-full mt-8 py-3 text-xs font-black text-zinc-400 uppercase tracking-widest border border-zinc-200 hover:bg-zinc-50 transition-all"
-                    >
-                      Cancelar Operação
-                    </button>
-                  </motion.div>
-                </div>
-              )}
-           </AnimatePresence>
-        </div>
-      ) : (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-black text-[#003366] uppercase tracking-widest flex items-center gap-2">
-              <div className="w-1 h-4 bg-[#003366]"></div>
-              Documentos Emitidos no Local
-            </h3>
-            <div className="flex gap-2 no-print">
-              <button onClick={onBack} className="px-4 py-2 bg-zinc-100 text-zinc-600 text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 transition-colors">
-                Voltar
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 no-print bg-slate-50 p-3 rounded-lg border border-slate-200">
+            <div className="relative w-full sm:w-80">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+              <input
+                type="text"
+                placeholder="Pesquisar colaborador neste local..."
+                value={staffSearch}
+                onChange={(e) => setStaffSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-semibold focus:outline-none focus:border-[#003366]"
+              />
+            </div>
+            <div className="flex gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => handlePrintCleanReport('employees')}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-100 transition-all cursor-pointer"
+              >
+                <Printer size={14} /> Imprimir Lista
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadEmployeePDF}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md bg-[#003366] text-white text-xs font-bold hover:bg-[#002244] transition-all cursor-pointer"
+              >
+                <Download size={14} /> Baixar PDF
               </button>
             </div>
           </div>
 
-          <div className="border border-zinc-200">
-            <table className="w-full text-left border-collapse">
+          <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+            <table className="w-full table-fixed text-left border-collapse">
               <thead>
-                <tr className="bg-zinc-100 border-b border-zinc-200 text-[10px] font-black text-zinc-500 uppercase tracking-widest">
-                  <th className="px-6 py-4">Data</th>
-                  <th className="px-6 py-4">Documento</th>
-                  <th className="px-6 py-4">Cliente</th>
-                  <th className="px-6 py-4 text-right">Total</th>
+                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                  <th className="px-3 py-2.5 w-[10%]">ID</th>
+                  <th className="px-3 py-2.5 w-[30%]">Nome Completo</th>
+                  <th className="px-3 py-2.5 w-[24%]">Cargo / Função</th>
+                  <th className="px-3 py-2.5 w-[18%]">Contacto</th>
+                  <th className="px-3 py-2.5 w-[9%] text-center no-print">Estado</th>
+                  <th className="px-3 py-2.5 w-[9%] text-right no-print">Acção</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 text-xs">
-                {siteInvoices.map(inv => (
-                  <tr key={inv.id} className="hover:bg-zinc-50 text-sm">
-                    <td className="px-6 py-4 text-zinc-500">{new Date(inv.date || inv.data_emissao || new Date()).toLocaleDateString('pt-PT')}</td>
-                    <td className="px-6 py-4 font-bold text-zinc-900">{inv.numero_documento || inv.invoice_number}</td>
-                    <td className="px-6 py-4 text-zinc-600">{inv.client_name}</td>
-                    <td className="px-6 py-4 text-right font-black text-[#003366]">{formatCurrency(inv.total || inv.contravalor)}</td>
-                  </tr>
-                ))}
-                {siteInvoices.length === 0 && (
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {filteredSiteEmployees.length > 0 ? (
+                  filteredSiteEmployees.map(emp => (
+                    <tr key={emp.id} className="hover:bg-blue-50/30 transition-colors">
+                      <td className="px-3 py-2.5 font-mono text-[#003366]">{String(emp.id).padStart(4, '0')}</td>
+                      <td className="px-3 py-2.5 font-bold text-slate-800 uppercase break-words whitespace-normal">{emp.name}</td>
+                      <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{emp.role}</td>
+                      <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{emp.phone || emp.email || '—'}</td>
+                      <td className="px-3 py-2.5 text-center no-print">
+                        <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded ${
+                          emp.status === 'active' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'
+                        }`}>
+                          {emp.status === 'active' ? 'Presente' : 'Ausente'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-right no-print">
+                        <button
+                          type="button"
+                          onClick={() => setMovingEmployee(emp)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#003366] text-white text-[9px] font-black uppercase rounded hover:bg-[#002244] transition-all cursor-pointer"
+                        >
+                          <ArrowRightLeft size={11} /> Transferir
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
                   <tr>
-                    <td colSpan={4} className="px-6 py-20 text-center text-zinc-400 font-medium italic">
-                      Nenhum documento emitido para este local.
+                    <td colSpan={6} className="px-4 py-12 text-center text-slate-400 italic">
+                      {staffSearch ? 'Nenhum resultado para a pesquisa' : 'Nenhum funcionário alocado a este local de trabalho'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <AnimatePresence>
+            {movingEmployee && (
+              <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  className="bg-white w-full max-w-md rounded-xl shadow-2xl p-6"
+                >
+                  <header className="mb-4">
+                    <h3 className="text-lg font-black text-[#003366] uppercase tracking-tight">Transferir Colaborador</h3>
+                    <p className="text-xs text-slate-500">Selecione o novo destino para <strong className="text-[#003366] uppercase">{movingEmployee.name}</strong></p>
+                  </header>
+                  <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    {allWorkSites.filter(ws => String(ws.id) !== wsIdStr).map(ws => (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        onClick={() => handleMoveEmployee(movingEmployee.id, String(ws.id))}
+                        className="w-full text-left p-3 rounded-lg border border-slate-200 hover:border-[#003366] hover:bg-blue-50/40 transition-all flex items-center justify-between cursor-pointer"
+                      >
+                        <div>
+                          <p className="text-xs font-black text-slate-800 uppercase">{ws.title || ws.name}</p>
+                          <p className="text-[10px] text-slate-400 font-semibold">{ws.location}</p>
+                        </div>
+                        <ChevronRight size={15} className="text-slate-400" />
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMovingEmployee(null)}
+                    className="w-full mt-4 py-2 rounded-lg text-xs font-bold text-slate-500 uppercase border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <table className="w-full table-fixed text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                  <th className="px-3 py-2.5 w-[13%]">Data</th>
+                  <th className="px-3 py-2.5 w-[20%]">Documento</th>
+                  <th className="px-3 py-2.5 w-[16%]">Tipo</th>
+                  <th className="px-3 py-2.5 w-[26%]">Cliente</th>
+                  <th className="px-3 py-2.5 w-[10%] text-center">Estado</th>
+                  <th className="px-3 py-2.5 w-[15%] text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {filteredDocsTab.map(inv => {
+                  const voided = isDocVoided(inv);
+                  return (
+                    <tr key={inv.id} className="hover:bg-blue-50/30 transition-colors">
+                      <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">{formatDisplayDate((inv as any).data_emissao || inv.date || (inv as any).created_at)}</td>
+                      <td className="px-3 py-2.5 font-bold text-slate-900 break-words whitespace-normal">{inv.numero_documento || inv.invoice_number || '—'}</td>
+                      <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{inv.document_type || (inv as any).tipo_documento || 'Fatura'}</td>
+                      <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{(inv as any).cliente_nome || inv.client_name || 'Consumidor Final'}</td>
+                      <td className="px-3 py-2.5 text-center">
+                        <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded ${voided ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-700'}`}>
+                          {voided ? 'Anulado' : 'Válido'}
+                        </span>
+                      </td>
+                      <td className={`px-3 py-2.5 text-right font-black tabular-nums whitespace-nowrap ${voided ? 'text-rose-400 line-through' : 'text-[#003366]'}`}>
+                        {formatCurrency(getDocVal(inv))}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredDocsTab.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-12 text-center text-slate-400 font-medium italic">
+                      Nenhum documento emitido encontrado para este local/período.
                     </td>
                   </tr>
                 )}
@@ -1015,20 +1355,10 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
         </div>
       )}
 
-      {/* Footer / Signature */}
-      <div className="pt-20 grid grid-cols-2 gap-20 text-center">
-        <div className="space-y-8">
-          <div className="border-b border-zinc-300 pb-2"></div>
-          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">ResponsÃ¡vel pela Obra</p>
-        </div>
-        <div className="space-y-8">
-          <div className="border-b border-zinc-300 pb-2"></div>
-          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Administração / Contabilidade</p>
-        </div>
-      </div>
-      
-      <div className="text-center pt-10">
-        <p className="text-[9px] text-zinc-300 font-bold uppercase tracking-[0.3em]">Documento gerado em {new Date().toLocaleString('pt-PT')}</p>
+      {/* Rodapé Compacto */}
+      <div className="pt-4 border-t border-slate-100 flex flex-wrap justify-between items-center text-[10px] text-slate-400 gap-2">
+        <span>IMATEC SOFTWARE • Controlo Financeiro de Locais de Trabalho</span>
+        <span>Gerado em {new Date().toLocaleString('pt-PT')}</span>
       </div>
     </div>
   );

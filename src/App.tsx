@@ -506,7 +506,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   const [activeTab, setActiveTab] = useState<'finance' | 'invoices' | 'stock' | 'employees'>('finance');
   useEffect(() => {
     const handleNavPurchases = () => {
-      setActiveTab('finance' as any);
+      setActiveTab('finance');
     };
     window.addEventListener('navigate_to_purchases', handleNavPurchases);
     return () => window.removeEventListener('navigate_to_purchases', handleNavPurchases);
@@ -518,12 +518,25 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   const [endDateFilter, setEndDateFilter] = useState<string>('');
   const [movingEmployee, setMovingEmployee] = useState<Employee | null>(null);
 
-  const siteEmployees = (employees ?? []).filter(emp => String(emp.local_trabalho_id || '') === String(workSite.id || ''));
-  const filteredSiteEmployees = siteEmployees.filter(emp => 
-    (emp.name || '').toLowerCase().includes(staffSearch.toLowerCase()) || 
-    (emp.role || '').toLowerCase().includes(staffSearch.toLowerCase()) ||
-    String(emp.id).includes(staffSearch)
+  const wsIdStr = String(workSite.id || '');
+  const wsNameNorm = String(workSite.title || workSite.name || '').trim().toLowerCase();
+  const wsClientIdStr = workSite.client_id ? String(workSite.client_id) : '';
+
+  const siteEmployees = (employees ?? []).filter(emp =>
+    String(emp.local_trabalho_id || (emp as any).work_site_id || '') === wsIdStr
   );
+
+  const combinedEmpQuery = (staffSearch || searchQuery).trim().toLowerCase();
+  const filteredSiteEmployees = siteEmployees.filter(emp => {
+    if (!combinedEmpQuery) return true;
+    return (
+      (emp.name || '').toLowerCase().includes(combinedEmpQuery) ||
+      (emp.role || '').toLowerCase().includes(combinedEmpQuery) ||
+      (emp.phone || '').toLowerCase().includes(combinedEmpQuery) ||
+      (emp.email || '').toLowerCase().includes(combinedEmpQuery) ||
+      String(emp.id).includes(combinedEmpQuery)
+    );
+  });
 
   const handleMoveEmployee = async (employeeId: number, targetWorkplaceId: string) => {
     try {
@@ -567,15 +580,13 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
     return `${d}/${m}/${y}`;
   };
 
-  const wsIdStr = String(workSite.id || '');
-  const wsNameNorm = String(workSite.title || workSite.name || '').trim().toLowerCase();
-  const wsClientIdStr = workSite.client_id ? String(workSite.client_id) : '';
-
   const hasAnyTaggedDocs = (invoices ?? []).some(inv => Boolean((inv as any).work_site_id || (inv as any).local_trabalho_id || (inv as any).work_site_title || (inv as any).local_trabalho));
 
+  // Inclui todos os documentos válidos/emitidos ou anulados associados ao local (apenas exclui rascunhos)
   const siteAllInvoices = (invoices ?? []).filter(inv => {
-    const isCertOrActive = inv.is_certified === true || ['CERTIFICADO', 'ATIVO', 'ANULADO', 'PAGO'].includes(String((inv as any).estado_documento || (inv as any).estado || '').toUpperCase());
-    if (!isCertOrActive) return false;
+    const estadoDoc = String((inv as any).estado_documento || (inv as any).estado || '').toUpperCase();
+    const docTypeRaw = String((inv as any).tipo_documento || inv.document_type || '').toUpperCase();
+    if (estadoDoc === 'RASCUNHO' || estadoDoc === 'DRAFT' || docTypeRaw === 'DRAFT') return false;
 
     const invWsId = String((inv as any).work_site_id || (inv as any).local_trabalho_id || (inv as any).detalhes?.work_site_id || '');
     const invWsName = String((inv as any).work_site_title || (inv as any).local_trabalho || '').trim().toLowerCase();
@@ -594,7 +605,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   };
 
   const getDocTypeCode = (inv: any) => String(inv.tipo_documento || inv.document_type || '').toUpperCase();
-  const getDocVal = (inv: any) => Number(inv.contravalor ?? inv.counter_value ?? inv.total ?? 0);
+  const getDocVal = (inv: any) => Number(inv.contravalor ?? inv.counter_value ?? inv.total ?? inv.valor_total ?? 0);
 
   const isFinancialSaleDoc = (inv: any) => {
     const t = getDocTypeCode(inv);
@@ -604,11 +615,11 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   const validSalesInvoices = siteAllInvoices.filter(inv => !isDocVoided(inv) && isFinancialSaleDoc(inv));
   const voidedInvoices = siteAllInvoices.filter(inv => isDocVoided(inv));
 
-  // Facturado: soma das faturas válidas (excluindo RC para não duplicar FT; NC deduz)
+  // Facturado: soma das faturas válidas (excluindo RC isolado; NC deduz)
   const totalInvoiced = validSalesInvoices.reduce((sum, inv) => {
     const t = getDocTypeCode(inv);
     if (t === 'RC' || t.includes('RECIBO')) {
-      if (t.includes('FATURA')) return sum + getDocVal(inv); // FR conta
+      if (t.includes('FATURA')) return sum + getDocVal(inv);
       return sum;
     }
     if (t === 'NC' || t.includes('CRÉDITO') || t.includes('CREDITO')) {
@@ -629,24 +640,47 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   const totalPending = Math.max(0, totalInvoiced - totalPaid);
   const totalVoided = voidedInvoices.reduce((sum, inv) => sum + getDocVal(inv), 0);
 
-  // Movimentos filtrados por Local de Trabalho e por Data Inicial/Final
+  // Movimentos filtrados por Local de Trabalho (id ou nome) e por Data Inicial/Final
   const siteMovements = (movements ?? [])
-    .filter(m => String(m.work_site_id || '') === wsIdStr)
-    .filter(m => inDateRange(m.date || (m as any).created_at));
+    .filter(m => {
+      const mWsId = String(m.work_site_id || (m as any).local_trabalho_id || '');
+      const mWsTitle = String((m as any).work_site_title || (m as any).local_trabalho || '').trim().toLowerCase();
+      if (mWsId) return mWsId === wsIdStr;
+      if (mWsTitle && wsNameNorm) return mWsTitle === wsNameNorm;
+      return false;
+    })
+    .filter(m => inDateRange(m.date || (m as any).data || (m as any).created_at));
 
-  const financialSiteMovements = siteMovements.filter(m => Number(m.debit || 0) > 0 || Number(m.credit || 0) > 0);
-  const stockSiteMovements = siteMovements.filter(m => Number((m as any).quantity || 0) > 0 || (m as any).product_name);
+  const financialSiteMovements = siteMovements.filter(m => {
+    const d = Number(m.debit ?? (m as any).debito ?? 0);
+    const c = Number(m.credit ?? (m as any).credito ?? 0);
+    return d > 0 || c > 0;
+  });
+
+  const allStockSiteMovements = siteMovements.filter(m =>
+    Number((m as any).quantity ?? (m as any).quantidade ?? 0) > 0 ||
+    Boolean((m as any).product_name || (m as any).nome_produto)
+  );
+
+  const stockSiteMovements = allStockSiteMovements.filter((m: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      String(m.product_name || m.nome_produto || '').toLowerCase().includes(q) ||
+      String(m.description || m.descricao || '').toLowerCase().includes(q)
+    );
+  });
 
   // Combinar movimentos financeiros com faturas válidas (sem duplicar RC quando é só liquidação de FT)
   const combinedMovements = [
     ...financialSiteMovements.map(m => ({
       id: m.id,
-      date: m.date || (m as any).created_at || '',
-      doc_no: m.doc_no || 'TRF',
-      company: m.company || workSite.client_name || 'Diversos',
-      description: m.description || 'Movimento financeiro do local',
-      debit: Number(m.debit || 0),
-      credit: Number(m.credit || 0),
+      date: m.date || (m as any).data || (m as any).created_at || '',
+      doc_no: m.doc_no || (m as any).documento || 'TRF',
+      company: m.company || (m as any).entidade || workSite.client_name || 'Diversos',
+      description: m.description || (m as any).descricao || 'Movimento financeiro do local',
+      debit: Number(m.debit ?? (m as any).debito ?? 0),
+      credit: Number(m.credit ?? (m as any).credito ?? 0),
       source: 'expense'
     })),
     ...validSalesInvoices
@@ -692,10 +726,11 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
     const q = searchQuery.toLowerCase();
     const num = String(inv.numero_documento || inv.invoice_number || '').toLowerCase();
     const cli = String((inv as any).cliente_nome || inv.client_name || '').toLowerCase();
-    return num.includes(q) || cli.includes(q);
+    const tipo = String(inv.document_type || (inv as any).tipo_documento || '').toLowerCase();
+    return num.includes(q) || cli.includes(q) || tipo.includes(q);
   });
 
-  // Impressão A4 limpa com quebra de linha adequada em todas as colunas
+  // Impressão limpa: imprime APENAS a lista da secção activa com as mesmas cores e padrão do ecrã, sem botões
   const escapeHtml = (val: any) => String(val ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -704,50 +739,41 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
 
   const handlePrintCleanReport = (section: 'finance' | 'invoices' | 'stock' | 'employees') => {
     const titles: Record<string, string> = {
-      finance: 'Movimentação Financeira do Local de Trabalho',
-      invoices: 'Documentos Emitidos no Local de Trabalho',
-      stock: 'Entregas e Matérias-Primas no Local',
-      employees: 'Lista de Colaboradores Alocados'
+      finance: 'Movimentação Financeira',
+      invoices: 'Documentos Emitidos',
+      stock: 'Entregas / Matérias-Primas',
+      employees: 'Colaboradores do Local'
     };
     const periodLabel = (startDateFilter || endDateFilter)
-      ? `De ${startDateFilter ? formatDisplayDate(startDateFilter) : 'Início'} até ${endDateFilter ? formatDisplayDate(endDateFilter) : 'Hoje'}`
+      ? `Período: ${startDateFilter ? formatDisplayDate(startDateFilter) : 'Início'} a ${endDateFilter ? formatDisplayDate(endDateFilter) : 'Hoje'}`
       : 'Todo o período';
 
     let tableHtml = '';
     if (section === 'finance') {
       tableHtml = `
         <table>
-          <colgroup>
-            <col style="width:11%" />
-            <col style="width:14%" />
-            <col style="width:19%" />
-            <col style="width:24%" />
-            <col style="width:11%" />
-            <col style="width:11%" />
-            <col style="width:10%" />
-          </colgroup>
           <thead>
             <tr>
-              <th>Data</th>
-              <th>Documento</th>
-              <th>Entidade</th>
-              <th>Descrição</th>
-              <th class="num">Débito</th>
-              <th class="num">Crédito</th>
-              <th class="num">Saldo</th>
+              <th style="width:10%">Data</th>
+              <th style="width:14%">Documento</th>
+              <th style="width:18%">Entidade</th>
+              <th style="width:25%">Descrição</th>
+              <th class="num" style="width:11%">Débito</th>
+              <th class="num" style="width:11%">Crédito</th>
+              <th class="num col-saldo-head" style="width:11%">Saldo</th>
             </tr>
           </thead>
           <tbody>
-            ${processedMovements.length === 0 ? '<tr><td colspan="7" class="empty">Nenhum movimento encontrado no período selecionado.</td></tr>' :
+            ${processedMovements.length === 0 ? '<tr><td colspan="7" class="empty">Nenhum registo de movimentação encontrado para este local/período.</td></tr>' :
               processedMovements.map(m => `
                 <tr>
-                  <td>${escapeHtml(formatDisplayDate(m.date))}</td>
-                  <td class="bold">${escapeHtml(m.doc_no)}</td>
-                  <td>${escapeHtml(m.company)}</td>
-                  <td>${escapeHtml(m.description)}</td>
+                  <td class="muted">${escapeHtml(formatDisplayDate(m.date))}</td>
+                  <td class="bold dark">${escapeHtml(m.doc_no)}</td>
+                  <td class="sub">${escapeHtml(m.company)}</td>
+                  <td class="muted">${escapeHtml(m.description)}</td>
                   <td class="num neg">${m.debit > 0 ? escapeHtml(formatCurrency(m.debit)) : '—'}</td>
                   <td class="num pos">${m.credit > 0 ? escapeHtml(formatCurrency(m.credit)) : '—'}</td>
-                  <td class="num bold">${escapeHtml(formatCurrency(m.balance))}</td>
+                  <td class="num bold primary col-saldo">${escapeHtml(formatCurrency(m.balance))}</td>
                 </tr>
               `).join('')
             }
@@ -755,10 +781,10 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
           ${processedMovements.length > 0 ? `
             <tfoot>
               <tr>
-                <td colspan="4" class="num bold">TOTAIS DO PERÍODO</td>
+                <td colspan="4" class="num muted-lbl">TOTAIS ACUMULADOS</td>
                 <td class="num neg bold">${escapeHtml(formatCurrency(actualDebit))}</td>
                 <td class="num pos bold">${escapeHtml(formatCurrency(actualCredit))}</td>
-                <td class="num bold">${escapeHtml(formatCurrency(actualBalance))}</td>
+                <td class="num bold primary col-saldo-head">${escapeHtml(formatCurrency(actualBalance))}</td>
               </tr>
             </tfoot>
           ` : ''}
@@ -768,43 +794,38 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
       const docsTotal = filteredDocsTab.filter(d => !isDocVoided(d)).reduce((s, d) => s + getDocVal(d), 0);
       tableHtml = `
         <table>
-          <colgroup>
-            <col style="width:13%" />
-            <col style="width:20%" />
-            <col style="width:15%" />
-            <col style="width:27%" />
-            <col style="width:10%" />
-            <col style="width:15%" />
-          </colgroup>
           <thead>
             <tr>
-              <th>Data</th>
-              <th>Documento</th>
-              <th>Tipo</th>
-              <th>Cliente</th>
-              <th>Estado</th>
-              <th class="num">Total</th>
+              <th style="width:12%">Data</th>
+              <th style="width:19%">Documento</th>
+              <th style="width:16%">Tipo</th>
+              <th style="width:27%">Cliente</th>
+              <th class="ctr" style="width:11%">Estado</th>
+              <th class="num" style="width:15%">Total</th>
             </tr>
           </thead>
           <tbody>
-            ${filteredDocsTab.length === 0 ? '<tr><td colspan="6" class="empty">Nenhum documento encontrado no período.</td></tr>' :
-              filteredDocsTab.map(inv => `
-                <tr>
-                  <td>${escapeHtml(formatDisplayDate((inv as any).data_emissao || inv.date))}</td>
-                  <td class="bold">${escapeHtml(inv.numero_documento || inv.invoice_number || '—')}</td>
-                  <td>${escapeHtml(inv.document_type || (inv as any).tipo_documento || 'Fatura')}</td>
-                  <td>${escapeHtml((inv as any).cliente_nome || inv.client_name || 'Consumidor Final')}</td>
-                  <td>${isDocVoided(inv) ? 'ANULADO' : 'VÁLIDO'}</td>
-                  <td class="num bold">${escapeHtml(formatCurrency(getDocVal(inv)))}</td>
-                </tr>
-              `).join('')
+            ${filteredDocsTab.length === 0 ? '<tr><td colspan="6" class="empty">Nenhum documento emitido encontrado para este local/período.</td></tr>' :
+              filteredDocsTab.map(inv => {
+                const voided = isDocVoided(inv);
+                return `
+                  <tr>
+                    <td class="muted">${escapeHtml(formatDisplayDate((inv as any).data_emissao || inv.date || (inv as any).created_at))}</td>
+                    <td class="bold dark">${escapeHtml(inv.numero_documento || inv.invoice_number || '—')}</td>
+                    <td class="sub">${escapeHtml(inv.document_type || (inv as any).tipo_documento || 'Fatura')}</td>
+                    <td class="sub">${escapeHtml((inv as any).cliente_nome || inv.client_name || 'Consumidor Final')}</td>
+                    <td class="ctr"><span class="badge ${voided ? 'badge-rose' : 'badge-green'}">${voided ? 'Anulado' : 'Válido'}</span></td>
+                    <td class="num bold ${voided ? 'void-val' : 'primary'}">${escapeHtml(formatCurrency(getDocVal(inv)))}</td>
+                  </tr>
+                `;
+              }).join('')
             }
           </tbody>
           ${filteredDocsTab.length > 0 ? `
             <tfoot>
               <tr>
-                <td colspan="5" class="num bold">TOTAL VÁLIDO (${filteredDocsTab.filter(d => !isDocVoided(d)).length} docs)</td>
-                <td class="num bold">${escapeHtml(formatCurrency(docsTotal))}</td>
+                <td colspan="5" class="num muted-lbl">TOTAL VÁLIDO (${filteredDocsTab.filter(d => !isDocVoided(d)).length} docs)</td>
+                <td class="num bold primary">${escapeHtml(formatCurrency(docsTotal))}</td>
               </tr>
             </tfoot>
           ` : ''}
@@ -813,33 +834,30 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
     } else if (section === 'stock') {
       tableHtml = `
         <table>
-          <colgroup>
-            <col style="width:14%" />
-            <col style="width:30%" />
-            <col style="width:12%" />
-            <col style="width:12%" />
-            <col style="width:32%" />
-          </colgroup>
           <thead>
             <tr>
-              <th>Data</th>
-              <th>Produto / Material</th>
-              <th>Tipo</th>
-              <th class="num">Qtd</th>
-              <th>Observação / Responsável</th>
+              <th style="width:13%">Data</th>
+              <th style="width:30%">Produto</th>
+              <th class="ctr" style="width:12%">Tipo</th>
+              <th class="num" style="width:11%">Qtd</th>
+              <th style="width:34%">Responsável / Descrição</th>
             </tr>
           </thead>
           <tbody>
-            ${stockSiteMovements.length === 0 ? '<tr><td colspan="5" class="empty">Nenhum movimento de stock encontrado no período.</td></tr>' :
-              stockSiteMovements.map((m: any) => `
-                <tr>
-                  <td>${escapeHtml(formatDisplayDate(m.date || m.created_at))}</td>
-                  <td class="bold">${escapeHtml(m.product_name || '—')}</td>
-                  <td>${escapeHtml(m.type === 'entry' ? 'Entrada' : m.type === 'exit' ? 'Saída' : (m.type || 'Mov.'))}</td>
-                  <td class="num bold">${escapeHtml(m.quantity ?? 0)}</td>
-                  <td>${escapeHtml(m.description || '—')}</td>
-                </tr>
-              `).join('')
+            ${stockSiteMovements.length === 0 ? '<tr><td colspan="5" class="empty">Nenhum movimento de stock registado para este local/período.</td></tr>' :
+              stockSiteMovements.map((m: any) => {
+                const badgeCls = m.type === 'entry' ? 'badge-green' : m.type === 'exit' ? 'badge-red' : 'badge-slate';
+                const typeLbl = m.type === 'entry' ? 'Entrada' : m.type === 'exit' ? 'Saída' : (m.type || 'Mov.');
+                return `
+                  <tr>
+                    <td class="muted">${escapeHtml(formatDisplayDate(m.date || m.data || m.created_at))}</td>
+                    <td class="bold dark">${escapeHtml(m.product_name || m.nome_produto || '—')}</td>
+                    <td class="ctr"><span class="badge ${badgeCls}">${escapeHtml(typeLbl)}</span></td>
+                    <td class="num bold">${escapeHtml(m.quantity ?? m.quantidade ?? 0)}</td>
+                    <td class="muted">${escapeHtml(m.description || m.descricao || '—')}</td>
+                  </tr>
+                `;
+              }).join('')
             }
           </tbody>
         </table>
@@ -847,31 +865,24 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
     } else {
       tableHtml = `
         <table>
-          <colgroup>
-            <col style="width:10%" />
-            <col style="width:34%" />
-            <col style="width:26%" />
-            <col style="width:18%" />
-            <col style="width:12%" />
-          </colgroup>
           <thead>
             <tr>
-              <th>ID</th>
-              <th>Nome Completo</th>
-              <th>Cargo / Função</th>
-              <th>Contacto</th>
-              <th>Estado</th>
+              <th style="width:10%">ID</th>
+              <th style="width:32%">Nome Completo</th>
+              <th style="width:24%">Cargo / Função</th>
+              <th style="width:22%">Contacto</th>
+              <th class="ctr" style="width:12%">Estado</th>
             </tr>
           </thead>
           <tbody>
-            ${filteredSiteEmployees.length === 0 ? '<tr><td colspan="5" class="empty">Nenhum colaborador alocado a este local.</td></tr>' :
+            ${filteredSiteEmployees.length === 0 ? '<tr><td colspan="5" class="empty">Nenhum colaborador alocado a este local de trabalho.</td></tr>' :
               filteredSiteEmployees.map(emp => `
                 <tr>
-                  <td>${escapeHtml(String(emp.id).padStart(4, '0'))}</td>
-                  <td class="bold">${escapeHtml(emp.name)}</td>
-                  <td>${escapeHtml(emp.role || '—')}</td>
-                  <td>${escapeHtml(emp.phone || emp.email || '—')}</td>
-                  <td>${emp.status === 'active' ? 'Presente' : 'Ausente'}</td>
+                  <td class="mono primary">${escapeHtml(String(emp.id).padStart(4, '0'))}</td>
+                  <td class="bold dark up">${escapeHtml(emp.name)}</td>
+                  <td class="sub">${escapeHtml(emp.role || '—')}</td>
+                  <td class="sub">${escapeHtml(emp.phone || emp.email || '—')}</td>
+                  <td class="ctr"><span class="badge ${emp.status === 'active' ? 'badge-green' : 'badge-red'}">${emp.status === 'active' ? 'Presente' : 'Ausente'}</span></td>
                 </tr>
               `).join('')
             }
@@ -886,55 +897,55 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
         <meta charset="utf-8" />
         <title>${escapeHtml(titles[section])} - ${escapeHtml(workSite.title || workSite.name)}</title>
         <style>
-          @page { size: A4 portrait; margin: 12mm; }
-          * { box-sizing: border-box; }
-          body { font-family: Arial, Helvetica, sans-serif; color: #1e293b; margin: 0; padding: 12px; font-size: 11px; }
-          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #003366; padding-bottom: 10px; margin-bottom: 12px; gap: 16px; }
-          .title { font-size: 15px; font-weight: 800; color: #003366; text-transform: uppercase; margin: 0 0 3px 0; }
-          .subtitle { font-size: 10px; color: #64748b; margin: 0; }
-          .meta { text-align: right; font-size: 10px; line-height: 1.4; }
-          .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
-          .kpi { border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 8px; background: #f8fafc; }
-          .kpi.main { background: #003366; color: #fff; border-color: #003366; }
-          .kpi-lbl { font-size: 8px; text-transform: uppercase; font-weight: 700; opacity: 0.75; margin-bottom: 2px; }
-          .kpi-val { font-size: 11px; font-weight: 800; word-break: break-word; }
-          table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 6px; }
-          th, td { border: 1px solid #cbd5e1; padding: 5px 6px; font-size: 9.5px; line-height: 1.35; vertical-align: top; white-space: normal; word-wrap: break-word; overflow-wrap: anywhere; text-align: left; }
-          th { background: #003366; color: #fff; font-size: 8.5px; text-transform: uppercase; font-weight: 700; }
-          th.num, td.num { text-align: right; white-space: nowrap; }
-          td.bold { font-weight: 700; }
-          td.neg { color: #dc2626; }
-          td.pos { color: #059669; }
-          td.empty { text-align: center; color: #94a3b8; font-style: italic; padding: 18px; }
-          tfoot td { background: #f1f5f9; border-top: 2px solid #003366; }
-          .signs { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 32px; text-align: center; }
-          .sign-line { border-top: 1px solid #94a3b8; padding-top: 5px; font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+          @page { size: A4 portrait; margin: 10mm; }
+          * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          body { font-family: Inter, Arial, Helvetica, sans-serif; color: #1e293b; margin: 0; padding: 0; font-size: 11px; background: #fff; }
+          .list-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 10px; gap: 12px; }
+          .list-title { font-size: 14px; font-weight: 800; color: #003366; text-transform: uppercase; margin: 0; letter-spacing: -0.01em; }
+          .list-sub { font-size: 10px; color: #64748b; margin: 2px 0 0 0; }
+          .list-meta { text-align: right; font-size: 9.5px; color: #64748b; line-height: 1.4; }
+          .table-box { border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
+          table { width: 100%; border-collapse: collapse; }
+          thead tr { background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+          th { padding: 8px 10px; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #475569; text-align: left; white-space: normal; word-wrap: break-word; }
+          td { padding: 7px 10px; font-size: 10px; line-height: 1.4; border-bottom: 1px solid #f1f5f9; vertical-align: top; white-space: normal; word-wrap: break-word; overflow-wrap: break-word; }
+          tbody tr:last-child td { border-bottom: none; }
+          th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+          th.ctr, td.ctr { text-align: center; }
+          .col-saldo-head { background: #eef2f6; }
+          .col-saldo { background: #f8fafc; }
+          .dark { color: #0f172a; }
+          .sub { color: #475569; }
+          .muted { color: #64748b; }
+          .primary { color: #003366; }
+          .neg { color: #dc2626; font-weight: 700; }
+          .pos { color: #047857; font-weight: 700; }
+          .void-val { color: #fb7185; text-decoration: line-through; }
+          .bold { font-weight: 700; }
+          .mono { font-family: monospace; }
+          .up { text-transform: uppercase; }
+          .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 8.5px; font-weight: 800; text-transform: uppercase; }
+          .badge-green { background: #ecfdf5; color: #047857; }
+          .badge-rose { background: #fff1f2; color: #e11d48; }
+          .badge-red { background: #fef2f2; color: #dc2626; }
+          .badge-slate { background: #f1f5f9; color: #475569; }
+          .empty { text-align: center; color: #94a3b8; font-style: italic; padding: 24px; }
+          tfoot td { background: #f8fafc; border-top: 2px solid #e2e8f0; font-weight: 800; padding: 8px 10px; }
+          .muted-lbl { color: #64748b; font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; }
         </style>
       </head>
       <body>
-        <div class="header">
+        <div class="list-head">
           <div>
-            <h1 class="title">${escapeHtml(titles[section])}</h1>
-            <p class="subtitle"><strong>Obra / Local:</strong> ${escapeHtml(workSite.title || workSite.name)} ${workSite.code ? `(${escapeHtml(workSite.code)})` : ''}</p>
-            <p class="subtitle"><strong>Cliente:</strong> ${escapeHtml(workSite.client_name || '—')} • <strong>Localização:</strong> ${escapeHtml(workSite.location || '—')}</p>
+            <h1 class="list-title">${escapeHtml(titles[section])}</h1>
+            <p class="list-sub"><strong>${escapeHtml(workSite.title || workSite.name)}</strong>${workSite.code ? ` (${escapeHtml(workSite.code)})` : ''}${workSite.client_name ? ` • Cliente: ${escapeHtml(workSite.client_name)}` : ''}${workSite.location ? ` • ${escapeHtml(workSite.location)}` : ''}</p>
           </div>
-          <div class="meta">
-            <div><strong>Período:</strong> ${escapeHtml(periodLabel)}</div>
-            <div><strong>Emitido em:</strong> ${escapeHtml(new Date().toLocaleString('pt-PT'))}</div>
+          <div class="list-meta">
+            <div>${escapeHtml(periodLabel)}</div>
+            <div>Emitido em ${escapeHtml(new Date().toLocaleDateString('pt-PT'))}</div>
           </div>
         </div>
-        <div class="kpis">
-          <div class="kpi"><div class="kpi-lbl">Facturado</div><div class="kpi-val">${escapeHtml(formatCurrency(totalInvoiced))}</div></div>
-          <div class="kpi"><div class="kpi-lbl">Anulados</div><div class="kpi-val">${escapeHtml(formatCurrency(totalVoided))}</div></div>
-          <div class="kpi"><div class="kpi-lbl">Débito (Custos)</div><div class="kpi-val">${escapeHtml(formatCurrency(actualDebit))}</div></div>
-          <div class="kpi"><div class="kpi-lbl">Crédito</div><div class="kpi-val">${escapeHtml(formatCurrency(actualCredit))}</div></div>
-          <div class="kpi main"><div class="kpi-lbl">Saldo Obra</div><div class="kpi-val">${escapeHtml(formatCurrency(actualBalance))}</div></div>
-        </div>
-        ${tableHtml}
-        <div class="signs">
-          <div class="sign-line">Responsável pela Obra</div>
-          <div class="sign-line">Administração / Contabilidade</div>
-        </div>
+        <div class="table-box">${tableHtml}</div>
         <script>window.onload = function() { window.print(); };</script>
       </body>
       </html>`;
@@ -952,29 +963,37 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   const handleDownloadEmployeePDF = () => handlePrintCleanReport('employees');
 
   return (
-    <div className="bg-white rounded-xl p-4 sm:p-6 space-y-5 max-w-6xl mx-auto shadow-sm border border-slate-200">
-      {/* Cabeçalho Compacto */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[#003366] flex items-center justify-center text-white shrink-0 shadow-xs">
-            <BarChart3 size={20} />
+    <div className="w-full bg-white rounded-lg p-3 sm:p-4 space-y-4 border border-slate-200/80 worksite-management-root">
+      {/* Cabeçalho Leve e Completo (sem informações escondidas) */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b border-slate-200 pb-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-blue-50 text-[#003366] border border-blue-100 flex items-center justify-center shrink-0 worksite-print-hide">
+            <BarChart3 size={18} />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-black text-[#003366] tracking-tight uppercase">Gestão do Local de Trabalho</h1>
+              <h1 className="text-base sm:text-lg font-bold text-[#003366] tracking-tight">
+                {workSite.title || workSite.name}
+              </h1>
               {workSite.code && (
-                <span className="bg-blue-50 border border-blue-200 px-2 py-0.5 rounded text-[#003366] font-bold text-[10px]">
+                <span className="bg-blue-50 border border-blue-200/70 px-2 py-0.5 rounded text-[#003366] font-semibold text-[10px]">
                   {workSite.code}
                 </span>
               )}
             </div>
-            <p className="text-sm font-bold text-slate-800 mt-0.5">{workSite.title || workSite.name}</p>
-            <p className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
-              <span><strong>Local:</strong> {workSite.location || '—'}</span>
-              <span><strong>Cliente:</strong> {workSite.client_name || '—'}</span>
-              {workSite.contact && <span><strong>Tel:</strong> {workSite.contact}</span>}
-              <span><strong>Vigência:</strong> {formatDisplayDate(workSite.start_date)} a {formatDisplayDate(workSite.end_date)}</span>
-            </p>
+            <div className="text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1 mt-1">
+              <span><strong className="text-slate-600 font-semibold">Local:</strong> {workSite.location || '—'}</span>
+              <span><strong className="text-slate-600 font-semibold">Cliente:</strong> {workSite.client_name || '—'}</span>
+              <span><strong className="text-slate-600 font-semibold">Contacto:</strong> {workSite.contact || '—'}</span>
+              <span><strong className="text-slate-600 font-semibold">Vigência:</strong> {formatDisplayDate(workSite.start_date)} a {formatDisplayDate(workSite.end_date)}</span>
+              <span><strong className="text-slate-600 font-semibold">Efectivos:</strong> {siteEmployees.length} alocados{workSite.total_staff ? ` / ${workSite.total_staff} previstos` : ''}{workSite.staff_per_day ? ` (${workSite.staff_per_day}/dia)` : ''}</span>
+            </div>
+            {(workSite.description || workSite.observations) && (
+              <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-4 gap-y-0.5 mt-1">
+                {workSite.description && <span><strong className="text-slate-600 font-semibold">Descrição:</strong> {workSite.description}</span>}
+                {workSite.observations && <span><strong className="text-slate-600 font-semibold">Obs.:</strong> {workSite.observations}</span>}
+              </div>
+            )}
           </div>
         </div>
 
@@ -982,14 +1001,14 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
           <button
             type="button"
             onClick={() => handlePrintCleanReport(activeTab)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#003366] hover:bg-[#002244] text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#003366] hover:bg-[#002244] text-white text-xs font-semibold transition-colors cursor-pointer"
           >
             <Printer size={14} /> Imprimir Lista
           </button>
           <button
             type="button"
             onClick={onBack}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
           >
             <ArrowLeft size={14} /> Voltar
           </button>
@@ -997,250 +1016,246 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
       </div>
 
       {/* Barra de Pesquisa por Data Inicial, Data Final e Termo */}
-      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-wrap items-end gap-3 no-print">
+      <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg p-2.5 flex flex-wrap items-end gap-2.5 no-print">
         <div className="space-y-1">
-          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data Inicial</label>
+          <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Data Inicial</label>
           <input
             type="date"
             value={startDateFilter}
             onChange={(e) => setStartDateFilter(e.target.value)}
-            className="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#003366]"
+            className="bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-[#003366]"
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data Final</label>
+          <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Data Final</label>
           <input
             type="date"
             value={endDateFilter}
             onChange={(e) => setEndDateFilter(e.target.value)}
-            className="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#003366]"
+            className="bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-[#003366]"
           />
         </div>
-        <div className="flex-1 min-w-[180px] space-y-1">
-          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">Pesquisar</label>
+        <div className="flex-1 min-w-[200px] space-y-1">
+          <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Pesquisar</label>
           <div className="relative">
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Documento, entidade ou descrição..."
+              placeholder="Documento, entidade, produto ou colaborador..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white border border-slate-300 rounded-md pl-8 pr-3 py-1.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#003366]"
+              className="w-full bg-white border border-slate-200 rounded-md pl-8 pr-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-[#003366]"
             />
           </div>
         </div>
         {(startDateFilter || endDateFilter || searchQuery) && (
           <button
             type="button"
-            onClick={() => { setStartDateFilter(''); setEndDateFilter(''); setSearchQuery(''); }}
-            className="px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 text-xs font-bold cursor-pointer"
+            onClick={() => { setStartDateFilter(''); setEndDateFilter(''); setSearchQuery(''); setStaffSearch(''); }}
+            className="px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs font-semibold cursor-pointer"
           >
-            Limpar Filtros
+            Limpar
           </button>
         )}
       </div>
 
-      {/* Cartões Resumo Compactos, Leves e Equilibrados */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="p-3.5 rounded-lg bg-blue-50/50 border border-blue-200 flex flex-col justify-between">
-          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Facturado</span>
-          <p className="text-sm sm:text-base font-black text-[#003366] tabular-nums break-words mt-1">{formatCurrency(totalInvoiced)}</p>
-          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded mt-1.5 w-fit">
+      {/* Cartões Resumo Leves e Simples */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 worksite-print-hide">
+        <div className="px-3 py-2.5 rounded-lg bg-slate-50/70 border border-slate-200/80 flex flex-col justify-between">
+          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Facturado</span>
+          <p className="text-sm font-bold text-[#003366] tabular-nums break-words mt-0.5">{formatCurrency(totalInvoiced)}</p>
+          <span className="text-[10px] font-medium text-emerald-700 mt-1">
             Pago: {formatCurrency(totalPaid)}
           </span>
         </div>
 
-        <div className="p-3.5 rounded-lg bg-rose-50/40 border border-rose-200 flex flex-col justify-between">
-          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Anulados</span>
-          <p className="text-sm sm:text-base font-black text-rose-500 tabular-nums break-words mt-1">{formatCurrency(totalVoided)}</p>
-          <span className="text-[10px] text-slate-400 font-semibold mt-1.5">S/ Impacto Financeiro</span>
+        <div className="px-3 py-2.5 rounded-lg bg-slate-50/70 border border-slate-200/80 flex flex-col justify-between">
+          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Anulados</span>
+          <p className="text-sm font-bold text-rose-600 tabular-nums break-words mt-0.5">{formatCurrency(totalVoided)}</p>
+          <span className="text-[10px] text-slate-400 mt-1">S/ impacto</span>
         </div>
 
-        <div className="p-3.5 rounded-lg bg-red-50/40 border border-red-200 flex flex-col justify-between">
-          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Débito (Custos)</span>
-          <p className="text-sm sm:text-base font-black text-red-600 tabular-nums break-words mt-1">{formatCurrency(actualDebit)}</p>
-          <span className="text-[10px] text-red-500/80 font-semibold mt-1.5">Despesas e saídas</span>
+        <div className="px-3 py-2.5 rounded-lg bg-slate-50/70 border border-slate-200/80 flex flex-col justify-between">
+          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Débito (Custos)</span>
+          <p className="text-sm font-bold text-red-600 tabular-nums break-words mt-0.5">{formatCurrency(actualDebit)}</p>
+          <span className="text-[10px] text-slate-400 mt-1">Despesas e saídas</span>
         </div>
 
-        <div className="p-3.5 rounded-lg bg-emerald-50/40 border border-emerald-200 flex flex-col justify-between">
-          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Crédito</span>
-          <p className="text-sm sm:text-base font-black text-emerald-700 tabular-nums break-words mt-1">{formatCurrency(actualCredit)}</p>
-          <span className="text-[10px] text-emerald-600/80 font-semibold mt-1.5">Receitas e entradas</span>
+        <div className="px-3 py-2.5 rounded-lg bg-slate-50/70 border border-slate-200/80 flex flex-col justify-between">
+          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Crédito</span>
+          <p className="text-sm font-bold text-emerald-700 tabular-nums break-words mt-0.5">{formatCurrency(actualCredit)}</p>
+          <span className="text-[10px] text-slate-400 mt-1">Receitas e entradas</span>
         </div>
 
-        <div className="col-span-2 sm:col-span-1 p-3.5 rounded-lg bg-gradient-to-br from-[#003366] to-[#1a4da6] text-white border border-[#003366] shadow-xs flex flex-col justify-between">
-          <span className="text-[10px] font-bold text-blue-100 uppercase tracking-wider">Saldo Obra</span>
-          <p className="text-sm sm:text-base font-black tabular-nums break-words mt-1">{formatCurrency(actualBalance)}</p>
-          <span className="text-[10px] text-blue-100/90 font-semibold mt-1.5">Pendente: {formatCurrency(totalPending)}</span>
+        <div className="col-span-2 sm:col-span-1 px-3 py-2.5 rounded-lg bg-blue-50/70 border border-blue-200/80 flex flex-col justify-between">
+          <span className="text-[10px] font-semibold text-[#003366]/80 uppercase tracking-wider">Saldo Obra</span>
+          <p className="text-sm font-bold text-[#003366] tabular-nums break-words mt-0.5">{formatCurrency(actualBalance)}</p>
+          <span className="text-[10px] text-slate-500 mt-1">Pendente: {formatCurrency(totalPending)}</span>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 no-print">
+      {/* Tabs Leves */}
+      <div className="flex flex-wrap gap-1 border-b border-slate-200 no-print">
         {[
-          { id: 'finance', label: 'Movimentação Financeira' },
+          { id: 'finance', label: `Movimentação Financeira (${processedMovements.length})` },
           { id: 'invoices', label: `Documentos Emitidos (${filteredDocsTab.length})` },
           { id: 'stock', label: `Entregas / Matérias-Primas (${stockSiteMovements.length})` },
-          { id: 'employees', label: `Colaboradores (${siteEmployees.length})` }
+          { id: 'employees', label: `Colaboradores (${filteredSiteEmployees.length})` }
         ].map(t => (
           <button
             key={t.id}
             type="button"
             onClick={() => setActiveTab(t.id as any)}
-            className={`pb-2.5 px-3 text-xs font-bold uppercase tracking-wider transition-all relative cursor-pointer ${
-              activeTab === t.id ? 'text-[#003366]' : 'text-slate-400 hover:text-slate-700'
+            className={`pb-2 px-3 text-xs font-semibold transition-all relative cursor-pointer ${
+              activeTab === t.id ? 'text-[#003366]' : 'text-slate-500 hover:text-slate-800'
             }`}
           >
             {t.label}
-            {activeTab === t.id && <motion.div layoutId="activeTabWork" className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#003366]" />}
+            {activeTab === t.id && <motion.div layoutId="activeTabWork" className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#003366] rounded-full" />}
           </button>
         ))}
       </div>
 
       {activeTab === 'finance' ? (
-        <div className="space-y-3">
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
-            <table className="w-full table-fixed text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-600 uppercase tracking-wider">
-                  <th className="px-3 py-2.5 w-[11%]">Data</th>
-                  <th className="px-3 py-2.5 w-[14%]">Documento</th>
-                  <th className="px-3 py-2.5 w-[19%]">Entidade</th>
-                  <th className="px-3 py-2.5 w-[24%]">Descrição</th>
-                  <th className="px-3 py-2.5 w-[11%] text-right">Débito</th>
-                  <th className="px-3 py-2.5 w-[11%] text-right">Crédito</th>
-                  <th className="px-3 py-2.5 w-[10%] text-right bg-slate-200/60">Saldo</th>
+        <div className="border border-slate-200 rounded-lg overflow-x-auto worksite-print-scroll">
+          <table className="w-full text-left border-collapse worksite-print-table">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                <th className="px-3 py-2.5">Data</th>
+                <th className="px-3 py-2.5">Documento</th>
+                <th className="px-3 py-2.5">Entidade</th>
+                <th className="px-3 py-2.5">Descrição</th>
+                <th className="px-3 py-2.5 text-right">Débito</th>
+                <th className="px-3 py-2.5 text-right">Crédito</th>
+                <th className="px-3 py-2.5 text-right bg-slate-100/70">Saldo</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs text-slate-800">
+              {processedMovements.map((m: any) => (
+                <tr key={m.id} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">{formatDisplayDate(m.date)}</td>
+                  <td className="px-3 py-2.5 font-semibold text-slate-800 break-words whitespace-normal">{m.doc_no}</td>
+                  <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{m.company}</td>
+                  <td className="px-3 py-2.5 text-slate-500 break-words whitespace-normal">{m.description}</td>
+                  <td className="px-3 py-2.5 text-right text-red-600 font-semibold tabular-nums whitespace-nowrap">{m.debit > 0 ? formatCurrency(m.debit) : '—'}</td>
+                  <td className="px-3 py-2.5 text-right text-emerald-700 font-semibold tabular-nums whitespace-nowrap">{m.credit > 0 ? formatCurrency(m.credit) : '—'}</td>
+                  <td className="px-3 py-2.5 text-right font-bold text-[#003366] bg-slate-50/60 tabular-nums whitespace-nowrap">{formatCurrency(m.balance)}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs text-slate-800">
-                {processedMovements.map((m: any) => (
-                  <tr key={m.id} className="hover:bg-blue-50/30 transition-colors">
-                    <td className="px-3 py-2.5 font-medium text-slate-500 whitespace-nowrap">{formatDisplayDate(m.date)}</td>
-                    <td className="px-3 py-2.5 font-bold text-slate-800 break-words whitespace-normal">{m.doc_no}</td>
-                    <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{m.company}</td>
-                    <td className="px-3 py-2.5 text-slate-500 break-words whitespace-normal">{m.description}</td>
-                    <td className="px-3 py-2.5 text-right text-red-600 font-bold tabular-nums whitespace-nowrap">{m.debit > 0 ? formatCurrency(m.debit) : '—'}</td>
-                    <td className="px-3 py-2.5 text-right text-emerald-700 font-bold tabular-nums whitespace-nowrap">{m.credit > 0 ? formatCurrency(m.credit) : '—'}</td>
-                    <td className="px-3 py-2.5 text-right font-black text-[#003366] bg-slate-50/70 tabular-nums whitespace-nowrap">{formatCurrency(m.balance)}</td>
-                  </tr>
-                ))}
-                {processedMovements.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-slate-400 font-medium italic">
-                      Nenhum registo de movimentação encontrado para este local/período.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-              {processedMovements.length > 0 && (
-                <tfoot>
-                  <tr className="bg-slate-50 border-t-2 border-slate-200 font-black text-xs">
-                    <td colSpan={4} className="px-3 py-2.5 text-right uppercase tracking-wider text-slate-500">Totais Acumulados</td>
-                    <td className="px-3 py-2.5 text-right text-red-600 tabular-nums whitespace-nowrap">{formatCurrency(actualDebit)}</td>
-                    <td className="px-3 py-2.5 text-right text-emerald-700 tabular-nums whitespace-nowrap">{formatCurrency(actualCredit)}</td>
-                    <td className="px-3 py-2.5 text-right text-[#003366] bg-slate-200/60 tabular-nums whitespace-nowrap">{formatCurrency(actualBalance)}</td>
-                  </tr>
-                </tfoot>
+              ))}
+              {processedMovements.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400 italic">
+                    Nenhum registo de movimentação encontrado para este local/período.
+                  </td>
+                </tr>
               )}
-            </table>
-          </div>
+            </tbody>
+            {processedMovements.length > 0 && (
+              <tfoot>
+                <tr className="bg-slate-50 border-t border-slate-200 font-bold text-xs">
+                  <td colSpan={4} className="px-3 py-2.5 text-right uppercase tracking-wider text-slate-500 text-[10px]">Totais Acumulados</td>
+                  <td className="px-3 py-2.5 text-right text-red-600 tabular-nums whitespace-nowrap">{formatCurrency(actualDebit)}</td>
+                  <td className="px-3 py-2.5 text-right text-emerald-700 tabular-nums whitespace-nowrap">{formatCurrency(actualCredit)}</td>
+                  <td className="px-3 py-2.5 text-right text-[#003366] bg-slate-100/70 tabular-nums whitespace-nowrap">{formatCurrency(actualBalance)}</td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
         </div>
       ) : activeTab === 'stock' ? (
-        <div className="space-y-3">
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
-            <table className="w-full table-fixed text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-600 uppercase tracking-wider">
-                  <th className="px-3 py-2.5 w-[14%]">Data</th>
-                  <th className="px-3 py-2.5 w-[30%]">Produto</th>
-                  <th className="px-3 py-2.5 w-[12%] text-center">Tipo</th>
-                  <th className="px-3 py-2.5 w-[12%] text-right">Qtd</th>
-                  <th className="px-3 py-2.5 w-[32%]">Responsável / Descrição</th>
+        <div className="border border-slate-200 rounded-lg overflow-x-auto worksite-print-scroll">
+          <table className="w-full text-left border-collapse worksite-print-table">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                <th className="px-3 py-2.5">Data</th>
+                <th className="px-3 py-2.5">Produto</th>
+                <th className="px-3 py-2.5 text-center">Tipo</th>
+                <th className="px-3 py-2.5 text-right">Qtd</th>
+                <th className="px-3 py-2.5">Responsável / Descrição</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs text-slate-800">
+              {stockSiteMovements.map((m: any) => (
+                <tr key={m.id} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">{formatDisplayDate(m.date || m.data || m.created_at)}</td>
+                  <td className="px-3 py-2.5 font-semibold text-slate-900 break-words whitespace-normal">{m.product_name || m.nome_produto || '—'}</td>
+                  <td className="px-3 py-2.5 text-center">
+                    <span className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded ${
+                      m.type === 'entry' ? 'bg-emerald-50 text-emerald-700' :
+                      m.type === 'exit' ? 'bg-red-50 text-red-600' :
+                      'bg-slate-100 text-slate-600'
+                    }`}>
+                      {m.type === 'entry' ? 'Entrada' : m.type === 'exit' ? 'Saída' : m.type || 'Mov.'}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-bold tabular-nums">{m.quantity ?? m.quantidade ?? 0}</td>
+                  <td className="px-3 py-2.5 text-slate-500 break-words whitespace-normal">{m.description || m.descricao || '—'}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs text-slate-800">
-                {stockSiteMovements.map((m: any) => (
-                  <tr key={m.id} className="hover:bg-blue-50/30 transition-colors">
-                    <td className="px-3 py-2.5 font-medium text-slate-500 whitespace-nowrap">{formatDisplayDate(m.date || m.created_at)}</td>
-                    <td className="px-3 py-2.5 font-bold text-slate-900 break-words whitespace-normal">{m.product_name || '—'}</td>
-                    <td className="px-3 py-2.5 text-center">
-                      <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded ${
-                        m.type === 'entry' ? 'bg-emerald-50 text-emerald-600' :
-                        m.type === 'exit' ? 'bg-red-50 text-red-600' :
-                        'bg-slate-100 text-slate-600'
-                      }`}>
-                        {m.type === 'entry' ? 'Entrada' : m.type === 'exit' ? 'Saída' : m.type || 'Mov.'}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-black tabular-nums">{m.quantity ?? 0}</td>
-                    <td className="px-3 py-2.5 text-slate-500 break-words whitespace-normal">{m.description || '—'}</td>
-                  </tr>
-                ))}
-                {stockSiteMovements.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-12 text-center text-slate-400 font-medium italic">
-                      Nenhum movimento de stock registado para este local/período.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+              ))}
+              {stockSiteMovements.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-slate-400 italic">
+                    Nenhum movimento de stock registado para este local/período.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       ) : activeTab === 'employees' ? (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 no-print bg-slate-50 p-3 rounded-lg border border-slate-200">
-            <div className="relative w-full sm:w-80">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 no-print bg-slate-50/70 p-2.5 rounded-lg border border-slate-200/80">
+            <div className="relative w-full sm:w-72">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
               <input
                 type="text"
-                placeholder="Pesquisar colaborador neste local..."
+                placeholder="Filtrar colaborador..."
                 value={staffSearch}
                 onChange={(e) => setStaffSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-semibold focus:outline-none focus:border-[#003366]"
+                className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700 focus:outline-none focus:border-[#003366]"
               />
             </div>
             <div className="flex gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => handlePrintCleanReport('employees')}
-                className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-100 transition-all cursor-pointer"
+                className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition-colors cursor-pointer"
               >
-                <Printer size={14} /> Imprimir Lista
+                <Printer size={13} /> Imprimir Lista
               </button>
               <button
                 type="button"
                 onClick={handleDownloadEmployeePDF}
-                className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md bg-[#003366] text-white text-xs font-bold hover:bg-[#002244] transition-all cursor-pointer"
+                className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#003366] text-white text-xs font-semibold hover:bg-[#002244] transition-colors cursor-pointer"
               >
-                <Download size={14} /> Baixar PDF
+                <Download size={13} /> Baixar PDF
               </button>
             </div>
           </div>
 
-          <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
-            <table className="w-full table-fixed text-left border-collapse">
+          <div className="border border-slate-200 rounded-lg overflow-x-auto bg-white worksite-print-scroll">
+            <table className="w-full text-left border-collapse worksite-print-table">
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-600 uppercase tracking-wider">
-                  <th className="px-3 py-2.5 w-[10%]">ID</th>
-                  <th className="px-3 py-2.5 w-[30%]">Nome Completo</th>
-                  <th className="px-3 py-2.5 w-[24%]">Cargo / Função</th>
-                  <th className="px-3 py-2.5 w-[18%]">Contacto</th>
-                  <th className="px-3 py-2.5 w-[9%] text-center no-print">Estado</th>
-                  <th className="px-3 py-2.5 w-[9%] text-right no-print">Acção</th>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                  <th className="px-3 py-2.5">ID</th>
+                  <th className="px-3 py-2.5">Nome Completo</th>
+                  <th className="px-3 py-2.5">Cargo / Função</th>
+                  <th className="px-3 py-2.5">Contacto</th>
+                  <th className="px-3 py-2.5 text-center">Estado</th>
+                  <th className="px-3 py-2.5 text-right no-print">Acção</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
                 {filteredSiteEmployees.length > 0 ? (
                   filteredSiteEmployees.map(emp => (
-                    <tr key={emp.id} className="hover:bg-blue-50/30 transition-colors">
-                      <td className="px-3 py-2.5 font-mono text-[#003366]">{String(emp.id).padStart(4, '0')}</td>
-                      <td className="px-3 py-2.5 font-bold text-slate-800 uppercase break-words whitespace-normal">{emp.name}</td>
-                      <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{emp.role}</td>
+                    <tr key={emp.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="px-3 py-2.5 font-mono text-[#003366] whitespace-nowrap">{String(emp.id).padStart(4, '0')}</td>
+                      <td className="px-3 py-2.5 font-semibold text-slate-800 uppercase break-words whitespace-normal">{emp.name}</td>
+                      <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{emp.role || '—'}</td>
                       <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{emp.phone || emp.email || '—'}</td>
-                      <td className="px-3 py-2.5 text-center no-print">
-                        <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded ${
-                          emp.status === 'active' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'
+                      <td className="px-3 py-2.5 text-center">
+                        <span className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded ${
+                          emp.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'
                         }`}>
                           {emp.status === 'active' ? 'Presente' : 'Ausente'}
                         </span>
@@ -1249,7 +1264,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
                         <button
                           type="button"
                           onClick={() => setMovingEmployee(emp)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#003366] text-white text-[9px] font-black uppercase rounded hover:bg-[#002244] transition-all cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-[#003366] text-slate-700 hover:text-white text-[10px] font-semibold uppercase rounded transition-colors cursor-pointer"
                         >
                           <ArrowRightLeft size={11} /> Transferir
                         </button>
@@ -1258,8 +1273,8 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center text-slate-400 italic">
-                      {staffSearch ? 'Nenhum resultado para a pesquisa' : 'Nenhum funcionário alocado a este local de trabalho'}
+                    <td colSpan={6} className="px-4 py-10 text-center text-slate-400 italic">
+                      {combinedEmpQuery ? 'Nenhum resultado para a pesquisa' : 'Nenhum funcionário alocado a este local de trabalho'}
                     </td>
                   </tr>
                 )}
@@ -1269,7 +1284,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
 
           <AnimatePresence>
             {movingEmployee && (
-              <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+              <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs no-print">
                 <motion.div
                   initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
@@ -1277,7 +1292,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
                   className="bg-white w-full max-w-md rounded-xl shadow-2xl p-6"
                 >
                   <header className="mb-4">
-                    <h3 className="text-lg font-black text-[#003366] uppercase tracking-tight">Transferir Colaborador</h3>
+                    <h3 className="text-lg font-bold text-[#003366] uppercase tracking-tight">Transferir Colaborador</h3>
                     <p className="text-xs text-slate-500">Selecione o novo destino para <strong className="text-[#003366] uppercase">{movingEmployee.name}</strong></p>
                   </header>
                   <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
@@ -1289,8 +1304,8 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
                         className="w-full text-left p-3 rounded-lg border border-slate-200 hover:border-[#003366] hover:bg-blue-50/40 transition-all flex items-center justify-between cursor-pointer"
                       >
                         <div>
-                          <p className="text-xs font-black text-slate-800 uppercase">{ws.title || ws.name}</p>
-                          <p className="text-[10px] text-slate-400 font-semibold">{ws.location}</p>
+                          <p className="text-xs font-bold text-slate-800 uppercase">{ws.title || ws.name}</p>
+                          <p className="text-[10px] text-slate-400">{ws.location}</p>
                         </div>
                         <ChevronRight size={15} className="text-slate-400" />
                       </button>
@@ -1299,7 +1314,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
                   <button
                     type="button"
                     onClick={() => setMovingEmployee(null)}
-                    className="w-full mt-4 py-2 rounded-lg text-xs font-bold text-slate-500 uppercase border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                    className="w-full mt-4 py-2 rounded-lg text-xs font-semibold text-slate-500 uppercase border border-slate-200 hover:bg-slate-50 cursor-pointer"
                   >
                     Cancelar
                   </button>
@@ -1309,57 +1324,49 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
           </AnimatePresence>
         </div>
       ) : (
-        <div className="space-y-3">
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
-            <table className="w-full table-fixed text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-600 uppercase tracking-wider">
-                  <th className="px-3 py-2.5 w-[13%]">Data</th>
-                  <th className="px-3 py-2.5 w-[20%]">Documento</th>
-                  <th className="px-3 py-2.5 w-[16%]">Tipo</th>
-                  <th className="px-3 py-2.5 w-[26%]">Cliente</th>
-                  <th className="px-3 py-2.5 w-[10%] text-center">Estado</th>
-                  <th className="px-3 py-2.5 w-[15%] text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredDocsTab.map(inv => {
-                  const voided = isDocVoided(inv);
-                  return (
-                    <tr key={inv.id} className="hover:bg-blue-50/30 transition-colors">
-                      <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">{formatDisplayDate((inv as any).data_emissao || inv.date || (inv as any).created_at)}</td>
-                      <td className="px-3 py-2.5 font-bold text-slate-900 break-words whitespace-normal">{inv.numero_documento || inv.invoice_number || '—'}</td>
-                      <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{inv.document_type || (inv as any).tipo_documento || 'Fatura'}</td>
-                      <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{(inv as any).cliente_nome || inv.client_name || 'Consumidor Final'}</td>
-                      <td className="px-3 py-2.5 text-center">
-                        <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded ${voided ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-700'}`}>
-                          {voided ? 'Anulado' : 'Válido'}
-                        </span>
-                      </td>
-                      <td className={`px-3 py-2.5 text-right font-black tabular-nums whitespace-nowrap ${voided ? 'text-rose-400 line-through' : 'text-[#003366]'}`}>
-                        {formatCurrency(getDocVal(inv))}
-                      </td>
-                    </tr>
-                  );
-                })}
-                {filteredDocsTab.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center text-slate-400 font-medium italic">
-                      Nenhum documento emitido encontrado para este local/período.
+        <div className="border border-slate-200 rounded-lg overflow-x-auto worksite-print-scroll">
+          <table className="w-full text-left border-collapse worksite-print-table">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                <th className="px-3 py-2.5">Data</th>
+                <th className="px-3 py-2.5">Documento</th>
+                <th className="px-3 py-2.5">Tipo</th>
+                <th className="px-3 py-2.5">Cliente</th>
+                <th className="px-3 py-2.5 text-center">Estado</th>
+                <th className="px-3 py-2.5 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredDocsTab.map(inv => {
+                const voided = isDocVoided(inv);
+                return (
+                  <tr key={inv.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">{formatDisplayDate((inv as any).data_emissao || inv.date || (inv as any).created_at)}</td>
+                    <td className="px-3 py-2.5 font-semibold text-slate-900 break-words whitespace-normal">{inv.numero_documento || inv.invoice_number || '—'}</td>
+                    <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{inv.document_type || (inv as any).tipo_documento || 'Fatura'}</td>
+                    <td className="px-3 py-2.5 text-slate-600 break-words whitespace-normal">{(inv as any).cliente_nome || inv.client_name || 'Consumidor Final'}</td>
+                    <td className="px-3 py-2.5 text-center">
+                      <span className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded ${voided ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-700'}`}>
+                        {voided ? 'Anulado' : 'Válido'}
+                      </span>
+                    </td>
+                    <td className={`px-3 py-2.5 text-right font-bold tabular-nums whitespace-nowrap ${voided ? 'text-rose-400 line-through' : 'text-[#003366]'}`}>
+                      {formatCurrency(getDocVal(inv))}
                     </td>
                   </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                );
+              })}
+              {filteredDocsTab.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-400 italic">
+                    Nenhum documento emitido encontrado para este local/período.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
-
-      {/* Rodapé Compacto */}
-      <div className="pt-4 border-t border-slate-100 flex flex-wrap justify-between items-center text-[10px] text-slate-400 gap-2">
-        <span>IMATEC SOFTWARE • Controlo Financeiro de Locais de Trabalho</span>
-        <span>Gerado em {new Date().toLocaleString('pt-PT')}</span>
-      </div>
     </div>
   );
 };
@@ -2879,6 +2886,8 @@ const WorkplaceModule = ({
   const [contact, setContact] = useState('');
   const [observations, setObservations] = useState('');
 
+  const [siteSearch, setSiteSearch] = useState('');
+
   // Sync edit mode fields
   useEffect(() => {
     if (editingWorkplace) {
@@ -2916,7 +2925,7 @@ const WorkplaceModule = ({
         String(w.id) !== String(editingWorkplace?.id)
       );
       if (isDuplicateSite) {
-        alert('AtenÃ§Ã£o: JÃ¡ existe um local de trabalho registado com o mesmo Nome ou CÃ³digo. Não são permitidos registos duplicados.');
+        alert('Atenção: Já existe um local de trabalho registado com o mesmo Nome ou Código. Não são permitidos registos duplicados.');
         return;
       }
     }
@@ -2954,6 +2963,108 @@ const WorkplaceModule = ({
     setShowForm(true);
   };
 
+  const formatShortDate = (raw?: string) => {
+    if (!raw) return '—';
+    const iso = String(raw).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '—';
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  };
+
+  const filteredWorkplaces = (workplaces ?? []).filter(w => {
+    if (!siteSearch.trim()) return true;
+    const q = siteSearch.toLowerCase();
+    return (
+      String(w.code || '').toLowerCase().includes(q) ||
+      String(w.title || w.name || '').toLowerCase().includes(q) ||
+      String(w.location || '').toLowerCase().includes(q) ||
+      String(w.client_name || '').toLowerCase().includes(q)
+    );
+  });
+
+  const handlePrintWorkplacesList = () => {
+    const esc = (v: any) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const rowsHtml = filteredWorkplaces.length === 0
+      ? '<tr><td colspan="5" class="empty">Nenhum local de trabalho registado.</td></tr>'
+      : filteredWorkplaces.map(w => {
+          const staffCount = (employees ?? []).filter(emp => String(emp.local_trabalho_id || (emp as any).work_site_id || '') === String(w.id || '')).length;
+          return `
+            <tr>
+              <td><span class="code-pill">${esc(w.code || 'N/A')}</span></td>
+              <td class="bold dark">${esc(w.title || w.name)}</td>
+              <td class="sub">${esc(w.location || '—')}</td>
+              <td class="sub bold">${esc(w.client_name || '—')}</td>
+              <td class="ctr muted">${staffCount} alocados${w.start_date ? ` • ${esc(formatShortDate(w.start_date))}` : ''}</td>
+            </tr>
+          `;
+        }).join('');
+
+    const html = `<!DOCTYPE html>
+      <html lang="pt">
+      <head>
+        <meta charset="utf-8" />
+        <title>Locais de Trabalho</title>
+        <style>
+          @page { size: A4 portrait; margin: 10mm; }
+          * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          body { font-family: Inter, Arial, Helvetica, sans-serif; color: #1e293b; margin: 0; padding: 0; font-size: 11px; background: #fff; }
+          .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 10px; }
+          .title { font-size: 15px; font-weight: 800; color: #003366; margin: 0; }
+          .sub { font-size: 10px; color: #64748b; margin: 2px 0 0 0; }
+          .meta { font-size: 9.5px; color: #64748b; text-align: right; }
+          .box { border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
+          table { width: 100%; border-collapse: collapse; }
+          thead tr { background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+          th { padding: 8px 10px; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569; text-align: left; }
+          td { padding: 8px 10px; font-size: 10.5px; line-height: 1.4; border-bottom: 1px solid #f1f5f9; vertical-align: top; white-space: normal; word-wrap: break-word; overflow-wrap: break-word; }
+          tbody tr:last-child td { border-bottom: none; }
+          .code-pill { display: inline-block; background: #eff6ff; color: #003366; border: 1px solid #dbeafe; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 9.5px; font-weight: 700; }
+          .dark { color: #0f172a; }
+          .sub { color: #475569; }
+          .muted { color: #64748b; font-size: 10px; }
+          .bold { font-weight: 700; }
+          .ctr, th.ctr { text-align: center; }
+          .empty { text-align: center; color: #94a3b8; font-style: italic; padding: 24px; }
+        </style>
+      </head>
+      <body>
+        <div class="head">
+          <div>
+            <h1 class="title">Locais de Trabalho</h1>
+            <p class="sub">Obras e locais de prestação de serviços da empresa</p>
+          </div>
+          <div class="meta">
+            <div>Total: ${filteredWorkplaces.length} locais</div>
+            <div>Emitido em ${esc(new Date().toLocaleDateString('pt-PT'))}</div>
+          </div>
+        </div>
+        <div class="box">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:14%">Código</th>
+                <th style="width:27%">Nome / Designação</th>
+                <th style="width:21%">Localização</th>
+                <th style="width:20%">Cliente Associado</th>
+                <th class="ctr" style="width:18%">Efectivos / Início</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        <script>window.onload = function() { window.print(); };</script>
+      </body>
+      </html>`;
+    const win = window.open('', '_blank', 'width=960,height=720');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    } else {
+      window.print();
+    }
+  };
+
   if (selectedWorkplace) {
     return (
       <WorkSiteManagement 
@@ -2969,88 +3080,151 @@ const WorkplaceModule = ({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div className="space-y-1">
-          <h2 className="text-2xl font-bold text-zinc-800 flex items-center gap-3">
-            <MapPin size={24} className="text-[#003366]" />
-            Locais de Trabalho
-          </h2>
-          <p className="text-zinc-500 text-sm">Gestão de obras e locais de prestação de serviços da empresa.</p>
+    <div className="w-full bg-white rounded-lg border border-slate-200/80 p-3 sm:p-4 space-y-4 workplace-module-root">
+      {/* Cabeçalho Leve e Moderno */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 pb-3 border-b border-slate-200">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-blue-50 text-[#003366] border border-blue-100 flex items-center justify-center shrink-0 worksite-print-hide">
+            <MapPin size={18} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold text-slate-900 tracking-tight">Locais de Trabalho</h2>
+              <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#003366] border border-blue-100 text-[11px] font-bold">
+                {workplaces.length}
+              </span>
+            </div>
+            <p className="text-slate-500 text-xs">Gestão de obras e locais de prestação de serviços da empresa</p>
+          </div>
         </div>
-        <button 
-          onClick={() => { setEditingWorkplace(null); setShowForm(true); }}
-          className="bg-[#003366] text-white px-6 py-2.5 font-bold text-xs uppercase tracking-widest flex items-center gap-2"
-        >
-          <Plus size={18} /> Novo Local
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto no-print">
+          <div className="relative flex-1 md:w-64">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Pesquisar local, código ou cliente..."
+              value={siteSearch}
+              onChange={(e) => setSiteSearch(e.target.value)}
+              className="w-full pl-8 pr-3 py-1.5 bg-slate-50/70 focus:bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-[#003366] transition-colors"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handlePrintWorkplacesList}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <Printer size={14} /> Imprimir Lista
+          </button>
+          <button
+            type="button"
+            onClick={() => { setEditingWorkplace(null); setShowForm(true); }}
+            className="bg-[#003366] hover:bg-[#002244] text-white px-3.5 py-1.5 rounded-lg font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Plus size={15} /> Novo Local
+          </button>
+        </div>
       </div>
 
-      <div className="bg-white border border-zinc-200 shadow-none overflow-hidden">
-        <table className="w-full text-left border-collapse">
+      {/* Lista Leve e Estilizada */}
+      <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto worksite-print-scroll">
+        <table className="w-full text-left border-collapse worksite-print-table">
           <thead>
-            <tr className="bg-[#003366] text-white text-[11px] uppercase tracking-wider font-bold">
-              <th className="px-6 py-4">CÃ³digo</th>
-              <th className="px-6 py-4">Nome / Designação</th>
-              <th className="px-6 py-4">Localização</th>
-              <th className="px-6 py-4">Cliente Associado</th>
-              <th className="px-6 py-4 text-right">Ações</th>
+            <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+              <th className="px-3.5 py-2.5">Código</th>
+              <th className="px-3.5 py-2.5">Nome / Designação</th>
+              <th className="px-3.5 py-2.5">Localização</th>
+              <th className="px-3.5 py-2.5">Cliente Associado</th>
+              <th className="px-3.5 py-2.5 text-center">Efectivos / Vigência</th>
+              <th className="px-3.5 py-2.5 text-right no-print">Ações</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-100">
-            {workplaces.length === 0 ? (
-               <tr><td colSpan={5} className="p-12 text-center text-zinc-400 italic">Nenhum local de trabalho registado.</td></tr>
-            ) : workplaces.map((w) => (
-              <tr key={w.id} className="hover:bg-zinc-50 transition-colors text-sm">
-                <td className="px-6 py-4 font-mono text-xs font-bold text-[#003366]">{w.code || 'N/A'}</td>
-                <td className="px-6 py-4 font-bold text-zinc-900">{w.title || w.name}</td>
-                <td className="px-6 py-4 text-zinc-600">{w.location || 'N/A'}</td>
-                <td className="px-6 py-4 text-zinc-500 font-bold">{w.client_name || 'N/A'}</td>
-                <td className="px-6 py-4 text-right">
-                  <button 
-                    onClick={() => setSelectedWorkplace(w)}
-                    className="bg-zinc-50 text-[#003366] px-3 py-1 text-[10px] font-black uppercase tracking-widest border border-zinc-200 hover:bg-zinc-100 transition-all mr-2"
-                  >
-                    Ver Relatório
-                  </button>
-                  <button 
-                    onClick={() => handleEditClick(w)}
-                    className="bg-amber-50 text-amber-700 px-3 py-1 text-[10px] font-black uppercase tracking-widest border border-amber-100 hover:bg-amber-100 transition-all mr-2"
-                  >
-                    Editar
-                  </button>
-                  <button 
-                    onClick={() => onDeleteWorkSite(w.id)}
-                    className="bg-red-50 text-red-600 px-3 py-1 text-[10px] font-black uppercase tracking-widest border border-red-100 hover:bg-red-100 transition-all mr-2"
-                  >
-                    Eliminar
-                  </button>
-                  <button className="text-zinc-400 hover:text-[#003366]"><MoreHorizontal size={18} /></button>
+          <tbody className="divide-y divide-slate-100 text-xs">
+            {filteredWorkplaces.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="p-10 text-center text-slate-400 italic">
+                  {siteSearch ? 'Nenhum local encontrado para a pesquisa.' : 'Nenhum local de trabalho registado.'}
                 </td>
               </tr>
-            ))}
+            ) : filteredWorkplaces.map((w) => {
+              const staffCount = (employees ?? []).filter(emp => String(emp.local_trabalho_id || (emp as any).work_site_id || '') === String(w.id || '')).length;
+              return (
+                <tr key={w.id} className="hover:bg-slate-50/80 transition-colors group">
+                  <td className="px-3.5 py-2.5 whitespace-nowrap">
+                    <span className="inline-block bg-blue-50 text-[#003366] border border-blue-100 px-2 py-0.5 rounded font-mono text-[11px] font-semibold">
+                      {w.code || 'N/A'}
+                    </span>
+                  </td>
+                  <td className="px-3.5 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedWorkplace(w)}
+                      className="font-semibold text-slate-900 hover:text-[#003366] text-left transition-colors cursor-pointer"
+                    >
+                      {w.title || w.name}
+                    </button>
+                    {w.contact && <p className="text-[11px] text-slate-400 mt-0.5">Tel: {w.contact}</p>}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-slate-600">{w.location || '—'}</td>
+                  <td className="px-3.5 py-2.5 text-slate-700 font-medium">{w.client_name || '—'}</td>
+                  <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                      {staffCount} alocados
+                    </span>
+                    {w.start_date && (
+                      <p className="text-[10px] text-slate-400 mt-0.5">{formatShortDate(w.start_date)}</p>
+                    )}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right whitespace-nowrap no-print">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedWorkplace(w)}
+                        className="bg-blue-50 text-[#003366] px-2.5 py-1 rounded-md text-[11px] font-semibold border border-blue-100 hover:bg-[#003366] hover:text-white transition-colors cursor-pointer"
+                      >
+                        Abrir Gestão
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleEditClick(w)}
+                        className="bg-amber-50 text-amber-700 px-2.5 py-1 rounded-md text-[11px] font-semibold border border-amber-100 hover:bg-amber-100 transition-colors cursor-pointer"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteWorkSite(w.id)}
+                        className="bg-rose-50 text-rose-600 px-2.5 py-1 rounded-md text-[11px] font-semibold border border-rose-100 hover:bg-rose-100 transition-colors cursor-pointer"
+                      >
+                        Eliminar
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
       {showForm && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-zinc-900/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-zinc-900/60 backdrop-blur-sm no-print">
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white p-5 sm:p-6 rounded-none shadow-2xl border border-zinc-100 relative"
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white p-5 sm:p-6 rounded-xl shadow-2xl border border-slate-200 relative"
           >
-            <div className="flex justify-between items-center mb-4 border-b border-zinc-100 pb-3">
+            <div className="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
               <div>
-                <h3 className="font-black text-[#003366] text-base uppercase tracking-tight">
+                <h3 className="font-bold text-[#003366] text-base uppercase tracking-tight">
                   {editingWorkplace ? 'Atualizar Local de Trabalho' : 'Novo Local de Trabalho'}
                 </h3>
-                <p className="text-[11px] text-zinc-400 font-medium">Preencha os dados do posto / obra para registo oficial</p>
+                <p className="text-[11px] text-slate-400 font-medium">Preencha os dados do posto / obra para registo oficial</p>
               </div>
               <button 
                 type="button" 
                 onClick={() => { setShowForm(false); setEditingWorkplace(null); }} 
-                className="w-8 h-8 rounded-none bg-zinc-100 hover:bg-zinc-200 text-zinc-500 hover:text-zinc-700 flex items-center justify-center transition-all"
+                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition-all cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -3058,59 +3232,59 @@ const WorkplaceModule = ({
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Cliente (Opcional)</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Cliente (Opcional)</label>
                   <select 
                     value={clientId} onChange={e => setClientId(e.target.value)}
-                    className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all text-zinc-700 font-medium"
+                    className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all text-slate-700 font-medium"
                   >
                     <option value="">Selecionar Cliente (Opcional)...</option>
                     {clients?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">CÃ³digo</label>
-                  <input type="text" value={code} onChange={e => setCode(e.target.value)} className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Ex: OBRA-001" />
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Código</label>
+                  <input type="text" value={code} onChange={e => setCode(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Ex: OBRA-001" />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">TÃ­tulo da Obra / Serviço (Nome) *</label>
-                  <input type="text" required value={name} onChange={e => setName(e.target.value)} className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all font-semibold" placeholder="Ex: EdifÃ­cio Kilamba" />
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Título da Obra / Serviço (Nome) *</label>
+                  <input type="text" required value={name} onChange={e => setName(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all font-semibold" placeholder="Ex: Edifício Kilamba" />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Localização</label>
-                  <input type="text" value={location} onChange={e => setLocation(e.target.value)} className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Ex: Luanda, Talatona" />
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Localização</label>
+                  <input type="text" value={location} onChange={e => setLocation(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Ex: Luanda, Talatona" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Data de Abertura</label>
-                  <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} required className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data de Abertura</label>
+                  <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} required className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Data de Encerramento</label>
-                  <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} required className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data de Encerramento</label>
+                  <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} required className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Total de Pessoal</label>
-                  <input type="number" value={totalStaff} onChange={e => setTotalStaff(Number(e.target.value))} className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total de Pessoal</label>
+                  <input type="number" value={totalStaff} onChange={e => setTotalStaff(Number(e.target.value))} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Pessoal por Dia</label>
-                  <input type="number" value={staffPerDay} onChange={e => setStaffPerDay(Number(e.target.value))} className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Pessoal por Dia</label>
+                  <input type="number" value={staffPerDay} onChange={e => setStaffPerDay(Number(e.target.value))} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Contacto de ResponsÃ¡vel</label>
-                  <input type="text" value={contact} onChange={e => setContact(e.target.value)} className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Telefone ou nome do encarregado" />
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Contacto de Responsável</label>
+                  <input type="text" value={contact} onChange={e => setContact(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Telefone ou nome do encarregado" />
                 </div>
                 <div className="col-span-1 sm:col-span-2 space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Descrição</label>
-                  <input type="text" value={description} onChange={e => setDescription(e.target.value)} className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Breve descrição dos trabalhos" />
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Descrição</label>
+                  <input type="text" value={description} onChange={e => setDescription(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Breve descrição dos trabalhos" />
                 </div>
                 <div className="col-span-1 sm:col-span-2 space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Observações</label>
-                  <textarea rows={2} value={observations} onChange={e => setObservations(e.target.value)} className="w-full border border-zinc-200 bg-zinc-50/50 hover:bg-white rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all resize-none" placeholder="Observações adicionais..." />
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Observações</label>
+                  <textarea rows={2} value={observations} onChange={e => setObservations(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all resize-none" placeholder="Observações adicionais..." />
                 </div>
               </div>
-              <div className="flex justify-end gap-2.5 mt-4 border-t border-zinc-100 pt-3">
-                <button type="button" onClick={() => { setShowForm(false); setEditingWorkplace(null); }} className="px-5 py-2 font-bold text-xs tracking-wider bg-zinc-100 text-zinc-600 hover:bg-zinc-200 rounded-none uppercase transition-all">Cancelar</button>
-                <button type="submit" className="bg-[#003366] text-white font-bold py-2 px-6 uppercase text-xs tracking-wider hover:bg-[#002244] rounded-none shadow-xs transition-all">
+              <div className="flex justify-end gap-2.5 mt-4 border-t border-slate-100 pt-3">
+                <button type="button" onClick={() => { setShowForm(false); setEditingWorkplace(null); }} className="px-4 py-2 font-semibold text-xs bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer">Cancelar</button>
+                <button type="submit" className="bg-[#003366] text-white font-semibold py-2 px-5 text-xs hover:bg-[#002244] rounded-lg transition-colors cursor-pointer">
                   {editingWorkplace ? 'Salvar Alterações' : 'Registar Local'}
                 </button>
               </div>
@@ -36406,7 +36580,7 @@ export default function App() {
           {/* Staging Banner - only visible in non-production environments */}
           <StagingBadge />
           <main className="flex-1 overflow-visible w-full transition-all duration-300">
-            <div className="p-6 md:p-8 max-w-[1600px] mx-auto">
+            <div className={activeTab === 'workplaces' ? 'p-1 sm:p-2 w-full print:p-0' : 'p-6 md:p-8 max-w-[1600px] mx-auto print:p-0 print:max-w-none'}>
               {connectionError && (
                 <div className="mb-6 bg-red-50 border border-red-200 p-4 rounded-lg flex items-center gap-3 text-red-700 animate-pulse">
                   <div className="bg-red-100 p-2 rounded-full">

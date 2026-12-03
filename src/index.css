@@ -53,8 +53,32 @@
     background: white !important;
   }
 
-  .no-print, nav, header, sidebar, footer {
+  .no-print, nav, header, sidebar, aside, footer,
+  .workplace-module-root button,
+  .worksite-management-root button,
+  .worksite-print-hide {
     display: none !important;
+  }
+
+  .workplace-module-root,
+  .worksite-management-root {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .worksite-print-scroll {
+    overflow: visible !important;
+  }
+
+  .worksite-print-table th,
+  .worksite-print-table td {
+    white-space: normal !important;
+    word-wrap: break-word !important;
+    overflow-wrap: break-word !important;
   }
 
   #p80-receipt-print, #fecho-caixa-report-print, #pos-general-report-print {

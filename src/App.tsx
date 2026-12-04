@@ -503,6 +503,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   allWorkSites?: WorkSite[],
   onRefreshEmployees?: () => void
 }) => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'finance' | 'invoices' | 'stock' | 'employees'>('finance');
   useEffect(() => {
     const handleNavPurchases = () => {
@@ -518,11 +519,76 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   const [endDateFilter, setEndDateFilter] = useState<string>('');
   const [movingEmployee, setMovingEmployee] = useState<Employee | null>(null);
 
+  // Dados reais carregados do banco de dados estritamente para o Local de Trabalho selecionado
+  const [dbSiteInvoices, setDbSiteInvoices] = useState<any[]>([]);
+  const [dbSitePurchases, setDbSitePurchases] = useState<any[]>([]);
+  const [dbSiteStock, setDbSiteStock] = useState<any[]>([]);
+  const [dbSiteMovements, setDbSiteMovements] = useState<any[]>([]);
+  const [dbSiteEmployees, setDbSiteEmployees] = useState<Employee[] | null>(null);
+
   const wsIdStr = String(workSite.id || '');
   const wsNameNorm = String(workSite.title || workSite.name || '').trim().toLowerCase();
-  const wsClientIdStr = workSite.client_id ? String(workSite.client_id) : '';
 
-  const siteEmployees = (employees ?? []).filter(emp =>
+  const matchesThisWorkSite = (item: any): boolean => {
+    if (!item || !wsIdStr) return false;
+    const rawId = item.work_site_id ?? item.local_trabalho_id ?? item.detalhes?.work_site_id ?? item.detalhes?.local_trabalho_id ?? '';
+    if (rawId !== '' && rawId !== null && rawId !== undefined) {
+      return String(rawId) === wsIdStr;
+    }
+    const rawTitle = String(item.work_site_title || item.local_trabalho || item.work_site || item.detalhes?.work_site_title || item.detalhes?.work_site || '').trim().toLowerCase();
+    if (rawTitle && wsNameNorm) {
+      return rawTitle === wsNameNorm;
+    }
+    return false;
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadSiteRecords = async () => {
+      const empresaId = user?.empresa_id;
+      if (!empresaId || !wsIdStr) return;
+      try {
+        const [docsRes, comprasRes, stockRes, colabRes, apiMovRes] = await Promise.all([
+          supabase.from('documentos_emitidos').select('*').eq('empresa_id', empresaId),
+          supabase.from('compras').select('*').eq('empresa_id', empresaId),
+          supabase.from('movimentacoes_stock').select('*').eq('empresa_id', empresaId),
+          supabase.from('colaboradores').select('*').eq('empresa_id', empresaId).eq('local_trabalho_id', workSite.id),
+          fetchWithAuth(`/api/work-sites/${encodeURIComponent(wsIdStr)}/movements?empresa_id=${encodeURIComponent(empresaId)}`).then(r => r.ok ? r.json() : []).catch(() => [])
+        ]);
+
+        if (cancelled) return;
+
+        if (!docsRes.error && Array.isArray(docsRes.data)) {
+          setDbSiteInvoices(docsRes.data.filter(matchesThisWorkSite));
+        }
+        if (!comprasRes.error && Array.isArray(comprasRes.data)) {
+          setDbSitePurchases(comprasRes.data.filter(matchesThisWorkSite));
+        }
+        if (!stockRes.error && Array.isArray(stockRes.data)) {
+          const matchedStock = stockRes.data.filter((sm: any) => {
+            if (matchesThisWorkSite(sm)) return true;
+            if (sm.reference_id && String(sm.reference_id) === wsIdStr) return true;
+            const desc = String(sm.description || sm.descricao || '').toLowerCase();
+            return Boolean(wsNameNorm && desc.includes(wsNameNorm));
+          });
+          setDbSiteStock(matchedStock);
+        }
+        if (!colabRes.error && Array.isArray(colabRes.data)) {
+          setDbSiteEmployees(colabRes.data);
+        }
+        if (Array.isArray(apiMovRes)) {
+          setDbSiteMovements(apiMovRes.filter(matchesThisWorkSite));
+        }
+      } catch (err) {
+        console.warn('[WorkSiteManagement] Erro ao buscar registos do local:', err);
+      }
+    };
+    loadSiteRecords();
+    return () => { cancelled = true; };
+  }, [user?.empresa_id, wsIdStr, wsNameNorm]);
+
+  const effectiveEmployees = dbSiteEmployees !== null ? dbSiteEmployees : (employees ?? []);
+  const siteEmployees = effectiveEmployees.filter(emp =>
     String(emp.local_trabalho_id || (emp as any).work_site_id || '') === wsIdStr
   );
 
@@ -548,6 +614,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
       if (error) throw error;
       toast.success('Colaborador transferido com sucesso!');
       setMovingEmployee(null);
+      setDbSiteEmployees(prev => prev ? prev.filter(e => String(e.id) !== String(employeeId)) : prev);
       if (onRefreshEmployees) onRefreshEmployees();
     } catch (err) {
       console.error('Error moving employee:', err);
@@ -580,23 +647,19 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
     return `${d}/${m}/${y}`;
   };
 
-  const hasAnyTaggedDocs = (invoices ?? []).some(inv => Boolean((inv as any).work_site_id || (inv as any).local_trabalho_id || (inv as any).work_site_title || (inv as any).local_trabalho));
+  // Mesclar documentos do banco de dados + prop invoices ESTRITAMENTE deste Local de Trabalho (sem misturar documentos de outros locais/clientes)
+  const mergedSiteDocsObj: Record<string, any> = {};
+  [...dbSiteInvoices, ...(invoices ?? []).filter(matchesThisWorkSite)].forEach((inv: any) => {
+    const key = String(inv.id || inv.numero_documento || inv.invoice_number || Math.random());
+    if (!mergedSiteDocsObj[key]) mergedSiteDocsObj[key] = inv;
+  });
 
-  // Inclui todos os documentos válidos/emitidos ou anulados associados ao local (apenas exclui rascunhos)
-  const siteAllInvoices = (invoices ?? []).filter(inv => {
-    const estadoDoc = String((inv as any).estado_documento || (inv as any).estado || '').toUpperCase();
-    const docTypeRaw = String((inv as any).tipo_documento || inv.document_type || '').toUpperCase();
+  const siteAllInvoices = Object.values(mergedSiteDocsObj).filter((inv: any) => {
+    const estadoDoc = String(inv.estado_documento || inv.estado || '').toUpperCase();
+    const docTypeRaw = String(inv.tipo_documento || inv.document_type || '').toUpperCase();
     if (estadoDoc === 'RASCUNHO' || estadoDoc === 'DRAFT' || docTypeRaw === 'DRAFT') return false;
-
-    const invWsId = String((inv as any).work_site_id || (inv as any).local_trabalho_id || (inv as any).detalhes?.work_site_id || '');
-    const invWsName = String((inv as any).work_site_title || (inv as any).local_trabalho || '').trim().toLowerCase();
-    const invClientId = String((inv as any).cliente_id || (inv as any).client_id || '');
-
-    if (invWsId) return invWsId === wsIdStr;
-    if (invWsName && wsNameNorm) return invWsName === wsNameNorm;
-    if (wsClientIdStr && invClientId) return invClientId === wsClientIdStr;
-    return !hasAnyTaggedDocs && !wsClientIdStr;
-  }).filter(inv => inDateRange((inv as any).data_emissao || inv.date || (inv as any).created_at));
+    return inDateRange(inv.data_emissao || inv.date || inv.created_at);
+  });
 
   const isDocVoided = (inv: any) => {
     const st = String(inv.status || '').toLowerCase();
@@ -632,7 +695,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   const totalPaid = validSalesInvoices.reduce((sum, inv) => {
     const t = getDocTypeCode(inv);
     const isImmediate = t === 'FR' || t.includes('FATURA RECIBO') || t.includes('FATURA-RECIBO') || t === 'FS' || t === 'RC' || (t.includes('RECIBO') && !t.includes('COMPRA'));
-    const isMarkedPaid = inv.status === 'paid' || inv.payment_status === 'paid' || String((inv as any).estado_documento || '').toLowerCase() === 'pago';
+    const isMarkedPaid = inv.status === 'paid' || inv.payment_status === 'paid' || String(inv.estado_documento || '').toLowerCase() === 'pago';
     if (t === 'NC' || t.includes('CRÉDITO') || t.includes('CREDITO')) return sum;
     return (isImmediate || isMarkedPaid) ? sum + getDocVal(inv) : sum;
   }, 0);
@@ -640,27 +703,61 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
   const totalPending = Math.max(0, totalInvoiced - totalPaid);
   const totalVoided = voidedInvoices.reduce((sum, inv) => sum + getDocVal(inv), 0);
 
-  // Movimentos filtrados por Local de Trabalho (id ou nome) e por Data Inicial/Final
-  const siteMovements = (movements ?? [])
-    .filter(m => {
-      const mWsId = String(m.work_site_id || (m as any).local_trabalho_id || '');
-      const mWsTitle = String((m as any).work_site_title || (m as any).local_trabalho || '').trim().toLowerCase();
-      if (mWsId) return mWsId === wsIdStr;
-      if (mWsTitle && wsNameNorm) return mWsTitle === wsNameNorm;
-      return false;
-    })
-    .filter(m => inDateRange(m.date || (m as any).data || (m as any).created_at));
+  // Movimentos filtrados estritamente pelo Local de Trabalho selecionado e por Data Inicial/Final
+  const mergedMovsObj: Record<string, any> = {};
+  [...dbSiteMovements, ...(movements ?? []).filter(matchesThisWorkSite)].forEach((m: any) => {
+    const key = `m_${m.id ?? `${m.doc_no}_${m.date}_${m.debit}_${m.credit}`}`;
+    if (!mergedMovsObj[key]) mergedMovsObj[key] = m;
+  });
 
-  const financialSiteMovements = siteMovements.filter(m => {
-    const d = Number(m.debit ?? (m as any).debito ?? 0);
-    const c = Number(m.credit ?? (m as any).credito ?? 0);
+  const siteMovements = Object.values(mergedMovsObj)
+    .filter((m: any) => inDateRange(m.date || m.data || m.created_at));
+
+  const financialSiteMovements = siteMovements.filter((m: any) => {
+    const d = Number(m.debit ?? m.debito ?? 0);
+    const c = Number(m.credit ?? m.credito ?? 0);
     return d > 0 || c > 0;
   });
 
-  const allStockSiteMovements = siteMovements.filter(m =>
-    Number((m as any).quantity ?? (m as any).quantidade ?? 0) > 0 ||
-    Boolean((m as any).product_name || (m as any).nome_produto)
-  );
+  // Compras associadas diretamente a este Local de Trabalho no banco de dados (custos/débito)
+  const sitePurchaseExpenses = dbSitePurchases
+    .filter((p: any) => {
+      const est = String(p.estado || p.status || '').toUpperCase();
+      return !['ANULADO', 'CANCELLED'].includes(est) && inDateRange(p.data_compra || p.data_emissao || p.created_at);
+    })
+    .map((p: any) => ({
+      id: `comp_${p.id}`,
+      date: p.data_compra || p.data_emissao || p.created_at || '',
+      doc_no: p.numero_documento || p.purchase_number || p.numero_fatura || 'COMP',
+      company: p.fornecedor_nome || p.supplier_name || 'Fornecedor',
+      description: p.tipo_documento || 'Compra / Custo da Obra',
+      debit: Number(p.valor_total ?? p.total ?? 0),
+      credit: 0,
+      source: 'purchase'
+    }));
+
+  // Mesclar entregas / matérias-primas reais deste Local de Trabalho (movimentacoes_stock + movimentos da lista)
+  const mergedStockObj: Record<string, any> = {};
+  [
+    ...dbSiteStock.map((sm: any) => ({
+      id: `sm_${sm.id}`,
+      date: sm.created_at || sm.data_movimento || sm.date || '',
+      product_name: sm.product_name || sm.nome_produto || sm.descricao || 'Material',
+      type: (sm.tipo || sm.type || 'exit').toLowerCase().includes('entr') || sm.type === 'entry' ? 'entry' : 'exit',
+      quantity: Number(sm.quantidade ?? sm.quantity ?? 0),
+      description: sm.description || sm.descricao || 'Movimento de Stock do Local'
+    })),
+    ...siteMovements.filter((m: any) =>
+      Number(m.quantity ?? m.quantidade ?? 0) > 0 ||
+      Boolean(m.product_name || m.nome_produto)
+    )
+  ].forEach((m: any) => {
+    const k = String(m.id);
+    if (!mergedStockObj[k]) mergedStockObj[k] = m;
+  });
+
+  const allStockSiteMovements = Object.values(mergedStockObj)
+    .filter((m: any) => inDateRange(m.date || m.data || m.created_at));
 
   const stockSiteMovements = allStockSiteMovements.filter((m: any) => {
     if (!searchQuery.trim()) return true;
@@ -671,7 +768,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
     );
   });
 
-  // Combinar movimentos financeiros com faturas válidas (sem duplicar RC quando é só liquidação de FT)
+  // Combinar movimentos financeiros com compras do local e faturas válidas do local
   const combinedMovements = [
     ...financialSiteMovements.map(m => ({
       id: m.id,
@@ -683,6 +780,7 @@ const WorkSiteManagement = ({ workSite, movements, invoices = [], onBack, employ
       credit: Number(m.credit ?? (m as any).credito ?? 0),
       source: 'expense'
     })),
+    ...sitePurchaseExpenses,
     ...validSalesInvoices
       .filter(inv => {
         const t = getDocTypeCode(inv);
@@ -1647,12 +1745,12 @@ const WorkSiteForm = ({ clients, onBack, onSuccess, initialData }: { clients: Cl
   };
 
   return (
-    <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+    <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
       <div className="space-y-1">
         <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Cliente (Opcional)</label>
         <select 
           value={clientId} onChange={e => setClientId(e.target.value)}
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all font-medium"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all font-medium"
         >
           <option value="">Selecionar Cliente (Opcional)...</option>
           {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -1662,38 +1760,38 @@ const WorkSiteForm = ({ clients, onBack, onSuccess, initialData }: { clients: Cl
         <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Titulo da Obra/Serviço *</label>
         <input 
           type="text" value={title} onChange={e => setTitle(e.target.value)} required
-          placeholder="Digite o tÃ­tulo da obra ou serviço"
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all font-semibold"
+          placeholder="Digite o título da obra ou serviço"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all font-semibold"
         />
       </div>
       <div className="space-y-1">
         <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Data de Abertura</label>
         <input 
           type="date" value={startDate} onChange={e => setStartDate(e.target.value)} required
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
         />
       </div>
       <div className="space-y-1">
         <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Data de Encerramento</label>
         <input 
           type="date" value={endDate} onChange={e => setEndDate(e.target.value)} required
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
         />
       </div>
       <div className="space-y-1">
-        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">CÃ³digo de Obra/Serviço</label>
+        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Código de Obra/Serviço</label>
         <input 
           type="text" value={code} onChange={e => setCode(e.target.value)} required
-          placeholder="CÃ³digo identificador da obra"
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
+          placeholder="Código identificador da obra"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
         />
       </div>
       <div className="space-y-1">
         <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Total de Efectivos por Dia</label>
         <input 
           type="number" value={staffPerDay} onChange={e => setStaffPerDay(Number(e.target.value))} required
-          placeholder="Número de trabalhadores diÃ¡rios"
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
+          placeholder="Número de trabalhadores diários"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
         />
       </div>
       <div className="space-y-1">
@@ -1701,23 +1799,23 @@ const WorkSiteForm = ({ clients, onBack, onSuccess, initialData }: { clients: Cl
         <input 
           type="number" value={totalStaff} onChange={e => setTotalStaff(Number(e.target.value))} required
           placeholder="Total de trabalhadores no projeto"
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
         />
       </div>
       <div className="space-y-1">
         <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Localização da Obra/Serviço</label>
         <input 
           type="text" value={location} onChange={e => setLocation(e.target.value)} required
-          placeholder="EndereÃ§o ou coordenadas da obra"
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
+          placeholder="Endereço ou coordenadas da obra"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
         />
       </div>
       <div className="space-y-1 md:col-span-2">
-        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Contacto de ResponsÃ¡vel</label>
+        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Contacto de Responsável</label>
         <input 
           type="text" value={contact} onChange={e => setContact(e.target.value)} required
-          placeholder="Telefone ou responsÃ¡vel no local"
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
+          placeholder="Telefone ou responsável no local"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all"
         />
       </div>
       <div className="space-y-1 md:col-span-2">
@@ -1726,7 +1824,7 @@ const WorkSiteForm = ({ clients, onBack, onSuccess, initialData }: { clients: Cl
           rows={2}
           value={description} onChange={e => setDescription(e.target.value)} required
           placeholder="Breve descrição dos trabalhos a realizar"
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all resize-none"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all resize-none"
         />
       </div>
       <div className="md:col-span-2 space-y-1">
@@ -1734,13 +1832,13 @@ const WorkSiteForm = ({ clients, onBack, onSuccess, initialData }: { clients: Cl
         <textarea 
           rows={2}
           value={observations} onChange={e => setObservations(e.target.value)}
-          placeholder="Notas adicionais ou restriÃ§Ãµes"
-          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-xl px-3 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all resize-none"
+          placeholder="Notas adicionais ou restrições"
+          className="w-full bg-zinc-50/50 border border-zinc-200 rounded-none px-2.5 py-1.5 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs transition-all resize-none"
         />
       </div>
-      <div className="md:col-span-2 flex justify-end gap-2.5 pt-2">
-        <button type="button" onClick={onBack} className="px-5 py-2 text-xs font-bold uppercase bg-zinc-100 hover:bg-zinc-200 text-zinc-600 rounded-xl transition-all">Cancelar</button>
-        <button type="submit" className="bg-[#003366] text-white font-bold px-6 py-2 rounded-xl hover:bg-[#002244] transition-all text-xs uppercase shadow-xs">
+      <div className="md:col-span-2 flex justify-end gap-2 pt-2">
+        <button type="button" onClick={onBack} className="px-4 py-1.5 text-xs font-bold uppercase bg-zinc-100 hover:bg-zinc-200 text-zinc-600 rounded-none transition-all">Cancelar</button>
+        <button type="submit" className="bg-[#003366] text-white font-bold px-5 py-1.5 rounded-none hover:bg-[#002244] transition-all text-xs uppercase shadow-xs">
           {initialData ? 'Atualizar' : 'Registar Local'}
         </button>
       </div>
@@ -3208,34 +3306,34 @@ const WorkplaceModule = ({
       </div>
 
       {showForm && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-zinc-900/60 backdrop-blur-sm no-print">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 bg-zinc-900/60 backdrop-blur-sm no-print">
           <motion.div 
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white p-5 sm:p-6 rounded-xl shadow-2xl border border-slate-200 relative"
+            className="w-full max-w-lg max-h-[88vh] overflow-y-auto bg-white p-4 rounded-none shadow-2xl border border-slate-200 relative"
           >
-            <div className="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
+            <div className="flex justify-between items-center mb-3 border-b border-slate-100 pb-2.5">
               <div>
-                <h3 className="font-bold text-[#003366] text-base uppercase tracking-tight">
+                <h3 className="font-bold text-[#003366] text-sm uppercase tracking-tight">
                   {editingWorkplace ? 'Atualizar Local de Trabalho' : 'Novo Local de Trabalho'}
                 </h3>
-                <p className="text-[11px] text-slate-400 font-medium">Preencha os dados do posto / obra para registo oficial</p>
+                <p className="text-[10px] text-slate-400 font-medium">Preencha os dados do posto / obra</p>
               </div>
               <button 
                 type="button" 
                 onClick={() => { setShowForm(false); setEditingWorkplace(null); }} 
-                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition-all cursor-pointer"
+                className="w-7 h-7 rounded-none bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition-all cursor-pointer"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <form onSubmit={handleSubmit} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Cliente (Opcional)</label>
                   <select 
                     value={clientId} onChange={e => setClientId(e.target.value)}
-                    className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all text-slate-700 font-medium"
+                    className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all text-slate-700 font-medium"
                   >
                     <option value="">Selecionar Cliente (Opcional)...</option>
                     {clients?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -3243,48 +3341,48 @@ const WorkplaceModule = ({
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Código</label>
-                  <input type="text" value={code} onChange={e => setCode(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Ex: OBRA-001" />
+                  <input type="text" value={code} onChange={e => setCode(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Ex: OBRA-001" />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Título da Obra / Serviço (Nome) *</label>
-                  <input type="text" required value={name} onChange={e => setName(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all font-semibold" placeholder="Ex: Edifício Kilamba" />
+                  <input type="text" required value={name} onChange={e => setName(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all font-semibold" placeholder="Ex: Edifício Kilamba" />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Localização</label>
-                  <input type="text" value={location} onChange={e => setLocation(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Ex: Luanda, Talatona" />
+                  <input type="text" value={location} onChange={e => setLocation(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Ex: Luanda, Talatona" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data de Abertura</label>
-                  <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} required className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
+                  <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} required className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data de Encerramento</label>
-                  <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} required className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
+                  <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} required className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total de Pessoal</label>
-                  <input type="number" value={totalStaff} onChange={e => setTotalStaff(Number(e.target.value))} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
+                  <input type="number" value={totalStaff} onChange={e => setTotalStaff(Number(e.target.value))} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Pessoal por Dia</label>
-                  <input type="number" value={staffPerDay} onChange={e => setStaffPerDay(Number(e.target.value))} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
+                  <input type="number" value={staffPerDay} onChange={e => setStaffPerDay(Number(e.target.value))} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Contacto de Responsável</label>
-                  <input type="text" value={contact} onChange={e => setContact(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Telefone ou nome do encarregado" />
+                  <input type="text" value={contact} onChange={e => setContact(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Telefone ou nome do encarregado" />
                 </div>
                 <div className="col-span-1 sm:col-span-2 space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Descrição</label>
-                  <input type="text" value={description} onChange={e => setDescription(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Breve descrição dos trabalhos" />
+                  <input type="text" value={description} onChange={e => setDescription(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all" placeholder="Breve descrição dos trabalhos" />
                 </div>
                 <div className="col-span-1 sm:col-span-2 space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Observações</label>
-                  <textarea rows={2} value={observations} onChange={e => setObservations(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all resize-none" placeholder="Observações adicionais..." />
+                  <textarea rows={2} value={observations} onChange={e => setObservations(e.target.value)} className="w-full border border-slate-200 bg-slate-50/50 hover:bg-white rounded-none px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#003366] focus:bg-white transition-all resize-none" placeholder="Observações adicionais..." />
                 </div>
               </div>
-              <div className="flex justify-end gap-2.5 mt-4 border-t border-slate-100 pt-3">
-                <button type="button" onClick={() => { setShowForm(false); setEditingWorkplace(null); }} className="px-4 py-2 font-semibold text-xs bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer">Cancelar</button>
-                <button type="submit" className="bg-[#003366] text-white font-semibold py-2 px-5 text-xs hover:bg-[#002244] rounded-lg transition-colors cursor-pointer">
+              <div className="flex justify-end gap-2 mt-3 border-t border-slate-100 pt-2.5">
+                <button type="button" onClick={() => { setShowForm(false); setEditingWorkplace(null); }} className="px-4 py-1.5 font-semibold text-xs bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-none transition-colors cursor-pointer">Cancelar</button>
+                <button type="submit" className="bg-[#003366] text-white font-semibold py-1.5 px-4 text-xs hover:bg-[#002244] rounded-none transition-colors cursor-pointer">
                   {editingWorkplace ? 'Salvar Alterações' : 'Registar Local'}
                 </button>
               </div>
@@ -14338,6 +14436,12 @@ const FinancialModule = ({
     return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
   }, []);
   const [loading, setLoading] = useState(false);
+  const [salesStartDate, setSalesStartDate] = useState('');
+  const [salesEndDate, setSalesEndDate] = useState('');
+  const [salesDocType, setSalesDocType] = useState('');
+  const [supplierFilter, setSupplierFilter] = useState('');
+  const [dbSuppliers, setDbSuppliers] = useState<any[]>([]);
+  const [dbPurchases, setDbPurchases] = useState<any[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
@@ -14345,22 +14449,21 @@ const FinancialModule = ({
   const [selectedMonthForMap, setSelectedMonthForMap] = useState(new Date().toISOString().slice(0, 7));
   const [selectedMapSubTab, setSelectedMapSubTab] = useState('irt_inss');
 
-  // Using props instead of local fetching to ensure Supabase sync
-  const fetchIssuedDocuments = () => {
-    // onRefresh could be called here if needed
-  };
-
-  const fetchTransactions = () => {
-    // onRefresh could be called here if needed
-  };
+  const fetchIssuedDocuments = () => {};
+  const fetchTransactions = () => {};
 
   useEffect(() => {
-    if (activeSubTab === 'sales-reports') {
-      fetchIssuedDocuments();
-    } else if (activeSubTab === 'other-movements' || activeSubTab === 'cost-revenue') {
-      fetchTransactions();
+    if (activeSubTab === 'supplier-maps' && user?.empresa_id) {
+      setLoading(true);
+      Promise.all([
+        supabase.from('fornecedores').select('*').eq('empresa_id', user.empresa_id),
+        supabase.from('compras').select('*').eq('empresa_id', user.empresa_id)
+      ]).then(([supRes, compRes]) => {
+        if (!supRes.error && Array.isArray(supRes.data)) setDbSuppliers(supRes.data);
+        if (!compRes.error && Array.isArray(compRes.data)) setDbPurchases(compRes.data);
+      }).finally(() => setLoading(false));
     }
-  }, [activeSubTab]);
+  }, [activeSubTab, user?.empresa_id]);
 
   const handleTransactionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -14461,84 +14564,96 @@ const FinancialModule = ({
         <ProfitLossReport fiscalYear={fiscalYear} empresa_id={user?.empresa_id} companyData={companyData} />
       )}
 
-      {activeSubTab === 'sales-reports' && (
-        <div className="space-y-6">
-          <div className="bg-white border border-zinc-200 p-6 rounded-none shadow-sm flex flex-wrap gap-4 items-end">
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Data InÃ­cio</label>
-              <input type="date" className="bg-zinc-50 border border-zinc-200 rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366]" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Data Fim</label>
-              <input type="date" className="bg-zinc-50 border border-zinc-200 rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366]" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Tipo Documento</label>
-              <select className="bg-zinc-50 border border-zinc-200 rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366]">
-                <option value="">Todos</option>
-                <option value="FT">Fatura</option>
-                <option value="FR">Fatura Recibo</option>
-                <option value="RE">Recibo</option>
-                <option value="NC">Nota de Crédito</option>
-              </select>
-            </div>
-            <button className="bg-[#003366] text-white px-6 py-2 text-xs font-bold hover:bg-[#002244] transition-all flex items-center gap-2">
-              <Filter size={14} /> Filtrar
-            </button>
-            <button className="bg-zinc-100 text-zinc-600 px-6 py-2 text-xs font-bold hover:bg-zinc-200 transition-all flex items-center gap-2 ml-auto">
-              <FileDown size={14} /> Baixar PDF
-            </button>
-          </div>
+      {activeSubTab === 'sales-reports' && (() => {
+        const filteredSalesDocs = (issuedDocuments || []).filter((doc: any) => {
+          const estado = String(doc.estado_documento || doc.status || '').toUpperCase();
+          if (estado === 'RASCUNHO' || estado === 'DRAFT') return false;
+          const iso = String(doc.data_emissao || doc.date || doc.created_at || '').slice(0, 10);
+          if (salesStartDate && (!iso || iso < salesStartDate)) return false;
+          if (salesEndDate && (!iso || iso > salesEndDate)) return false;
+          if (salesDocType) {
+            const t = String(doc.tipo_documento || doc.document_type || '').toUpperCase();
+            if (salesDocType === 'RE') {
+              if (!t.includes('RECIBO') && t !== 'RC') return false;
+            } else if (!t.includes(salesDocType)) {
+              return false;
+            }
+          }
+          return true;
+        });
 
-          <div className="bg-white border border-zinc-200 rounded-none overflow-hidden shadow-sm overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[1200px]">
-              <thead>
-                <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-wider font-bold">
-                  <th className="px-4 py-3">Data</th>
-                  <th className="px-4 py-3">Documento</th>
-                  <th className="px-4 py-3">Cliente</th>
-                  <th className="px-4 py-3">Tipo Artigo</th>
-                  <th className="px-4 py-3">Qtd</th>
-                  <th className="px-4 py-3">Impostos</th>
-                  <th className="px-4 py-3 text-right">Valor</th>
-                  <th className="px-4 py-3 text-center">Estado</th>
-                  <th className="px-4 py-3">Rota</th>
-                  <th className="px-4 py-3 text-right">Diferença</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {loading ? (
-                  <tr><td colSpan={10} className="p-12 text-center text-zinc-400 italic">Carregando dados...</td></tr>
-                ) : issuedDocuments.length === 0 ? (
-                  <tr><td colSpan={10} className="p-12 text-center text-zinc-400 italic">Nenhum movimento encontrado.</td></tr>
-                ) : issuedDocuments.map((doc) => (
-                  <tr key={doc.id} className="hover:bg-zinc-50 text-[11px] transition-colors">
-                    <td className="px-4 py-3 text-zinc-500">{new Date(doc.data_emissao).toLocaleDateString('pt-PT')}</td>
-                    <td className="px-4 py-3 font-medium text-zinc-900">
-                      <div>{doc.numero_documento}</div>
-                      <div className="text-[9px] text-zinc-400 uppercase">
-                        {doc.tipo_documento === 'NC' ? 'DevoluÃ§Ã£o (Nota de Crédito)' : doc.tipo_documento}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-zinc-600">{doc.client_name || '---'}</td>
-                    <td className="px-4 py-3 text-zinc-500">Serviço/Produto</td>
-                    <td className="px-4 py-3 text-zinc-500">1</td>
-                    <td className="px-4 py-3 text-zinc-400 text-[9px]">Taxa AplicÃ¡vel</td>
-                    <td className="px-4 py-3 text-right font-bold text-[#003366]">{formatCurrency(doc.contravalor)}</td>
-                    <td className="px-4 py-3 text-center">
-                      <span className={`px-2 py-0.5 text-[9px] font-bold uppercase ${doc.estado_documento === 'ativo' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
-                        {doc.estado_documento}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-zinc-400">Padrão</td>
-                    <td className="px-4 py-3 text-right text-zinc-400">0,00 Kz</td>
+        return (
+          <div className="space-y-4">
+            <div className="bg-white border border-slate-200 p-4 rounded-lg flex flex-wrap gap-3 items-end no-print">
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data Início</label>
+                <input type="date" value={salesStartDate} onChange={e => setSalesStartDate(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5 text-xs focus:outline-none focus:border-[#003366]" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data Fim</label>
+                <input type="date" value={salesEndDate} onChange={e => setSalesEndDate(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5 text-xs focus:outline-none focus:border-[#003366]" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Tipo Documento</label>
+                <select value={salesDocType} onChange={e => setSalesDocType(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5 text-xs focus:outline-none focus:border-[#003366]">
+                  <option value="">Todos</option>
+                  <option value="FT">Fatura (FT)</option>
+                  <option value="FR">Fatura Recibo (FR)</option>
+                  <option value="RE">Recibo (RC)</option>
+                  <option value="NC">Nota de Crédito (NC)</option>
+                </select>
+              </div>
+              {(salesStartDate || salesEndDate || salesDocType) && (
+                <button type="button" onClick={() => { setSalesStartDate(''); setSalesEndDate(''); setSalesDocType(''); }} className="bg-white border border-slate-200 text-slate-600 px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-slate-50">
+                  Limpar
+                </button>
+              )}
+              <button type="button" onClick={() => window.print()} className="bg-[#003366] text-white px-4 py-1.5 rounded-md text-xs font-semibold hover:bg-[#002244] transition-all flex items-center gap-2 ml-auto">
+                <Printer size={14} /> Imprimir / PDF
+              </button>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[10px] uppercase tracking-wider font-bold">
+                    <th className="px-4 py-3">Data</th>
+                    <th className="px-4 py-3">Documento</th>
+                    <th className="px-4 py-3">Tipo</th>
+                    <th className="px-4 py-3">Cliente</th>
+                    <th className="px-4 py-3 text-right">Imposto (IVA)</th>
+                    <th className="px-4 py-3 text-right">Total</th>
+                    <th className="px-4 py-3 text-center">Estado</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {filteredSalesDocs.length === 0 ? (
+                    <tr><td colSpan={7} className="p-10 text-center text-slate-400 italic">Nenhum documento emitido no período selecionado.</td></tr>
+                  ) : filteredSalesDocs.map((doc: any) => {
+                    const est = String(doc.estado_documento || doc.status || 'ativo').toLowerCase();
+                    const isVoid = est === 'anulado';
+                    return (
+                      <tr key={doc.id} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{new Date(doc.data_emissao || doc.date || doc.created_at).toLocaleDateString('pt-PT')}</td>
+                        <td className="px-4 py-2.5 font-semibold text-slate-900">{doc.numero_documento || doc.invoice_number}</td>
+                        <td className="px-4 py-2.5 text-slate-600">{doc.tipo_documento || doc.document_type || 'FT'}</td>
+                        <td className="px-4 py-2.5 text-slate-700">{doc.cliente_nome || doc.client_name || 'Consumidor Final'}</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">{formatCurrency(Number(doc.imposto ?? doc.iva ?? 0))}</td>
+                        <td className="px-4 py-2.5 text-right font-bold tabular-nums text-[#003366]">{formatCurrency(Number(doc.contravalor ?? doc.total ?? 0))}</td>
+                        <td className="px-4 py-2.5 text-center">
+                          <span className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded ${isVoid ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-700'}`}>
+                            {isVoid ? 'Anulado' : 'Válido'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {activeSubTab === 'cost-revenue' && (
         <div className="space-y-6">
@@ -14571,7 +14686,7 @@ const FinancialModule = ({
             </div>
           </div>
           <div className="bg-white border border-zinc-200 p-6 rounded-none shadow-sm">
-            <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wider mb-4">Resultado LÃ­quido</h3>
+            <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wider mb-4">Resultado Líquido</h3>
             <div className="flex items-center gap-4">
               <div className="text-3xl font-bold text-[#003366]">
                 {formatCurrency((transactions || []).filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0) - (transactions || []).filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0))}
@@ -14586,37 +14701,74 @@ const FinancialModule = ({
         <AnnualMovementModule fiscalYear={fiscalYear} empresa_id={user?.empresa_id} companyData={companyData} />
       )}
 
-      {activeSubTab === 'supplier-maps' && (
-        <div className="space-y-6">
-          <div className="bg-white border border-zinc-200 p-6 rounded-none shadow-sm flex flex-wrap gap-4 items-end">
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Fornecedor</label>
-              <select className="bg-zinc-50 border border-zinc-200 rounded-none px-3 py-2 text-xs focus:outline-none focus:border-[#003366]">
-                <option value="">Todos</option>
-              </select>
-            </div>
-            <button className="bg-[#003366] text-white px-6 py-2 text-xs font-bold hover:bg-[#002244] transition-all flex items-center gap-2">
-              <Filter size={14} /> Filtrar
-            </button>
-          </div>
+      {activeSubTab === 'supplier-maps' && (() => {
+        const supAggMap: Record<string, { id: string; name: string; totalCompras: number; totalPago: number }> = {};
+        dbPurchases.forEach((p: any) => {
+          const est = String(p.estado || p.status || '').toUpperCase();
+          if (['ANULADO', 'CANCELLED'].includes(est)) return;
+          const sid = String(p.fornecedor_id || p.supplier_id || p.fornecedor_nome || p.supplier_name || 'geral');
+          const supObj = dbSuppliers.find(s => String(s.id) === String(p.fornecedor_id || p.supplier_id));
+          const sname = supObj?.nome || supObj?.name || p.fornecedor_nome || p.supplier_name || 'Fornecedor';
+          if (!supAggMap[sid]) supAggMap[sid] = { id: sid, name: sname, totalCompras: 0, totalPago: 0 };
+          const tot = Number(p.valor_total ?? p.total ?? 0);
+          const dt = String(p.tipo_documento || p.document_type || '').toLowerCase();
+          if (dt.includes('recibo') || dt.includes('pagamento')) {
+            supAggMap[sid].totalPago += tot;
+          } else {
+            supAggMap[sid].totalCompras += tot;
+            if (['PAGO', 'PAID', 'LIQUIDADO'].includes(est) || p.is_paid || p.paid) {
+              supAggMap[sid].totalPago += tot;
+            } else if (Number(p.valor_pago ?? p.paid_amount ?? 0) > 0) {
+              supAggMap[sid].totalPago += Number(p.valor_pago ?? p.paid_amount ?? 0);
+            }
+          }
+        });
+        const supList = Object.values(supAggMap).filter(r => !supplierFilter || r.id === supplierFilter);
 
-          <div className="bg-white border border-zinc-200 rounded-none overflow-hidden shadow-sm">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-wider font-bold">
-                  <th className="px-6 py-4">Fornecedor</th>
-                  <th className="px-6 py-4">Total Compras</th>
-                  <th className="px-6 py-4">Total Pago</th>
-                  <th className="px-6 py-4 text-right">Saldo Pendente</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                <tr><td colSpan={4} className="p-12 text-center text-zinc-400 italic">Nenhum movimento de fornecedor encontrado.</td></tr>
-              </tbody>
-            </table>
+        return (
+          <div className="space-y-4">
+            <div className="bg-white border border-slate-200 p-4 rounded-lg flex flex-wrap gap-3 items-end no-print">
+              <div className="space-y-1 min-w-[220px]">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Fornecedor</label>
+                <select value={supplierFilter} onChange={e => setSupplierFilter(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5 text-xs focus:outline-none focus:border-[#003366]">
+                  <option value="">Todos os Fornecedores</option>
+                  {Object.values(supAggMap).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </div>
+              <button type="button" onClick={() => window.print()} className="bg-[#003366] text-white px-4 py-1.5 rounded-md text-xs font-semibold hover:bg-[#002244] transition-all flex items-center gap-2 ml-auto">
+                <Printer size={14} /> Imprimir Mapa
+              </button>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[10px] uppercase tracking-wider font-bold">
+                    <th className="px-5 py-3">Fornecedor</th>
+                    <th className="px-5 py-3 text-right">Total Compras</th>
+                    <th className="px-5 py-3 text-right">Total Pago</th>
+                    <th className="px-5 py-3 text-right">Saldo Pendente</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {loading ? (
+                    <tr><td colSpan={4} className="p-10 text-center text-slate-400 italic">A carregar dados dos fornecedores...</td></tr>
+                  ) : supList.length === 0 ? (
+                    <tr><td colSpan={4} className="p-10 text-center text-slate-400 italic">Nenhum movimento de fornecedor encontrado no banco de dados.</td></tr>
+                  ) : supList.map(r => (
+                    <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="px-5 py-3 font-semibold text-slate-800">{r.name}</td>
+                      <td className="px-5 py-3 text-right tabular-nums text-[#003366] font-semibold">{formatCurrency(r.totalCompras)}</td>
+                      <td className="px-5 py-3 text-right tabular-nums text-emerald-700 font-semibold">{formatCurrency(r.totalPago)}</td>
+                      <td className="px-5 py-3 text-right tabular-nums font-bold text-rose-600">{formatCurrency(Math.max(0, r.totalCompras - r.totalPago))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {activeSubTab === 'other-movements' && (
         <OtherMovements transactions={transactions} onRefresh={fetchTransactions} caixas={caixas} user={user} />
@@ -21650,8 +21802,8 @@ const IncomeTaxAdvanceModule = ({ invoices, onBack, companyData }: { invoices: I
 
 const AccountingMapsModule = ({ onBack, companyData, fiscalYear }: { onBack: () => void, companyData?: any, fiscalYear?: string }) => {
   const { user } = useAuth();
-  const [initialMonth, setInitialMonth] = useState('0');
-  const [finalMonth, setFinalMonth] = useState('11');
+  const [initialMonth, setInitialMonth] = useState('1');
+  const [finalMonth, setFinalMonth] = useState('12');
   const [year, setYear] = useState(fiscalYear || String(new Date().getFullYear()));
 
   useEffect(() => {
@@ -21666,68 +21818,166 @@ const AccountingMapsModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
     if (!user?.empresa_id) return;
     setLoadingBal(true);
     try {
-      const data = await fetchJson(`/api/accounting/balancete?empresa_id=${user.empresa_id}&year=${y || year}`);
+      const targetY = y || year;
+      const data = await fetchJson(`/api/accounting/balancete?empresa_id=${encodeURIComponent(user.empresa_id)}&year=${encodeURIComponent(targetY)}&startMonth=${encodeURIComponent(initialMonth)}&endMonth=${encodeURIComponent(finalMonth)}`);
       if (data && Array.isArray(data.accounts) && data.accounts.length > 0) {
         setBalanceteData(data);
         return;
       }
-      // Fallback direto ao Supabase para o ano selecionado
-      const yNum = Number(y || year) || new Date().getFullYear();
-      const { data: lancs } = await supabase
+
+      // Fallback direto ao Supabase filtrado estritamente pelo período [initialMonth..finalMonth] do ano
+      const yNum = Number(targetY) || new Date().getFullYear();
+      const sM = initialMonth === 'abertura' ? 0 : Math.max(1, Math.min(12, Number(initialMonth) || 1));
+      const eM = finalMonth === 'abertura' ? 0 : Math.max(1, Math.min(12, Number(finalMonth) || 12));
+      const minM = Math.min(sM, eM);
+      const maxM = Math.max(sM, eM);
+
+      const inPeriod = (rawDate: any, expYear?: any, expMonth?: any) => {
+        const dt = rawDate ? new Date(rawDate) : null;
+        const vDt = dt && !isNaN(dt.getTime()) ? dt : null;
+        const rY = expYear ? Number(expYear) : (vDt ? vDt.getFullYear() : null);
+        if (rY && rY !== yNum) return false;
+        const rM = (expMonth !== undefined && expMonth !== null) ? Number(expMonth) : (vDt ? vDt.getMonth() + 1 : 1);
+        return rM >= minM && rM <= maxM;
+      };
+
+      const { data: allLancs } = await supabase
         .from('lancamentos_contabeis')
         .select('*')
-        .eq('empresa_id', user.empresa_id)
-        .gte('data_lancamento', `${yNum}-01-01T00:00:00`)
-        .lte('data_lancamento', `${yNum}-12-31T23:59:59`);
+        .eq('empresa_id', user.empresa_id);
 
-      if (Array.isArray(lancs) && lancs.length > 0) {
+      const lancs = (allLancs || []).filter((l: any) => inPeriod(l.data_lancamento || l.created_at, l.ano, l.mes));
+
+      if (lancs.length > 0) {
         const grouped: Record<string, any> = {};
         let tDebP = 0, tCredP = 0, tDebS = 0, tCredS = 0;
         lancs.forEach((l: any) => {
           const c = l.conta_pgc || 'Outros';
           if (!grouped[c]) {
-            grouped[c] = { conta: c, descricao: l.descricao_pgc || l.descricao || c, debitoPeriodo: 0, creditoPeriodo: 0 };
+            grouped[c] = { conta: c, tipo: 'GM', descricao: l.descricao_conta || l.descricao_pgc || l.descricao || c, debitoP: 0, creditoP: 0 };
           }
-          // Derivar debito/credito de tipo_movimento+valor se campos zerados
           const valorBruto = Number(l.valor || 0);
-          const debitoReal = Number(l.debito) > 0 ? Number(l.debito) :
-            (l.tipo_movimento === 'DEBITO' || l.tipo_movimento === 'D' ? valorBruto : 0);
-          const creditoReal = Number(l.credito) > 0 ? Number(l.credito) :
-            (l.tipo_movimento === 'CREDITO' || l.tipo_movimento === 'C' ? valorBruto : 0);
-          grouped[c].debitoPeriodo += debitoReal;
-          grouped[c].creditoPeriodo += creditoReal;
+          const tm = String(l.tipo_movimento || '').toUpperCase();
+          const debitoReal = Number(l.debito) > 0 ? Number(l.debito) : ((tm === 'DEBITO' || tm === 'D') ? valorBruto : 0);
+          const creditoReal = Number(l.credito) > 0 ? Number(l.credito) : ((tm === 'CREDITO' || tm === 'C') ? valorBruto : 0);
+          grouped[c].debitoP += debitoReal;
+          grouped[c].creditoP += creditoReal;
         });
-        const accs = Object.values(grouped).map((a: any) => {
-          const sD = Math.max(0, a.debitoPeriodo - a.creditoPeriodo);
-          const sC = Math.max(0, a.creditoPeriodo - a.debitoPeriodo);
-          tDebP += a.debitoPeriodo;
-          tCredP += a.creditoPeriodo;
-          tDebS += sD;
-          tCredS += sC;
-          return { ...a, saldoDebito: sD, saldoCredito: sC };
-        });
+        const accs = Object.values(grouped)
+          .sort((a: any, b: any) => a.conta.localeCompare(b.conta))
+          .map((a: any) => {
+            const sD = Math.max(0, a.debitoP - a.creditoP);
+            const sC = Math.max(0, a.creditoP - a.debitoP);
+            tDebP += a.debitoP;
+            tCredP += a.creditoP;
+            tDebS += sD;
+            tCredS += sC;
+            return { ...a, debitoS: sD, creditoS: sC };
+          });
         setBalanceteData({ accounts: accs, totais: { totalDebitoP: tDebP, totalCreditoP: tCredP, totalDebitoS: tDebS, totalCreditoS: tCredS } });
       } else {
-        // Balancete sintético com faturas e compras do ano (apenas quando não hÃ¡ lançamentos)
-        const [docsRes, comprasRes] = await Promise.all([
-          supabase.from('documentos_emitidos').select('total, imposto').eq('empresa_id', user.empresa_id).eq('ano', yNum),
-          supabase.from('compras').select('total, valor_iva, imposto').eq('empresa_id', user.empresa_id).eq('ano', yNum)
+        // Balancete real direto dos documentos emitidos, compras, caixa e RH do período
+        const [docsRes, comprasRes, caixaRes, rhRes] = await Promise.all([
+          supabase.from('documentos_emitidos').select('*').eq('empresa_id', user.empresa_id),
+          supabase.from('compras').select('*').eq('empresa_id', user.empresa_id),
+          supabase.from('caixa_movimentacoes').select('*').eq('empresa_id', user.empresa_id),
+          supabase.from('hr_processamentos').select('*').eq('empresa_id', user.empresa_id)
         ]);
-        const totalV = (docsRes.data || []).reduce((s: number, d: any) => s + Number(d.total || 0), 0);
-        const totalC = (comprasRes.data || []).reduce((s: number, c: any) => s + Number(c.total || 0), 0);
-        if (totalV > 0 || totalC > 0) {
-          setBalanceteData({
-            accounts: [
-              { conta: '31.1.1', descricao: 'Clientes Gerais', debitoPeriodo: totalV, creditoPeriodo: totalV, saldoDebito: 0, saldoCredito: 0 },
-              { conta: '32.1.1', descricao: 'Fornecedores Gerais', debitoPeriodo: totalC, creditoPeriodo: totalC, saldoDebito: 0, saldoCredito: 0 },
-              { conta: '61.1.1', descricao: 'Vendas de Mercadorias', debitoPeriodo: 0, creditoPeriodo: totalV, saldoDebito: 0, saldoCredito: totalV },
-              { conta: '75.1.1', descricao: 'Compras de Mercadorias', debitoPeriodo: totalC, creditoPeriodo: 0, saldoDebito: totalC, saldoCredito: 0 }
-            ],
-            totais: { totalDebitoP: totalV + totalC, totalCreditoP: totalV + totalC, totalDebitoS: totalC, totalCreditoS: totalV }
-          });
-        } else {
-          setBalanceteData({ accounts: [], totais: { totalDebitoP: 0, totalCreditoP: 0, totalDebitoS: 0, totalCreditoS: 0 } });
+
+        const mapAcc: Record<string, { conta: string; tipo: string; descricao: string; debitoP: number; creditoP: number }> = {};
+        const addAcc = (conta: string, desc: string, deb: number, cred: number) => {
+          if (deb === 0 && cred === 0) return;
+          if (!mapAcc[conta]) mapAcc[conta] = { conta, tipo: 'GM', descricao: desc, debitoP: 0, creditoP: 0 };
+          mapAcc[conta].debitoP += deb;
+          mapAcc[conta].creditoP += cred;
+        };
+
+        for (const d of (docsRes.data || [])) {
+          const est = String(d.estado_documento || d.estado || d.status || '').toUpperCase();
+          const tp = String(d.tipo_documento || d.document_type || '').toUpperCase();
+          if (['ANULADO', 'RASCUNHO', 'DRAFT'].includes(est) || tp === 'DRAFT' || tp.includes('PROFORMA') || tp === 'PP' || tp.includes('ORÇAMENTO') || tp.includes('ORCAMENTO') || tp === 'OR') continue;
+          if (!inPeriod(d.data_emissao || d.created_at, d.ano)) continue;
+          const tot = Number(d.contravalor ?? d.total ?? 0);
+          const imp = Number(d.imposto ?? d.iva ?? d.detalhes?.tax ?? 0);
+          const base = Math.max(0, tot - imp);
+          if (tot <= 0) continue;
+
+          if (tp === 'RC' || (tp.includes('RECIBO') && !tp.includes('FATURA'))) {
+            addAcc('45.2.1.1', 'Caixa Central', tot, 0);
+            addAcc('31.1.2.1', 'Clientes Correntes', 0, tot);
+          } else if (tp === 'NC' || tp.includes('CRÉDITO') || tp.includes('CREDITO')) {
+            if (base > 0) addAcc('61.1.1', 'Vendas Mercado Nacional', base, 0);
+            if (imp > 0) addAcc('34.5.3.1', 'IVA Liquidado - Operações Gerais', imp, 0);
+            addAcc('31.1.2.1', 'Clientes Correntes', 0, tot);
+          } else {
+            addAcc('31.1.2.1', 'Clientes Correntes', tot, 0);
+            if (base > 0) addAcc('61.1.1', 'Vendas Mercado Nacional', 0, base);
+            if (imp > 0) addAcc('34.5.3.1', 'IVA Liquidado - Operações Gerais', 0, imp);
+          }
         }
+
+        for (const p of (comprasRes.data || [])) {
+          const est = String(p.estado || p.status || '').toUpperCase();
+          if (['ANULADO', 'CANCELLED'].includes(est)) continue;
+          if (!inPeriod(p.data_compra || p.data_emissao || p.created_at, p.ano)) continue;
+          const tot = Number(p.valor_total ?? p.total ?? 0);
+          const imp = Number(p.valor_iva ?? p.tax ?? p.iva ?? p.imposto ?? 0);
+          const base = Math.max(0, tot - imp);
+          if (tot <= 0) continue;
+          if (base > 0) addAcc('75.1', 'Fornecimentos e Serviços de Terceiros', base, 0);
+          if (imp > 0) addAcc('34.5.1.1', 'IVA Suportado - Existências', imp, 0);
+          addAcc('32.1.2.1', 'Fornecedores Correntes', 0, tot);
+          if (['PAGO', 'PAID', 'LIQUIDADO'].includes(est) || p.is_paid || p.paid) {
+            addAcc('32.1.2.1', 'Fornecedores Correntes', tot, 0);
+            addAcc('45.2.1.1', 'Caixa Central', 0, tot);
+          }
+        }
+
+        for (const mov of (caixaRes.data || [])) {
+          if (!inPeriod(mov.data_movimento || mov.date || mov.created_at)) continue;
+          const val = Number(mov.valor ?? mov.amount ?? 0);
+          if (val <= 0) continue;
+          const t = String(mov.tipo || mov.type || '').toLowerCase();
+          const isIn = t.includes('entrada') || t.includes('receb') || t.includes('income') || t === 'in';
+          if (isIn) {
+            addAcc('45.2.1.1', 'Caixa Central', val, 0);
+            addAcc('31.1.2.1', 'Clientes Correntes', 0, val);
+          } else {
+            addAcc('75.1', 'Fornecimentos e Serviços de Terceiros', val, 0);
+            addAcc('45.2.1.1', 'Caixa Central', 0, val);
+          }
+        }
+
+        for (const rh of (rhRes.data || [])) {
+          if (!inPeriod(rh.data_processamento || rh.created_at, rh.ano, rh.mes)) continue;
+          const bruto = Number(rh.salario_bruto ?? rh.gross_salary ?? rh.total_bruto ?? 0);
+          const irt = Number(rh.irt ?? rh.tax_irt ?? 0);
+          const inss = Number(rh.inss ?? rh.social_security ?? 0);
+          const liq = Math.max(0, bruto - irt - inss);
+          if (bruto <= 0) continue;
+          addAcc('72.1.2', 'Remunerações do Pessoal', bruto, 0);
+          if (irt > 0) addAcc('34.1.1', 'IRT Retido a Pagar', 0, irt);
+          if (inss > 0) addAcc('34.9.1', 'INSS a Pagar', 0, inss);
+          if (liq > 0) addAcc('36.1.2.1', 'Pessoal - Remunerações a Pagar', 0, liq);
+        }
+
+        let tDebP = 0, tCredP = 0, tDebS = 0, tCredS = 0;
+        const accs = Object.values(mapAcc)
+          .sort((a, b) => a.conta.localeCompare(b.conta))
+          .map(a => {
+            const debitoS = Math.max(0, a.debitoP - a.creditoP);
+            const creditoS = Math.max(0, a.creditoP - a.debitoP);
+            tDebP += a.debitoP;
+            tCredP += a.creditoP;
+            tDebS += debitoS;
+            tCredS += creditoS;
+            return { ...a, debitoS, creditoS };
+          });
+
+        setBalanceteData({
+          accounts: accs,
+          totais: { totalDebitoP: tDebP, totalCreditoP: tCredP, totalDebitoS: tDebS, totalCreditoS: tCredS }
+        });
       }
     } catch (e) {
       console.error('Erro ao carregar balancete:', e);
@@ -21737,7 +21987,7 @@ const AccountingMapsModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
     }
   };
 
-  useEffect(() => { fetchBalancete(); }, [user?.empresa_id, year]);
+  useEffect(() => { fetchBalancete(); }, [user?.empresa_id, year, initialMonth, finalMonth]);
 
   const handleSync = async () => {
     setSyncing(true);
@@ -21756,58 +22006,62 @@ const AccountingMapsModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
   }
 
   const months = [
-    { value: '0', label: 'Abertura' },
-    { value: '0', label: 'Janeiro' },
-    { value: '1', label: 'Fevereiro' },
-    { value: '2', label: 'MarÃ§o' },
-    { value: '3', label: 'Abril' },
-    { value: '4', label: 'Maio' },
-    { value: '5', label: 'Junho' },
-    { value: '6', label: 'Julho' },
-    { value: '7', label: 'Agosto' },
-    { value: '8', label: 'Setembro' },
-    { value: '9', label: 'Outubro' },
-    { value: '10', label: 'Novembro' },
-    { value: '11', label: 'Dezembro' },
+    { value: 'abertura', label: 'Abertura' },
+    { value: '1', label: 'Janeiro' },
+    { value: '2', label: 'Fevereiro' },
+    { value: '3', label: 'Março' },
+    { value: '4', label: 'Abril' },
+    { value: '5', label: 'Maio' },
+    { value: '6', label: 'Junho' },
+    { value: '7', label: 'Julho' },
+    { value: '8', label: 'Agosto' },
+    { value: '9', label: 'Setembro' },
+    { value: '10', label: 'Outubro' },
+    { value: '11', label: 'Novembro' },
+    { value: '12', label: 'Dezembro' },
   ];
+
+  const resolvedCompanyName = companyData?.nome_empresa || companyData?.name || 'Empresa';
+  const resolvedCompanyNif = companyData?.nif || '—';
+  const resolvedCompanyLogo = companyData?.logo_url || companyData?.logo || '';
 
   return (
     <div className="space-y-6">
-      <div className="bg-white p-6 border border-zinc-200">
+      <div className="bg-white p-6 border border-zinc-200 no-print">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div className="flex items-center gap-4">
             <button onClick={onBack} className="p-2 hover:bg-zinc-100 rounded-none text-zinc-400">
               <ChevronLeft size={24} />
             </button>
             <div>
-              <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Balancete AnalÃ­tico</h2>
-              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-1">Mapas Contabilisticos Oficiais</p>
+              <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Balancete Analítico</h2>
+              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-1">Mapas Contabilísticos Oficiais</p>
             </div>
           </div>
           
           <div className="flex flex-wrap items-center gap-4 bg-zinc-50 p-4 border border-zinc-200">
             <div className="flex flex-col gap-1">
-              <label className="text-[9px] font-bold text-zinc-400 uppercase">PerÃ­odo Inicial</label>
+              <label className="text-[9px] font-bold text-zinc-400 uppercase">Período Inicial</label>
               <select 
                 value={initialMonth} 
                 onChange={e => setInitialMonth(e.target.value)}
                 className="bg-white border border-zinc-200 px-3 py-1.5 text-xs focus:outline-none focus:border-[#003366]"
               >
-                {months.map(m => <option key={`init-${m.label}`} value={m.value}>{m.label}</option>)}
+                {months.map(m => <option key={`init-${m.value}`} value={m.value}>{m.label}</option>)}
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-[9px] font-bold text-zinc-400 uppercase">PerÃ­odo Final</label>
+              <label className="text-[9px] font-bold text-zinc-400 uppercase">Período Final</label>
               <select 
                 value={finalMonth} 
                 onChange={e => setFinalMonth(e.target.value)}
                 className="bg-white border border-zinc-200 px-3 py-1.5 text-xs focus:outline-none focus:border-[#003366]"
               >
-                {months.map(m => <option key={`final-${m.label}`} value={m.value}>{m.label}</option>)}
+                {months.map(m => <option key={`final-${m.value}`} value={m.value}>{m.label}</option>)}
               </select>
             </div>
             <div className="flex flex-col gap-1 font-bold">
-               <label className="text-[9px] font-bold text-zinc-400 uppercase">ExercÃ­cio</label>
+               <label className="text-[9px] font-bold text-zinc-400 uppercase">Exercício</label>
                <input 
                  type="text" 
                  value={year} 
@@ -21830,27 +22084,27 @@ const AccountingMapsModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
         </div>
       </div>
 
-      <div className="bg-white border border-zinc-200 shadow-2xl p-12 min-h-screen">
-        <center className="space-y-4 mb-12">
+      <div className="bg-white border border-zinc-200 shadow-2xl p-8 sm:p-12 min-h-screen">
+        <center className="space-y-4 mb-10">
            <div className="flex justify-between items-start">
               <div className="text-left">
-                 <div className="bg-[#003366] p-2 inline-block mb-2">
-                    <div className="w-12 h-12 bg-white flex items-center justify-center font-bold text-red-600 border-2 border-red-600">RC</div>
-                 </div>
-                 <div className="text-xs font-bold text-[#003366] uppercase">Royal Cars - Comercio e Prestação de Serviços, LDA</div>
-                 <div className="text-[10px] text-zinc-500 font-medium uppercase tracking-widest">NIF: 5000922200</div>
+                 {resolvedCompanyLogo && (
+                   <img src={resolvedCompanyLogo} alt="Logo" className="h-12 object-contain mb-2" />
+                 )}
+                 <div className="text-xs font-bold text-[#003366] uppercase">{resolvedCompanyName}</div>
+                 <div className="text-[10px] text-zinc-500 font-medium uppercase tracking-widest">NIF: {resolvedCompanyNif}</div>
               </div>
               <div className="text-right space-y-1">
-                 <div className="text-[#003366] font-black text-xl tracking-tighter uppercase italic">Balancete AnalÃ­tico</div>
-                 <div className="text-[10px] font-bold bg-[#003366] text-white px-3 py-1 inline-block uppercase tracking-widest leading-none">ExercÃ­cio {year}</div>
-                 <p className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">PerÃ­odo: {months.find(m => m.value === initialMonth)?.label} a {months.find(m => m.value === finalMonth)?.label}</p>
+                 <div className="text-[#003366] font-black text-xl tracking-tighter uppercase italic">Balancete Analítico</div>
+                 <div className="text-[10px] font-bold bg-[#003366] text-white px-3 py-1 inline-block uppercase tracking-widest leading-none">Exercício {year}</div>
+                 <p className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Período: {months.find(m => m.value === initialMonth)?.label} a {months.find(m => m.value === finalMonth)?.label}</p>
               </div>
            </div>
            
            <div className="h-0.5 bg-zinc-100 w-full my-6"></div>
            
            <div className="grid grid-cols-2 text-[10px] items-center text-left text-zinc-500 font-bold uppercase tracking-widest">
-              <div>Balancete Contabilistico Emitido em AOA</div>
+              <div>Balancete Contabilístico Emitido em AOA</div>
               <div className="text-right">ExchangeRate : 1</div>
            </div>
            <div className="text-[9px] text-zinc-400 text-left uppercase font-bold mt-1 italic">Emitido em: {new Date().toLocaleDateString('pt-PT')} {new Date().toLocaleTimeString('pt-PT')}</div>
@@ -21861,7 +22115,7 @@ const AccountingMapsModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
             <tr className="border-t-2 border-b-2 border-[#003366]">
               <th rowSpan={2} className="px-2 py-3 w-28 text-[#003366]">Conta</th>
               <th rowSpan={2} className="px-2 py-3 text-[#003366]">Descrição</th>
-              <th colSpan={2} className="px-2 py-1 text-center border-b border-zinc-200 text-[#003366]">Movimentos do PerÃ­odo</th>
+              <th colSpan={2} className="px-2 py-1 text-center border-b border-zinc-200 text-[#003366]">Movimentos do Período</th>
               <th colSpan={2} className="px-2 py-1 text-center border-b border-zinc-200 text-[#003366]">Saldo</th>
             </tr>
             <tr className="border-b-2 border-zinc-100">
@@ -21876,12 +22130,16 @@ const AccountingMapsModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
               <tr><td colSpan={6} className="py-20 text-center text-zinc-300 italic">A carregar balancete...</td></tr>
             ) : accountsData.length === 0 ? (
               <tr><td colSpan={6} className="py-20 text-center text-zinc-300 italic">
-                Sem movimentos contabilisticos registados. Clique em <strong>Sincronizar</strong> para gerar a partir dos documentos existentes.
+                Sem movimentos contabilísticos registados no período selecionado. Clique em <strong>Sincronizar</strong> para gerar a partir dos documentos existentes.
               </td></tr>
             ) : accountsData.map((acc: any, i: number) => {
               const isGR = acc.tipo === 'GR';
               const isGA = acc.tipo === 'GA';
               const indentPx = isGR ? 0 : isGA ? 12 : 24;
+              const debP = Number(acc.debitoP ?? acc.debitoPeriodo ?? 0);
+              const credP = Number(acc.creditoP ?? acc.creditoPeriodo ?? 0);
+              const debS = Number(acc.debitoS ?? acc.saldoDebito ?? 0);
+              const credS = Number(acc.creditoS ?? acc.saldoCredito ?? 0);
               return (
                 <tr key={acc.conta + i} className={`hover:bg-zinc-50/50 transition-colors ${isGR ? 'bg-[#003366]/5 border-t border-zinc-200' : ''}`}>
                   <td
@@ -21893,17 +22151,17 @@ const AccountingMapsModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
                   <td className={`px-2 py-2 font-bold uppercase ${isGR ? 'text-[#003366]' : 'text-zinc-600'}`} style={{ paddingLeft: `${indentPx}px` }}>
                     {acc.descricao}
                   </td>
-                  <td className={`px-2 py-2 text-right font-mono ${acc.debitoP > 0 ? (isGR ? 'font-black text-zinc-900' : 'text-zinc-600') : 'text-zinc-300'}`}>
-                    {acc.debitoP > 0 ? formatCurrency(acc.debitoP).replace('AOA', '').trim() : '0,00'}
+                  <td className={`px-2 py-2 text-right font-mono ${debP > 0 ? (isGR ? 'font-black text-zinc-900' : 'text-zinc-600') : 'text-zinc-300'}`}>
+                    {debP > 0 ? formatCurrency(debP).replace('AOA', '').trim() : '0,00'}
                   </td>
-                  <td className={`px-2 py-2 text-right font-mono ${acc.creditoP > 0 ? (isGR ? 'font-black text-zinc-900' : 'text-zinc-600') : 'text-zinc-300'}`}>
-                    {acc.creditoP > 0 ? formatCurrency(acc.creditoP).replace('AOA', '').trim() : '0,00'}
+                  <td className={`px-2 py-2 text-right font-mono ${credP > 0 ? (isGR ? 'font-black text-zinc-900' : 'text-zinc-600') : 'text-zinc-300'}`}>
+                    {credP > 0 ? formatCurrency(credP).replace('AOA', '').trim() : '0,00'}
                   </td>
-                  <td className={`px-2 py-2 text-right font-mono ${acc.debitoS > 0 ? 'font-black text-[#003366]' : 'text-zinc-300'}`}>
-                    {acc.debitoS > 0 ? formatCurrency(acc.debitoS).replace('AOA', '').trim() : '0,00'}
+                  <td className={`px-2 py-2 text-right font-mono ${debS > 0 ? 'font-black text-[#003366]' : 'text-zinc-300'}`}>
+                    {debS > 0 ? formatCurrency(debS).replace('AOA', '').trim() : '0,00'}
                   </td>
-                  <td className={`px-2 py-2 text-right font-mono ${acc.creditoS > 0 ? 'font-black text-red-600' : 'text-zinc-300'}`}>
-                    {acc.creditoS > 0 ? formatCurrency(acc.creditoS).replace('AOA', '').trim() : '0,00'}
+                  <td className={`px-2 py-2 text-right font-mono ${credS > 0 ? 'font-black text-red-600' : 'text-zinc-300'}`}>
+                    {credS > 0 ? formatCurrency(credS).replace('AOA', '').trim() : '0,00'}
                   </td>
                 </tr>
               );
@@ -24145,19 +24403,32 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
 
   const periodInvoices = (invoices || []).filter((inv: any) => {
     if (!inv) return false;
+    const est = String(inv.estado_documento || inv.estado || inv.status || '').toUpperCase();
+    const tp = String(inv.tipo_documento || inv.document_type || '').toUpperCase();
+    if (['ANULADO', 'RASCUNHO', 'DRAFT'].includes(est) || tp === 'DRAFT' || tp.includes('PROFORMA') || tp === 'PP' || tp.includes('ORÇAMENTO') || tp.includes('ORCAMENTO') || tp === 'OR' || tp === 'RC' || (tp.includes('RECIBO') && !tp.includes('FATURA'))) return false;
     const d = parseDocDate(inv);
     if (!d) return false;
     return d.getFullYear() === targetY && (d.getMonth() + 1) === targetM;
   });
 
   const periodPurchases = (purchases || []).filter((pur: any) => {
-    if (!pur || !pur.date) return false;
-    const parts = String(pur.date).split('-');
-    return (parts[0] === selectedYear || !parts[0]) && (parts[1] === selectedMonth.padStart(2, '0') || !parts[1]);
+    if (!pur) return false;
+    const est = String(pur.estado || pur.status || '').toUpperCase();
+    if (['ANULADO', 'CANCELLED'].includes(est)) return false;
+    const raw = pur.data_compra || pur.data_emissao || pur.date || pur.created_at;
+    if (!raw) return false;
+    const d = new Date(raw);
+    return !isNaN(d.getTime()) && d.getFullYear() === targetY && (d.getMonth() + 1) === targetM;
   });
 
-  const computedLiquidated = periodInvoices.reduce((acc: number, inv: any) => acc + (inv ? (inv.tax || (inv.total * 0.14) || 0) : 0), 0) || vatLiquidated || 0;
-  const computedDeductible = periodPurchases.reduce((acc: number, pur: any) => acc + (pur ? (pur.tax || pur.iva || (pur.total * 0.14) || 0) : 0), 0) || vatDeductible || 0;
+  const computedLiquidated = Math.max(0, periodInvoices.reduce((acc: number, inv: any) => {
+    const tp = String(inv.tipo_documento || inv.document_type || '').toUpperCase();
+    const imp = Number(inv.imposto ?? inv.iva ?? inv.tax ?? inv.detalhes?.tax ?? 0);
+    return (tp === 'NC' || tp.includes('CRÉDITO') || tp.includes('CREDITO')) ? acc - imp : acc + imp;
+  }, 0));
+  const computedDeductible = Math.max(0, periodPurchases.reduce((acc: number, pur: any) => {
+    return acc + Number(pur.valor_iva ?? pur.tax ?? pur.iva ?? pur.imposto ?? 0);
+  }, 0));
   const computedDifference = computedLiquidated - computedDeductible;
 
   const saldosPeriodoList = (data.saldosPeriodo && data.saldosPeriodo.length > 0) ? data.saldosPeriodo : [
@@ -24220,7 +24491,7 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
           <p className="text-xs font-bold text-zinc-600 mt-0.5">{monthLabel} - {selectedYear}</p>
         </div>
         <div className="text-right whitespace-nowrap">
-          <p className="font-bold text-zinc-800 uppercase text-[11px]">{companyData?.name || companyData?.nome_empresa || 'MARTENDÃŠNCIAS COMÃ‰RCIO E PRESTAÃ‡ÃƒO DE SERVIÃ‡OS, LDA'}</p>
+          <p className="font-bold text-zinc-800 uppercase text-[11px]">{companyData?.nome_empresa || companyData?.name || 'Empresa'}</p>
         </div>
       </div>
 
@@ -29358,6 +29629,10 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
   const [showReceiptModal, setShowReceiptModal] = useState<any | null>(null);
   const [showA4PrintModal, setShowA4PrintModal] = useState<any | null>(null);
   const [isMainScannerOpen, setIsMainScannerOpen] = useState(false);
+  const [reportSearch, setReportSearch] = useState('');
+  const [reportStartDate, setReportStartDate] = useState('');
+  const [reportEndDate, setReportEndDate] = useState('');
+  const [reportStatus, setReportStatus] = useState<'all' | 'paid' | 'pending' | 'void'>('all');
 
   // Listen for sidebar flyout submenu clicks
   useEffect(() => {
@@ -30744,183 +31019,292 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
       )}
 
       {activeSubTab === 'relatorio_compras' && (() => {
-        const [rptSearch, setRptSearch] = (window as any).__rptSearchState || ['',(v:string)=>{(window as any).__rptSearchState=[v,(window as any).__rptSearchState?.[1]||((s:string)=>{})]; }];
+        const toPurchaseIso = (p: any) => {
+          const raw = p.data_compra || p.data_emissao || p.date || p.created_at;
+          if (!raw) return '';
+          const s = String(raw).trim();
+          if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+          const d = new Date(s);
+          return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+        };
 
         const reportPurchases = purchases.filter(p => {
-          if (!rptSearch) return true;
-          const t = rptSearch.toLowerCase();
+          const st = getPurchaseStatus(p);
+          if (reportStatus === 'paid' && !st.isFullyPaid) return false;
+          if (reportStatus === 'pending' && (st.isFullyPaid || st.isAnulado)) return false;
+          if (reportStatus === 'void' && !st.isAnulado) return false;
+
+          const iso = toPurchaseIso(p);
+          if (reportStartDate && (!iso || iso < reportStartDate)) return false;
+          if (reportEndDate && (!iso || iso > reportEndDate)) return false;
+
+          if (!reportSearch.trim()) return true;
+          const t = reportSearch.toLowerCase();
           return (
-            (p.supplier_name || '').toLowerCase().includes(t) ||
-            (p.purchase_number || '').toLowerCase().includes(t) ||
-            (p.invoice_number || '').toLowerCase().includes(t) ||
-            (p.document_type || '').toLowerCase().includes(t)
+            String(p.supplier_name || (p as any).fornecedor_nome || '').toLowerCase().includes(t) ||
+            String(p.purchase_number || (p as any).numero_documento || '').toLowerCase().includes(t) ||
+            String(p.invoice_number || (p as any).numero_fatura || '').toLowerCase().includes(t) ||
+            String(p.document_type || (p as any).tipo_documento || '').toLowerCase().includes(t) ||
+            String(p.work_site || '').toLowerCase().includes(t)
           );
         });
 
-        const totalCompras = purchases.reduce((s, p) => {
-          const dt = (p.document_type || '').toLowerCase();
-          if (dt.includes('fatura') || dt.includes('compra')) return s + (p.total || 0);
-          return s;
-        }, 0);
-        const totalPago = purchases.reduce((s, p) => {
-          const dt = (p.document_type || '').toLowerCase();
-          if (dt.includes('pagamento') || dt.includes('recibo')) return s + (p.total || 0);
-          return s;
-        }, 0);
-        const saldoPendente = totalCompras - totalPago;
-
-        const handlePrintReport = () => {
-          const printContent = document.getElementById('relatorio-compras-print');
-          if (!printContent) return;
-          const w = window.open('', '_blank');
-          if (!w) return;
-          w.document.write(`<html><head><title>Relatório da Gestão de Compras</title>
-            <style>
-              body { font-family: Arial, sans-serif; font-size: 11px; margin: 20px; }
-              h1 { font-size: 16px; text-align: center; text-transform: uppercase; color: #003366; margin-bottom: 4px; }
-              h2 { font-size: 12px; text-align: center; color: #555; margin-bottom: 16px; }
-              table { width: 100%; border-collapse: collapse; }
-              th { background: #003366; color: white; padding: 6px 8px; text-align: left; font-size: 10px; }
-              td { padding: 5px 8px; border-bottom: 1px solid #ddd; }
-              .kpi-row { display: flex; gap: 16px; margin-bottom: 16px; }
-              .kpi { flex: 1; background: #f4f8ff; border: 1px solid #c8d8f0; padding: 10px; border-radius: 4px; }
-              .kpi-label { font-size: 9px; color: #666; text-transform: uppercase; font-weight: bold; }
-              .kpi-value { font-size: 14px; font-weight: 900; color: #003366; }
-              @media print { button { display: none; } }
-            </style></head><body>${printContent.innerHTML}</body></html>`);
-          w.document.close();
-          w.focus();
-          w.print();
+        const getPurchaseSubtotal = (p: any) => {
+          const sub = Number(p.subtotal ?? p.valor_liquido ?? p.detalhes?.subtotal ?? 0);
+          if (sub > 0) return sub;
+          const tot = Number(p.valor_total ?? p.total ?? 0);
+          const iva = Number(p.valor_iva ?? p.tax ?? p.iva ?? p.detalhes?.tax ?? 0);
+          return Math.max(0, tot - iva);
         };
+        const getPurchaseIva = (p: any) => Number(p.valor_iva ?? p.tax ?? p.iva ?? p.imposto ?? p.detalhes?.tax ?? 0);
+        const getPurchaseTot = (p: any) => Number(p.valor_total ?? p.total ?? 0);
 
-        const handleExportPDF = () => {
-          handlePrintReport();
+        const activeReportPurchases = reportPurchases.filter(p => !getPurchaseStatus(p).isAnulado);
+        const totalCompras = activeReportPurchases.reduce((s, p) => {
+          const dt = String(p.document_type || (p as any).tipo_documento || '').toLowerCase();
+          if (dt.includes('recibo') || dt.includes('pagamento')) return s;
+          return s + getPurchaseTot(p);
+        }, 0);
+        const totalIvaSuportado = activeReportPurchases.reduce((s, p) => s + getPurchaseIva(p), 0);
+        const totalPago = activeReportPurchases.reduce((s, p) => {
+          const st = getPurchaseStatus(p);
+          const dt = String(p.document_type || (p as any).tipo_documento || '').toLowerCase();
+          if (dt.includes('recibo') || dt.includes('pagamento')) return s + getPurchaseTot(p);
+          if (st.isFullyPaid) return s + getPurchaseTot(p);
+          return s + Number((p as any).paid_amount ?? (p as any).valor_pago ?? 0);
+        }, 0);
+        const saldoPendente = Math.max(0, totalCompras - totalPago);
+
+        const esc = (v: any) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const handlePrintReport = () => {
+          const w = window.open('', '_blank', 'width=1024,height=740');
+          if (!w) { window.print(); return; }
+          const rowsHtml = reportPurchases.length === 0
+            ? '<tr><td colspan="9" class="empty">Nenhum registo de compra encontrado no período selecionado.</td></tr>'
+            : reportPurchases.map((p: any) => {
+                const st = getPurchaseStatus(p);
+                const iso = toPurchaseIso(p);
+                const dispDate = iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—';
+                const badgeCls = st.isAnulado ? 'badge-slate' : st.isFullyPaid ? 'badge-green' : 'badge-amber';
+                const badgeTxt = st.isAnulado ? 'Anulado' : st.isFullyPaid ? 'Pago' : 'Pendente';
+                return `
+                  <tr>
+                    <td class="muted">${esc(dispDate)}</td>
+                    <td class="bold primary">${esc(p.document_type || p.tipo_documento || 'Compra')}</td>
+                    <td class="mono">${esc(p.purchase_number || p.numero_documento || p.invoice_number || '—')}</td>
+                    <td class="bold dark">${esc(p.supplier_name || p.fornecedor_nome || '—')}</td>
+                    <td class="muted">${esc(p.work_site || '—')}</td>
+                    <td class="num">${esc(formatCurrency(getPurchaseSubtotal(p)))}</td>
+                    <td class="num warm">${esc(formatCurrency(getPurchaseIva(p)))}</td>
+                    <td class="num bold primary">${esc(formatCurrency(getPurchaseTot(p)))}</td>
+                    <td class="ctr"><span class="badge ${badgeCls}">${badgeTxt}</span></td>
+                  </tr>
+                `;
+              }).join('');
+
+          w.document.write(`<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8" /><title>Relatório da Gestão de Compras</title>
+            <style>
+              @page { size: A4 landscape; margin: 10mm; }
+              * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+              body { font-family: Inter, Arial, sans-serif; color: #1e293b; margin: 0; font-size: 10.5px; }
+              .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 10px; }
+              .title { font-size: 14px; font-weight: 800; color: #003366; margin: 0; }
+              .sub { font-size: 10px; color: #64748b; margin: 2px 0 0 0; }
+              .box { border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
+              table { width: 100%; border-collapse: collapse; }
+              thead tr { background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+              th { padding: 7px 8px; font-size: 9px; font-weight: 700; text-transform: uppercase; color: #475569; text-align: left; }
+              td { padding: 6px 8px; font-size: 10px; border-bottom: 1px solid #f1f5f9; white-space: normal; word-wrap: break-word; }
+              .num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+              .ctr, th.ctr { text-align: center; }
+              .bold { font-weight: 700; } .dark { color: #0f172a; } .muted { color: #64748b; } .primary { color: #003366; } .warm { color: #d97706; } .mono { font-family: monospace; }
+              .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 8.5px; font-weight: 700; text-transform: uppercase; }
+              .badge-green { background: #ecfdf5; color: #047857; } .badge-amber { background: #fffbeb; color: #b45309; } .badge-slate { background: #f1f5f9; color: #475569; }
+              tfoot td { background: #f8fafc; border-top: 2px solid #e2e8f0; font-weight: 800; }
+              .empty { text-align: center; color: #94a3b8; padding: 24px; font-style: italic; }
+            </style></head><body>
+            <div class="head">
+              <div><h1 class="title">Relatório da Gestão de Compras</h1><p class="sub">${reportStartDate || reportEndDate ? `Período: ${reportStartDate || 'Início'} a ${reportEndDate || 'Hoje'}` : 'Todos os registos emitidos'}</p></div>
+              <div class="sub">${reportPurchases.length} documentos • Emitido em ${esc(new Date().toLocaleDateString('pt-PT'))}</div>
+            </div>
+            <div class="box"><table>
+              <thead><tr><th>Data</th><th>Tipo Doc.</th><th>N.º Documento</th><th>Fornecedor</th><th>Local / Obra</th><th class="num">Subtotal</th><th class="num">IVA</th><th class="num">Total</th><th class="ctr">Estado</th></tr></thead>
+              <tbody>${rowsHtml}</tbody>
+              ${reportPurchases.length > 0 ? `<tfoot><tr><td colspan="5" class="num muted">TOTAIS VÁLIDOS</td><td class="num">${esc(formatCurrency(activeReportPurchases.reduce((s,p)=>s+getPurchaseSubtotal(p),0)))}</td><td class="num warm">${esc(formatCurrency(totalIvaSuportado))}</td><td class="num primary">${esc(formatCurrency(activeReportPurchases.reduce((s,p)=>s+getPurchaseTot(p),0)))}</td><td></td></tr></tfoot>` : ''}
+            </table></div>
+            <script>window.onload = function() { window.print(); };</script>
+          </body></html>`);
+          w.document.close();
         };
 
         return (
           <div className="space-y-4">
-            {/* Header */}
-            <div className="bg-[#003366] text-white p-5 shadow-lg">
-              <div className="text-center">
-                <div className="text-xs font-bold tracking-[0.3em] uppercase text-blue-200 mb-1">Sistema de Gestão</div>
-                <h2 className="text-2xl font-black tracking-tight uppercase">Relatório da Gestão de Compras</h2>
-                <div className="text-xs text-blue-300 mt-1">{new Date().toLocaleDateString('pt-PT', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
+            {/* Cabeçalho Suave e Leve */}
+            <div className="bg-white border border-slate-200/80 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-blue-50 text-[#003366] border border-blue-100 flex items-center justify-center shrink-0">
+                  <FileSpreadsheet size={18} />
+                </div>
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">Relatório da Gestão de Compras</h2>
+                  <p className="text-xs text-slate-500">Resumo real de compras, IVA suportado e pagamentos do banco de dados ({reportPurchases.length} registos)</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 no-print">
+                <button
+                  type="button"
+                  onClick={() => fetchPurchases()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <RefreshCw size={13} /> Atualizar
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintReport}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#003366] hover:bg-[#002244] text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Printer size={13} /> Imprimir / PDF
+                </button>
               </div>
             </div>
 
-            {/* Toolbar */}
-            <div className="bg-white border border-zinc-200 shadow-sm p-3 flex flex-wrap gap-3 items-center justify-between">
-              {/* Search */}
-              <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-                <Search size={16} className="text-zinc-400 shrink-0" />
+            {/* Filtros por Data, Estado e Pesquisa */}
+            <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg p-3 flex flex-wrap items-end gap-2.5 no-print">
+              <div className="space-y-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Data Inicial</label>
                 <input
-                  type="text"
-                  placeholder="Pesquisar por fornecedor, número, documento..."
-                  value={(window as any).__rptSearch || ''}
-                  onChange={e => { (window as any).__rptSearch = e.target.value; setActiveSubTab('relatorio_compras'); }}
-                  className="flex-1 border border-zinc-300 px-3 py-1.5 text-xs focus:outline-none focus:border-[#003366]"
+                  type="date"
+                  value={reportStartDate}
+                  onChange={e => setReportStartDate(e.target.value)}
+                  className="bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-[#003366]"
                 />
               </div>
-              {/* Action buttons */}
-              <div className="flex gap-2">
-                <button
-                  onClick={handleExportPDF}
-                  className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 text-xs font-bold hover:bg-red-700 transition-colors"
+              <div className="space-y-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Data Final</label>
+                <input
+                  type="date"
+                  value={reportEndDate}
+                  onChange={e => setReportEndDate(e.target.value)}
+                  className="bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-[#003366]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Estado</label>
+                <select
+                  value={reportStatus}
+                  onChange={e => setReportStatus(e.target.value as any)}
+                  className="bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-[#003366]"
                 >
-                  <FileText size={14} />
-                  Exportar PDF
-                </button>
+                  <option value="all">Todos</option>
+                  <option value="paid">Pagos</option>
+                  <option value="pending">Pendentes</option>
+                  <option value="void">Anulados</option>
+                </select>
+              </div>
+              <div className="flex-1 min-w-[200px] space-y-1">
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Pesquisar</label>
+                <div className="relative">
+                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Fornecedor, documento ou obra..."
+                    value={reportSearch}
+                    onChange={e => setReportSearch(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-md pl-8 pr-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-[#003366]"
+                  />
+                </div>
+              </div>
+              {(reportSearch || reportStartDate || reportEndDate || reportStatus !== 'all') && (
                 <button
-                  onClick={handlePrintReport}
-                  className="flex items-center gap-2 bg-[#003366] text-white px-4 py-2 text-xs font-bold hover:bg-[#004488] transition-colors"
+                  type="button"
+                  onClick={() => { setReportSearch(''); setReportStartDate(''); setReportEndDate(''); setReportStatus('all'); }}
+                  className="px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs font-semibold cursor-pointer"
                 >
-                  <Printer size={14} />
-                  Imprimir
+                  Limpar
                 </button>
+              )}
+            </div>
+
+            {/* Resumo Suave */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg px-3.5 py-2.5">
+                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Total Compras</span>
+                <p className="text-sm sm:text-base font-bold text-[#003366] tabular-nums mt-0.5">{formatCurrency(totalCompras)}</p>
+              </div>
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg px-3.5 py-2.5">
+                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">IVA Suportado</span>
+                <p className="text-sm sm:text-base font-bold text-amber-600 tabular-nums mt-0.5">{formatCurrency(totalIvaSuportado)}</p>
+              </div>
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg px-3.5 py-2.5">
+                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Total Pago</span>
+                <p className="text-sm sm:text-base font-bold text-emerald-700 tabular-nums mt-0.5">{formatCurrency(totalPago)}</p>
+              </div>
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg px-3.5 py-2.5">
+                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Saldo Pendente</span>
+                <p className={`text-sm sm:text-base font-bold tabular-nums mt-0.5 ${saldoPendente > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{formatCurrency(saldoPendente)}</p>
               </div>
             </div>
 
-            <div id="relatorio-compras-print">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="bg-white border border-zinc-200 shadow-sm p-4">
-                  <div className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1">Total de Compras</div>
-                  <div className="text-2xl font-black text-[#003366]">{formatCurrency(totalCompras)}</div>
-                  <div className="text-[10px] text-zinc-400 mt-1">{purchases.filter(p => ((p as any).document_type||'').toLowerCase().includes('fatura') || ((p as any).document_type||'').toLowerCase().includes('compra')).length} faturas</div>
-                </div>
-                <div className="bg-white border border-zinc-200 shadow-sm p-4">
-                  <div className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1">Total Pago</div>
-                  <div className="text-2xl font-black text-emerald-600">{formatCurrency(totalPago)}</div>
-                  <div className="text-[10px] text-zinc-400 mt-1">{purchases.filter(p => ((p as any).document_type||'').toLowerCase().includes('pagamento') || ((p as any).document_type||'').toLowerCase().includes('recibo')).length} pagamentos</div>
-                </div>
-                <div className="bg-white border border-zinc-200 shadow-sm p-4">
-                  <div className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1">Saldo Pendente</div>
-                  <div className={`text-2xl font-black ${saldoPendente > 0 ? 'text-red-600' : 'text-emerald-600'}`}>{formatCurrency(Math.abs(saldoPendente))}</div>
-                  <div className="text-[10px] text-zinc-400 mt-1">{saldoPendente > 0 ? 'Em dÃ­vida' : 'Liquidado'}</div>
-                </div>
-              </div>
-
-              <div className="bg-white border border-zinc-200 shadow-sm overflow-x-auto mt-4">
-                <div className="p-3 border-b border-zinc-200 bg-zinc-50 flex justify-between items-center">
-                  <span className="text-xs font-black text-zinc-600 uppercase tracking-widest">Lista de Compras</span>
-                  <span className="text-xs text-zinc-400">{reportPurchases.length} registos</span>
-                </div>
-                <table className="w-full text-left text-xs border-collapse whitespace-nowrap">
-                  <thead>
-                    <tr className="bg-[#003366] text-white">
-                      <th className="px-4 py-3 font-bold">Data</th>
-                      <th className="px-4 py-3 font-bold">Tipo Doc.</th>
-                      <th className="px-4 py-3 font-bold">N.Âº Documento</th>
-                      <th className="px-4 py-3 font-bold">Fornecedor</th>
-                      <th className="px-4 py-3 font-bold">Centro Custo</th>
-                      <th className="px-4 py-3 font-bold text-right">Subtotal</th>
-                      <th className="px-4 py-3 font-bold text-right">IVA</th>
-                      <th className="px-4 py-3 font-bold text-right">Total</th>
-                      <th className="px-4 py-3 font-bold text-center">Estado</th>
+            {/* Tabela Leve e Organizada */}
+            <div id="relatorio-compras-print" className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                    <th className="px-3.5 py-2.5">Data</th>
+                    <th className="px-3.5 py-2.5">Tipo Doc.</th>
+                    <th className="px-3.5 py-2.5">N.º Documento</th>
+                    <th className="px-3.5 py-2.5">Fornecedor</th>
+                    <th className="px-3.5 py-2.5">Local / Obra</th>
+                    <th className="px-3.5 py-2.5 text-right">Subtotal</th>
+                    <th className="px-3.5 py-2.5 text-right">IVA</th>
+                    <th className="px-3.5 py-2.5 text-right">Total</th>
+                    <th className="px-3.5 py-2.5 text-center">Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {reportPurchases.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="text-center py-10 text-slate-400 italic">Nenhum registo de compra encontrado no período selecionado.</td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100">
-                    {reportPurchases.length === 0 ? (
-                      <tr>
-                        <td colSpan={9} className="text-center py-10 text-zinc-400 italic">Nenhum registo encontrado...</td>
+                  ) : reportPurchases.map((p, idx) => {
+                    const st = getPurchaseStatus(p);
+                    const iso = toPurchaseIso(p);
+                    const dispDate = iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—';
+                    return (
+                      <tr key={p.id || idx} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="px-3.5 py-2.5 text-slate-500 whitespace-nowrap">{dispDate}</td>
+                        <td className="px-3.5 py-2.5 font-semibold text-[#003366]">{p.document_type || (p as any).tipo_documento || 'Compra'}</td>
+                        <td className="px-3.5 py-2.5 font-mono text-slate-700">{p.purchase_number || (p as any).numero_documento || p.invoice_number || '—'}</td>
+                        <td className="px-3.5 py-2.5 font-semibold text-slate-800 break-words whitespace-normal">{p.supplier_name || (p as any).fornecedor_nome || '—'}</td>
+                        <td className="px-3.5 py-2.5 text-slate-500 break-words whitespace-normal">{p.work_site || '—'}</td>
+                        <td className="px-3.5 py-2.5 text-right tabular-nums text-slate-600">{formatCurrency(getPurchaseSubtotal(p))}</td>
+                        <td className="px-3.5 py-2.5 text-right tabular-nums text-amber-600">{formatCurrency(getPurchaseIva(p))}</td>
+                        <td className="px-3.5 py-2.5 text-right font-bold tabular-nums text-[#003366]">{formatCurrency(getPurchaseTot(p))}</td>
+                        <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
+                          <span className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded ${
+                            st.isAnulado ? 'bg-slate-100 text-slate-600' :
+                            st.isFullyPaid ? 'bg-emerald-50 text-emerald-700' :
+                            'bg-amber-50 text-amber-700'
+                          }`}>
+                            {st.isAnulado ? 'Anulado' : st.isFullyPaid ? 'Pago' : 'Pendente'}
+                          </span>
+                        </td>
                       </tr>
-                    ) : reportPurchases.map((p, idx) => {
-                      const st = getPurchaseStatus(p);
-                      return (
-                        <tr key={p.id || idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-zinc-50'}>
-                          <td className="px-4 py-2.5">{new Date(p.date).toLocaleDateString('pt-PT')}</td>
-                          <td className="px-4 py-2.5 font-bold text-[#003366]">{p.document_type || p.tipo_documento || 'Compra'}</td>
-                          <td className="px-4 py-2.5 font-mono">{p.purchase_number || p.invoice_number || '-'}</td>
-                          <td className="px-4 py-2.5 uppercase font-bold">{p.supplier_name || '-'}</td>
-                          <td className="px-4 py-2.5 text-zinc-500">{p.work_site || '-'}</td>
-                          <td className="px-4 py-2.5 text-right">{formatCurrency((p as any).subtotal || 0)}</td>
-                          <td className="px-4 py-2.5 text-right text-orange-600">{formatCurrency((p as any).tax || (p as any).iva || 0)}</td>
-                          <td className="px-4 py-2.5 text-right font-black text-[#003366]">{formatCurrency(p.total || 0)}</td>
-                          <td className="px-4 py-2.5 text-center">
-                            <span className={`px-2 py-0.5 text-[10px] font-black uppercase rounded-sm ${
-                              st.isAnulado ? 'bg-zinc-200 text-zinc-600' :
-                              st.isFullyPaid ? 'bg-emerald-100 text-emerald-700' :
-                              'bg-amber-100 text-amber-700'
-                            }`}>
-                              {st.isAnulado ? 'Anulado' : st.isFullyPaid ? 'Pago' : 'Pendente'}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  {reportPurchases.length > 0 && (
-                    <tfoot>
-                      <tr className="bg-[#003366] text-white font-black text-xs">
-                        <td colSpan={5} className="px-4 py-3 text-right uppercase">TOTAIS</td>
-                        <td className="px-4 py-3 text-right">{formatCurrency(reportPurchases.reduce((s,p)=>s+((p as any).subtotal||0),0))}</td>
-                        <td className="px-4 py-3 text-right">{formatCurrency(reportPurchases.reduce((s,p)=>s+((p as any).tax||(p as any).iva||0),0))}</td>
-                        <td className="px-4 py-3 text-right">{formatCurrency(reportPurchases.reduce((s,p)=>s+(p.total||0),0))}</td>
-                        <td></td>
-                      </tr>
-                    </tfoot>
-                  )}
-                </table>
-              </div>
+                    );
+                  })}
+                </tbody>
+                {reportPurchases.length > 0 && (
+                  <tfoot>
+                    <tr className="bg-slate-50 border-t-2 border-slate-200 font-bold text-xs">
+                      <td colSpan={5} className="px-3.5 py-2.5 text-right uppercase text-[10px] text-slate-500">Totais Válidos</td>
+                      <td className="px-3.5 py-2.5 text-right tabular-nums text-slate-700">{formatCurrency(activeReportPurchases.reduce((s, p) => s + getPurchaseSubtotal(p), 0))}</td>
+                      <td className="px-3.5 py-2.5 text-right tabular-nums text-amber-600">{formatCurrency(totalIvaSuportado)}</td>
+                      <td className="px-3.5 py-2.5 text-right tabular-nums text-[#003366]">{formatCurrency(activeReportPurchases.reduce((s, p) => s + getPurchaseTot(p), 0))}</td>
+                      <td></td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
             </div>
           </div>
         );

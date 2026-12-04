@@ -120,63 +120,93 @@ export const CalculosImpostoModule: React.FC<CalculosImpostoModuleProps> = ({ us
     referencia_doc: '',
   });
 
-  // ── Fetch lançamentos fiscais do período ─────────────────────────────────────
+  // ── Fetch lançamentos fiscais e documentos reais do período ──────────────────
   const fetchLancamentos = useCallback(async () => {
     if (!empresaId) return;
     setLoading(true);
     try {
-      // Try to fetch from lancamentos_fiscais table
-      const { data, error } = await supabase
-        .from('lancamentos_fiscais')
-        .select('*')
-        .eq('empresa_id', empresaId)
-        .gte('data_lancamento', dataInicio)
-        .lte('data_lancamento', dataFim)
-        .order('data_lancamento');
+      const toIso = (raw: any) => {
+        if (!raw) return '';
+        const s = String(raw).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+      };
+      const inRange = (raw: any) => {
+        const iso = toIso(raw);
+        return Boolean(iso && iso >= dataInicio && iso <= dataFim);
+      };
 
-      if (!error && data) {
-        setLancamentos(data);
-        // Aggregate by conta
-        const agregado: Record<string, { debito: number; credito: number }> = {};
-        data.forEach((l: LancamentoFiscal) => {
-          if (!agregado[l.conta_codigo]) agregado[l.conta_codigo] = { debito: 0, credito: 0 };
-          agregado[l.conta_codigo].debito += Number(l.debito) || 0;
-          agregado[l.conta_codigo].credito += Number(l.credito) || 0;
+      const agregado: Record<string, { debito: number; credito: number }> = {};
+      const addConta = (conta: string, deb: number, cred: number) => {
+        if (!agregado[conta]) agregado[conta] = { debito: 0, credito: 0 };
+        agregado[conta].debito += deb;
+        agregado[conta].credito += cred;
+      };
+
+      const [lancFiscRes, docsRes, comprasRes, rhRes] = await Promise.all([
+        supabase.from('lancamentos_fiscais').select('*').eq('empresa_id', empresaId).gte('data_lancamento', dataInicio).lte('data_lancamento', dataFim).order('data_lancamento'),
+        supabase.from('documentos_emitidos').select('*').eq('empresa_id', empresaId),
+        supabase.from('compras').select('*').eq('empresa_id', empresaId),
+        supabase.from('hr_processamentos').select('*').eq('empresa_id', empresaId)
+      ]);
+
+      if (!lancFiscRes.error && Array.isArray(lancFiscRes.data)) {
+        setLancamentos(lancFiscRes.data);
+        lancFiscRes.data.forEach((l: LancamentoFiscal) => {
+          addConta(l.conta_codigo, Number(l.debito) || 0, Number(l.credito) || 0);
         });
-        setContas(prev =>
-          prev.map(c => {
-            const a = agregado[c.conta] || { debito: 0, credito: 0 };
-            return { ...c, debito: a.debito, credito: a.credito, saldo: a.credito - a.debito };
-          })
-        );
+      } else {
+        setLancamentos([]);
       }
 
-      // Also aggregate from documentos_fiscais
-      const { data: docs } = await supabase
-        .from('documentos_fiscais')
-        .select('total, iva_total, subtotal, tipo, data_emissao, status')
-        .eq('empresa_id', empresaId)
-        .gte('data_emissao', dataInicio)
-        .lte('data_emissao', dataFim);
+      // Agregar vendas reais emitidas (documentos_emitidos)
+      for (const d of (docsRes.data || [])) {
+        const estado = String(d.estado_documento || d.estado || d.status || '').toUpperCase();
+        const tipo = String(d.tipo_documento || d.document_type || '').toUpperCase();
+        if (['ANULADO', 'RASCUNHO', 'DRAFT'].includes(estado) || tipo === 'DRAFT' || tipo.includes('PROFORMA') || tipo === 'PP' || tipo.includes('ORÇAMENTO') || tipo.includes('ORCAMENTO') || tipo === 'OR' || tipo === 'RC' || (tipo.includes('RECIBO') && !tipo.includes('FATURA'))) continue;
+        if (!inRange(d.data_emissao || d.created_at)) continue;
 
-      if (docs && docs.length > 0) {
-        let totalVendas = 0;
-        let totalIva = 0;
-        docs.forEach((d: any) => {
-          if (['fatura', 'recibo', 'venda'].includes((d.tipo || '').toLowerCase())) {
-            totalVendas += Number(d.subtotal) || Number(d.total) || 0;
-            totalIva += Number(d.iva_total) || 0;
-          }
-        });
-
-        setContas(prev =>
-          prev.map(c => {
-            if (c.conta === '71') return { ...c, credito: totalVendas, saldo: totalVendas };
-            if (c.conta === '2411') return { ...c, credito: totalIva, saldo: totalIva };
-            return c;
-          })
-        );
+        const total = Number(d.contravalor ?? d.total ?? 0);
+        const iva = Number(d.imposto ?? d.iva ?? d.detalhes?.tax ?? 0);
+        const liquido = Math.max(0, total - iva);
+        const isNC = tipo === 'NC' || tipo.includes('CRÉDITO') || tipo.includes('CREDITO');
+        if (isNC) {
+          addConta('71', liquido, 0);
+          addConta('2411', iva, 0);
+        } else {
+          addConta('71', 0, liquido);
+          addConta('2411', 0, iva);
+        }
       }
+
+      // Agregar compras reais emitidas (compras)
+      for (const p of (comprasRes.data || [])) {
+        const estado = String(p.estado || p.status || '').toUpperCase();
+        if (['ANULADO', 'CANCELLED'].includes(estado)) continue;
+        if (!inRange(p.data_compra || p.data_emissao || p.created_at)) continue;
+        const total = Number(p.valor_total ?? p.total ?? 0);
+        const iva = Number(p.valor_iva ?? p.tax ?? p.iva ?? p.imposto ?? 0);
+        const liquido = Math.max(0, total - iva);
+        addConta('62', liquido, 0);
+        addConta('2411', iva, 0);
+      }
+
+      // Agregar RH reais (hr_processamentos)
+      for (const r of (rhRes.data || [])) {
+        if (!inRange(r.data_processamento || r.created_at)) continue;
+        const bruto = Number(r.salario_bruto ?? r.gross_salary ?? r.total_bruto ?? 0);
+        const irt = Number(r.irt ?? r.tax_irt ?? 0);
+        addConta('63', bruto, 0);
+        addConta('2413', 0, irt);
+      }
+
+      setContas(
+        CONTAS_PADRAO.map(c => {
+          const a = agregado[c.conta] || { debito: 0, credito: 0 };
+          return { ...c, debito: a.debito, credito: a.credito, saldo: a.credito - a.debito };
+        })
+      );
     } catch (e) {
       console.warn('[CalculosImposto] fetch error:', e);
     } finally {
@@ -186,7 +216,7 @@ export const CalculosImpostoModule: React.FC<CalculosImpostoModuleProps> = ({ us
 
   useEffect(() => { fetchLancamentos(); }, [fetchLancamentos]);
 
-  // ── Cálculo do resumo de impostos ────────────────────────────────────────────
+  // ── Cálculo real do resumo de impostos a partir dos documentos/registos do período ──
   const resumo: ResumoImpostos = React.useMemo(() => {
     const rendimentos = contas
       .filter(c => c.tipo === 'rendimento')
@@ -194,15 +224,18 @@ export const CalculosImpostoModule: React.FC<CalculosImpostoModuleProps> = ({ us
     const custos = contas
       .filter(c => c.tipo === 'custo')
       .reduce((s, c) => s + c.debito - c.credito, 0);
-    const baseIva = rendimentos;
-    const ivaValor = (baseIva * taxaIva) / 100;
+    const c2411 = contas.find(c => c.conta === '2411');
+    const c2413 = contas.find(c => c.conta === '2413');
+    const c2414 = contas.find(c => c.conta === '2414');
+
+    const ivaValor = c2411 ? (c2411.credito - c2411.debito) : 0;
     const resultado_bruto = rendimentos - custos;
     const irtBase = contas.find(c => c.conta === '63')?.debito || 0;
-    const irtValor = (irtBase * taxaIrt) / 100;
-    const isValor = (rendimentos * taxaIs) / 100;
-    const resultado_liquido = resultado_bruto - irtValor - isValor;
+    const irtValor = c2413 ? (c2413.credito - c2413.debito) : 0;
+    const isValor = c2414 ? (c2414.credito - c2414.debito) : 0;
+    const resultado_liquido = resultado_bruto - Math.max(0, irtValor) - Math.max(0, isValor);
     return {
-      iva_base: baseIva,
+      iva_base: rendimentos,
       iva_valor: ivaValor,
       iva_taxa: taxaIva,
       irt_base: irtBase,
@@ -211,7 +244,7 @@ export const CalculosImpostoModule: React.FC<CalculosImpostoModuleProps> = ({ us
       resultado_bruto,
       resultado_liquido,
     };
-  }, [contas, taxaIva, taxaIrt, taxaIs]);
+  }, [contas, taxaIva]);
 
   // ── Registar Lançamento ──────────────────────────────────────────────────────
   const handleSaveLancamento = async () => {

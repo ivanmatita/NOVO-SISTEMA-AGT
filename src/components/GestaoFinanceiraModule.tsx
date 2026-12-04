@@ -90,70 +90,17 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
     return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
   }, []);
 
-  // Centro de Custos data matching exact PDF reference (media_1790037191531.png)
-  const [centrosCustos, setCentrosCustos] = useState<CentroCustoRow[]>([
-    {
-      num: 1,
-      status: 'ABERTO',
-      aberturaRegistro: '28/01/2022 12:56:27',
-      operador: 'System',
-      inicio: 'NA',
-      fecho: 'NA',
-      centroCusto: 'Obra Generica',
-      cliente: 'NA',
-      debito: 987521160.14,
-      credito: 5002875481.85,
-      saldo: 4015354321.71
-    },
-    {
-      num: 2,
-      status: 'ABERTO',
-      aberturaRegistro: `15/02/${currentYear} 09:14:00`,
-      operador: user?.nome || 'Operador Central',
-      inicio: `01/01/${currentYear}`,
-      fecho: `31/12/${currentYear}`,
-      centroCusto: 'Operações Gerais & Serviços Industriais',
-      cliente: 'Diversos Clientes',
-      debito: 450120800.00,
-      credito: 1850300400.00,
-      saldo: 1400179600.00
-    }
-  ]);
+  const empresaId = user?.empresa_id || companyData?.empresa_id || companyData?.id;
+  const [startDate, setStartDate] = useState(`${currentYear}-01-01`);
+  const [endDate, setEndDate] = useState(`${currentYear}-12-31`);
 
-  // Planeamento de Gestão
-  const [planeamento, setPlaneamento] = useState<PlaneamentoMeta[]>([
-    {
-      id: 'pl-1',
-      centroCusto: 'Obra Generica',
-      categoria: 'Prestação de Serviços Industriais',
-      orcamentoPrevisto: 4500000000,
-      realizadoActual: 5002875481.85,
-      trimestre: `T1/T2 - ${currentYear}`,
-      responsavel: 'Direcção Financeira',
-      status: 'conforme'
-    },
-    {
-      id: 'pl-2',
-      centroCusto: 'Operações Gerais & Logística',
-      categoria: 'Custos com Fornecedores e Matérias',
-      orcamentoPrevisto: 1200000000,
-      realizadoActual: 987521160.14,
-      trimestre: `T1/T2 - ${currentYear}`,
-      responsavel: 'Gestão de Compras',
-      status: 'conforme'
-    },
-    {
-      id: 'pl-3',
-      centroCusto: 'Sede Administrativa',
-      categoria: 'Custos Operacionais e Gerais',
-      orcamentoPrevisto: 250000000,
-      realizadoActual: 210450000,
-      trimestre: `T1/T2 - ${currentYear}`,
-      responsavel: 'Contabilidade',
-      status: 'conforme'
-    }
-  ]);
+  useEffect(() => {
+    setStartDate(`${currentYear}-01-01`);
+    setEndDate(`${currentYear}-12-31`);
+  }, [currentYear]);
 
+  const [centrosCustos, setCentrosCustos] = useState<CentroCustoRow[]>([]);
+  const [planeamento, setPlaneamento] = useState<PlaneamentoMeta[]>([]);
   const [loading, setLoading] = useState(false);
   const [novoCentroModal, setNovoCentroModal] = useState(false);
   const [novoCentroData, setNovoCentroData] = useState({
@@ -162,6 +109,139 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
     debito: 0,
     credito: 0
   });
+
+  const loadFinanceDataFromDB = async () => {
+    if (!empresaId) return;
+    setLoading(true);
+    try {
+      const toIso = (raw: any) => {
+        if (!raw) return '';
+        const s = String(raw).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+      };
+      const inRange = (raw: any) => {
+        const iso = toIso(raw);
+        return Boolean(iso && iso >= startDate && iso <= endDate);
+      };
+      const fmtDate = (raw: any) => {
+        const iso = toIso(raw);
+        if (!iso) return '—';
+        const [y, m, d] = iso.split('-');
+        return `${d}/${m}/${y}`;
+      };
+
+      const [ccRes, localesRes, docsRes, comprasRes, caixaRes] = await Promise.all([
+        supabase.from('centros_custo').select('*').eq('empresa_id', empresaId),
+        supabase.from('locais_trabalho').select('*').eq('empresa_id', empresaId),
+        supabase.from('documentos_emitidos').select('*').eq('empresa_id', empresaId),
+        supabase.from('compras').select('*').eq('empresa_id', empresaId),
+        supabase.from('caixa_movimentacoes').select('*').eq('empresa_id', empresaId)
+      ]);
+
+      const docs = (docsRes.data || []).filter((d: any) => {
+        const est = String(d.estado_documento || d.estado || d.status || '').toUpperCase();
+        const tp = String(d.tipo_documento || d.document_type || '').toUpperCase();
+        if (['ANULADO', 'RASCUNHO', 'DRAFT'].includes(est) || tp === 'DRAFT' || tp.includes('PROFORMA') || tp === 'PP' || tp.includes('ORÇAMENTO') || tp.includes('ORCAMENTO') || tp === 'OR' || tp === 'RC' || (tp.includes('RECIBO') && !tp.includes('FATURA'))) return false;
+        return inRange(d.data_emissao || d.created_at);
+      });
+
+      const compras = (comprasRes.data || []).filter((p: any) => {
+        const est = String(p.estado || p.status || '').toUpperCase();
+        if (['ANULADO', 'CANCELLED'].includes(est)) return false;
+        return inRange(p.data_compra || p.data_emissao || p.created_at);
+      });
+
+      const caixaMovs = (caixaRes.data || []).filter((m: any) => inRange(m.data_movimento || m.date || m.created_at));
+
+      const bucketMap: Record<string, CentroCustoRow> = {};
+      const ensureBucket = (key: string, label: string, meta?: any) => {
+        if (!bucketMap[key]) {
+          bucketMap[key] = {
+            num: Object.keys(bucketMap).length + 1,
+            status: (meta?.ativo === false || String(meta?.status || '').toUpperCase() === 'FECHADO') ? 'FECHADO' : 'ABERTO',
+            aberturaRegistro: meta?.created_at ? fmtDate(meta.created_at) : fmtDate(startDate),
+            operador: meta?.responsavel || user?.nome || user?.name || 'Sistema',
+            inicio: fmtDate(meta?.start_date || startDate),
+            fecho: fmtDate(meta?.end_date || endDate),
+            centroCusto: label,
+            cliente: meta?.client_name || meta?.cliente || 'Geral',
+            debito: 0,
+            credito: 0,
+            saldo: 0
+          };
+        }
+        return bucketMap[key];
+      };
+
+      (ccRes.data || []).forEach((cc: any) => {
+        const name = cc.nome || cc.name || cc.descricao || `Centro #${cc.id}`;
+        ensureBucket(`cc_${cc.id}`, name, cc);
+      });
+      (localesRes.data || []).forEach((loc: any) => {
+        const name = loc.nome || loc.title || `Local #${loc.id}`;
+        ensureBucket(`ws_${loc.id}`, name, loc);
+      });
+
+      docs.forEach((d: any) => {
+        const wsId = d.work_site_id || d.local_trabalho_id || d.detalhes?.work_site_id;
+        const ccId = d.centro_custo_id || d.detalhes?.centro_custo_id;
+        const key = ccId && bucketMap[`cc_${ccId}`] ? `cc_${ccId}` : wsId && bucketMap[`ws_${wsId}`] ? `ws_${wsId}` : 'geral';
+        const row = ensureBucket(key, key === 'geral' ? 'Operações Gerais (Vendas & Serviços)' : bucketMap[key]?.centroCusto || 'Operações Gerais');
+        const val = Number(d.contravalor ?? d.total ?? 0);
+        const tp = String(d.tipo_documento || d.document_type || '').toUpperCase();
+        if (tp === 'NC' || tp.includes('CRÉDITO') || tp.includes('CREDITO')) row.debito += val;
+        else row.credito += val;
+      });
+
+      compras.forEach((p: any) => {
+        const wsId = p.work_site_id || p.detalhes?.work_site_id;
+        const ccId = p.centro_custo_id || p.detalhes?.centro_custo_id;
+        const key = ccId && bucketMap[`cc_${ccId}`] ? `cc_${ccId}` : wsId && bucketMap[`ws_${wsId}`] ? `ws_${wsId}` : 'geral';
+        const row = ensureBucket(key, key === 'geral' ? 'Operações Gerais (Vendas & Serviços)' : bucketMap[key]?.centroCusto || 'Operações Gerais');
+        row.debito += Number(p.valor_total ?? p.total ?? 0);
+      });
+
+      caixaMovs.forEach((m: any) => {
+        const ccId = m.centro_custo_id;
+        const key = ccId && bucketMap[`cc_${ccId}`] ? `cc_${ccId}` : 'geral';
+        const row = ensureBucket(key, key === 'geral' ? 'Operações Gerais (Vendas & Serviços)' : bucketMap[key]?.centroCusto || 'Operações Gerais');
+        const val = Number(m.valor ?? m.amount ?? 0);
+        const t = String(m.tipo || m.type || '').toLowerCase();
+        if (t.includes('entrada') || t.includes('receb') || t.includes('income') || t === 'in') row.credito += val;
+        else row.debito += val;
+      });
+
+      const finalRows = Object.values(bucketMap)
+        .filter(r => r.debito > 0 || r.credito > 0 || (ccRes.data || []).some((c: any) => (c.nome || c.name) === r.centroCusto))
+        .map((r, idx) => ({ ...r, num: idx + 1, saldo: r.credito - r.debito }));
+
+      setCentrosCustos(finalRows);
+
+      const totalRec = finalRows.reduce((s, r) => s + r.credito, 0);
+      setPlaneamento(finalRows.map((r, idx) => ({
+        id: `pl-${idx + 1}`,
+        centroCusto: r.centroCusto,
+        categoria: r.cliente && r.cliente !== 'Geral' ? `Cliente: ${r.cliente}` : 'Centro de Resultado',
+        orcamentoPrevisto: r.credito > 0 ? r.credito : r.debito,
+        realizadoActual: r.saldo,
+        trimestre: `${startDate} a ${endDate}`,
+        responsavel: r.operador,
+        status: r.saldo >= 0 ? 'conforme' : 'desvio'
+      })));
+    } catch (err) {
+      console.error('[GestaoFinanceira] Erro ao carregar dados reais:', err);
+      setCentrosCustos([]);
+      setPlaneamento([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadFinanceDataFromDB();
+  }, [empresaId, startDate, endDate]);
 
   const companyName = companyData?.name || companyData?.nome_empresa || '—';
   const dataListagem = new Date().toLocaleDateString('pt-AO');
@@ -324,11 +404,29 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
         <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 md:p-10">
           {/* BARRA DE FERRAMENTAS DO RELATÓRIO */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 mb-6 print:hidden">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-700 uppercase">Centro de Custos</span>
-              <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono">
-                Exercício: {currentYear}
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-slate-700 uppercase">Período Emitido:</span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={e => setStartDate(e.target.value)}
+                className="px-2 py-1 text-xs border border-slate-300 rounded bg-white text-slate-700"
+              />
+              <span className="text-xs text-slate-400">a</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={e => setEndDate(e.target.value)}
+                className="px-2 py-1 text-xs border border-slate-300 rounded bg-white text-slate-700"
+              />
+              <button
+                type="button"
+                onClick={loadFinanceDataFromDB}
+                disabled={loading}
+                className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded border border-slate-300 flex items-center gap-1"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
+              </button>
             </div>
 
             <div className="flex items-center gap-2">
@@ -392,7 +490,11 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {centrosCustos.map(item => (
+                  {loading ? (
+                    <tr><td colSpan={11} className="py-10 text-center text-slate-400 italic">A carregar registos do banco de dados...</td></tr>
+                  ) : centrosCustos.length === 0 ? (
+                    <tr><td colSpan={11} className="py-10 text-center text-slate-400 italic">Nenhum registo financeiro encontrado no banco de dados para o período selecionado.</td></tr>
+                  ) : centrosCustos.map(item => (
                     <tr key={item.num} className="hover:bg-slate-50 transition-colors">
                       <td className="py-2.5 px-1 text-center font-mono">{item.num}</td>
                       <td className="py-2.5 px-2 text-center font-bold text-emerald-800">{item.status}</td>
@@ -446,27 +548,27 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-              <span className="text-xs font-bold text-blue-900 uppercase">Receita Total Projetada</span>
-              <p className="text-2xl font-black text-[#003366] font-mono mt-1">
-                {(6000000000).toLocaleString('pt-AO')} AKZ
+              <span className="text-xs font-bold text-blue-900 uppercase">Receita Realizada (Período)</span>
+              <p className="text-xl font-black text-[#003366] font-mono mt-1">
+                {formatKz(totalCredito)} AKZ
               </p>
-              <span className="text-[11px] text-blue-700 mt-1 block">Meta anual consolidada</span>
+              <span className="text-[11px] text-blue-700 mt-1 block">Documentos e entradas reais no BD</span>
             </div>
 
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
-              <span className="text-xs font-bold text-emerald-900 uppercase">Execução Orçamental</span>
-              <p className="text-2xl font-black text-emerald-900 font-mono mt-1">
-                83.4%
+              <span className="text-xs font-bold text-emerald-900 uppercase">Resultado Líquido</span>
+              <p className="text-xl font-black text-emerald-900 font-mono mt-1">
+                {formatKz(totalSaldo)} AKZ
               </p>
-              <span className="text-[11px] text-emerald-700 mt-1 block">Dentro dos parâmetros previstos</span>
+              <span className="text-[11px] text-emerald-700 mt-1 block">Margem: {totalCredito > 0 ? `${((totalSaldo / totalCredito) * 100).toFixed(1)}%` : '0,0%'}</span>
             </div>
 
             <div className="p-4 bg-purple-50 border border-purple-200 rounded-lg">
-              <span className="text-xs font-bold text-purple-900 uppercase">Centros Activos</span>
-              <p className="text-2xl font-black text-purple-900 font-mono mt-1">
+              <span className="text-xs font-bold text-purple-900 uppercase">Centros com Movimento</span>
+              <p className="text-xl font-black text-purple-900 font-mono mt-1">
                 {centrosCustos.length}
               </p>
-              <span className="text-[11px] text-purple-700 mt-1 block">100% monitorizados em tempo real</span>
+              <span className="text-[11px] text-purple-700 mt-1 block">Total custos: {formatKz(totalDebito)} AKZ</span>
             </div>
           </div>
 
@@ -566,23 +668,24 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setNovoCentroModal(false)} className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded">Cancelar</button>
               <button
-                onClick={() => {
+                onClick={async () => {
                   if (!novoCentroData.nome) return alert('Indique o nome');
-                  const novo: CentroCustoRow = {
-                    num: centrosCustos.length + 1,
-                    status: 'ABERTO',
-                    aberturaRegistro: new Date().toLocaleString('pt-AO'),
-                    operador: user?.nome || 'Operador',
-                    inicio: `01/01/${currentYear}`,
-                    fecho: `31/12/${currentYear}`,
-                    centroCusto: novoCentroData.nome,
-                    cliente: novoCentroData.cliente || 'Geral',
-                    debito: novoCentroData.debito,
-                    credito: novoCentroData.credito,
-                    saldo: novoCentroData.credito - novoCentroData.debito
-                  };
-                  setCentrosCustos([...centrosCustos, novo]);
-                  setNovoCentroModal(false);
+                  if (empresaId) {
+                    const { error } = await supabase.from('centros_custo').insert([{
+                      empresa_id: empresaId,
+                      nome: novoCentroData.nome,
+                      descricao: novoCentroData.cliente || 'Geral',
+                      ativo: true
+                    }]);
+                    if (error) {
+                      console.error('Erro ao gravar centro de custo:', error);
+                      alert(`Erro ao gravar centro de custo: ${error.message}`);
+                      return;
+                    }
+                    setNovoCentroData({ nome: '', cliente: '', debito: 0, credito: 0 });
+                    setNovoCentroModal(false);
+                    await loadFinanceDataFromDB();
+                  }
                 }}
                 className="px-5 py-2 text-xs font-bold text-white bg-[#003366] rounded"
               >

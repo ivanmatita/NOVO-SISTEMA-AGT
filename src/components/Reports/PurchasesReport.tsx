@@ -22,16 +22,20 @@ export const PurchasesReport = ({ purchases, suppliers, onBack }: PurchasesRepor
   };
 
   const filteredPurchases = purchases.filter(p => {
-    const matchesSearch = (p.supplier_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          (p.invoice_number || '').toLowerCase().includes(searchTerm.toLowerCase());
-    const docDate = new Date(p.date || p.data_emissao || Date.now());
-    const matchesStart = !dateFilter.start || docDate >= new Date(dateFilter.start);
-    const matchesEnd = !dateFilter.end || docDate <= new Date(dateFilter.end);
+    const estado = String(p.estado || p.status || '').toLowerCase();
+    if (estado === 'anulado' || estado === 'cancelled') return false;
+    const nameStr = String(p.fornecedor_nome || p.supplier_name || '').toLowerCase();
+    const docStr = String(p.numero_documento || p.purchase_number || p.invoice_number || '').toLowerCase();
+    const matchesSearch = !searchTerm.trim() || nameStr.includes(searchTerm.toLowerCase()) || docStr.includes(searchTerm.toLowerCase());
+    const rawDate = p.data_compra || p.data_emissao || p.date || p.created_at;
+    const iso = rawDate ? String(rawDate).slice(0, 10) : '';
+    const matchesStart = !dateFilter.start || (iso && iso >= dateFilter.start);
+    const matchesEnd = !dateFilter.end || (iso && iso <= dateFilter.end);
     return matchesSearch && matchesStart && matchesEnd;
   });
 
-  const totalPurchased = filteredPurchases.reduce((acc, p) => acc + (p.total || 0), 0);
-  const totalItems = filteredPurchases.reduce((acc, p) => acc + (p.items_count || 0), 0);
+  const totalPurchased = filteredPurchases.reduce((acc, p) => acc + Number(p.valor_total ?? p.total ?? 0), 0);
+  const totalItems = filteredPurchases.reduce((acc, p) => acc + Number(p.items_count || (Array.isArray(p.itens || p.items) ? (p.itens || p.items).length : 0)), 0);
   const averageTicket = filteredPurchases.length > 0 ? totalPurchased / filteredPurchases.length : 0;
 
   const handleExcelExport = () => {
@@ -84,7 +88,7 @@ export const PurchasesReport = ({ purchases, suppliers, onBack }: PurchasesRepor
           </div>
           <p className="text-2xl font-black text-[#003366]">{formatCurrency(totalPurchased)}</p>
           <div className="mt-2 flex items-center gap-1 text-[9px] font-bold text-emerald-600 uppercase tracking-tighter">
-            <TrendingUp size={10} /> +12% vs mês anterior
+            <TrendingUp size={10} /> {filteredPurchases.length} documentos no período
           </div>
         </div>
 
@@ -164,20 +168,20 @@ export const PurchasesReport = ({ purchases, suppliers, onBack }: PurchasesRepor
             <tbody className="divide-y divide-zinc-100 text-[11px]">
               {filteredPurchases.map((p, idx) => (
                 <tr key={idx} className="hover:bg-zinc-50 transition-colors">
-                  <td className="px-6 py-4 font-bold text-zinc-500 uppercase">{new Date(p.date || p.data_emissao || Date.now()).toLocaleDateString()}</td>
+                  <td className="px-6 py-4 font-bold text-zinc-500 uppercase">{new Date(p.data_compra || p.data_emissao || p.date || p.created_at || Date.now()).toLocaleDateString('pt-PT')}</td>
                   <td className="px-6 py-4">
-                    <div className="font-black text-[#003366] uppercase">{p.supplier_name || 'Fornecedor s/ Nome'}</div>
-                    <div className="text-[9px] text-zinc-400 font-bold">NIF: {p.supplier_nif || '---'}</div>
+                    <div className="font-black text-[#003366] uppercase">{p.fornecedor_nome || p.supplier_name || 'Fornecedor'}</div>
+                    <div className="text-[9px] text-zinc-400 font-bold">NIF: {p.fornecedor_nif || p.supplier_nif || '---'}</div>
                   </td>
-                  <td className="px-6 py-4 font-mono font-black text-blue-600">{p.invoice_number || 'N/A'}</td>
+                  <td className="px-6 py-4 font-mono font-black text-blue-600">{p.numero_documento || p.purchase_number || p.invoice_number || 'N/A'}</td>
                   <td className="px-6 py-4">
                     <span className="px-2 py-0.5 bg-zinc-100 text-zinc-500 text-[9px] font-black uppercase tracking-widest border border-zinc-200">
-                      {p.document_type || 'FACTURA'}
+                      {p.tipo_documento || p.document_type || 'FACTURA'}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right font-bold text-zinc-500">{p.items_count || 0}</td>
-                  <td className="px-6 py-4 text-right font-bold text-zinc-500">{formatCurrency(p.base_value || 0)}</td>
-                  <td className="px-6 py-4 text-right font-black text-[#003366]">{formatCurrency(p.total || 0)}</td>
+                  <td className="px-6 py-4 text-right font-bold text-zinc-500">{p.items_count ?? (Array.isArray(p.itens || p.items) ? (p.itens || p.items).length : 0)}</td>
+                  <td className="px-6 py-4 text-right font-bold text-zinc-500">{formatCurrency(Number(p.subtotal ?? p.base_value ?? (Number(p.valor_total ?? p.total ?? 0) - Number(p.valor_iva ?? p.iva ?? p.tax ?? 0))))}</td>
+                  <td className="px-6 py-4 text-right font-black text-[#003366]">{formatCurrency(Number(p.valor_total ?? p.total ?? 0))}</td>
                   <td className="px-6 py-4 text-center no-print">
                     <button className="p-1 hover:bg-zinc-100 text-zinc-400"><MoreHorizontal size={16} /></button>
                   </td>

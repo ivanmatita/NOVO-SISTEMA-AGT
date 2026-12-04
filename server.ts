@@ -7067,44 +7067,46 @@ app.use((req, res, next) => {
   async function generateDocumentAccountingEntries(doc: any, empresa_id: string): Promise<void> {
     if (!supabaseAdmin) return;
     try {
+      const estado = String(doc.estado_documento || doc.estado || doc.status || '').toUpperCase();
+      const tipo = String(doc.tipo_documento || doc.document_type || '').toUpperCase();
+      const isSkip = ['ANULADO', 'RASCUNHO', 'DRAFT'].includes(estado) || tipo.includes('PROFORMA') || tipo === 'PP' || tipo.includes('ORÇAMENTO') || tipo.includes('ORCAMENTO') || tipo === 'OR' || tipo === 'DRAFT';
+
       const dataLanc = doc.data_emissao || doc.certified_at || doc.created_at || new Date().toISOString();
-      const ano = new Date(dataLanc).getFullYear();
-      const mes = new Date(dataLanc).getMonth() + 1;
-      const total = parseFloat(doc.total) || 0;
-      const imposto = parseFloat(doc.imposto) || 0;
-      const base = total - imposto;
-      const tipo = (doc.tipo_documento || doc.document_type || '').toUpperCase();
+      const parsedDt = new Date(dataLanc);
+      const ano = isNaN(parsedDt.getTime()) ? new Date().getFullYear() : parsedDt.getFullYear();
+      const mes = isNaN(parsedDt.getTime()) ? (new Date().getMonth() + 1) : (parsedDt.getMonth() + 1);
+      const total = parseFloat(doc.total ?? doc.contravalor ?? 0) || 0;
+      const imposto = parseFloat(doc.imposto ?? doc.iva ?? doc.detalhes?.tax ?? 0) || 0;
+      const base = Math.max(0, total - imposto);
       const clienteNome = doc.cliente_nome || doc.client_name || 'CLIENTE';
       const numDoc = doc.numero_documento || doc.document_number || doc.id;
       const origemId = String(doc.id);
       const descBase = `${tipo} ${numDoc} - ${clienteNome}`;
 
-      // Delete existing entries for this document to avoid duplication
       await supabaseAdmin.from('lancamentos_contabeis')
         .delete()
         .eq('empresa_id', empresa_id)
         .eq('origem_id', origemId)
         .eq('origem_tipo', 'VENDA');
 
+      if (isSkip || total <= 0) return;
+
       const entries: any[] = [];
 
-      if (tipo.includes('RECIBO') || tipo === 'RECIBO') {
-        // Recibo: Db Caixa / Cr Clientes
+      if (tipo === 'RC' || (tipo.includes('RECIBO') && !tipo.includes('FATURA'))) {
         entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '45.2.1.1', descricao_conta: 'Caixa Central', tipo_movimento: 'DEBITO', valor: total, descricao_lancamento: descBase, data_lancamento: dataLanc });
         entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '31.1.2.1', descricao_conta: 'Clientes Correntes', tipo_movimento: 'CREDITO', valor: total, descricao_lancamento: descBase, data_lancamento: dataLanc });
-      } else if (tipo.includes('NOTA DE CRÉDITO') || tipo.includes('NC') || tipo.includes('NOTE')) {
-        // Nota de Crédito: inverso
-        entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '61.1.1', descricao_conta: 'Vendas Mercado Nacional', tipo_movimento: 'DEBITO', valor: base, descricao_lancamento: descBase, data_lancamento: dataLanc });
-        entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '34.5.3.1', descricao_conta: 'IVA Liquidado - Operações Gerais', tipo_movimento: 'DEBITO', valor: imposto, descricao_lancamento: descBase, data_lancamento: dataLanc });
+      } else if (tipo.includes('NOTA DE CRÉDITO') || tipo.includes('NOTA DE CREDITO') || tipo === 'NC') {
+        if (base > 0) entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '61.1.1', descricao_conta: 'Vendas Mercado Nacional', tipo_movimento: 'DEBITO', valor: base, descricao_lancamento: descBase, data_lancamento: dataLanc });
+        if (imposto > 0) entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '34.5.3.1', descricao_conta: 'IVA Liquidado - Operações Gerais', tipo_movimento: 'DEBITO', valor: imposto, descricao_lancamento: descBase, data_lancamento: dataLanc });
         entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '31.1.2.1', descricao_conta: 'Clientes Correntes', tipo_movimento: 'CREDITO', valor: total, descricao_lancamento: descBase, data_lancamento: dataLanc });
       } else {
-        // Fatura / Fatura Simplificada / Orçamento Convertido
+        entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '31.1.2.1', descricao_conta: 'Clientes Correntes', tipo_movimento: 'DEBITO', valor: total, descricao_lancamento: descBase, data_lancamento: dataLanc });
         if (base > 0) {
-          entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '31.1.2.1', descricao_conta: 'Clientes Correntes', tipo_movimento: 'DEBITO', valor: total, descricao_lancamento: descBase, data_lancamento: dataLanc });
           entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '61.1.1', descricao_conta: 'Vendas Mercado Nacional', tipo_movimento: 'CREDITO', valor: base, descricao_lancamento: descBase, data_lancamento: dataLanc });
-          if (imposto > 0) {
-            entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '34.5.3.1', descricao_conta: 'IVA Liquidado - Operações Gerais', tipo_movimento: 'CREDITO', valor: imposto, descricao_lancamento: descBase, data_lancamento: dataLanc });
-          }
+        }
+        if (imposto > 0) {
+          entries.push({ empresa_id, ano, mes, diario: 'VD', origem_tipo: 'VENDA', origem_id: origemId, conta_pgc: '34.5.3.1', descricao_conta: 'IVA Liquidado - Operações Gerais', tipo_movimento: 'CREDITO', valor: imposto, descricao_lancamento: descBase, data_lancamento: dataLanc });
         }
       }
 
@@ -7118,21 +7120,20 @@ app.use((req, res, next) => {
 
   /**
    * Gera lançamentos contabilísticos para uma compra/fornecedor
-   * PGC Angola:
-   *   Db 75.1 (FSE) ou 21.1 (Existências) + Db 34.5.1.1 (IVA Suportado) / Cr 32.1.2.1 (Fornecedores)
-   *   Se pago: Db 32.1.2.1 / Cr 45.2.1.1
    */
   async function generatePurchaseAccountingEntries(purchase: any, empresa_id: string): Promise<void> {
     if (!supabaseAdmin) return;
     try {
-      const dataLanc = purchase.created_at || new Date().toISOString();
-      const ano = new Date(dataLanc).getFullYear();
-      const mes = new Date(dataLanc).getMonth() + 1;
-      const total = parseFloat(purchase.total || purchase.valor_total || purchase.amount || 0);
-      const imposto = parseFloat(purchase.tax || purchase.iva || purchase.imposto || 0);
-      const base = total - imposto;
-      const fornecedorNome = purchase.supplier || purchase.fornecedor || purchase.vendor || 'FORNECEDOR';
-      const numDoc = purchase.invoice_number || purchase.numero_factura || purchase.id;
+      const estado = String(purchase.estado || purchase.status || '').toUpperCase();
+      const dataLanc = purchase.data_compra || purchase.data_emissao || purchase.created_at || new Date().toISOString();
+      const parsedDt = new Date(dataLanc);
+      const ano = isNaN(parsedDt.getTime()) ? new Date().getFullYear() : parsedDt.getFullYear();
+      const mes = isNaN(parsedDt.getTime()) ? (new Date().getMonth() + 1) : (parsedDt.getMonth() + 1);
+      const total = parseFloat(purchase.valor_total ?? purchase.total ?? purchase.amount ?? 0) || 0;
+      const imposto = parseFloat(purchase.valor_iva ?? purchase.tax ?? purchase.iva ?? purchase.imposto ?? 0) || 0;
+      const base = Math.max(0, total - imposto);
+      const fornecedorNome = purchase.fornecedor_nome || purchase.supplier_name || purchase.supplier || purchase.fornecedor || 'FORNECEDOR';
+      const numDoc = purchase.numero_documento || purchase.purchase_number || purchase.invoice_number || purchase.id;
       const origemId = String(purchase.id);
       const descBase = `Compra ${numDoc} - ${fornecedorNome}`;
 
@@ -7142,19 +7143,20 @@ app.use((req, res, next) => {
         .eq('origem_id', origemId)
         .eq('origem_tipo', 'COMPRA');
 
+      if (['ANULADO', 'CANCELLED'].includes(estado) || total <= 0) return;
+
       const entries: any[] = [];
       if (base > 0) {
         entries.push({ empresa_id, ano, mes, diario: 'CP', origem_tipo: 'COMPRA', origem_id: origemId, conta_pgc: '75.1', descricao_conta: 'Fornecimentos e Serviços de Terceiros', tipo_movimento: 'DEBITO', valor: base, descricao_lancamento: descBase, data_lancamento: dataLanc });
-        if (imposto > 0) {
-          entries.push({ empresa_id, ano, mes, diario: 'CP', origem_tipo: 'COMPRA', origem_id: origemId, conta_pgc: '34.5.1.1', descricao_conta: 'IVA Suportado - Existências', tipo_movimento: 'DEBITO', valor: imposto, descricao_lancamento: descBase, data_lancamento: dataLanc });
-        }
-        entries.push({ empresa_id, ano, mes, diario: 'CP', origem_tipo: 'COMPRA', origem_id: origemId, conta_pgc: '32.1.2.1', descricao_conta: 'Fornecedores Correntes', tipo_movimento: 'CREDITO', valor: total, descricao_lancamento: descBase, data_lancamento: dataLanc });
+      }
+      if (imposto > 0) {
+        entries.push({ empresa_id, ano, mes, diario: 'CP', origem_tipo: 'COMPRA', origem_id: origemId, conta_pgc: '34.5.1.1', descricao_conta: 'IVA Suportado - Existências', tipo_movimento: 'DEBITO', valor: imposto, descricao_lancamento: descBase, data_lancamento: dataLanc });
+      }
+      entries.push({ empresa_id, ano, mes, diario: 'CP', origem_tipo: 'COMPRA', origem_id: origemId, conta_pgc: '32.1.2.1', descricao_conta: 'Fornecedores Correntes', tipo_movimento: 'CREDITO', valor: total, descricao_lancamento: descBase, data_lancamento: dataLanc });
 
-        // Se pago, lançar pagamento
-        if (purchase.status === 'pago' || purchase.is_paid || purchase.paid) {
-          entries.push({ empresa_id, ano, mes, diario: 'CP', origem_tipo: 'COMPRA', origem_id: origemId + '-PAG', conta_pgc: '32.1.2.1', descricao_conta: 'Fornecedores Correntes', tipo_movimento: 'DEBITO', valor: total, descricao_lancamento: `Pagamento ${descBase}`, data_lancamento: dataLanc });
-          entries.push({ empresa_id, ano, mes, diario: 'CP', origem_tipo: 'COMPRA', origem_id: origemId + '-PAG', conta_pgc: '45.2.1.1', descricao_conta: 'Caixa Central', tipo_movimento: 'CREDITO', valor: total, descricao_lancamento: `Pagamento ${descBase}`, data_lancamento: dataLanc });
-        }
+      if (['PAGO', 'PAID', 'LIQUIDADO'].includes(estado) || purchase.is_paid || purchase.paid) {
+        entries.push({ empresa_id, ano, mes, diario: 'CP', origem_tipo: 'COMPRA', origem_id: origemId + '-PAG', conta_pgc: '32.1.2.1', descricao_conta: 'Fornecedores Correntes', tipo_movimento: 'DEBITO', valor: total, descricao_lancamento: `Pagamento ${descBase}`, data_lancamento: dataLanc });
+        entries.push({ empresa_id, ano, mes, diario: 'CP', origem_tipo: 'COMPRA', origem_id: origemId + '-PAG', conta_pgc: '45.2.1.1', descricao_conta: 'Caixa Central', tipo_movimento: 'CREDITO', valor: total, descricao_lancamento: `Pagamento ${descBase}`, data_lancamento: dataLanc });
       }
 
       if (entries.length > 0) {
@@ -7334,47 +7336,154 @@ app.use((req, res, next) => {
 
   // ---- Endpoint: Balancete Analítico ----
   app.get("/api/accounting/balancete", async (req, res) => {
-    const { empresa_id, year } = req.query as { empresa_id?: string; year?: string };
-    if (!empresa_id || !supabaseAdmin) return res.json({ accounts: [], totais: { totalDebitoP: 0, totalCreditoP: 0, totalDebitoS: 0, totalCreditoS: 0 } });
+    const { empresa_id, year, startMonth, endMonth } = req.query as {
+      empresa_id?: string;
+      year?: string;
+      startMonth?: string;
+      endMonth?: string;
+    };
+    if (!empresa_id || !supabaseAdmin) {
+      return res.json({ accounts: [], totais: { totalDebitoP: 0, totalCreditoP: 0, totalDebitoS: 0, totalCreditoS: 0 } });
+    }
 
     try {
-      const ano = parseInt(year || String(new Date().getFullYear()));
+      const ano = parseInt(year || String(new Date().getFullYear()), 10) || new Date().getFullYear();
+      const sRaw = String(startMonth || '1').toLowerCase();
+      const mStart = sRaw === 'abertura' || sRaw === '0' ? 0 : Math.max(1, Math.min(12, parseInt(sRaw, 10) || 1));
+      const eRaw = String(endMonth || '12').toLowerCase();
+      const mEnd = eRaw === 'abertura' || eRaw === '0' ? 0 : Math.max(1, Math.min(12, parseInt(eRaw, 10) || 12));
+      const minM = Math.min(mStart, mEnd);
+      const maxM = Math.max(mStart, mEnd);
 
-      // 1. Buscar todas as contas PGC da empresa
-      const { data: pgcData } = await supabaseAdmin
-        .from('pgc_plano_contas')
-        .select('*')
-        .or(`empresa_id.eq.${empresa_id},is_system.eq.true`)
-        .order('conta', { ascending: true });
+      const inPeriod = (rawDate: any, explicitYear?: any, explicitMonth?: any): boolean => {
+        const dt = rawDate ? new Date(rawDate) : null;
+        const validDt = dt && !isNaN(dt.getTime()) ? dt : null;
+        const rowYear = explicitYear ? Number(explicitYear) : (validDt ? validDt.getFullYear() : null);
+        if (rowYear && rowYear !== ano) return false;
+        const rowMonth = explicitMonth !== undefined && explicitMonth !== null ? Number(explicitMonth) : (validDt ? validDt.getMonth() + 1 : 1);
+        return rowMonth >= minM && rowMonth <= maxM;
+      };
 
-      // 2. Buscar todos os lançamentos da empresa
-      const { data: allLancamentos } = await supabaseAdmin
-        .from('lancamentos_contabeis')
-        .select('*')
-        .eq('empresa_id', empresa_id);
+      const [{ data: pgcData }, { data: allLancamentos }] = await Promise.all([
+        supabaseAdmin
+          .from('pgc_plano_contas')
+          .select('*')
+          .or(`empresa_id.eq.${empresa_id},is_system.eq.true`)
+          .order('conta', { ascending: true }),
+        supabaseAdmin
+          .from('lancamentos_contabeis')
+          .select('*')
+          .eq('empresa_id', empresa_id)
+      ]);
 
-      const lancamentos = (allLancamentos || []).filter((l: any) => {
-        const lAno = l.ano || (l.data_lancamento ? new Date(l.data_lancamento).getFullYear() : null);
-        return !lAno || lAno === ano;
-      });
+      const lancamentos = (allLancamentos || []).filter((l: any) =>
+        inPeriod(l.data_lancamento || l.created_at, l.ano, l.mes)
+      );
 
-      // 3. Agregar movimentos por conta_pgc
-      const movByAccount: Record<string, { debito: number; credito: number }> = {};
-      for (const lanc of (lancamentos || [])) {
-        const c = lanc.conta_pgc || '';
-        if (!movByAccount[c]) movByAccount[c] = { debito: 0, credito: 0 };
-        const deb = parseFloat(lanc.debito) || (lanc.tipo_movimento === 'DEBITO' ? parseFloat(lanc.valor) || 0 : 0);
-        const cred = parseFloat(lanc.credito) || (lanc.tipo_movimento === 'CREDITO' ? parseFloat(lanc.valor) || 0 : 0);
-        movByAccount[c].debito += deb;
-        movByAccount[c].credito += cred;
+      const movByAccount: Record<string, { debito: number; credito: number; desc?: string }> = {};
+      const addMov = (conta: string, deb: number, cred: number, desc?: string) => {
+        if (!conta || (deb === 0 && cred === 0)) return;
+        if (!movByAccount[conta]) movByAccount[conta] = { debito: 0, credito: 0, desc };
+        movByAccount[conta].debito += deb;
+        movByAccount[conta].credito += cred;
+      };
+
+      if (lancamentos.length > 0) {
+        for (const lanc of lancamentos) {
+          const c = String(lanc.conta_pgc || '').trim();
+          const tm = String(lanc.tipo_movimento || '').toUpperCase();
+          const v = parseFloat(lanc.valor) || 0;
+          const deb = parseFloat(lanc.debito) > 0 ? parseFloat(lanc.debito) : ((tm === 'DEBITO' || tm === 'D') ? v : 0);
+          const cred = parseFloat(lanc.credito) > 0 ? parseFloat(lanc.credito) : ((tm === 'CREDITO' || tm === 'C') ? v : 0);
+          addMov(c, deb, cred, lanc.descricao_conta || lanc.descricao);
+        }
+      } else {
+        // Derivar directamente das tabelas reais da empresa no período emitido (documentos_emitidos, compras, caixa, RH)
+        const [docsRes, comprasRes, caixaRes, rhRes] = await Promise.all([
+          supabaseAdmin.from('documentos_emitidos').select('*').eq('empresa_id', empresa_id),
+          supabaseAdmin.from('compras').select('*').eq('empresa_id', empresa_id),
+          supabaseAdmin.from('caixa_movimentacoes').select('*').eq('empresa_id', empresa_id),
+          supabaseAdmin.from('hr_processamentos').select('*').eq('empresa_id', empresa_id)
+        ]);
+
+        for (const doc of (docsRes.data || [])) {
+          const estado = String(doc.estado_documento || doc.estado || doc.status || '').toUpperCase();
+          const tipo = String(doc.tipo_documento || doc.document_type || '').toUpperCase();
+          if (['ANULADO', 'RASCUNHO', 'DRAFT'].includes(estado) || tipo.includes('PROFORMA') || tipo === 'PP' || tipo.includes('ORÇAMENTO') || tipo.includes('ORCAMENTO') || tipo === 'OR' || tipo === 'DRAFT') continue;
+          if (!inPeriod(doc.data_emissao || doc.created_at, doc.ano)) continue;
+
+          const total = parseFloat(doc.total ?? doc.contravalor ?? 0) || 0;
+          const imposto = parseFloat(doc.imposto ?? doc.iva ?? doc.detalhes?.tax ?? 0) || 0;
+          const base = Math.max(0, total - imposto);
+          if (total <= 0) continue;
+
+          if (tipo === 'RC' || (tipo.includes('RECIBO') && !tipo.includes('FATURA'))) {
+            addMov('45.2.1.1', total, 0, 'Caixa Central');
+            addMov('31.1.2.1', 0, total, 'Clientes Correntes');
+          } else if (tipo === 'NC' || tipo.includes('CRÉDITO') || tipo.includes('CREDITO')) {
+            if (base > 0) addMov('61.1.1', base, 0, 'Vendas Mercado Nacional');
+            if (imposto > 0) addMov('34.5.3.1', imposto, 0, 'IVA Liquidado - Operações Gerais');
+            addMov('31.1.2.1', 0, total, 'Clientes Correntes');
+          } else {
+            addMov('31.1.2.1', total, 0, 'Clientes Correntes');
+            if (base > 0) addMov('61.1.1', 0, base, 'Vendas Mercado Nacional');
+            if (imposto > 0) addMov('34.5.3.1', 0, imposto, 'IVA Liquidado - Operações Gerais');
+          }
+        }
+
+        for (const p of (comprasRes.data || [])) {
+          const estado = String(p.estado || p.status || '').toUpperCase();
+          if (['ANULADO', 'CANCELLED'].includes(estado)) continue;
+          if (!inPeriod(p.data_compra || p.data_emissao || p.created_at, p.ano)) continue;
+
+          const total = parseFloat(p.valor_total ?? p.total ?? p.amount ?? 0) || 0;
+          const imposto = parseFloat(p.valor_iva ?? p.tax ?? p.iva ?? p.imposto ?? 0) || 0;
+          const base = Math.max(0, total - imposto);
+          if (total <= 0) continue;
+
+          if (base > 0) addMov('75.1', base, 0, 'Fornecimentos e Serviços de Terceiros');
+          if (imposto > 0) addMov('34.5.1.1', imposto, 0, 'IVA Suportado - Existências');
+          addMov('32.1.2.1', 0, total, 'Fornecedores Correntes');
+          if (['PAGO', 'PAID', 'LIQUIDADO'].includes(estado) || p.is_paid || p.paid) {
+            addMov('32.1.2.1', total, 0, 'Fornecedores Correntes');
+            addMov('45.2.1.1', 0, total, 'Caixa Central');
+          }
+        }
+
+        for (const mov of (caixaRes.data || [])) {
+          if (!inPeriod(mov.data_movimento || mov.date || mov.created_at)) continue;
+          const val = parseFloat(mov.valor ?? mov.amount ?? 0) || 0;
+          if (val <= 0) continue;
+          const t = String(mov.tipo || mov.type || '').toLowerCase();
+          const isIn = t.includes('entrada') || t.includes('receb') || t.includes('income') || t === 'in';
+          if (isIn) {
+            addMov('45.2.1.1', val, 0, 'Caixa Central');
+            addMov('31.1.2.1', 0, val, 'Clientes Correntes');
+          } else {
+            addMov('75.1', val, 0, 'Fornecimentos e Serviços de Terceiros');
+            addMov('45.2.1.1', 0, val, 'Caixa Central');
+          }
+        }
+
+        for (const rh of (rhRes.data || [])) {
+          if (!inPeriod(rh.data_processamento || rh.created_at, rh.ano, rh.mes)) continue;
+          const bruto = parseFloat(rh.salario_bruto ?? rh.gross_salary ?? rh.total_bruto ?? 0) || 0;
+          const irt = parseFloat(rh.irt ?? rh.tax_irt ?? 0) || 0;
+          const inss = parseFloat(rh.inss ?? rh.social_security ?? 0) || 0;
+          const liq = Math.max(0, bruto - irt - inss);
+          if (bruto <= 0) continue;
+          addMov('72.1.2', bruto, 0, 'Remunerações do Pessoal');
+          if (irt > 0) addMov('34.1.1', 0, irt, 'IRT Retido a Pagar');
+          if (inss > 0) addMov('34.9.1', 0, inss, 'INSS a Pagar');
+          if (liq > 0) addMov('36.1.2.1', 0, liq, 'Pessoal - Remunerações a Pagar');
+        }
       }
 
-      // 4. Construir hierarquia PGC com propagação para contas pai
-      const accounts = (pgcData || []).map((acc: any) => {
-        const conta = acc.conta || '';
+      // 4. Construir hierarquia PGC com propagação para contas pai + contas extra sem pai PGC
+      const pgcCodes = new Set((pgcData || []).map((a: any) => String(a.conta || '').trim()));
+      const allAccounts = (pgcData || []).map((acc: any) => {
+        const conta = String(acc.conta || '').trim();
         const direct = movByAccount[conta] || { debito: 0, credito: 0 };
-
-        // Acumular filhos (contas que começam com este prefixo)
         let totalDebito = direct.debito;
         let totalCredito = direct.credito;
         for (const [key, val] of Object.entries(movByAccount)) {
@@ -7383,27 +7492,48 @@ app.use((req, res, next) => {
             totalCredito += val.credito;
           }
         }
-
         const saldoDevedor = Math.max(totalDebito - totalCredito, 0);
         const saldoCredor = Math.max(totalCredito - totalDebito, 0);
-
         return {
           conta,
-          tipo: acc.tipo || 'GM',
-          descricao: acc.descricao || '',
+          tipo: acc.tipo || (conta.includes('.') ? 'GM' : 'GR'),
+          descricao: acc.descricao || direct.desc || conta,
           debitoP: totalDebito,
           creditoP: totalCredito,
           debitoS: saldoDevedor,
           creditoS: saldoCredor
         };
-      }).filter((a: any) => a.debitoP > 0 || a.creditoP > 0 || a.tipo === 'GR');
+      });
 
-      // 5. Calcular totais GR (evitar dupla contagem)
-      const grAccounts = accounts.filter((a: any) => a.tipo === 'GR');
-      const totalDebitoP = grAccounts.reduce((s: number, a: any) => s + a.debitoP, 0);
-      const totalCreditoP = grAccounts.reduce((s: number, a: any) => s + a.creditoP, 0);
-      const totalDebitoS = grAccounts.reduce((s: number, a: any) => s + a.debitoS, 0);
-      const totalCreditoS = grAccounts.reduce((s: number, a: any) => s + a.creditoS, 0);
+      // Garantir que nenhuma conta movimentada fique escondida se não estiver em pgc_plano_contas
+      for (const [conta, val] of Object.entries(movByAccount)) {
+        if (!pgcCodes.has(conta) && (val.debito > 0 || val.credito > 0)) {
+          const sD = Math.max(val.debito - val.credito, 0);
+          const sC = Math.max(val.credito - val.debito, 0);
+          allAccounts.push({
+            conta,
+            tipo: 'GM',
+            descricao: val.desc || conta,
+            debitoP: val.debito,
+            creditoP: val.credito,
+            debitoS: sD,
+            creditoS: sC
+          });
+        }
+      }
+
+      const accounts = allAccounts
+        .filter((a: any) => a.debitoP > 0 || a.creditoP > 0)
+        .sort((a: any, b: any) => a.conta.localeCompare(b.conta));
+
+      // Somar diretamente a partir dos movimentos folha (sem dupla contagem hierárquica)
+      let totalDebitoP = 0, totalCreditoP = 0, totalDebitoS = 0, totalCreditoS = 0;
+      for (const val of Object.values(movByAccount)) {
+        totalDebitoP += val.debito;
+        totalCreditoP += val.credito;
+        totalDebitoS += Math.max(val.debito - val.credito, 0);
+        totalCreditoS += Math.max(val.credito - val.debito, 0);
+      }
 
       res.json({
         accounts,
@@ -7793,26 +7923,58 @@ app.use((req, res, next) => {
         .eq('empresa_id', empresa_id);
 
       const lancamentos = (allLancamentos || []).filter((l: any) => {
-        const lAno = l.ano || (l.data_lancamento ? new Date(l.data_lancamento).getFullYear() : null);
-        const lMes = l.mes || (l.data_lancamento ? new Date(l.data_lancamento).getMonth() + 1 : null);
-        return (!lAno || lAno === y) && (!lMes || lMes === m);
+        const dt = l.data_lancamento ? new Date(l.data_lancamento) : null;
+        const validDt = dt && !isNaN(dt.getTime()) ? dt : null;
+        const lAno = l.ano || (validDt ? validDt.getFullYear() : null);
+        const lMes = l.mes || (validDt ? validDt.getMonth() + 1 : null);
+        return lAno === y && lMes === m;
       });
 
       // Calcular montantes de IVA suportado e IVA liquidado
       let ivaSuportado = 0;
       let ivaLiquidado = 0;
+      let hasVatEntries = false;
 
       for (const l of (lancamentos || [])) {
-        const deb = parseFloat(l.debito) || (l.tipo_movimento === 'DEBITO' ? parseFloat(l.valor) || 0 : 0);
-        const cred = parseFloat(l.credito) || (l.tipo_movimento === 'CREDITO' ? parseFloat(l.valor) || 0 : 0);
+        const tm = String(l.tipo_movimento || '').toUpperCase();
+        const v = parseFloat(l.valor) || 0;
+        const deb = parseFloat(l.debito) > 0 ? parseFloat(l.debito) : ((tm === 'DEBITO' || tm === 'D') ? v : 0);
+        const cred = parseFloat(l.credito) > 0 ? parseFloat(l.credito) : ((tm === 'CREDITO' || tm === 'C') ? v : 0);
         const c = l.conta_pgc || '';
-        // IVA suportado / dedutível (Compras)
         if (c.startsWith('34.5.1') || c.startsWith('34.5.2') || c.startsWith('34.05.02') || c.startsWith('34.05.01') || c.startsWith('34.1.2')) {
           ivaSuportado += (deb - cred);
-        }
-        // IVA liquidado (Vendas)
-        else if (c.startsWith('34.5.3') || c.startsWith('34.05.03') || c.startsWith('34.1.3')) {
+          hasVatEntries = true;
+        } else if (c.startsWith('34.5.3') || c.startsWith('34.05.03') || c.startsWith('34.1.3')) {
           ivaLiquidado += (cred - deb);
+          hasVatEntries = true;
+        }
+      }
+
+      // Se não houver lançamentos contabilísticos de IVA no mês, calcular directamente de documentos_emitidos & compras
+      if (!hasVatEntries) {
+        const [docsRes, comprasRes] = await Promise.all([
+          supabaseAdmin.from('documentos_emitidos').select('*').eq('empresa_id', empresa_id),
+          supabaseAdmin.from('compras').select('*').eq('empresa_id', empresa_id)
+        ]);
+
+        for (const doc of (docsRes.data || [])) {
+          const estado = String(doc.estado_documento || doc.estado || doc.status || '').toUpperCase();
+          const tipo = String(doc.tipo_documento || doc.document_type || '').toUpperCase();
+          if (['ANULADO', 'RASCUNHO', 'DRAFT'].includes(estado) || tipo.includes('PROFORMA') || tipo === 'PP' || tipo.includes('ORÇAMENTO') || tipo.includes('ORCAMENTO') || tipo === 'OR' || tipo === 'DRAFT' || tipo === 'RC' || (tipo.includes('RECIBO') && !tipo.includes('FATURA'))) continue;
+          const dt = new Date(doc.data_emissao || doc.created_at || '');
+          if (isNaN(dt.getTime()) || dt.getFullYear() !== y || (dt.getMonth() + 1) !== m) continue;
+          const imp = parseFloat(doc.imposto ?? doc.iva ?? doc.detalhes?.tax ?? 0) || 0;
+          if (tipo === 'NC' || tipo.includes('CRÉDITO') || tipo.includes('CREDITO')) ivaLiquidado -= imp;
+          else ivaLiquidado += imp;
+        }
+
+        for (const p of (comprasRes.data || [])) {
+          const estado = String(p.estado || p.status || '').toUpperCase();
+          if (['ANULADO', 'CANCELLED'].includes(estado)) continue;
+          const dt = new Date(p.data_compra || p.data_emissao || p.created_at || '');
+          if (isNaN(dt.getTime()) || dt.getFullYear() !== y || (dt.getMonth() + 1) !== m) continue;
+          const imp = parseFloat(p.valor_iva ?? p.tax ?? p.iva ?? p.imposto ?? 0) || 0;
+          ivaSuportado += imp;
         }
       }
 

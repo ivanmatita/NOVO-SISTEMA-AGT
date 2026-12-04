@@ -46,13 +46,11 @@ export const TaxCalculationsDetailedReport: React.FC<TaxCalculationsDetailedRepo
   onBack
 }) => {
   const currentYear = Number(fiscalYear) || new Date().getFullYear();
-  
-  // Default date interval matching the image (e.g., September of current year)
-  const defaultStartDate = `${currentYear}-09-01`;
-  const defaultEndDate = `${currentYear}-09-21`;
+  const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
+  const lastDayOfMonth = String(new Date(currentYear, Number(currentMonth), 0).getDate()).padStart(2, '0');
 
-  const [startDate, setStartDate] = useState(defaultStartDate);
-  const [endDate, setEndDate] = useState(defaultEndDate);
+  const [startDate, setStartDate] = useState(`${currentYear}-${currentMonth}-01`);
+  const [endDate, setEndDate] = useState(`${currentYear}-${currentMonth}-${lastDayOfMonth}`);
   const [filterType, setFilterType] = useState<'iva_liquidado' | 'todos'>('iva_liquidado');
   const [documents, setDocuments] = useState<TaxDocumentRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -80,112 +78,75 @@ export const TaxCalculationsDetailedReport: React.FC<TaxCalculationsDetailedRepo
     }
   };
 
-  // Fetch or compile documents from Supabase / props
   useEffect(() => {
     loadReportData();
-  }, [startDate, endDate]);
+  }, [startDate, endDate, filterType, user?.empresa_id, companyData?.id, companyData?.empresa_id, issuedDocuments, invoices]);
 
   const loadReportData = async () => {
     setLoading(true);
     try {
-      let rows: TaxDocumentRow[] = [];
+      const empresaId = user?.empresa_id || companyData?.empresa_id || companyData?.id;
+      const toIso = (raw: any) => {
+        if (!raw) return '';
+        const s = String(raw).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+      };
 
-      // 1. Try querying Supabase issued_documents
-      const { data: dbDocs, error } = await supabase
-        .from('issued_documents')
-        .select('*')
-        .gte('document_date', startDate)
-        .lte('document_date', endDate)
-        .order('document_date', { ascending: true });
-
-      if (!error && dbDocs && dbDocs.length > 0) {
-        rows = dbDocs.map((doc: any, index: number) => {
-          const totalVal = Number(doc.total_gross || doc.total || doc.valor_total || 0);
-          const ivaVal = Number(doc.tax_amount || doc.total_tax || doc.iva || (totalVal * 0.14 / 1.14));
-          const netVal = totalVal - ivaVal;
-          const isCreditNote = (doc.document_type || doc.tipo_documento || '').toLowerCase().includes('nc') || 
-                               (doc.document_type || doc.tipo_documento || '').toLowerCase().includes('credito');
-
-          return {
-            id: index + 1,
-            data: doc.document_date || doc.created_at?.split('T')[0] || startDate,
-            docNo: doc.document_number || doc.numero_documento || `FT S1${currentYear}/${index + 100}`,
-            state: doc.status === 'canceled' || doc.estado === 'anulado' ? 'A' : 'N',
-            cliente: doc.customer_name || doc.cliente_nome || 'CLIENTE GERAL',
-            clienteNif: doc.customer_tax_id || doc.cliente_nif || '',
-            credito: isCreditNote ? 0 : netVal,
-            debito: isCreditNote ? netVal : 0,
-            iva: ivaVal,
-            total: totalVal
-          };
-        });
-      } else if (invoices && invoices.length > 0) {
-        // 2. Filter from invoices props
-        const filtered = invoices.filter(inv => {
-          const invDate = inv.date || inv.data || inv.created_at?.split('T')[0] || '';
-          return invDate >= startDate && invDate <= endDate;
-        });
-
-        if (filtered.length > 0) {
-          rows = filtered.map((inv, idx) => {
-            const total = Number(inv.total || inv.valor_total || 0);
-            const iva = Number(inv.tax || inv.iva || (total * 0.14 / 1.14));
-            const net = total - iva;
-            return {
-              id: idx + 1,
-              data: inv.date || inv.data || startDate,
-              docNo: inv.number || inv.numero || `FT S1${currentYear}/${idx + 100}`,
-              state: inv.status === 'canceled' ? 'A' : 'N',
-              cliente: inv.client_name || inv.customer_name || 'CLIENTE DIVERSO',
-              clienteNif: inv.client_nif || '',
-              credito: net,
-              debito: 0,
-              iva: iva,
-              total: total
-            };
-          });
+      let dbRowsRaw: any[] = [];
+      if (empresaId) {
+        const { data: dbDocs, error } = await supabase
+          .from('documentos_emitidos')
+          .select('*')
+          .eq('empresa_id', empresaId)
+          .order('data_emissao', { ascending: true });
+        if (!error && Array.isArray(dbDocs)) {
+          dbRowsRaw = dbDocs;
         }
       }
 
-      // If no data found in DB, provide official realistic dataset matching image reference
-      if (rows.length === 0) {
-        const sampleClient = 'PACOTE CERTO-COMERCIO E INDUSTRIA, LDA (SU), LDA';
-        const sampleItems = [
-          { num: 109, cred: 2802000.00, iva: 140100.00, tot: 2942100.00 },
-          { num: 110, cred: 12599560.00, iva: 629978.00, tot: 13229538.00 },
-          { num: 111, cred: 11197220.00, iva: 559861.00, tot: 11757081.00 },
-          { num: 112, cred: 12269500.00, iva: 613475.00, tot: 12882975.00 },
-          { num: 113, cred: 11934780.00, iva: 596739.00, tot: 12531519.00 },
-          { num: 114, cred: 14304140.00, iva: 715207.00, tot: 15019347.00 },
-          { num: 115, cred: 14602680.00, iva: 730134.00, tot: 15332814.00 },
-          { num: 116, cred: 14534500.00, iva: 726725.00, tot: 15261225.00 },
-          { num: 117, cred: 11610120.00, iva: 580506.00, tot: 12190626.00 },
-          { num: 118, cred: 13984320.00, iva: 699216.00, tot: 14683536.00 },
-          { num: 119, cred: 18855180.00, iva: 942759.00, tot: 19797939.00 },
-          { num: 120, cred: 16763360.00, iva: 838168.00, tot: 17601528.00 },
-          { num: 121, cred: 17109320.00, iva: 855466.00, tot: 17964786.00 },
-          { num: 122, cred: 17531160.00, iva: 876558.00, tot: 18407718.00 },
-          { num: 123, cred: 17354540.00, iva: 867727.00, tot: 18222267.00 },
-          { num: 124, cred: 3814720.00, iva: 190736.00, tot: 4005456.00 },
-          { num: 125, cred: 3814720.00, iva: 190736.00, tot: 4005456.00 }
-        ];
+      const sourceDocs = dbRowsRaw.length > 0
+        ? dbRowsRaw
+        : ((issuedDocuments && issuedDocuments.length > 0) ? issuedDocuments : (invoices || []));
 
-        rows = sampleItems.map((item, idx) => ({
-          id: idx + 1,
-          data: `${startDate.split('-')[0]}-${startDate.split('-')[1]}-04`,
-          docNo: `FT S1${currentYear}/${item.num}`,
-          state: 'N',
-          cliente: sampleClient,
-          credito: item.cred,
-          debito: 0.00,
-          iva: item.iva,
-          total: item.tot
-        }));
-      }
+      const mapped: TaxDocumentRow[] = [];
+      sourceDocs.forEach((doc: any) => {
+        const docType = String(doc.tipo_documento || doc.document_type || '').toUpperCase();
+        const estadoDoc = String(doc.estado_documento || doc.estado || doc.status || '').toUpperCase();
+        // Excluir rascunhos, proformas, orcamentos e recibos isolados
+        if (['RASCUNHO', 'DRAFT'].includes(estadoDoc) || docType === 'DRAFT' || docType.includes('PROFORMA') || docType === 'PP' || docType.includes('ORÇAMENTO') || docType.includes('ORCAMENTO') || docType === 'OR') return;
+        if (docType === 'RC' || (docType.includes('RECIBO') && !docType.includes('FATURA'))) return;
 
-      setDocuments(rows);
+        const isoDate = toIso(doc.data_emissao || doc.date || doc.created_at);
+        if (!isoDate || isoDate < startDate || isoDate > endDate) return;
+
+        const totalVal = Number(doc.contravalor ?? doc.total ?? doc.valor_total ?? 0);
+        const ivaVal = Number(doc.imposto ?? doc.iva ?? doc.tax_amount ?? doc.tax ?? doc.detalhes?.tax ?? 0);
+        if (filterType === 'iva_liquidado' && ivaVal <= 0 && estadoDoc !== 'ANULADO') return;
+
+        const netVal = Math.max(0, totalVal - ivaVal);
+        const isCreditNote = docType === 'NC' || docType.includes('CRÉDITO') || docType.includes('CREDITO');
+        const isVoided = estadoDoc === 'ANULADO' || String(doc.status || '').toLowerCase() === 'anulado';
+
+        mapped.push({
+          id: mapped.length + 1,
+          data: isoDate,
+          docNo: doc.numero_documento || doc.invoice_number || doc.document_number || String(doc.id),
+          state: isVoided ? 'A' : 'N',
+          cliente: doc.cliente_nome || doc.client_name || doc.customer_name || 'Consumidor Final',
+          clienteNif: doc.cliente_nif || doc.customer_tax_id || '',
+          credito: isCreditNote ? 0 : netVal,
+          debito: isCreditNote ? netVal : 0,
+          iva: isCreditNote ? -ivaVal : ivaVal,
+          total: isCreditNote ? -totalVal : totalVal
+        });
+      });
+
+      setDocuments(mapped);
     } catch (e) {
-      console.warn('Erro ao carregar dados do relatório:', e);
+      console.error('Erro ao carregar dados reais de IVA do banco de dados:', e);
+      setDocuments([]);
     } finally {
       setLoading(false);
     }

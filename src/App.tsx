@@ -4724,6 +4724,7 @@ const HRModule = ({
   const [selectedReport, setSelectedReport] = useState<string | null>(null);
   
   const [searchTerm, setSearchTerm] = useState('');
+  const [employeeListTab, setEmployeeListTab] = useState<'activos' | 'inactivos' | 'todos'>('activos');
   const [showReadmitModal, setShowReadmitModal] = useState(false);
   const [readmitTarget, setReadmitTarget] = useState<Employee | null>(null);
   const [readmitData, setReadmitData] = useState({
@@ -5710,7 +5711,11 @@ const HRModule = ({
     const subsidioTransporte = Number(rawInputs?.subsidioTransporte ?? (transporteDias * Number(emp?.subsidy_transport || 0)));
     const subsidioAlimentacao = Number(rawInputs?.subsidioAlimentacao ?? (alimentacaoDias * Number(emp?.subsidy_food || 0)));
     const alojamento = Number(rawInputs?.alojamento ?? 0);
-    const outros = Number(rawInputs?.premios || 0) + Number(rawInputs?.gratificacoes || 0) + Number(rawInputs?.outrosSubsidios || 0) + Number(rawInputs?.acertos || 0);
+    const premios = Number(rawInputs?.premios || 0);
+    const gratificacoes = Number(rawInputs?.gratificacoes || 0);
+    const outrosSubsidios = Number(rawInputs?.outrosSubsidios || 0);
+    const acertos = Number(rawInputs?.acertos || 0);
+    const outros = premios + gratificacoes + outrosSubsidios + acertos;
 
     const totalGross = Math.max(
       0,
@@ -5719,20 +5724,30 @@ const HRModule = ({
 
     const baseINSS = Math.max(
       0,
-      vencBaseIliquido + subsidioNatal + subsidioTransporte + subsidioAlimentacao + alojamento + outros - appliedPenalties
+      r2(vencBaseIliquido + subsidioNatal + subsidioTransporte + subsidioAlimentacao + alojamento + outros - appliedPenalties)
     );
     const inss_worker = emp?.subject_to_inss !== false ? r2(baseINSS * 0.03) : 0;
+    const inss_company = emp?.subject_to_inss !== false ? r2(baseINSS * 0.08) : 0;
 
     const baseIRT = Math.max(
       0,
-      vencBaseIliquido +
-        Math.max(0, subsidioTransporte - 30000) +
-        Math.max(0, subsidioAlimentacao - 30000) +
-        Math.max(0, abonoFamilia - 50000) +
+      r2(
+        vencBaseIliquido +
+          Math.max(0, subsidioTransporte - 30000) +
+          Math.max(0, subsidioAlimentacao - 30000) +
+          Math.max(0, abonoFamilia - 50000) +
+          alojamento * 0.5 +
+          outros -
+          appliedPenalties -
+          inss_worker
+      )
+    );
+    const irtIsento = r2(
+      Math.min(subsidioTransporte, 30000) +
+        Math.min(subsidioAlimentacao, 30000) +
+        Math.min(abonoFamilia, 50000) +
         alojamento * 0.5 +
-        outros -
-        appliedPenalties -
-        inss_worker
+        subsidioFerias
     );
     const irt = emp?.subject_to_irt !== false ? r2(calculateIRT(baseIRT)) : 0;
 
@@ -5754,12 +5769,22 @@ const HRModule = ({
       subsidioTransporte,
       subsidioAlimentacao,
       alojamento,
+      premios,
+      gratificacoes,
+      outrosSubsidios,
+      acertos,
       outros,
       appliedPenalties,
       totalGross,
+      baseINSS,
+      baseIRT,
+      irtIsento,
       inss_worker,
+      inss_company,
       irt,
       netAfterTax,
+      abonos,
+      adiantamentos,
       totalNet,
       dailyRate,
       hourlyRate,
@@ -5784,7 +5809,15 @@ const HRModule = ({
 
   const buildEmployeePayrollContext = (emp: any) => {
     const key = `${emp.id}_${selectedMonth}`;
-    const stored = payrollInputs[key] || {};
+    const existingProcessed = processedReceipts.find(
+      r => String(r?.employee?.id ?? r?.employee_id ?? r?.id) === String(emp.id) && r?.period === selectedMonth
+    );
+    const matchedProf = (professions || []).find(p => String(p.id) === String(emp.profession_id));
+    const enrichedEmp = {
+      ...emp,
+      profession_inss_code: matchedProf?.inss_profession || (emp as any).profession_inss_code || emp.profession_name || emp.role
+    };
+    const stored = { ...(existingProcessed?.inputs || {}), ...(payrollInputs[key] || {}) };
     const attTotals = calculateAttendanceTotals(emp.id);
     const parts = selectedMonth.split('/');
     const mName = (parts[0] || '').trim();
@@ -5832,16 +5865,13 @@ const HRModule = ({
       .filter(p => String(p.employee_id) === String(emp.id) && p.month === penaltyMonthStr)
       .reduce((acc, p) => acc + Number(p.amount || 0), 0);
 
-    const calculations = computeEmployeePayroll(emp, inputs, attTotals, appliedPenalties);
+    const calculations = computeEmployeePayroll(enrichedEmp, inputs, attTotals, appliedPenalties);
     const isAttendanceDone = !!attendanceDone[key];
     const isProcessed = !!processedAttendance[key];
-    const existingProcessed = processedReceipts.find(
-      r => String(r?.employee?.id ?? r?.employee_id ?? r?.id) === String(emp.id) && r?.period === selectedMonth
-    );
 
     const receipt = {
       id: emp.id,
-      employee: emp,
+      employee: enrichedEmp,
       inputs,
       calculations,
       period: selectedMonth,
@@ -6198,14 +6228,16 @@ const HRModule = ({
   }
 
   if (selectedReceipt) {
-    const emp = selectedReceipt.employee || {};
-    const recInputs = selectedReceipt.inputs || {};
+    const rawEmp = selectedReceipt.employee || {};
+    const emp = (localEmployees || []).find(e => String(e.id) === String(rawEmp.id)) || rawEmp;
+    const recKey = `${emp.id}_${selectedReceipt.period || selectedMonth}`;
+    const recInputs = { ...(selectedReceipt.inputs || {}), ...(payrollInputs[recKey] || {}) };
     const attTotals = calculateAttendanceTotals(emp.id);
     const appliedPenalties = Number(selectedReceipt.calculations?.appliedPenalties || 0);
     const calc = computeEmployeePayroll(emp, recInputs, attTotals, appliedPenalties);
     const fmtNum = (v: number) => Number(v || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const periodParts = String(selectedReceipt.period || selectedMonth).split('/');
-    const periodFormatted = `${(periodParts[0] || '').replace('MarÃ§o', 'Março').trim()} de ${(periodParts[1] || fiscalYear).trim()}`;
+    const periodFormatted = `${(periodParts[0] || '').replace('MarÃ§o', 'Março').trim()} de ${String(periodParts[1] || fiscalYear).trim()}`;
     const realCompanyName = companyData?.nome_empresa || companyData?.name || companyName || '';
     const realCompanyNif = companyData?.nif || companyNif || '';
     const realCompanyLogo = companyData?.logo_url || companyData?.logo || localStorage.getItem('companyLogo') || '';
@@ -6244,7 +6276,7 @@ const HRModule = ({
             </div>
             <div className="text-right leading-snug">
               <div>NIF Nº:{emp.nif || '---'}</div>
-              <div>INSS Nº {emp.inss_number || '---'}</div>
+              <div>INSS Nº {emp.inss_number || emp.inss_number_antigo || '---'}</div>
             </div>
           </div>
 
@@ -6338,7 +6370,7 @@ const HRModule = ({
               <tr>
                 <td className="py-0.5">20</td>
                 <td className="py-0.5">
-                  {calc.irt > 0 ? 'IRT - Lei 15/23 (Imposto sobre Rendimento do Trabalho)' : 'Não sujeito a IRT - Lei 15/23'}
+                  {calc.irt > 0 ? 'IRT - Lei 15/23 (Imposto sobre Rendimento do Trabalho)' : emp.subject_to_irt === false ? 'Isento de IRT' : 'Não sujeito a IRT - Lei 15/23'}
                 </td>
                 <td className="py-0.5" />
                 <td className="py-0.5 text-right tabular-nums">{calc.irt > 0 ? `-${fmtNum(calc.irt)}` : '0,00'}</td>
@@ -6349,11 +6381,19 @@ const HRModule = ({
                 <td className="py-0.5" />
                 <td className="py-0.5 text-right tabular-nums border-t border-zinc-700">{fmtNum(calc.netAfterTax)}</td>
               </tr>
+              {(calc.abonos - calc.adiantamentos) !== 0 && (
+                <tr>
+                  <td className="py-0.5">23</td>
+                  <td className="py-0.5">Abonos / Adiantamentos</td>
+                  <td className="py-0.5" />
+                  <td className="py-0.5 text-right tabular-nums">{fmtNum(calc.abonos - calc.adiantamentos)}</td>
+                </tr>
+              )}
               <tr>
                 <td className="pt-2 font-medium">22</td>
                 <td className="pt-2 font-medium uppercase">VENCIMENTO LIQUIDO</td>
                 <td className="pt-2" />
-                <td className="pt-2 text-right font-medium tabular-nums">{fmtNum(calc.totalNet)}</td>
+                <td className="pt-2 text-right font-medium tabular-nums">{fmtNum(calc.netAfterTax)}</td>
               </tr>
             </tbody>
           </table>
@@ -7880,126 +7920,257 @@ const HRModule = ({
           </div>
         )}
 
-        {activeTab === 'list' && (
-          <div className="flex gap-6 items-start">
-            <div className="flex-1 bg-white border border-zinc-200 rounded-none overflow-hidden shadow-sm">
-              <div className="p-6 border-b border-zinc-100 flex justify-between items-center bg-zinc-50/50">
-                <h3 className="font-bold text-[#003366] uppercase tracking-widest text-xs">Quadro de Pessoal</h3>
-                <div className="flex gap-2">
+        {activeTab === 'list' && (() => {
+          const allEmps = Array.isArray(localEmployees) ? localEmployees : [];
+          const activeEmps = allEmps.filter(e => e.status !== 'dismissed' && e.status !== 'inactive');
+          const inactiveEmps = allEmps.filter(e => e.status === 'dismissed' || e.status === 'inactive');
+          const tabSource = employeeListTab === 'activos' ? activeEmps : employeeListTab === 'inactivos' ? inactiveEmps : allEmps;
+          const q = (searchTerm || '').toLowerCase().trim();
+          const displayedEmps = tabSource.filter(emp =>
+            !q ||
+            (emp.name || '').toLowerCase().includes(q) ||
+            (emp.role || '').toLowerCase().includes(q) ||
+            (emp.profession_name || '').toLowerCase().includes(q) ||
+            (emp.nif || '').toLowerCase().includes(q) ||
+            (emp.bi || '').toLowerCase().includes(q) ||
+            String(emp.id).includes(q)
+          );
+
+          const calcAge = (dob?: string) => {
+            if (!dob) return '';
+            const d = new Date(dob);
+            if (isNaN(d.getTime())) return '';
+            const diff = Date.now() - d.getTime();
+            const ageDate = new Date(diff);
+            const age = Math.abs(ageDate.getUTCFullYear() - 1970);
+            return age > 0 && age < 120 ? age : '';
+          };
+
+          return (
+            <div className="bg-white border border-zinc-300 shadow-sm overflow-hidden">
+              {/* Top System Header Bar matching LISTA FUNCIONARIO.PNG with #003366 palette */}
+              <div className="px-3 py-1.5 bg-[#003366] text-white flex flex-wrap justify-between items-center gap-2">
+                <span className="text-[12px] font-bold uppercase tracking-wider">FUNCIONARIOS</span>
+                <div className="flex items-center gap-2 no-print">
                   <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
-                    <input 
-                      type="text" 
-                      placeholder="Pesquisar funcionÃ¡rio..." 
+                    <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-white/60" size={12} />
+                    <input
+                      type="text"
+                      placeholder="Pesquisar funcionário..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-9 pr-4 py-1.5 bg-white border border-zinc-200 rounded-none text-xs focus:outline-none focus:border-[#003366]" 
+                      className="pl-6 pr-2.5 py-1 bg-white/10 border border-white/25 text-white placeholder-white/60 text-[11px] w-44 focus:outline-none focus:bg-white focus:text-zinc-900"
                     />
                   </div>
-                  <button 
-                    onClick={() => setShowForm(true)}
-                    className="bg-[#003366] hover:bg-[#002244] text-white font-bold px-4 py-1.5 rounded-none flex items-center gap-2 transition-all shadow-sm text-[10px] uppercase tracking-widest"
+                  <button
+                    onClick={() => {
+                      setEditingEmployee(null);
+                      setShowForm(true);
+                    }}
+                    className="bg-white text-[#003366] hover:bg-zinc-100 font-bold px-3 py-1 text-[10px] uppercase tracking-wider flex items-center gap-1"
                   >
-                    <Plus size={14} />
-                    Admitir FuncionÃ¡rio
+                    <Plus size={12} /> Admitir Funcionário
                   </button>
                 </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[800px]">
+
+              {/* Status Pill Tabs matching LISTA FUNCIONARIO.PNG with system colors */}
+              <div className="px-2 pt-2 bg-zinc-50 border-b border-zinc-300 flex items-end gap-1">
+                <button
+                  onClick={() => setEmployeeListTab('activos')}
+                  className={`px-3 py-1 text-[10.5px] font-bold uppercase rounded-t transition-colors ${
+                    employeeListTab === 'activos'
+                      ? 'bg-[#003366] text-white'
+                      : 'bg-[#003366]/15 text-[#003366] hover:bg-[#003366]/25'
+                  }`}
+                >
+                  ACTIVOS ({activeEmps.length})
+                </button>
+                <button
+                  onClick={() => setEmployeeListTab('inactivos')}
+                  className={`px-3 py-1 text-[10.5px] font-bold uppercase rounded-t transition-colors ${
+                    employeeListTab === 'inactivos'
+                      ? 'bg-[#003366] text-white'
+                      : 'bg-[#003366]/15 text-[#003366] hover:bg-[#003366]/25'
+                  }`}
+                >
+                  INACTIVOS ({inactiveEmps.length})
+                </button>
+                <button
+                  onClick={() => setEmployeeListTab('todos')}
+                  className={`px-3 py-1 text-[10.5px] font-bold uppercase rounded-t transition-colors ${
+                    employeeListTab === 'todos'
+                      ? 'bg-[#003366] text-white'
+                      : 'bg-[#003366]/15 text-[#003366] hover:bg-[#003366]/25'
+                  }`}
+                >
+                  TODOS ({allEmps.length})
+                </button>
+              </div>
+
+              {/* Lightweight Grid matching LISTA FUNCIONARIO.PNG */}
+              <div className="w-full overflow-x-auto">
+                <table className="w-full border-collapse text-[10.5px] text-zinc-900">
                   <thead>
-                    <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-[0.2em] font-black">
-                      <th className="px-6 py-4 w-16">Foto</th>
-                      <th className="px-6 py-4">Nome Completo</th>
-                      <th className="px-6 py-4">Cargo / Profissão</th>
-                      <th className="px-6 py-4 text-right">Salário Base</th>
-                      <th className="px-6 py-4 text-center">Estado</th>
-                      <th className="px-6 py-4 text-center">OpÃ§Ã£o</th>
+                    <tr className="bg-[#003366]/[0.08] border-b border-zinc-300 text-[10px] font-bold text-[#003366]">
+                      <th className="px-1.5 py-0.5 text-center" colSpan={3} />
+                      <th className="px-1.5 py-0.5 text-center border-x border-zinc-300" colSpan={7}>Funcionario</th>
+                      <th className="px-1.5 py-0.5 text-center border-r border-zinc-300" colSpan={9}>Identificação</th>
+                      <th className="px-1.5 py-0.5 text-center border-r border-zinc-300" colSpan={3}>Testemunhas</th>
+                      <th className="px-1.5 py-0.5 text-center" colSpan={5} />
+                    </tr>
+                    <tr className="bg-[#003366] text-white text-[9.5px] font-semibold whitespace-nowrap">
+                      <th className="px-1.5 py-1 text-center w-7">Ln</th>
+                      <th className="px-1.5 py-1 text-center w-12">Status</th>
+                      <th className="px-1 py-1 text-center w-6"></th>
+                      <th className="px-1.5 py-1 text-center">IDNF</th>
+                      <th className="px-1.5 py-1 text-center">Agente</th>
+                      <th className="px-1.5 py-1 text-left">AccountID</th>
+                      <th className="px-1 py-1 text-center">EPI</th>
+                      <th className="px-1 py-1 text-center">DP</th>
+                      <th className="px-2 py-1 text-left min-w-[160px]">Nome do Funcionario</th>
+                      <th className="px-2 py-1 text-left min-w-[130px]">Profissão</th>
+                      <th className="px-1.5 py-1 text-center">Data Nascimento</th>
+                      <th className="px-1 py-1 text-center">Idade</th>
+                      <th className="px-1.5 py-1 text-left">Sexo</th>
+                      <th className="px-1.5 py-1 text-left">Estado Civil</th>
+                      <th className="px-1 py-1 text-center">Doc</th>
+                      <th className="px-1.5 py-1 text-left">Nº Identificação</th>
+                      <th className="px-1.5 py-1 text-left">NIF</th>
+                      <th className="px-1.5 py-1 text-left">Nº de INSS</th>
+                      <th className="px-1 py-1 text-center">INSS</th>
+                      <th className="px-1 py-1 text-center">AB1</th>
+                      <th className="px-1 py-1 text-center">AB2</th>
+                      <th className="px-1 py-1 text-center">AB3</th>
+                      <th className="px-1.5 py-1 text-left">Banco</th>
+                      <th className="px-2 py-1 text-left min-w-[120px]">Posto Base</th>
+                      <th className="px-1 py-1 text-center">Conf</th>
+                      <th className="px-1 py-1 text-center">NAS</th>
+                      <th className="px-1.5 py-1 text-center">OPC</th>
                     </tr>
                   </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {filteredEmployeesList.map(emp => {
-                  const isDismissed = emp.status === 'dismissed';
-                  return (
-                    <tr 
-                      key={emp.id} 
-                      className={`hover:bg-zinc-50 transition-colors text-xs group cursor-pointer ${selectedEmployeeForOptions?.id === emp.id ? 'bg-zinc-50 border-l-4 border-l-[#003366]' : ''} ${isDismissed ? 'bg-red-50/30' : ''}`}
-                    >
-                      <td className="px-6 py-3">
-                        <div className="w-10 h-10 bg-zinc-100 rounded-none border border-zinc-200 overflow-hidden flex items-center justify-center relative">
-                          {emp.image_url ? (
-                            <img src={emp.image_url} alt={emp.name} className="w-full h-full object-cover" />
-                          ) : (
-                            <UserIcon size={18} className="text-zinc-300" />
-                          )}
-                          {isDismissed && (
-                            <div className="absolute inset-0 bg-red-600/20 flex items-center justify-center">
-                              <span className="text-[8px] font-black bg-red-600 text-white px-1">OFF</span>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 font-black uppercase tracking-tight">
-                        <div className={isDismissed ? "text-red-500 line-through" : "text-[#003366]"}>{emp.name}</div>
-                        <div className="text-[9px] text-zinc-400 font-normal lowercase">{emp.email}</div>
-                        {isDismissed && (
-                          <div className="text-[9px] text-red-600 font-bold uppercase mt-1 bg-red-50 border border-red-100 px-2 py-0.5 rounded-none w-fit flex items-center gap-1">
-                            ðŸ”’ Demitido e Bloqueado - {emp.dismissed_at ? new Date(emp.dismissed_at).toLocaleDateString() : 'N/A'}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="font-bold text-zinc-700">{emp.profession_name || emp.role}</div>
-                        <div className="text-[9px] text-zinc-400 uppercase tracking-widest">{emp.department || 'Geral'}</div>
-                      </td>
-                      <td className="px-6 py-4 text-right font-bold text-zinc-600">{formatCurrency(emp.salary)}</td>
-                      <td className="px-6 py-4 text-center">
-                        <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-widest rounded-none border ${isDismissed ? 'bg-[#FFECEC] text-red-600 border-red-200 font-black' : emp.status === 'active' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-red-50 text-red-600 border-red-100'}`}>
-                          {isDismissed ? 'ðŸ”’ BLOQUEADO' : (emp.status === 'active' ? 'Ativo' : 'Inativo')}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <button 
+                  <tbody>
+                    {displayedEmps.map((emp, idx) => {
+                      const isInactive = emp.status === 'dismissed' || emp.status === 'inactive';
+                      const age = calcAge(emp.birth_date);
+                      const accountId = `36.01.02.${String(emp.id).padStart(4, '0')}`;
+                      const hasInss = emp.subject_to_inss !== false && !!(emp.inss_number && String(emp.inss_number).trim() && emp.inss_number !== '0000');
+                      const wsName = (workSites || []).find(w => String(w.id) === String(emp.local_trabalho_id))?.title || emp.department || '---';
+
+                      return (
+                        <tr
+                          key={emp.id}
                           onClick={() => {
                             setSelectedEmployeeForOptions(emp);
-                            setShowOptionsMenu(true);
                           }}
-                          className={`${isDismissed ? 'bg-zinc-400' : 'bg-[#003366] hover:bg-[#002244]'} text-white px-4 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all shadow-sm`}
+                          className={`border-b border-zinc-200 whitespace-nowrap hover:bg-[#003366]/5 transition-colors cursor-pointer ${
+                            idx % 2 === 1 ? 'bg-zinc-100/80' : 'bg-white'
+                          } ${isInactive ? 'opacity-75' : ''}`}
                         >
-                          {isDismissed ? 'Info' : 'OpÃ§Ã£o'}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
+                          <td className="px-1.5 py-1 text-center text-zinc-600">{idx + 1}</td>
+                          <td className="px-1.5 py-1 text-center font-bold">
+                            {isInactive ? (
+                              <span className="text-red-600">OFF ✕</span>
+                            ) : (
+                              <span className="text-emerald-700">ON ✓</span>
+                            )}
+                          </td>
+                          <td className="px-1 py-1 text-center">
+                            {emp.image_url ? (
+                              <img src={emp.image_url} alt={emp.name} className="w-4 h-4 rounded-full object-cover inline-block border border-zinc-300" />
+                            ) : (
+                              <UserIcon size={13} className="inline-block text-[#003366]" />
+                            )}
+                          </td>
+                          <td className="px-1.5 py-1 text-center font-mono">{emp.id}</td>
+                          <td className="px-1.5 py-1 text-center font-mono">{emp.agente_no || emp.id}</td>
+                          <td className="px-1.5 py-1 font-mono text-zinc-700">{accountId}</td>
+                          <td className="px-1 py-1 text-center">
+                            <span className="inline-block w-2.5 h-2.5 rounded-full bg-amber-500" title="EPI" />
+                          </td>
+                          <td className="px-1 py-1 text-center">
+                            <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#003366]" title="DP" />
+                          </td>
+                          <td className="px-2 py-1 font-semibold text-[#003366]">{emp.name}</td>
+                          <td className="px-2 py-1 text-zinc-700">{emp.role || emp.profession_name || '---'}</td>
+                          <td className="px-1.5 py-1 text-center font-mono text-zinc-700">{emp.birth_date ? String(emp.birth_date).split('T')[0] : '---'}</td>
+                          <td className="px-1 py-1 text-center">{age}</td>
+                          <td className="px-1.5 py-1">{emp.gender || '---'}</td>
+                          <td className="px-1.5 py-1 uppercase">{emp.marital_status || '---'}</td>
+                          <td className="px-1 py-1 text-center">{emp.document_type || 'BI'}</td>
+                          <td className="px-1.5 py-1 font-mono">{emp.bi || emp.nif || '---'}</td>
+                          <td className="px-1.5 py-1 font-mono">{emp.nif || '---'}</td>
+                          <td className="px-1.5 py-1 font-mono">{emp.inss_number || emp.inss_number_antigo || '0000'}</td>
+                          <td className="px-1 py-1 text-center font-bold">
+                            {hasInss ? <span className="text-emerald-600">✓</span> : <span className="text-red-600">X</span>}
+                          </td>
+                          <td className="px-1 py-1 text-center">
+                            <span className="inline-block w-2.5 h-2.5 rounded-full border border-zinc-400" />
+                          </td>
+                          <td className="px-1 py-1 text-center">
+                            <span className="inline-block w-2.5 h-2.5 rounded-full border border-zinc-400" />
+                          </td>
+                          <td className="px-1 py-1 text-center">
+                            <span className="inline-block w-2.5 h-2.5 rounded-full border border-zinc-400" />
+                          </td>
+                          <td className="px-1.5 py-1">{emp.bank_name || '---'}</td>
+                          <td className="px-2 py-1 text-zinc-700 uppercase">{wsName}</td>
+                          <td className="px-1 py-1 text-center">
+                            <span className="inline-block w-2.5 h-2.5 rounded-full border border-zinc-400" />
+                          </td>
+                          <td className="px-1 py-1 text-center text-[9px] font-bold text-[#003366]">
+                            {emp.dependents || 0}
+                          </td>
+                          <td className="px-1.5 py-1 text-center">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedEmployeeForOptions(emp);
+                                setShowOptionsMenu(true);
+                              }}
+                              className="p-0.5 text-[#003366] hover:bg-[#003366] hover:text-white rounded-none transition-colors"
+                              title="Opções / Editar / Ficha / Multas / Demitir"
+                            >
+                              <BarChart3 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {displayedEmps.length === 0 && (
+                      <tr>
+                        <td colSpan={27} className="px-4 py-8 text-center text-zinc-500 text-xs">
+                          Nenhum colaborador encontrado nesta vista.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
                 </table>
               </div>
-            </div>
 
-            {/* Central Options Menu for HR */}
-            <AnimatePresence>
-              {showOptionsMenu && selectedEmployeeForOptions && (
-                <EmployeeOptionsMenu 
-                  employee={selectedEmployeeForOptions} 
-                  onClose={() => setShowOptionsMenu(false)} 
-                  setActiveTab={setActiveTab}
-                  setAppSelectedEmployee={(e) => {
-                    setAppSelectedEmployee(e);
-                    if (onSetEmployee) onSetEmployee(e);
-                  }}
-                  handleEditEmployee={handleEditEmployee}
-                  handleDeleteEmployee={handleDeleteEmployee}
-                  handleReadmitEmployee={handleReadmitEmployee}
-                  onRefreshHRData={fetchHRData}
-                  onSetIsContractModalOpen={onSetIsContractModalOpen}
-                  onOpenDocuments={onOpenDocuments}
-                  onOpenFines={onOpenFines}
-                />
-              )}
-            </AnimatePresence>
-          </div>
-        )}
+              <AnimatePresence>
+                {showOptionsMenu && selectedEmployeeForOptions && (
+                  <EmployeeOptionsMenu
+                    employee={selectedEmployeeForOptions}
+                    onClose={() => setShowOptionsMenu(false)}
+                    setActiveTab={setActiveTab}
+                    setAppSelectedEmployee={(e) => {
+                      setAppSelectedEmployee(e);
+                      if (onSetEmployee) onSetEmployee(e);
+                    }}
+                    handleEditEmployee={handleEditEmployee}
+                    handleDeleteEmployee={handleDeleteEmployee}
+                    handleReadmitEmployee={handleReadmitEmployee}
+                    onRefreshHRData={fetchHRData}
+                    onSetIsContractModalOpen={onSetIsContractModalOpen}
+                    onOpenDocuments={onOpenDocuments}
+                    onOpenFines={onOpenFines}
+                  />
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })()}
 
         {activeTab === 'attendance_map' && (() => {
           // Parse month and year from selectedMonth (format: "MÃªs / Ano", e.g. "Janeiro / 2026")
@@ -8717,24 +8888,23 @@ const HRModule = ({
           const handleBatchExecute = async () => {
             const chosenIds = Object.keys(selectedEmployeesToProcess)
               .filter(id => selectedEmployeesToProcess[Number(id)] === true)
-              .map(Number)
-              .filter(id => !processedAttendance[`${id}_${selectedMonth}`]);
-            const targetIds = chosenIds.length > 0 ? chosenIds : unpaidUnprocessedIds;
+              .map(Number);
+            const targetIds = chosenIds.length > 0 ? chosenIds : payrollFiltered.map(emp => emp.id);
             if (targetIds.length === 0) {
-              alert('Selecione colaboradores elegíveis (com assiduidade processada e ainda não processados).');
-              return;
-            }
-            const missingAtt = targetIds.filter(id => !attendanceDone[`${id}_${selectedMonth}`]);
-            if (missingAtt.length > 0) {
-              alert('Atenção: existem colaboradores selecionados com assiduidade Incompleta. Processe a assiduidade primeiro.');
+              alert('Nenhum colaborador encontrado na lista para processar.');
               return;
             }
             const receiptsToSave = rowContexts
               .filter(r => targetIds.includes(r.emp.id))
               .map(r => r.receipt);
 
+            const nextAttendanceDone = { ...attendanceDone };
             const nextProcessed = { ...processedAttendance };
-            targetIds.forEach(id => { nextProcessed[`${id}_${selectedMonth}`] = true; });
+            targetIds.forEach(id => {
+              nextAttendanceDone[`${id}_${selectedMonth}`] = true;
+              nextProcessed[`${id}_${selectedMonth}`] = true;
+            });
+            setAttendanceDone(nextAttendanceDone);
             setProcessedAttendance(nextProcessed);
             setProcessedReceipts(prev => [
               ...prev.filter(r => !targetIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) || r.period !== selectedMonth),
@@ -8742,13 +8912,24 @@ const HRModule = ({
             ]);
             setIsProcessingComplete(true);
             if (user?.empresa_id) {
-              Promise.all(
-                receiptsToSave.map(rec =>
+              Promise.all([
+                ...receiptsToSave.map(rec =>
                   payrollService.savePayroll(user.empresa_id, String(rec.employee.id), selectedMonth, rec)
+                ),
+                ...targetIds.map(id =>
+                  attendanceService.setAttendanceProcessed(user.empresa_id, String(id), selectedMonth, true)
                 )
-              ).catch(err => console.error('Failed to sync payrolls to supabase', err));
+              ]).catch(err => console.error('Failed to sync payrolls/attendance to supabase', err));
             }
-            alert(`Processamento concluído com sucesso para ${receiptsToSave.length} colaborador(es).`);
+            alert(`Processamento automático concluído para ${receiptsToSave.length} colaborador(es)!`);
+          };
+
+          const handleSelectAllToggle = () => {
+            const next: Record<number, boolean> = {};
+            if (!allItemsChecked) {
+              payrollFiltered.forEach(emp => { next[emp.id] = true; });
+            }
+            setSelectedEmployeesToProcess(next);
           };
 
           const handleBatchUnprocess = async () => {
@@ -8777,10 +8958,9 @@ const HRModule = ({
           return (
             <div className="bg-white border border-zinc-300 shadow-sm overflow-hidden">
               <div
-                className="w-full py-1.5 px-4 text-center border-b border-zinc-300"
-                style={{ background: 'linear-gradient(180deg, #e5e7eb 0%, #f3f4f6 45%, #d1d5db 100%)' }}
+                className="w-full py-1.5 px-4 text-center border-b border-[#003366]/30 bg-[#003366]/[0.06]"
               >
-                <h2 className="text-[13px] font-bold text-zinc-800 tracking-wide uppercase">
+                <h2 className="text-[13px] font-bold text-[#003366] tracking-wide uppercase">
                   PROCESSAMENTO AUTOMATICO DE SALARIOS
                 </h2>
               </div>
@@ -8834,10 +9014,16 @@ const HRModule = ({
                   </div>
 
                   <button
+                    onClick={handleSelectAllToggle}
+                    className="px-2.5 py-1 border border-[#003366] text-[#003366] hover:bg-[#003366]/10 text-[10px] font-bold uppercase tracking-wider transition-colors"
+                  >
+                    {allItemsChecked ? 'Desmarcar Todos' : 'Selecionar Todos'}
+                  </button>
+                  <button
                     onClick={handleBatchExecute}
                     className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold uppercase tracking-wider transition-colors"
                   >
-                    Processar Lote
+                    Processar Selecionados
                   </button>
                   <button
                     onClick={handleBatchUnprocess}
@@ -11493,7 +11679,7 @@ const HRModule = ({
         )}
 
         {activeTab === 'irt_inss_map' && (
-          <MapaSalarios 
+          <MapaSalarios
             localEmployees={localEmployees}
             selectedMonthForMap={selectedMonth}
             setSelectedMonthForMap={setSelectedMonth}
@@ -11501,6 +11687,14 @@ const HRModule = ({
             setSelectedMapSubTab={setSelectedMapSubTab}
             onSetEmployee={setAppSelectedEmployee}
             onSetIsContractModalOpen={onSetIsContractModalOpen}
+            companyData={companyData}
+            companyName={companyName}
+            companyNif={companyNif}
+            professions={professions}
+            workSites={workSites}
+            calculateAttendanceTotals={calculateAttendanceTotals}
+            buildEmployeePayrollContext={buildEmployeePayrollContext}
+            fiscalYear={fiscalYear}
           />
         )}
 
@@ -16260,127 +16454,267 @@ const AcordoConfidencialidade = ({ employee, companyName }: { employee: Employee
   );
 };
 
-const MapaSalarios = ({ localEmployees, selectedMonthForMap, setSelectedMonthForMap, selectedMapSubTab, setSelectedMapSubTab, onSetEmployee, onSetIsContractModalOpen }: { 
-  localEmployees: Employee[], 
-  selectedMonthForMap: string, 
-  setSelectedMonthForMap: (m: string) => void, 
-  selectedMapSubTab: string, 
-  setSelectedMapSubTab: (s: string) => void,
-  onSetEmployee: (e: Employee) => void,
-  onSetIsContractModalOpen: (o: boolean) => void
+const MapaSalarios = ({
+  localEmployees,
+  selectedMonthForMap,
+  setSelectedMonthForMap,
+  selectedMapSubTab,
+  setSelectedMapSubTab,
+  onSetEmployee,
+  onSetIsContractModalOpen,
+  companyData,
+  companyName,
+  companyNif,
+  professions = [],
+  workSites = [],
+  calculateAttendanceTotals,
+  buildEmployeePayrollContext,
+  fiscalYear
+}: {
+  localEmployees: Employee[];
+  selectedMonthForMap: string;
+  setSelectedMonthForMap: (m: string) => void;
+  selectedMapSubTab: string;
+  setSelectedMapSubTab: (s: string) => void;
+  onSetEmployee: (e: Employee) => void;
+  onSetIsContractModalOpen: (o: boolean) => void;
+  companyData?: any;
+  companyName?: string;
+  companyNif?: string;
+  professions?: Profession[];
+  workSites?: WorkSite[];
+  calculateAttendanceTotals?: (empId: number) => { fj: number; fi: number; fe: number; he: number; hp: number; p: number; d: number };
+  buildEmployeePayrollContext?: (emp: any) => any;
+  fiscalYear?: string;
 }) => {
+  const [anexoGuias, setAnexoGuias] = useState(false);
+  const [anexoComprovativos, setAnexoComprovativos] = useState(false);
+  const [mapWorkSiteId, setMapWorkSiteId] = useState('');
+  const [mapSearch, setMapSearch] = useState('');
+
   const mapTabs = [
-    { id: 'inss', label: 'MAPA INSS', icon: <ShieldCheck size={16} /> },
-    { id: 'colaboradores', label: 'MAPA COLABORADORES', icon: <Users size={16} /> },
-    { id: 'efetividade', label: 'MAPA EFETIVIDADE', icon: <Clock size={16} /> },
-    { id: 'irt_inss', label: 'MAPA IRT E INSS', icon: <Calculator size={16} /> },
-    { id: 'relatorios', label: 'RELATÃ“RIOS', icon: <FileText size={16} /> },
+    { id: 'irt_inss', label: 'MAPA IRT E INSS', icon: <Calculator size={14} /> },
+    { id: 'inss', label: 'MAPA INSS', icon: <ShieldCheck size={14} /> },
+    { id: 'colaboradores', label: 'MAPA COLABORADORES', icon: <Users size={14} /> },
+    { id: 'efetividade', label: 'MAPA EFETIVIDADE', icon: <Clock size={14} /> },
   ];
+
+  const fmtNum = (v: number) => Number(v || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtDateBr = (iso?: string) => {
+    if (!iso) return '--';
+    const clean = String(iso).split('T')[0];
+    const p = clean.split('-');
+    return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : clean;
+  };
+
+  const realCompanyName = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
+  const realCompanyNif = companyData?.nif || companyNif || '---';
+  const realCompanyInss = companyData?.inss_number || companyData?.numero_inss || '---';
+  const realCompanyLogo = companyData?.logo_url || companyData?.logo || localStorage.getItem('companyLogo') || '';
+  const periodParts = String(selectedMonthForMap || '').split('/');
+  const yrLabel = String(periodParts[1] || fiscalYear || new Date().getFullYear()).trim();
+  const mLabel = (periodParts[0] || '').replace('MarÃ§o', 'Março').trim();
+  const periodFormatted = mLabel ? `${mLabel} de ${yrLabel}` : selectedMonthForMap;
+
+  const filteredEmployees = (localEmployees || []).filter(emp => {
+    if (emp.status === 'dismissed') return false;
+    const matchWs = !mapWorkSiteId || String(emp.local_trabalho_id) === String(mapWorkSiteId);
+    const q = mapSearch.toLowerCase().trim();
+    const matchQ = !q || (emp.name || '').toLowerCase().includes(q) || (emp.nif || '').toLowerCase().includes(q) || (emp.role || '').toLowerCase().includes(q);
+    return matchWs && matchQ;
+  });
+
+  const rowsWithPayroll = filteredEmployees.map((emp, idx) => {
+    const ctx = buildEmployeePayrollContext ? buildEmployeePayrollContext(emp) : null;
+    const calc = ctx?.receipt?.calculations || ctx?.calculations || {
+      base: Number(emp.salary || 0),
+      complemento: Number(emp.complemento_salarial || 0),
+      absenceDeduction: 0,
+      lostHoursDeduction: 0,
+      overtimePay: 0,
+      vencBaseIliquido: Number(emp.salary || 0) + Number(emp.complemento_salarial || 0),
+      subsidioFerias: 0,
+      subsidioNatal: 0,
+      abonoFamilia: 0,
+      subsidioTransporte: 0,
+      subsidioAlimentacao: 0,
+      alojamento: 0,
+      outros: 0,
+      appliedPenalties: 0,
+      acertos: 0,
+      totalGross: Number(emp.salary || 0) + Number(emp.complemento_salarial || 0),
+      baseINSS: Number(emp.salary || 0) + Number(emp.complemento_salarial || 0),
+      baseIRT: Number(emp.salary || 0) + Number(emp.complemento_salarial || 0),
+      irtIsento: 0,
+      inss_worker: emp.subject_to_inss !== false ? Number(emp.salary || 0) * 0.03 : 0,
+      inss_company: emp.subject_to_inss !== false ? Number(emp.salary || 0) * 0.08 : 0,
+      irt: emp.subject_to_irt !== false ? calculateIRT(Number(emp.salary || 0) * 0.97) : 0,
+      totalNet: Number(emp.salary || 0)
+    };
+    const inputs = ctx?.inputs || {};
+    const attTotals = ctx?.attTotals || (calculateAttendanceTotals ? calculateAttendanceTotals(emp.id) : { fj: 0, fi: 0, fe: 0, he: 0, hp: 0, p: 22, d: 8 });
+    const matchedProf = (professions || []).find(p => String(p.id) === String(emp.profession_id));
+    const profInssCode = matchedProf?.inss_profession || (emp as any).profession_inss_code || emp.profession_name || emp.role || '---';
+    const wsName = (workSites || []).find(w => String(w.id) === String(emp.local_trabalho_id))?.title || emp.department || '---';
+    const baseINSS = Number(calc.baseINSS ?? Math.max(0, calc.totalGross - calc.subsidioFerias));
+    const inss8 = Number(calc.inss_company ?? (emp.subject_to_inss !== false ? Math.round(baseINSS * 0.08 * 100) / 100 : 0));
+    const inss3 = Number(calc.inss_worker || 0);
+    const irt = Number(calc.irt || 0);
+    const baseIRT = Number(calc.baseIRT ?? Math.max(0, calc.totalGross - inss3 - Number(calc.irtIsento || 0)));
+    const irtIsento = Number(calc.irtIsento ?? 0);
+    const irtNaoSujeito = emp.subject_to_irt === false ? calc.totalGross : 0;
+    const irtSujeito = emp.subject_to_irt === false ? 0 : baseIRT;
+    const daysBase = Number(inputs.monthDays || inputs.diasTrabalho || 31);
+
+    return {
+      emp,
+      idx,
+      calc,
+      inputs,
+      attTotals,
+      profInssCode,
+      wsName,
+      baseINSS,
+      inss8,
+      inss3,
+      irt,
+      irtIsento,
+      irtNaoSujeito,
+      irtSujeito,
+      daysBase
+    };
+  });
+
+  const totals = rowsWithPayroll.reduce(
+    (acc, r) => ({
+      vctBase: acc.vctBase + Number(r.calc.base || 0),
+      faltasVal: acc.faltasVal + Number(r.calc.absenceDeduction || 0),
+      feriasVal: acc.feriasVal + Number(r.calc.subsidioFerias || 0),
+      hpVal: acc.hpVal + Number(r.calc.lostHoursDeduction || 0),
+      heVal: acc.heVal + Number(r.calc.overtimePay || 0),
+      natalVal: acc.natalVal + Number(r.calc.subsidioNatal || 0),
+      transVal: acc.transVal + Number(r.calc.subsidioTransporte || 0),
+      alimVal: acc.alimVal + Number(r.calc.subsidioAlimentacao || 0),
+      alojVal: acc.alojVal + Number(r.calc.alojamento || 0),
+      abonoVal: acc.abonoVal + Number(r.calc.abonoFamilia || 0),
+      outrosVal: acc.outrosVal + Number(r.calc.outros || 0),
+      compAjudaVal: acc.compAjudaVal + Number(r.calc.complemento || 0),
+      acertosVal: acc.acertosVal + Number(r.inputs?.acertos || 0),
+      penalVal: acc.penalVal + Number(r.calc.appliedPenalties || 0),
+      antesImp: acc.antesImp + Number(r.calc.totalGross || 0),
+      tribINSS: acc.tribINSS + Number(r.baseINSS || 0),
+      tribIRT: acc.tribIRT + Number(r.irtSujeito || 0),
+      irtIsento: acc.irtIsento + Number(r.irtIsento || 0),
+      irtNaoSujeito: acc.irtNaoSujeito + Number(r.irtNaoSujeito || 0),
+      irtSujeito: acc.irtSujeito + Number(r.irtSujeito || 0),
+      inss8: acc.inss8 + Number(r.inss8 || 0),
+      inss3: acc.inss3 + Number(r.inss3 || 0),
+      irt: acc.irt + Number(r.irt || 0),
+      net: acc.net + Number(r.calc.totalNet || 0),
+    }),
+    {
+      vctBase: 0, faltasVal: 0, feriasVal: 0, hpVal: 0, heVal: 0,
+      natalVal: 0, transVal: 0, alimVal: 0, alojVal: 0, abonoVal: 0, outrosVal: 0,
+      compAjudaVal: 0, acertosVal: 0, penalVal: 0, antesImp: 0, tribINSS: 0, tribIRT: 0,
+      irtIsento: 0, irtNaoSujeito: 0, irtSujeito: 0, inss8: 0, inss3: 0, irt: 0, net: 0
+    }
+  );
 
   const renderMapContent = () => {
     switch (selectedMapSubTab) {
       case 'inss':
         return (
-          <div className="space-y-6">
-            <div className="flex justify-between items-end border-b-2 border-[#003366] pb-4">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-[#003366] flex items-center justify-center">
-                  <ShieldCheck className="text-white" size={24} />
+          <div className="space-y-4">
+            <div className="flex justify-between items-end border-b-2 border-[#003366] pb-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-[#003366] flex items-center justify-center text-white">
+                  <ShieldCheck size={20} />
                 </div>
                 <div>
-                  <h4 className="text-lg font-black text-[#003366] uppercase tracking-tighter">Mapa de ContribuiÃ§Ãµes INSS</h4>
-                  <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest">Folha de Remunerações para a Segurança Social</p>
+                  <h4 className="text-base font-bold text-[#003366] uppercase">Mapa de Contribuições INSS</h4>
+                  <p className="text-[10px] text-zinc-500 uppercase font-semibold">{realCompanyName} • Contribuinte Nº {realCompanyNif} • INSS Nº {realCompanyInss}</p>
                 </div>
               </div>
-              <div className="text-right">
-                <p className="text-[10px] font-bold text-zinc-500 uppercase">PerÃ­odo de ReferÃªncia</p>
-                <p className="text-sm font-black text-[#003366]">{selectedMonthForMap}</p>
-              </div>
+              <div className="text-right text-xs font-bold text-[#003366]">{periodFormatted}</div>
             </div>
 
-            <table className="w-full text-left border-collapse min-w-[1000px] text-[10px]">
+            <table className="w-full text-left border-collapse text-[10.5px]">
               <thead>
-                <tr className="bg-[#003366] text-white uppercase tracking-widest font-black">
-                  <th className="px-4 py-4 border-r border-white/10">No inss</th>
-                  <th className="px-4 py-4 border-r border-white/10">CÃ³d Prof</th>
-                  <th className="px-4 py-4 border-r border-white/10 min-w-[200px]">Segurado (Nome Completo)</th>
-                  <th className="px-4 py-4 border-r border-white/10 text-right">Vencimento Base</th>
-                  <th className="px-4 py-4 border-r border-white/10 text-right">Outras Remunerações</th>
-                  <th className="px-4 py-4 border-r border-white/10 text-right">Parcela Contribuinte (8%)</th>
-                  <th className="px-4 py-4 border-r border-white/10 text-right">Parcela Segurado (3%)</th>
-                  <th className="px-4 py-4 border-r border-white/10 text-center">Taxa Seg</th>
-                  <th className="px-4 py-4 border-r border-white/10 text-right">Valor Final</th>
-                  <th className="px-4 py-4 text-right">Total Remuneração</th>
+                <tr className="bg-[#003366] text-white uppercase text-[9.5px] font-bold">
+                  <th className="px-3 py-2 border-r border-white/10">Nº INSS</th>
+                  <th className="px-3 py-2 border-r border-white/10">Cód. Profissão INSS</th>
+                  <th className="px-3 py-2 border-r border-white/10">Segurado (Nome Completo)</th>
+                  <th className="px-3 py-2 border-r border-white/10 text-right">Venc. Base</th>
+                  <th className="px-3 py-2 border-r border-white/10 text-right">Outras Remun.</th>
+                  <th className="px-3 py-2 border-r border-white/10 text-right">Base INSS</th>
+                  <th className="px-3 py-2 border-r border-white/10 text-right">Empresa (8%)</th>
+                  <th className="px-3 py-2 border-r border-white/10 text-right">Segurado (3%)</th>
+                  <th className="px-3 py-2 text-right">Total INSS (11%)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {localEmployees.map((emp, idx) => {
-                  const rem = emp.salary;
-                  const otherRem = 0;
-                  const totalRem = rem + otherRem;
-                  const inss3 = totalRem * 0.03;
-                  const inss8 = totalRem * 0.08;
-                  const totalInss = inss3 + inss8;
-                  return (
-                    <tr key={emp.id} className="hover:bg-zinc-50 transition-colors">
-                      <td className="px-4 py-3 border-r border-zinc-100 font-mono text-zinc-500">{emp.inss_number || `000${idx + 1}`}</td>
-                      <td className="px-4 py-3 border-r border-zinc-100 font-mono text-zinc-400">001</td>
-                      <td className="px-4 py-3 border-r border-zinc-100 font-black text-[#003366] uppercase">{emp.name}</td>
-                      <td className="px-4 py-3 border-r border-zinc-100 text-right font-mono">{formatCurrency(rem)}</td>
-                      <td className="px-4 py-3 border-r border-zinc-100 text-right font-mono text-zinc-400">{formatCurrency(otherRem)}</td>
-                      <td className="px-4 py-3 border-r border-zinc-100 text-right font-mono text-blue-600 font-bold">{formatCurrency(inss8)}</td>
-                      <td className="px-4 py-3 border-r border-zinc-100 text-right font-mono text-red-500 font-bold">{formatCurrency(inss3)}</td>
-                      <td className="px-4 py-3 border-r border-zinc-100 text-center font-bold text-zinc-400">3%</td>
-                      <td className="px-4 py-3 border-r border-zinc-100 text-right font-mono font-black text-zinc-900">{formatCurrency(totalInss)}</td>
-                      <td className="px-4 py-3 text-right font-mono font-black text-[#003366]">{formatCurrency(totalRem)}</td>
-                    </tr>
-                  );
-                })}
+              <tbody className="divide-y divide-zinc-200">
+                {rowsWithPayroll.map(({ emp, calc, profInssCode, baseINSS, inss8, inss3 }) => (
+                  <tr key={emp.id} className="hover:bg-zinc-50">
+                    <td className="px-3 py-1.5 font-mono text-zinc-700">{emp.inss_number || emp.inss_number_antigo || '0000'}</td>
+                    <td className="px-3 py-1.5 text-zinc-600 truncate max-w-[180px]">{profInssCode}</td>
+                    <td className="px-3 py-1.5 font-bold text-[#003366]">{emp.name}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{fmtNum(calc.base)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{fmtNum(baseINSS - calc.base)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums font-semibold">{fmtNum(baseINSS)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-[#003366] font-semibold">{fmtNum(inss8)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-red-600 font-semibold">{fmtNum(inss3)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums font-bold">{fmtNum(inss8 + inss3)}</td>
+                  </tr>
+                ))}
               </tbody>
               <tfoot>
-                <tr className="bg-zinc-900 text-white font-black uppercase tracking-widest">
-                  <td colSpan={3} className="px-4 py-4">TOTAIS ACUMULADOS</td>
-                  <td className="px-4 py-4 text-right font-mono">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + e.salary, 0))}</td>
-                  <td className="px-4 py-4 text-right font-mono">0,00 Kz</td>
-                  <td className="px-4 py-4 text-right font-mono text-blue-400">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + e.salary * 0.08, 0))}</td>
-                  <td className="px-4 py-4 text-right font-mono text-red-400">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + e.salary * 0.03, 0))}</td>
-                  <td className="px-4 py-4 text-center">---</td>
-                  <td className="px-4 py-4 text-right font-mono">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + e.salary * 0.11, 0))}</td>
-                  <td className="px-4 py-4 text-right font-mono">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + e.salary, 0))}</td>
+                <tr className="bg-zinc-100 border-t-2 border-[#003366] font-bold text-[#003366]">
+                  <td colSpan={3} className="px-3 py-2 uppercase">TOTAIS ACUMULADOS ({rowsWithPayroll.length})</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtNum(totals.vctBase)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtNum(totals.tribINSS - totals.vctBase)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtNum(totals.tribINSS)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtNum(totals.inss8)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-red-700">{fmtNum(totals.inss3)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtNum(totals.inss8 + totals.inss3)}</td>
                 </tr>
               </tfoot>
             </table>
           </div>
         );
+
       case 'colaboradores':
         return (
-          <table className="w-full text-left border-collapse min-w-[1000px] text-[10px]">
+          <table className="w-full text-left border-collapse text-[10.5px]">
             <thead>
-              <tr className="bg-[#003366] text-white uppercase tracking-widest font-black">
-                <th className="px-4 py-4 border-r border-white/10">ID</th>
-                <th className="px-4 py-4 border-r border-white/10 min-w-[200px]">NOME COMPLETO</th>
-                <th className="px-4 py-4 border-r border-white/10">CARGO / FUNÃ‡ÃƒO</th>
-                <th className="px-4 py-4 border-r border-white/10">NIF</th>
-                <th className="px-4 py-4 border-r border-white/10">IBAN</th>
-                <th className="px-4 py-4 text-right">SALÃRIO BASE</th>
-                <th className="px-4 py-4 text-right">AÃ‡Ã•ES</th>
+              <tr className="bg-[#003366] text-white uppercase text-[9.5px] font-bold">
+                <th className="px-3 py-2">ID</th>
+                <th className="px-3 py-2">Nome do Funcionário</th>
+                <th className="px-3 py-2">Profissão</th>
+                <th className="px-3 py-2">Posto Base</th>
+                <th className="px-3 py-2">NIF</th>
+                <th className="px-3 py-2">Banco / IBAN</th>
+                <th className="px-3 py-2 text-right">Venc. Base</th>
+                <th className="px-3 py-2 text-right">Compl. Sal.</th>
+                <th className="px-3 py-2 text-center no-print">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {localEmployees.map((emp) => (
-                <tr key={emp.id} className="hover:bg-zinc-50 transition-colors">
-                  <td className="px-4 py-3 border-r border-zinc-100 font-bold text-zinc-400">{emp.id}</td>
-                  <td className="px-4 py-3 border-r border-zinc-100 font-black text-[#003366] uppercase">{emp.name}</td>
-                  <td className="px-4 py-3 border-r border-zinc-100 uppercase font-bold text-zinc-500">{emp.role}</td>
-                  <td className="px-4 py-3 border-r border-zinc-100 font-mono">{emp.nif || '---'}</td>
-                  <td className="px-4 py-3 border-r border-zinc-100 font-mono text-[9px]">{emp.iban || '---'}</td>
-                  <td className="px-4 py-3 text-right font-mono font-bold">{formatCurrency(emp.salary)}</td>
-                  <td className="px-4 py-3 text-right">
-                    <button 
+            <tbody className="divide-y divide-zinc-200">
+              {rowsWithPayroll.map(({ emp, wsName }) => (
+                <tr key={emp.id} className="hover:bg-zinc-50">
+                  <td className="px-3 py-1.5 font-mono text-zinc-500">{emp.id}</td>
+                  <td className="px-3 py-1.5 font-bold text-[#003366]">{emp.name}</td>
+                  <td className="px-3 py-1.5 text-zinc-700">{emp.role || emp.profession_name}</td>
+                  <td className="px-3 py-1.5 text-zinc-600">{wsName}</td>
+                  <td className="px-3 py-1.5 font-mono">{emp.nif || '---'}</td>
+                  <td className="px-3 py-1.5 font-mono text-[10px]">{emp.bank_name || '---'} {emp.iban ? `• ${emp.iban}` : ''}</td>
+                  <td className="px-3 py-1.5 text-right tabular-nums font-semibold">{fmtNum(Number(emp.salary || 0))}</td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">{fmtNum(Number(emp.complemento_salarial || 0))}</td>
+                  <td className="px-3 py-1.5 text-center no-print">
+                    <button
                       onClick={() => { onSetEmployee(emp); onSetIsContractModalOpen(true); }}
-                      className="text-[9px] bg-[#003366] text-white px-2 py-1 rounded hover:bg-[#002244]"
+                      className="text-[10px] bg-[#003366] text-white px-2.5 py-0.5 hover:bg-[#002244]"
                     >
-                      Emitir Contrato
+                      Contrato
                     </button>
                   </td>
                 </tr>
@@ -16388,157 +16722,369 @@ const MapaSalarios = ({ localEmployees, selectedMonthForMap, setSelectedMonthFor
             </tbody>
           </table>
         );
+
       case 'efetividade':
         return (
-          <table className="w-full text-left border-collapse min-w-[1000px] text-[10px]">
+          <table className="w-full text-left border-collapse text-[10.5px]">
             <thead>
-              <tr className="bg-[#003366] text-white uppercase tracking-widest font-black">
-                <th className="px-4 py-4 border-r border-white/10">NÂº</th>
-                <th className="px-4 py-4 border-r border-white/10 min-w-[200px]">NOME DO FUNCIONÃRIO</th>
-                <th className="px-4 py-4 border-r border-white/10 text-center">DIAS ÃšTEIS</th>
-                <th className="px-4 py-4 border-r border-white/10 text-center">PRESENÃ‡AS</th>
-                <th className="px-4 py-4 border-r border-white/10 text-center">FALTAS JUST.</th>
-                <th className="px-4 py-4 border-r border-white/10 text-center">FALTAS INJUST.</th>
-                <th className="px-4 py-4 text-center">EFETIVIDADE (%)</th>
+              <tr className="bg-[#003366] text-white uppercase text-[9.5px] font-bold">
+                <th className="px-3 py-2">Nº</th>
+                <th className="px-3 py-2">Nome do Funcionário</th>
+                <th className="px-3 py-2 text-center">Dias Base</th>
+                <th className="px-3 py-2 text-center">Presenças (P)</th>
+                <th className="px-3 py-2 text-center">Folgas (D)</th>
+                <th className="px-3 py-2 text-center">Faltas Just.</th>
+                <th className="px-3 py-2 text-center">Faltas Injust.</th>
+                <th className="px-3 py-2 text-center">H. Extra</th>
+                <th className="px-3 py-2 text-center">H. Perdidas</th>
+                <th className="px-3 py-2 text-center">Efetividade</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {localEmployees.map((emp, idx) => (
-                <tr key={emp.id} className="hover:bg-zinc-50 transition-colors">
-                  <td className="px-4 py-3 border-r border-zinc-100 font-bold text-zinc-400">{idx + 1}</td>
-                  <td className="px-4 py-3 border-r border-zinc-100 font-black text-[#003366] uppercase">{emp.name}</td>
-                  <td className="px-4 py-3 border-r border-zinc-100 text-center font-bold">22</td>
-                  <td className="px-4 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">22</td>
-                  <td className="px-4 py-3 border-r border-zinc-100 text-center font-bold text-blue-500">0</td>
-                  <td className="px-4 py-3 border-r border-zinc-100 text-center font-bold text-red-500">0</td>
-                  <td className="px-4 py-3 text-center font-black text-emerald-600">100%</td>
-                </tr>
-              ))}
+            <tbody className="divide-y divide-zinc-200">
+              {rowsWithPayroll.map(({ emp, idx, attTotals, daysBase }) => {
+                const eff = daysBase > 0 ? Math.max(0, Math.round(((daysBase - Number(attTotals.fi || 0)) / daysBase) * 100)) : 100;
+                return (
+                  <tr key={emp.id} className="hover:bg-zinc-50">
+                    <td className="px-3 py-1.5 text-zinc-500">{idx + 1}</td>
+                    <td className="px-3 py-1.5 font-bold text-[#003366]">{emp.name}</td>
+                    <td className="px-3 py-1.5 text-center">{daysBase}</td>
+                    <td className="px-3 py-1.5 text-center font-bold text-emerald-700">{attTotals.p || 0}</td>
+                    <td className="px-3 py-1.5 text-center text-zinc-600">{attTotals.d || 0}</td>
+                    <td className="px-3 py-1.5 text-center text-[#003366]">{attTotals.fj || 0}</td>
+                    <td className="px-3 py-1.5 text-center font-bold text-red-600">{attTotals.fi || 0}</td>
+                    <td className="px-3 py-1.5 text-center text-emerald-700">{attTotals.he || 0}h</td>
+                    <td className="px-3 py-1.5 text-center text-red-600">{attTotals.hp || 0}h</td>
+                    <td className="px-3 py-1.5 text-center font-bold text-[#003366]">{eff}%</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         );
-      case 'relatorios':
-        return (
-          <div className="space-y-6">
-            <div className="flex justify-between items-end border-b-2 border-[#003366] pb-4">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-[#003366] flex items-center justify-center">
-                  <FileText className="text-white" size={24} />
-                </div>
-                <div>
-                  <h4 className="text-lg font-black text-[#003366] uppercase tracking-tighter">Relatórios</h4>
-                  <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest">Relatórios Diversos</p>
-                </div>
-              </div>
-            </div>
-            <div className="bg-white border border-zinc-200 p-8 text-center text-zinc-500">
-              <FileText size={48} className="mx-auto text-zinc-300 mb-4" />
-              <h3 className="text-lg font-bold text-[#003366] mb-2">Relatórios em Desenvolvimento</h3>
-              <p className="text-sm">Esta secÃ§Ã£o estarÃ¡ disponível em breve.</p>
-            </div>
-          </div>
-        );
+
       case 'irt_inss':
       default:
         return (
-          <div className="space-y-6">
-            <div className="flex justify-between items-start border-b-2 border-[#003366] pb-6">
-              <div className="flex gap-6">
-                <div className="w-20 h-20 bg-[#003366] flex items-center justify-center">
-                  <Calculator className="text-white" size={40} />
-                </div>
-                <div className="space-y-1">
-                  <h4 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">MAPA GERAL IRT / INSS</h4>
-                  <p className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Relatório Consolidado de Encargos Sociais e Impostos</p>
-                  <div className="flex gap-4 mt-2">
-                    <div className="text-[10px] font-bold text-zinc-400 uppercase">Empresa: <span className="text-zinc-900">C&V Enterprise</span></div>
-                    <div className="text-[10px] font-bold text-zinc-400 uppercase">NIF: <span className="text-zinc-900">5000780316</span></div>
-                    <div className="text-[10px] font-bold text-zinc-400 uppercase">INSS: <span className="text-zinc-900">6061684</span></div>
+          <div className="bg-white text-zinc-900">
+            {/* Top Company Header identical to FUNCIONARIO.PNG with real DB values & #003366 accents */}
+            <div className="flex flex-wrap justify-between items-start pb-2 border-b-2 border-[#003366] mb-1.5 gap-4">
+              <div className="flex items-center gap-3">
+                {realCompanyLogo ? (
+                  <img src={realCompanyLogo} alt="Logo" className="h-12 max-w-[140px] object-contain" />
+                ) : (
+                  <div className="h-12 w-12 bg-[#003366] text-white flex items-center justify-center font-black text-base">
+                    {(realCompanyName || 'EM').substring(0, 2).toUpperCase()}
                   </div>
-                </div>
+                )}
               </div>
-              <div className="bg-zinc-900 text-white p-4 text-center min-w-[150px]">
-                <p className="text-[10px] font-bold uppercase tracking-widest opacity-60">MÃªs de ReferÃªncia</p>
-                <p className="text-xl font-black uppercase">{selectedMonthForMap}</p>
+              <div className="text-[11px] min-w-[320px] grid grid-cols-12 gap-y-0.5">
+                <div className="col-span-4 text-zinc-500">Empresa</div>
+                <div className="col-span-8 font-bold text-[#003366]">{realCompanyName}</div>
+                <div className="col-span-4 text-zinc-500">Contribuinte N.</div>
+                <div className="col-span-8 font-mono font-semibold text-zinc-800">{realCompanyNif}</div>
+                <div className="col-span-4 text-zinc-500">Numero INSS</div>
+                <div className="col-span-4 font-mono text-zinc-800">{realCompanyInss}</div>
+                <div className="col-span-4 text-right font-bold text-[#003366]">{periodFormatted}</div>
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[1800px] text-[9px]">
+            <div className="w-full overflow-x-auto">
+              <table className="w-full border-collapse text-[9.5px] text-zinc-900">
                 <thead>
-                  <tr className="bg-[#003366] text-white uppercase tracking-widest font-black">
-                    <th className="px-2 py-4 border-r border-white/10 sticky left-0 bg-[#003366] z-10">No Ident.</th>
-                    <th className="px-2 py-4 border-r border-white/10 min-w-[180px] sticky left-[60px] bg-[#003366] z-10">Nome do FuncionÃ¡rio</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right">Venc. Base</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right">Faltas</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right">H. Extra</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right">Sub. Natal</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right">Sub. Férias</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right">Sub. Transp.</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right">Sub. Alim.</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right">Outros Sub.</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right bg-zinc-800">Bruto Total</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right text-red-300">INSS (3%)</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right text-blue-300">INSS (8%)</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right font-bold">Mat. Colect.</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right text-red-400">IRT</th>
-                    <th className="px-2 py-4 border-r border-white/10 text-right">Outros Desc.</th>
-                    <th className="px-2 py-4 text-right bg-emerald-600">LÃ­quido</th>
+                  <tr className="bg-[#003366]/5 border-b border-[#003366]/40 text-[#003366] font-bold">
+                    <th className="px-1 py-1 text-left" rowSpan={2}>
+                      <div>No Identificação</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
+                        <div>B. I.</div>
+                        <div>Contribuinte</div>
+                        <div>INSS Antigo/Novo</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-left" rowSpan={2}>
+                      <div>Exercicio</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
+                        <div>Província</div>
+                        <div>Município</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-center" rowSpan={2}>
+                      <div>Data Vínculo</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
+                        <div>Inicio</div>
+                        <div>Fim</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-right" rowSpan={2}>
+                      <div>Vencimento Base</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
+                        <div>Dias Base</div>
+                        <div>Vct Base</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-right" rowSpan={2}>
+                      <div>Faltas</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
+                        <div>Dias</div>
+                        <div>Valor</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-right" rowSpan={2}>
+                      <div>Férias</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
+                        <div>Dias</div>
+                        <div>Valor</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-right" rowSpan={2}>
+                      <div>Horas Perdidas</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
+                        <div>Hrs</div>
+                        <div>Valor</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-right" rowSpan={2}>
+                      <div>Horas Extra</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
+                        <div>Hrs</div>
+                        <div>Valor</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={3}>Subsidios</th>
+                    <th className="px-1 py-1 text-right" rowSpan={2}>
+                      <div className="font-normal text-zinc-700 text-[8.5px] leading-tight mt-2">
+                        <div>Ajudas de Custo</div>
+                        <div>Acertos</div>
+                        <div>Penalizações</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-right" rowSpan={2}>
+                      <div className="border-b border-zinc-300 pb-0.5">Vencimentos</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] leading-tight mt-0.5">
+                        <div>Antes Impostos</div>
+                        <div>Tributavel INSS</div>
+                        <div>Tributavel IRT</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-right" rowSpan={2}>
+                      <div className="border-b border-zinc-300 pb-0.5">Venct tributavel IRT</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] leading-tight mt-0.5">
+                        <div>Isento</div>
+                        <div>N/Sujeito</div>
+                        <div>Sujeito</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-right" rowSpan={2}>
+                      <div className="border-b border-zinc-300 pb-0.5">Impostos</div>
+                      <div className="font-normal text-zinc-700 text-[8.5px] leading-tight mt-0.5">
+                        <div>INSS 8%</div>
+                        <div>INSS 3%</div>
+                        <div>IRT</div>
+                      </div>
+                    </th>
+                    <th className="px-1 py-1 text-right align-bottom" rowSpan={2}>
+                      <div>Vencimento</div>
+                      <div>Liquido</div>
+                    </th>
+                  </tr>
+                  <tr className="bg-[#003366]/5 border-b-2 border-[#003366] text-[8.5px] text-zinc-700 font-normal">
+                    <th className="px-1 py-0.5 text-right leading-tight">
+                      <div>Natal</div>
+                      <div>Ferias</div>
+                    </th>
+                    <th className="px-1 py-0.5 text-right leading-tight">
+                      <div>Transporte</div>
+                      <div>Alimentação</div>
+                    </th>
+                    <th className="px-1 py-0.5 text-right leading-tight">
+                      <div>Alojamento</div>
+                      <div>Ab Familia</div>
+                      <div>Outros</div>
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {localEmployees.map((emp, idx) => {
-                    const inss3 = emp.salary * 0.03;
-                    const inss8 = emp.salary * 0.08;
-                    const base = emp.salary - inss3;
-                    const irt = calculateIRT(base);
-                    const subsidies = 0; 
-                    const gross = emp.salary + subsidies;
-                    const net = gross - inss3 - irt;
+                <tbody>
+                  {rowsWithPayroll.map(({
+                    emp, idx, calc, inputs, attTotals, profInssCode,
+                    baseINSS, inss8, inss3, irt, irtIsento, irtNaoSujeito, irtSujeito, daysBase
+                  }) => {
+                    const bandaBg = idx % 2 === 1 ? 'bg-zinc-100/80' : 'bg-white';
                     return (
-                      <tr key={emp.id} className="hover:bg-zinc-50 transition-colors">
-                        <td className="px-2 py-3 border-r border-zinc-100 font-bold text-zinc-400 sticky left-0 bg-white">{idx + 1}</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 font-black text-[#003366] uppercase sticky left-[60px] bg-white">{emp.name}</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono">{formatCurrency(emp.salary)}</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono text-red-400">0,00</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono text-emerald-600">0,00</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono">0,00</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono">0,00</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono">0,00</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono">0,00</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono">0,00</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono font-bold bg-zinc-50">{formatCurrency(gross)}</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono text-red-500">{formatCurrency(inss3)}</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono text-blue-500">{formatCurrency(inss8)}</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono text-zinc-500 font-bold">{formatCurrency(base)}</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono text-red-600 font-bold">{formatCurrency(irt)}</td>
-                        <td className="px-2 py-3 border-r border-zinc-100 text-right font-mono text-red-400">0,00</td>
-                        <td className="px-2 py-3 text-right font-mono font-black text-emerald-700 bg-emerald-50">{formatCurrency(net)}</td>
-                      </tr>
+                      <React.Fragment key={emp.id}>
+                        {/* Band title row */}
+                        <tr className="bg-[#003366]/[0.06] border-t border-zinc-300">
+                          <td colSpan={4} className="px-1.5 py-0.5 font-bold text-[#003366]">
+                            <span className="mr-1.5 text-zinc-500">{idx + 1}</span>
+                            {emp.name}
+                          </td>
+                          <td colSpan={5} className="px-1.5 py-0.5 text-zinc-800">
+                            <span className="font-semibold">Profissão:</span> {emp.role || emp.profession_name || '---'}
+                          </td>
+                          <td colSpan={7} className="px-1.5 py-0.5 text-zinc-800 truncate">
+                            <span className="font-semibold">Código INSS:</span> {profInssCode}
+                          </td>
+                        </tr>
+
+                        {/* 3-line Data Block matching FUNCIONARIO.PNG */}
+                        <tr className={`${bandaBg} border-b border-zinc-200 align-top tabular-nums`}>
+                          <td className="px-1 py-1 leading-tight font-mono">
+                            <div>-{emp.bi || '---'}</div>
+                            <div className="text-[#003366] font-semibold">-{emp.nif || '---'}</div>
+                            <div className="text-zinc-500">-{emp.inss_number_antigo || 'xxxxxx'}/{emp.inss_number || 'xxxxxx'}</div>
+                          </td>
+                          <td className="px-1 py-1 leading-tight uppercase">
+                            <div>-{(emp.provincia_trabalho || emp.provincia_morada || 'LUANDA')}</div>
+                            <div className="text-zinc-600">-{(emp.municipio_trabalho || emp.municipio_morada || '---')}</div>
+                          </td>
+                          <td className="px-1 py-1 text-center leading-tight">
+                            <div>{fmtDateBr(emp.hired_at)}</div>
+                            <div className="text-zinc-500">{fmtDateBr(emp.dismissed_at)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{daysBase}</div>
+                            <div className="font-semibold text-zinc-900">{fmtNum(calc.base)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{Number(inputs.faltasInjustificadas ?? attTotals.fi ?? 0)}</div>
+                            <div>{fmtNum(calc.absenceDeduction)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{Number(inputs.ferias ?? attTotals.fe ?? 0)}</div>
+                            <div>{fmtNum(calc.subsidioFerias)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{Number(inputs.horasPerdidas ?? attTotals.hp ?? 0)}</div>
+                            <div>{fmtNum(calc.lostHoursDeduction)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{Number(inputs.horasExtras ?? attTotals.he ?? 0)}</div>
+                            <div>{fmtNum(calc.overtimePay)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{fmtNum(calc.subsidioNatal)}</div>
+                            <div>{fmtNum(calc.subsidioFerias)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{fmtNum(calc.subsidioTransporte)}</div>
+                            <div>{fmtNum(calc.subsidioAlimentacao)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{fmtNum(calc.alojamento)}</div>
+                            <div>{fmtNum(calc.abonoFamilia)}</div>
+                            <div>{fmtNum(calc.outros)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{fmtNum(calc.complemento)}</div>
+                            <div>{fmtNum(Number(inputs.acertos || 0))}</div>
+                            <div>{fmtNum(calc.appliedPenalties)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight font-medium">
+                            <div>{fmtNum(calc.totalGross)}</div>
+                            <div>{fmtNum(baseINSS)}</div>
+                            <div>{fmtNum(irtSujeito)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{fmtNum(irtIsento)}</div>
+                            <div>{fmtNum(irtNaoSujeito)}</div>
+                            <div className="font-semibold text-[#003366]">{emp.subject_to_irt === false ? 'Não Sujeito' : fmtNum(irtSujeito)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right leading-tight">
+                            <div>{fmtNum(inss8)}</div>
+                            <div>{fmtNum(inss3)}</div>
+                            <div className="font-semibold">{emp.subject_to_irt === false ? 'Não Sujeito' : fmtNum(irt)}</div>
+                          </td>
+                          <td className="px-1 py-1 text-right font-bold text-[#003366] leading-tight">
+                            {fmtNum(calc.totalNet)}
+                          </td>
+                        </tr>
+                      </React.Fragment>
                     );
                   })}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-zinc-900 text-white font-black uppercase tracking-widest">
-                    <td colSpan={2} className="px-2 py-4 sticky left-0 bg-zinc-900 z-10">TOTAIS GERAIS</td>
-                    <td className="px-2 py-4 text-right font-mono">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + e.salary, 0))}</td>
-                    <td className="px-2 py-4 text-right font-mono">0,00</td>
-                    <td className="px-2 py-4 text-right font-mono">0,00</td>
-                    <td className="px-2 py-4 text-right font-mono">0,00</td>
-                    <td className="px-2 py-4 text-right font-mono">0,00</td>
-                    <td className="px-2 py-4 text-right font-mono">0,00</td>
-                    <td className="px-2 py-4 text-right font-mono">0,00</td>
-                    <td className="px-2 py-4 text-right font-mono">0,00</td>
-                    <td className="px-2 py-4 text-right font-mono">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + e.salary, 0))}</td>
-                    <td className="px-2 py-4 text-right font-mono text-red-400">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + e.salary * 0.03, 0))}</td>
-                    <td className="px-2 py-4 text-right font-mono text-blue-400">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + e.salary * 0.08, 0))}</td>
-                    <td className="px-2 py-4 text-right font-mono">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + (e.salary * 0.97), 0))}</td>
-                    <td className="px-2 py-4 text-right font-mono text-red-400">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + calculateIRT(e.salary * 0.97), 0))}</td>
-                    <td className="px-2 py-4 text-right font-mono">0,00</td>
-                    <td className="px-2 py-4 text-right font-mono text-emerald-400">{formatCurrency((localEmployees || []).reduce((sum, e) => sum + (e.salary * 0.97 - calculateIRT(e.salary * 0.97)), 0))}</td>
+                  <tr className="bg-zinc-100 border-t-2 border-[#003366]">
+                    <td colSpan={16} className="px-2 py-0.5 text-[10px] font-bold text-[#003366]">
+                      Valores Totais mensais
+                    </td>
+                  </tr>
+                  <tr className="bg-zinc-100 border-b-2 border-[#003366] font-bold tabular-nums align-top">
+                    <td colSpan={3} className="px-2 py-1 text-zinc-600">{rowsWithPayroll.length} colaborador(es)</td>
+                    <td className="px-1 py-1 text-right">{fmtNum(totals.vctBase)}</td>
+                    <td className="px-1 py-1 text-right">{fmtNum(totals.faltasVal)}</td>
+                    <td className="px-1 py-1 text-right">{fmtNum(totals.feriasVal)}</td>
+                    <td className="px-1 py-1 text-right">{fmtNum(totals.hpVal)}</td>
+                    <td className="px-1 py-1 text-right">{fmtNum(totals.heVal)}</td>
+                    <td className="px-1 py-1 text-right leading-tight">
+                      <div>{fmtNum(totals.natalVal)}</div>
+                      <div>{fmtNum(totals.feriasVal)}</div>
+                    </td>
+                    <td className="px-1 py-1 text-right leading-tight">
+                      <div>{fmtNum(totals.transVal)}</div>
+                      <div>{fmtNum(totals.alimVal)}</div>
+                    </td>
+                    <td className="px-1 py-1 text-right leading-tight">
+                      <div>{fmtNum(totals.alojVal)}</div>
+                      <div>{fmtNum(totals.abonoVal)}</div>
+                      <div>{fmtNum(totals.outrosVal)}</div>
+                    </td>
+                    <td className="px-1 py-1 text-right leading-tight">
+                      <div>{fmtNum(totals.compAjudaVal)}</div>
+                      <div>{fmtNum(totals.acertosVal)}</div>
+                      <div>{fmtNum(totals.penalVal)}</div>
+                    </td>
+                    <td className="px-1 py-1 text-right leading-tight">
+                      <div>{fmtNum(totals.antesImp)}</div>
+                      <div>{fmtNum(totals.tribINSS)}</div>
+                      <div>{fmtNum(totals.tribIRT)}</div>
+                    </td>
+                    <td className="px-1 py-1 text-right leading-tight">
+                      <div>{fmtNum(totals.irtIsento)}</div>
+                      <div>{fmtNum(totals.irtNaoSujeito)}</div>
+                      <div>{fmtNum(totals.irtSujeito)}</div>
+                    </td>
+                    <td className="px-1 py-1 text-right leading-tight">
+                      <div>{fmtNum(totals.inss8)}</div>
+                      <div>{fmtNum(totals.inss3)}</div>
+                      <div>{fmtNum(totals.irt)}</div>
+                    </td>
+                    <td className="px-1 py-1 text-right text-[#003366]">{fmtNum(totals.net)}</td>
                   </tr>
                 </tfoot>
               </table>
+            </div>
+
+            {/* Footer Summary identical to FUNCIONARIO.PNG */}
+            <div className="mt-3 pt-2 border-t border-zinc-300 flex flex-wrap justify-between items-start gap-4 text-[10.5px]">
+              <div className="flex items-start gap-8">
+                <div>
+                  <div className="font-bold text-[#003366] uppercase">MAPA GERAL SALARIOS IRT/INSS</div>
+                  <div className="text-zinc-700">{periodFormatted}</div>
+                </div>
+                <div className="space-y-1">
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <span className="w-44">Anexo Guias de Pagamento</span>
+                    <input type="checkbox" checked={anexoGuias} onChange={(e) => setAnexoGuias(e.target.checked)} className="w-3.5 h-3.5 accent-[#003366]" />
+                  </label>
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <span className="w-44">Anexo Comprovativos Pagamento</span>
+                    <input type="checkbox" checked={anexoComprovativos} onChange={(e) => setAnexoComprovativos(e.target.checked)} className="w-3.5 h-3.5 accent-[#003366]" />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-0.5 text-right min-w-[260px] tabular-nums">
+                <div className="flex justify-between gap-6">
+                  <span className="font-semibold text-zinc-700">Total Salarios a Liquidar</span>
+                  <span className="font-bold text-[#003366]">{fmtNum(totals.net)} akz</span>
+                </div>
+                <div className="flex justify-between gap-6">
+                  <span className="font-semibold text-zinc-700">Total Imposto IRT a pagar</span>
+                  <span className="font-bold text-zinc-900">{fmtNum(totals.irt)} akz</span>
+                </div>
+                <div className="flex justify-between gap-6">
+                  <span className="font-semibold text-zinc-700">Total Imposto INSS a pagar</span>
+                  <span className="font-bold text-zinc-900">{fmtNum(totals.inss8 + totals.inss3)} akz</span>
+                </div>
+              </div>
             </div>
           </div>
         );
@@ -16560,79 +17106,89 @@ const MapaSalarios = ({ localEmployees, selectedMonthForMap, setSelectedMonthFor
   };
 
   return (
-    <div className="bg-white border border-zinc-200 rounded-none overflow-hidden shadow-sm">
-      <div className="p-6 border-b border-zinc-100 bg-zinc-50 flex flex-wrap justify-between items-center gap-4">
-        <div className="flex items-center gap-4">
-          <div className="bg-[#003366] text-white p-2">
-            <Map size={20} />
+    <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
+      <div className="px-4 py-2.5 border-b border-zinc-200 bg-zinc-50 flex flex-wrap justify-between items-center gap-3 no-print">
+        <div className="flex items-center gap-2.5">
+          <div className="bg-[#003366] text-white p-1.5">
+            <Map size={16} />
           </div>
           <div>
-            <h3 className="font-black text-[#003366] uppercase tracking-widest text-sm">Mapas de Salários e Encargos</h3>
-            <p className="text-[10px] text-zinc-400 uppercase tracking-tighter">Relatórios Consolidados de RH</p>
+            <h3 className="font-bold text-[#003366] uppercase tracking-wider text-xs">Mapa Geral IRT e INSS</h3>
+            <p className="text-[10px] text-zinc-500">Dados reais de colaboradores, assiduidade e processamento</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <select 
+        <div className="flex flex-wrap items-center gap-2">
+          <select
             value={selectedMonthForMap}
             onChange={(e) => setSelectedMonthForMap(e.target.value)}
-            className="border border-zinc-200 px-4 py-2 text-xs font-bold text-[#003366] focus:outline-none focus:border-[#003366]"
+            className="border border-zinc-300 px-2.5 py-1 text-[11px] font-bold text-[#003366] bg-white focus:outline-none"
           >
-            <option value="2026-01">Janeiro / 2026</option>
-            <option value="2026-02">Fevereiro / 2026</option>
-            <option value="2026-03">MarÃ§o / 2026</option>
-            <option value="2026-04">Abril / 2026</option>
-            <option value="2026-05">Maio / 2026</option>
-            <option value="2026-06">Junho / 2026</option>
-            <option value="2026-07">Julho / 2026</option>
-            <option value="2026-08">Agosto / 2026</option>
-            <option value="2026-09">Setembro / 2026</option>
-            <option value="2026-10">Outubro / 2026</option>
-            <option value="2026-11">Novembro / 2026</option>
-            <option value="2026-12">Dezembro / 2026</option>
+            {[
+              'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+              'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+            ].map(m => `${m} / ${yrLabel}`).map(m => (
+              <option key={m} value={m}>{m}</option>
+            ))}
           </select>
-          <div className="flex gap-2">
-            <button 
-              onClick={() => window.print()}
-              className="bg-white border border-zinc-200 px-4 py-2 text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:bg-zinc-50 transition-colors"
-            >
-              <Printer size={14} /> Imprimir
-            </button>
-            <button 
-              onClick={downloadPDF}
-              className="bg-[#DC2626] text-white px-4 py-2 text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:bg-[#b91c1c] transition-colors"
-            >
-              <FileDown size={14} /> PDF
-            </button>
-            <button 
-              onClick={downloadExcel}
-              className="bg-[#16A34A] text-white px-4 py-2 text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:bg-[#15803d] transition-colors"
-            >
-              <FileSpreadsheet size={14} /> Excel
-            </button>
-          </div>
+
+          <select
+            value={mapWorkSiteId}
+            onChange={(e) => setMapWorkSiteId(e.target.value)}
+            className="border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 bg-white focus:outline-none"
+          >
+            <option value="">Todos os Postos</option>
+            {(workSites || []).map(ws => (
+              <option key={ws.id} value={String(ws.id)}>{ws.title}</option>
+            ))}
+          </select>
+
+          <input
+            type="text"
+            value={mapSearch}
+            onChange={(e) => setMapSearch(e.target.value)}
+            placeholder="Filtrar funcionário..."
+            className="border border-zinc-300 px-2.5 py-1 text-[11px] w-36 bg-white focus:outline-none"
+          />
+
+          <button
+            onClick={() => window.print()}
+            className="bg-[#003366] text-white px-3 py-1 text-[10px] font-bold uppercase flex items-center gap-1 hover:bg-[#002244]"
+          >
+            <Printer size={12} /> Imprimir
+          </button>
+          <button
+            onClick={downloadPDF}
+            className="bg-red-600 text-white px-2.5 py-1 text-[10px] font-bold uppercase flex items-center gap-1 hover:bg-red-700"
+          >
+            <FileDown size={12} /> PDF
+          </button>
+          <button
+            onClick={downloadExcel}
+            className="bg-emerald-600 text-white px-2.5 py-1 text-[10px] font-bold uppercase flex items-center gap-1 hover:bg-emerald-700"
+          >
+            <FileSpreadsheet size={12} /> Excel
+          </button>
         </div>
       </div>
 
-      <div className="p-6">
-        <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
-          {mapTabs.map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setSelectedMapSubTab(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2 text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${
-                selectedMapSubTab === tab.id 
-                  ? 'bg-[#003366] text-white shadow-md' 
-                  : 'bg-white text-zinc-500 border border-zinc-200 hover:bg-zinc-50'
-              }`}
-            >
-              {tab.icon} {tab.label}
-            </button>
-          ))}
-        </div>
+      <div className="px-4 pt-2 border-b border-zinc-200 flex gap-1.5 overflow-x-auto bg-white no-print">
+        {mapTabs.map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setSelectedMapSubTab(tab.id)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase transition-all whitespace-nowrap ${
+              selectedMapSubTab === tab.id
+                ? 'bg-[#003366] text-white'
+                : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+            }`}
+          >
+            {tab.icon} {tab.label}
+          </button>
+        ))}
+      </div>
 
-        <div id="salary-map-area" className="printable-area overflow-x-auto print-area">
-          {renderMapContent()}
-        </div>
+      <div id="salary-map-area" className="p-3 overflow-x-auto print-area">
+        {renderMapContent()}
       </div>
     </div>
   );

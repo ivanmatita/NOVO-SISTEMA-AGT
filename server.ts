@@ -8821,6 +8821,78 @@ app.use((req, res, next) => {
     if (empresa_id) return res.json(absences.filter(a => String(a.empresa_id) === String(empresa_id)));
     res.json([]);
   });
+
+  // Employee penalties proxy with safe fallback when employee_penalties table is absent
+  const localPenaltiesStore: any[] = [];
+  app.get("/api/employees/penalties", async (req, res) => {
+    try {
+      const authCtx = await getAuthUserContext(req);
+      const empresa_id = (req.query.empresa_id as string) || authCtx?.empresaId;
+      const employee_id = req.query.employee_id as string | undefined;
+      if (!empresa_id) return res.json([]);
+      if (supabaseAdmin) {
+        let q = supabaseAdmin.from('employee_penalties').select('*').eq('empresa_id', empresa_id);
+        if (employee_id) q = q.eq('employee_id', employee_id);
+        const { data, error } = await q.order('created_at', { ascending: false });
+        if (!error && Array.isArray(data)) return res.json(data);
+      }
+      const filtered = localPenaltiesStore.filter(p =>
+        String(p.empresa_id) === String(empresa_id) &&
+        (!employee_id || String(p.employee_id) === String(employee_id))
+      );
+      return res.json(filtered);
+    } catch {
+      return res.json([]);
+    }
+  });
+  app.post("/api/employees/penalties", async (req, res) => {
+    try {
+      const authCtx = await getAuthUserContext(req);
+      const empresa_id = req.body?.empresa_id || authCtx?.empresaId;
+      if (!empresa_id) return res.status(400).json({ error: 'empresa_id obrigatório' });
+      const payload = { ...req.body, empresa_id };
+      if (supabaseAdmin) {
+        const { data, error } = await supabaseAdmin.from('employee_penalties').insert([payload]).select().single();
+        if (!error && data) return res.json(data);
+      }
+      const created = { ...payload, id: generateId(), created_at: new Date().toISOString() };
+      localPenaltiesStore.unshift(created);
+      return res.json(created);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+  app.put("/api/employees/penalties/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      if (supabaseAdmin) {
+        const { data, error } = await supabaseAdmin.from('employee_penalties').update(req.body).eq('id', id).select().single();
+        if (!error && data) return res.json(data);
+      }
+      const idx = localPenaltiesStore.findIndex(p => String(p.id) === String(id));
+      if (idx !== -1) {
+        localPenaltiesStore[idx] = { ...localPenaltiesStore[idx], ...req.body };
+        return res.json(localPenaltiesStore[idx]);
+      }
+      return res.json({ id, ...req.body });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+  app.delete("/api/employees/penalties/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      if (supabaseAdmin) {
+        const { error } = await supabaseAdmin.from('employee_penalties').delete().eq('id', id);
+        if (!error) return res.json({ success: true });
+      }
+      const idx = localPenaltiesStore.findIndex(p => String(p.id) === String(id));
+      if (idx !== -1) localPenaltiesStore.splice(idx, 1);
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
   app.get("/api/labor-terminations", (req, res) => {
     const { empresa_id } = req.query;
     if (empresa_id) return res.json(laborTerminations.filter(l => String(l.empresa_id) === String(empresa_id)));

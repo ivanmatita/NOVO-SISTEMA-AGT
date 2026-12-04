@@ -5296,15 +5296,10 @@ const HRModule = ({
     }
 
     try {
-      if (supabaseStatus.configured) {
-        const { data: penaltiesData } = await supabase
-          .from('employee_penalties')
-          .select('*')
-          .eq('empresa_id', targetEmpresaId);
-        setPenalties(penaltiesData || []);
-      }
+      const penaltiesData = await fetchJson(`/api/employees/penalties?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []);
+      setPenalties(Array.isArray(penaltiesData) ? penaltiesData : []);
     } catch (err) {
-      console.warn('Could not fetch penalties', err);
+      setPenalties([]);
     }
 
     try {
@@ -5690,6 +5685,726 @@ const HRModule = ({
     }
   }, [fiscalYear]);
 
+  const computeEmployeePayroll = (emp: any, rawInputs: any, attTotals: any, appliedPenalties: number) => {
+    const r2 = (n: number) => Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
+    const base = Number(rawInputs?.salarioBaseOverride ?? emp?.salary ?? 0);
+    const complemento = Number(rawInputs?.complementoSalarial ?? emp?.complemento_salarial ?? 0);
+    const fi = Number(rawInputs?.faltasInjustificadas ?? attTotals?.fi ?? 0);
+    const he = Number(rawInputs?.horasExtras ?? attTotals?.he ?? 0);
+    const hp = Number(rawInputs?.horasPerdidas ?? attTotals?.hp ?? 0);
+
+    const dailyRate = base / 22;
+    const hourlyRate = base / 173.33;
+    const overtimeRate = hourlyRate * 1.5;
+
+    const absenceDeduction = r2(fi * dailyRate);
+    const lostHoursDeduction = r2(hp * hourlyRate);
+    const overtimePay = r2(he * overtimeRate);
+    const vencBaseIliquido = Math.max(0, r2(base + complemento - absenceDeduction + overtimePay - lostHoursDeduction));
+
+    const subsidioFerias = Number(rawInputs?.subsidioFerias ?? 0);
+    const subsidioNatal = Number(rawInputs?.subsidioNatal ?? 0);
+    const abonoFamilia = Number(rawInputs?.abonoFamilia ?? 0);
+    const transporteDias = Number(rawInputs?.transporteDias ?? 0);
+    const alimentacaoDias = Number(rawInputs?.alimentacaoDias ?? 0);
+    const subsidioTransporte = Number(rawInputs?.subsidioTransporte ?? (transporteDias * Number(emp?.subsidy_transport || 0)));
+    const subsidioAlimentacao = Number(rawInputs?.subsidioAlimentacao ?? (alimentacaoDias * Number(emp?.subsidy_food || 0)));
+    const alojamento = Number(rawInputs?.alojamento ?? 0);
+    const outros = Number(rawInputs?.premios || 0) + Number(rawInputs?.gratificacoes || 0) + Number(rawInputs?.outrosSubsidios || 0) + Number(rawInputs?.acertos || 0);
+
+    const totalGross = Math.max(
+      0,
+      r2(vencBaseIliquido + subsidioFerias + subsidioNatal + abonoFamilia + subsidioTransporte + subsidioAlimentacao + alojamento + outros - appliedPenalties)
+    );
+
+    const baseINSS = Math.max(
+      0,
+      vencBaseIliquido + subsidioNatal + subsidioTransporte + subsidioAlimentacao + alojamento + outros - appliedPenalties
+    );
+    const inss_worker = emp?.subject_to_inss !== false ? r2(baseINSS * 0.03) : 0;
+
+    const baseIRT = Math.max(
+      0,
+      vencBaseIliquido +
+        Math.max(0, subsidioTransporte - 30000) +
+        Math.max(0, subsidioAlimentacao - 30000) +
+        Math.max(0, abonoFamilia - 50000) +
+        alojamento * 0.5 +
+        outros -
+        appliedPenalties -
+        inss_worker
+    );
+    const irt = emp?.subject_to_irt !== false ? r2(calculateIRT(baseIRT)) : 0;
+
+    const netAfterTax = Math.max(0, r2(totalGross - inss_worker - irt));
+    const abonos = Number(rawInputs?.abonos || 0);
+    const adiantamentos = Number(rawInputs?.adiantamentos || 0);
+    const totalNet = Math.max(0, r2(netAfterTax + abonos - adiantamentos));
+
+    return {
+      base,
+      complemento,
+      absenceDeduction,
+      lostHoursDeduction,
+      overtimePay,
+      vencBaseIliquido,
+      subsidioFerias,
+      subsidioNatal,
+      abonoFamilia,
+      subsidioTransporte,
+      subsidioAlimentacao,
+      alojamento,
+      outros,
+      appliedPenalties,
+      totalGross,
+      inss_worker,
+      irt,
+      netAfterTax,
+      totalNet,
+      dailyRate,
+      hourlyRate,
+      overtimeRate
+    };
+  };
+
+  const solveComplementoForTargetNet = (emp: any, inputs: any, attTotals: any, appliedPenalties: number, targetNet: number) => {
+    const evalNet = (comp: number) =>
+      computeEmployeePayroll(emp, { ...inputs, complementoSalarial: comp }, attTotals, appliedPenalties).totalNet;
+    if (evalNet(0) >= targetNet) return 0;
+    let lo = 0;
+    let hi = Math.max(100000, targetNet * 3);
+    while (evalNet(hi) < targetNet && hi < 500000000) hi *= 2;
+    for (let i = 0; i < 45; i++) {
+      const mid = (lo + hi) / 2;
+      if (evalNet(mid) < targetNet) lo = mid;
+      else hi = mid;
+    }
+    return Math.round(((lo + hi) / 2) * 100) / 100;
+  };
+
+  const buildEmployeePayrollContext = (emp: any) => {
+    const key = `${emp.id}_${selectedMonth}`;
+    const stored = payrollInputs[key] || {};
+    const attTotals = calculateAttendanceTotals(emp.id);
+    const parts = selectedMonth.split('/');
+    const mName = (parts[0] || '').trim();
+    const yr = Number(String(parts[1] || fiscalYear || new Date().getFullYear()).trim());
+    const monthNumMap: Record<string, number> = {
+      Janeiro: 0, Fevereiro: 1, Março: 2, 'MarÃ§o': 2, Abril: 3, Maio: 4, Junho: 5,
+      Julho: 6, Agosto: 7, Setembro: 8, Outubro: 9, Novembro: 10, Dezembro: 11
+    };
+    const mIdx = monthNumMap[mName] !== undefined ? monthNumMap[mName] : new Date().getMonth();
+    const monthDays = new Date(yr, mIdx + 1, 0).getDate();
+
+    const inputs = {
+      premios: 0,
+      gratificacoes: 0,
+      abonos: 0,
+      adiantamentos: 0,
+      subsidioFerias: 0,
+      subsidioNatal: 0,
+      abonoFamilia: 0,
+      alojamento: 0,
+      outrosSubsidios: 0,
+      acertos: 0,
+      complementoSalarial: Number(emp.complemento_salarial || 0),
+      transporteDias: Number(stored.transporteDias ?? 0),
+      alimentacaoDias: Number(stored.alimentacaoDias ?? 0),
+      subsidioTransporte: Number(stored.subsidioTransporte ?? (Number(stored.transporteDias || 0) * Number(emp.subsidy_transport || 0))),
+      subsidioAlimentacao: Number(stored.subsidioAlimentacao ?? (Number(stored.alimentacaoDias || 0) * Number(emp.subsidy_food || 0))),
+      diasTrabalho: attTotals.p || Number(stored.diasTrabalho ?? monthDays),
+      diasFolga: attTotals.d || Number(stored.diasFolga ?? 0),
+      ...stored,
+      horasExtras: stored.horasExtras !== undefined ? Number(stored.horasExtras) : attTotals.he,
+      horasPerdidas: stored.horasPerdidas !== undefined ? Number(stored.horasPerdidas) : attTotals.hp,
+      faltasJustificadas: stored.faltasJustificadas !== undefined ? Number(stored.faltasJustificadas) : attTotals.fj,
+      faltasInjustificadas: stored.faltasInjustificadas !== undefined ? Number(stored.faltasInjustificadas) : attTotals.fi,
+      ferias: stored.ferias !== undefined ? Number(stored.ferias) : attTotals.fe,
+      monthDays
+    };
+
+    const mmStrMap: Record<string, string> = {
+      Janeiro: '01', Fevereiro: '02', Março: '03', 'MarÃ§o': '03', Abril: '04', Maio: '05', Junho: '06',
+      Julho: '07', Agosto: '08', Setembro: '09', Outubro: '10', Novembro: '11', Dezembro: '12'
+    };
+    const penaltyMonthStr = `${mmStrMap[mName] || String(mIdx + 1).padStart(2, '0')}/${yr}`;
+    const appliedPenalties = penalties
+      .filter(p => String(p.employee_id) === String(emp.id) && p.month === penaltyMonthStr)
+      .reduce((acc, p) => acc + Number(p.amount || 0), 0);
+
+    const calculations = computeEmployeePayroll(emp, inputs, attTotals, appliedPenalties);
+    const isAttendanceDone = !!attendanceDone[key];
+    const isProcessed = !!processedAttendance[key];
+    const existingProcessed = processedReceipts.find(
+      r => String(r?.employee?.id ?? r?.employee_id ?? r?.id) === String(emp.id) && r?.period === selectedMonth
+    );
+
+    const receipt = {
+      id: emp.id,
+      employee: emp,
+      inputs,
+      calculations,
+      period: selectedMonth,
+      status: existingProcessed?.status || 'processed',
+      paymentByTransfer: existingProcessed?.paymentByTransfer ?? !!(emp.iban || emp.bank_account),
+      paymentDate: new Date().toLocaleDateString('pt-AO')
+    };
+
+    return { inputs, attTotals, appliedPenalties, calculations, isAttendanceDone, isProcessed, existingProcessed, receipt };
+  };
+
+  if (draftReceipt) {
+    const emp = draftReceipt.employee || {};
+    const drInputs = draftReceipt.inputs || {};
+    const fmtNum = (v: number) => Number(v || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const periodParts = String(draftReceipt.period || selectedMonth).split('/');
+    const periodFormatted = `${(periodParts[0] || '').replace('MarÃ§o', 'Março').trim()} de ${(periodParts[1] || fiscalYear).trim()}`;
+    const attTotals = calculateAttendanceTotals(emp.id);
+    const appliedPenalties = Number(draftReceipt.calculations?.appliedPenalties || 0);
+    const calc = computeEmployeePayroll(emp, drInputs, attTotals, appliedPenalties);
+    const qtdDays = Number(drInputs.monthDays || drInputs.diasTrabalho || 31);
+    const fiDays = Number(drInputs.faltasInjustificadas || 0);
+    const fiHours = fiDays * 8;
+    const isTransfer = draftReceipt.paymentByTransfer !== false;
+
+    const updateDraftField = (field: string, val: number) => {
+      const nextInputs: any = { ...drInputs, [field]: val };
+      if (field === 'transporteDias') nextInputs.subsidioTransporte = val * Number(emp.subsidy_transport || 0);
+      if (field === 'alimentacaoDias') nextInputs.subsidioAlimentacao = val * Number(emp.subsidy_food || 0);
+      const nextCalc = computeEmployeePayroll(emp, nextInputs, attTotals, appliedPenalties);
+      setDraftReceipt((prev: any) => ({
+        ...prev,
+        inputs: nextInputs,
+        calculations: nextCalc,
+        roundTarget: String(Math.round(nextCalc.totalNet))
+      }));
+    };
+
+    const handleArredondar = () => {
+      const target = Number(draftReceipt.roundTarget ?? Math.round(calc.totalNet));
+      if (!isFinite(target) || target <= 0) return;
+      const solvedComp = solveComplementoForTargetNet(emp, drInputs, attTotals, appliedPenalties, target);
+      const nextInputs = { ...drInputs, complementoSalarial: solvedComp };
+      const nextCalc = computeEmployeePayroll(emp, nextInputs, attTotals, appliedPenalties);
+      setDraftReceipt((prev: any) => ({
+        ...prev,
+        inputs: nextInputs,
+        calculations: nextCalc,
+        roundTarget: String(target)
+      }));
+    };
+
+    const handleFinalizeEditableReceipt = async () => {
+      const finalReceipt = {
+        ...draftReceipt,
+        inputs: drInputs,
+        calculations: calc,
+        status: 'processed',
+        paymentDate: new Date().toLocaleDateString('pt-AO')
+      };
+      const key = `${emp.id}_${draftReceipt.period}`;
+      setPayrollInputs(prev => ({ ...prev, [key]: { ...(prev[key] || {}), ...drInputs } }));
+      setProcessedAttendance(prev => ({ ...prev, [key]: true }));
+      setProcessedReceipts(prev => [
+        ...prev.filter(r => !(String(r?.employee?.id ?? r?.employee_id ?? r?.id) === String(emp.id) && r.period === draftReceipt.period)),
+        finalReceipt
+      ]);
+      if (user?.empresa_id) {
+        try {
+          await payrollService.savePayroll(user.empresa_id, String(emp.id), draftReceipt.period, finalReceipt);
+        } catch (err) {
+          console.error('Erro ao gravar recibo:', err);
+        }
+      }
+      setDraftReceipt(null);
+      setSelectedReceipt(finalReceipt);
+    };
+
+    return (
+      <div className="min-h-screen bg-white p-4 md:p-6 text-zinc-900">
+        <div className="max-w-[920px] mx-auto">
+          <div className="mb-3 flex justify-between items-center no-print">
+            <button
+              onClick={() => setDraftReceipt(null)}
+              className="flex items-center gap-1.5 text-xs font-bold text-[#003366] hover:underline"
+            >
+              <ArrowLeft size={14} /> Voltar ao Processamento
+            </button>
+          </div>
+
+          <div
+            className="w-full py-1.5 px-4 text-center rounded-md border border-zinc-300 shadow-sm mb-6"
+            style={{ background: 'linear-gradient(180deg, #d1d5db 0%, #f3f4f6 45%, #cbd5e1 100%)' }}
+          >
+            <h2 className="text-[15px] font-semibold text-zinc-900 tracking-wide">RECIBO SALARIO</h2>
+          </div>
+
+          <div className="flex justify-between items-baseline border-b-2 border-zinc-800 pb-1 mb-1">
+            <div className="text-[17px] font-bold text-zinc-900">
+              {emp.id} &nbsp; {emp.name}
+            </div>
+            <div className="text-[13px] font-medium text-zinc-800">{periodFormatted}</div>
+          </div>
+
+          <div className="grid grid-cols-12 items-center text-[12px] mb-1">
+            <div className="col-span-8 text-center font-bold uppercase text-zinc-900">
+              {emp.role || emp.profession_name || ''}
+            </div>
+            <div className="col-span-1 text-center font-medium text-zinc-800">QTD</div>
+            <div className="col-span-3" />
+          </div>
+
+          <div className="space-y-1 text-[12px]">
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8"><span className="inline-block w-6">01</span> Vencimento Base para a Categoria Profissional</div>
+              <div className="col-span-1 text-center tabular-nums">{qtdDays}</div>
+              <div className="col-span-3">
+                <input
+                  type="number"
+                  value={calc.base}
+                  onChange={(e) => updateDraftField('salarioBaseOverride', Number(e.target.value || 0))}
+                  className="w-full h-6 px-3 text-right font-bold rounded-full border border-zinc-400 shadow-inner focus:outline-none focus:border-[#003366]"
+                  style={{ background: 'linear-gradient(180deg, #ffffff 0%, #e5e7eb 100%)' }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8"><span className="inline-block w-6">02</span> Complemento Salarial</div>
+              <div className="col-span-1 text-center tabular-nums">{qtdDays}</div>
+              <div className="col-span-3">
+                <input
+                  type="number"
+                  value={calc.complemento}
+                  onChange={(e) => updateDraftField('complementoSalarial', Number(e.target.value || 0))}
+                  className="w-full h-6 px-3 text-right font-bold rounded-full border border-zinc-400 shadow-inner focus:outline-none focus:border-[#003366]"
+                  style={{ background: 'linear-gradient(180deg, #ffffff 0%, #e5e7eb 100%)' }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8"><span className="inline-block w-6">03</span> Abatimento de Faltas (Total Horas={fiHours}Hrs)</div>
+              <div className="col-span-1 text-center tabular-nums">{fiDays}</div>
+              <div className="col-span-3 text-right pr-2 tabular-nums">- {fmtNum(calc.absenceDeduction)}</div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8"><span className="inline-block w-6">04</span> Horas Extra</div>
+              <div className="col-span-1" />
+              <div className="col-span-3 text-right pr-2 tabular-nums">{fmtNum(calc.overtimePay)}</div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8 pl-6">Horas Perdidas</div>
+              <div className="col-span-1" />
+              <div className="col-span-3 text-right pr-2 tabular-nums border-b border-zinc-700 pb-0.5">- {fmtNum(calc.lostHoursDeduction)}</div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center pt-0.5">
+              <div className="col-span-2 font-medium">05</div>
+              <div className="col-span-7 text-center font-medium">Total de Vencimento Base Iliquido (01+02-03+04)</div>
+              <div className="col-span-3 text-right pr-2 font-bold tabular-nums">{fmtNum(calc.vencBaseIliquido)}</div>
+            </div>
+
+            <div className="pt-1 font-bold pl-4">Subsidios</div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8"><span className="inline-block w-6">06</span> Subsidio de Férias</div>
+              <div className="col-span-1 text-center">Vg</div>
+              <div className="col-span-3">
+                <input
+                  type="number"
+                  value={calc.subsidioFerias}
+                  onChange={(e) => updateDraftField('subsidioFerias', Number(e.target.value || 0))}
+                  className="w-full h-6 px-3 text-right font-bold rounded-full border border-zinc-400 shadow-inner focus:outline-none focus:border-[#003366]"
+                  style={{ background: 'linear-gradient(180deg, #ffffff 0%, #e5e7eb 100%)' }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8"><span className="inline-block w-6">07</span> Subsidio de Natal</div>
+              <div className="col-span-1 text-center">Vg</div>
+              <div className="col-span-3">
+                <input
+                  type="number"
+                  value={calc.subsidioNatal}
+                  onChange={(e) => updateDraftField('subsidioNatal', Number(e.target.value || 0))}
+                  className="w-full h-6 px-3 text-right font-bold rounded-full border border-zinc-400 shadow-inner focus:outline-none focus:border-[#003366]"
+                  style={{ background: 'linear-gradient(180deg, #ffffff 0%, #e5e7eb 100%)' }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8 pl-6">Abono de Familia (Isento até 50000 akz)</div>
+              <div className="col-span-1 text-center">Vg</div>
+              <div className="col-span-3">
+                <input
+                  type="number"
+                  value={calc.abonoFamilia}
+                  onChange={(e) => updateDraftField('abonoFamilia', Number(e.target.value || 0))}
+                  className="w-full h-6 px-3 text-right font-bold rounded-full border border-zinc-400 shadow-inner focus:outline-none focus:border-[#003366]"
+                  style={{ background: 'linear-gradient(180deg, #ffffff 0%, #e5e7eb 100%)' }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8"><span className="inline-block w-6">08</span> Subsidio Transporte</div>
+              <div className="col-span-1 text-center tabular-nums">{Number(drInputs.transporteDias || 0)}</div>
+              <div className="col-span-3 text-right pr-2 tabular-nums">{fmtNum(calc.subsidioTransporte)}</div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8"><span className="inline-block w-6">09</span> Subsidio Alimentação</div>
+              <div className="col-span-1 text-center tabular-nums">{Number(drInputs.alimentacaoDias || 0)}</div>
+              <div className="col-span-3 text-right pr-2 tabular-nums">{fmtNum(calc.subsidioAlimentacao)}</div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-8"><span className="inline-block w-6">10</span> Subsidio Alojamento</div>
+              <div className="col-span-1 text-center">Vg</div>
+              <div className="col-span-3">
+                <input
+                  type="number"
+                  value={calc.alojamento}
+                  onChange={(e) => updateDraftField('alojamento', Number(e.target.value || 0))}
+                  className="w-full h-6 px-3 text-right font-bold rounded-full border border-zinc-400 shadow-inner focus:outline-none focus:border-[#003366]"
+                  style={{ background: 'linear-gradient(180deg, #ffffff 0%, #e5e7eb 100%)' }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center pt-0.5">
+              <div className="col-span-2">13</div>
+              <div className="col-span-7 text-center">Total de Vencimento antes de Impostos [05]+[06]+[07]+[08]+[09]+[10]+[11]-[12]</div>
+              <div className="col-span-3 text-right pr-2 font-bold tabular-nums border-t border-zinc-700 pt-0.5">{fmtNum(calc.totalGross)}</div>
+            </div>
+
+            <div className="pt-1 font-bold pl-4">Impostos</div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-9"><span className="inline-block w-6">14</span> INSS Trabalhador ( [05]+[07]+[08]+[09]+[10]+[11]-[12]) x 3,00% [DP 227/18, Artº12,nº1]</div>
+              <div className="col-span-3 text-right pr-2 tabular-nums">- {fmtNum(calc.inss_worker)}</div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center">
+              <div className="col-span-9"><span className="inline-block w-6">15</span> IRT [05] +([08]&gt;30000+[09] &gt;30000) + ([10]50%)+[11]-[12] - [14] [ Lei 15/23 ]</div>
+              <div className="col-span-3 text-right pr-2 tabular-nums border-b border-zinc-700 pb-0.5">- {fmtNum(calc.irt)}</div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center pt-0.5">
+              <div className="col-span-9 text-right pr-4">Vencimento Liquido depois de Impostos [ 13]-[14]-[15]</div>
+              <div className="col-span-3 text-right pr-2 font-medium tabular-nums">{fmtNum(calc.netAfterTax)}</div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center pt-1.5">
+              <div className="col-span-8 text-right pr-2">
+                <button
+                  type="button"
+                  onClick={handleArredondar}
+                  className="px-3 py-0.5 text-[11px] font-semibold text-zinc-900 border border-emerald-700 rounded-sm shadow-sm cursor-pointer"
+                  style={{ background: 'linear-gradient(180deg, #ecfdf5 0%, #bbf7d0 100%)' }}
+                >
+                  Arredondar
+                </button>
+              </div>
+              <div className="col-span-1" />
+              <div className="col-span-3">
+                <input
+                  type="number"
+                  value={draftReceipt.roundTarget ?? Math.round(calc.totalNet)}
+                  onChange={(e) => setDraftReceipt((prev: any) => ({ ...prev, roundTarget: e.target.value }))}
+                  className="w-full h-6 px-3 text-right font-bold rounded-full border border-zinc-400 shadow-inner focus:outline-none focus:border-[#003366]"
+                  style={{ background: 'linear-gradient(180deg, #ffffff 0%, #e5e7eb 100%)' }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 items-center pt-1">
+              <div className="col-span-4 text-[10px] font-bold text-emerald-700">
+                {emp.subject_to_inss !== false ? 'Inscrito na INSS' : 'Não inscrito na INSS'}
+              </div>
+              <div className="col-span-5 text-right pr-4 font-bold">TOTAL A RECEBER</div>
+              <div className="col-span-3 text-right pr-2 font-bold tabular-nums border-t border-zinc-700 pt-0.5">{fmtNum(calc.totalNet)}</div>
+            </div>
+
+            <div className="pt-1 text-red-600 font-bold text-[12px]">
+              Total de Abonos e Adiantamentos {fmtNum(Number(drInputs.abonos || 0) - Number(drInputs.adiantamentos || 0))}
+            </div>
+
+            <div className="grid grid-cols-12 items-center pt-2 pb-3">
+              <div className="col-span-9 text-right pr-6 text-red-600 font-bold text-[14px]">
+                Valor a pagar ={fmtNum(calc.totalNet)}
+              </div>
+              <div className="col-span-3">
+                <button
+                  type="button"
+                  onClick={handleFinalizeEditableReceipt}
+                  className="w-full py-1.5 text-[12px] font-semibold text-zinc-900 rounded-md border border-emerald-400 shadow-sm cursor-pointer hover:brightness-95"
+                  style={{ background: 'linear-gradient(180deg, #bbf7d0 0%, #86efac 100%)' }}
+                >
+                  Processar
+                </button>
+              </div>
+            </div>
+
+            <div className="w-full md:w-[78%] bg-zinc-300/90 px-3 py-2 flex flex-wrap items-center justify-between gap-4 text-[11px]">
+              <div className="leading-snug text-zinc-900">
+                <div className="font-medium">{emp.name}</div>
+                <div>
+                  Transferência p/conta banco {emp.bank_name || 'N/D'} conta Nº{emp.bank_account || 'N/D'}
+                </div>
+                <div>
+                  Iban {emp.iban || 'N/D'} Cod SWIFT {(emp as any).swift || 'N/D'}
+                </div>
+              </div>
+              <div className="flex items-center gap-4">
+                <div className="leading-tight">
+                  <div className="text-[11px] font-medium text-zinc-800">Pagamento por</div>
+                  <div className="text-[11px] font-medium text-zinc-800">Transferência ?</div>
+                  <div className="text-[13px] font-bold text-red-600 tabular-nums mt-0.5">{fmtNum(calc.totalNet)}</div>
+                </div>
+                <div className="flex items-center gap-3 text-[12px]">
+                  <label className="flex flex-col items-center cursor-pointer">
+                    <span>SIM</span>
+                    <input
+                      type="radio"
+                      name="draftTransferRadio"
+                      checked={isTransfer}
+                      onChange={() => setDraftReceipt((prev: any) => ({ ...prev, paymentByTransfer: true }))}
+                      className="mt-1 accent-blue-600"
+                    />
+                  </label>
+                  <label className="flex flex-col items-center cursor-pointer">
+                    <span>NAO</span>
+                    <input
+                      type="radio"
+                      name="draftTransferRadio"
+                      checked={!isTransfer}
+                      onChange={() => setDraftReceipt((prev: any) => ({ ...prev, paymentByTransfer: false }))}
+                      className="mt-1 accent-blue-600"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (selectedReceipt) {
+    const emp = selectedReceipt.employee || {};
+    const recInputs = selectedReceipt.inputs || {};
+    const attTotals = calculateAttendanceTotals(emp.id);
+    const appliedPenalties = Number(selectedReceipt.calculations?.appliedPenalties || 0);
+    const calc = computeEmployeePayroll(emp, recInputs, attTotals, appliedPenalties);
+    const fmtNum = (v: number) => Number(v || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const periodParts = String(selectedReceipt.period || selectedMonth).split('/');
+    const periodFormatted = `${(periodParts[0] || '').replace('MarÃ§o', 'Março').trim()} de ${(periodParts[1] || fiscalYear).trim()}`;
+    const realCompanyName = companyData?.nome_empresa || companyData?.name || companyName || '';
+    const realCompanyNif = companyData?.nif || companyNif || '';
+    const realCompanyLogo = companyData?.logo_url || companyData?.logo || localStorage.getItem('companyLogo') || '';
+    const qtdDays = Number(recInputs.monthDays || recInputs.diasTrabalho || 31);
+    const totalSubsidios =
+      calc.subsidioFerias + calc.subsidioNatal + calc.abonoFamilia + calc.subsidioTransporte + calc.subsidioAlimentacao + calc.alojamento + calc.outros;
+
+    const renderReceiptHalf = (copyTitle: 'ORIGINAL' | 'DUPLICADO') => (
+      <div className="flex flex-col justify-between min-h-[540px] px-4 py-3 text-[11px] text-zinc-900 bg-white">
+        <div>
+          <div className="flex items-start justify-between gap-2 pb-1.5 border-b border-zinc-800">
+            <div className="flex items-start gap-3">
+              {realCompanyLogo ? (
+                <img src={realCompanyLogo} alt="Logo" className="h-9 max-w-[80px] object-contain" />
+              ) : (
+                <div className="h-8 w-10 bg-zinc-100 border border-zinc-300 flex items-center justify-center font-bold text-[10px] text-[#003366]">
+                  {(realCompanyName || 'EM').substring(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div className="leading-snug">
+                <div className="font-semibold text-[11.5px] text-zinc-900">{realCompanyName}</div>
+                <div className="text-[10.5px] text-zinc-800">NIF: {realCompanyNif}</div>
+              </div>
+            </div>
+            <div className="text-right leading-snug">
+              <div className="font-semibold text-[11px] uppercase">{copyTitle}</div>
+              <div className="font-semibold text-[11px] uppercase">RECIBO DE VENCIMENTO</div>
+              <div className="text-[10.5px]">{periodFormatted}</div>
+            </div>
+          </div>
+
+          <div className="flex justify-between items-start py-1.5 border-b border-zinc-800 text-[10.5px]">
+            <div className="leading-snug">
+              <div className="font-medium">{emp.id} &nbsp; {emp.name}</div>
+              <div>Profissão: {emp.role || emp.profession_name || ''}</div>
+            </div>
+            <div className="text-right leading-snug">
+              <div>NIF Nº:{emp.nif || '---'}</div>
+              <div>INSS Nº {emp.inss_number || '---'}</div>
+            </div>
+          </div>
+
+          <table className="w-full border-collapse mt-1 text-[10.5px]">
+            <thead>
+              <tr className="border-b border-zinc-700 text-zinc-800">
+                <th className="py-1 text-left font-normal w-10">COD</th>
+                <th className="py-1 text-left font-normal">Descrição</th>
+                <th className="py-1 text-center font-normal w-10">QTD</th>
+                <th className="py-1 text-right font-normal w-24">VALOR</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="py-0.5">01</td>
+                <td className="py-0.5">Vencimento Base para a Categoria Profissional</td>
+                <td className="py-0.5 text-center tabular-nums">{qtdDays}</td>
+                <td className="py-0.5 text-right tabular-nums">{fmtNum(calc.base)}</td>
+              </tr>
+              <tr>
+                <td className="py-0.5">02</td>
+                <td className="py-0.5">Complemento Salarial</td>
+                <td className="py-0.5 text-center tabular-nums">{qtdDays}</td>
+                <td className="py-0.5 text-right tabular-nums">{fmtNum(calc.complemento)}</td>
+              </tr>
+              {calc.absenceDeduction > 0 && (
+                <tr>
+                  <td className="py-0.5">03</td>
+                  <td className="py-0.5">Abatimento de Faltas</td>
+                  <td className="py-0.5 text-center tabular-nums">{Number(recInputs.faltasInjustificadas || 0)}</td>
+                  <td className="py-0.5 text-right tabular-nums">-{fmtNum(calc.absenceDeduction)}</td>
+                </tr>
+              )}
+              {(calc.overtimePay - calc.lostHoursDeduction) !== 0 && (
+                <tr>
+                  <td className="py-0.5">04</td>
+                  <td className="py-0.5">Horas Extra / Perdidas</td>
+                  <td className="py-0.5 text-center tabular-nums">{Number(recInputs.horasExtras || 0)}</td>
+                  <td className="py-0.5 text-right tabular-nums">{fmtNum(calc.overtimePay - calc.lostHoursDeduction)}</td>
+                </tr>
+              )}
+              <tr>
+                <td className="py-0.5">07</td>
+                <td className="py-0.5 text-center">[01+02+03-04+05-06] Total de Vencimento</td>
+                <td className="py-0.5" />
+                <td className="py-0.5 text-right tabular-nums border-t border-zinc-700">{fmtNum(calc.vencBaseIliquido)}</td>
+              </tr>
+              {totalSubsidios > 0 && (
+                <>
+                  {calc.subsidioFerias > 0 && (
+                    <tr><td className="py-0.5">08</td><td className="py-0.5">Subsídio de Férias</td><td className="py-0.5 text-center">Vg</td><td className="py-0.5 text-right tabular-nums">{fmtNum(calc.subsidioFerias)}</td></tr>
+                  )}
+                  {calc.subsidioNatal > 0 && (
+                    <tr><td className="py-0.5">09</td><td className="py-0.5">Subsídio de Natal</td><td className="py-0.5 text-center">Vg</td><td className="py-0.5 text-right tabular-nums">{fmtNum(calc.subsidioNatal)}</td></tr>
+                  )}
+                  {calc.abonoFamilia > 0 && (
+                    <tr><td className="py-0.5">10</td><td className="py-0.5">Abono de Família</td><td className="py-0.5 text-center">Vg</td><td className="py-0.5 text-right tabular-nums">{fmtNum(calc.abonoFamilia)}</td></tr>
+                  )}
+                  {calc.subsidioTransporte > 0 && (
+                    <tr><td className="py-0.5">11</td><td className="py-0.5">Subsídio de Transporte</td><td className="py-0.5 text-center tabular-nums">{Number(recInputs.transporteDias || 0)}</td><td className="py-0.5 text-right tabular-nums">{fmtNum(calc.subsidioTransporte)}</td></tr>
+                  )}
+                  {calc.subsidioAlimentacao > 0 && (
+                    <tr><td className="py-0.5">12</td><td className="py-0.5">Subsídio de Alimentação</td><td className="py-0.5 text-center tabular-nums">{Number(recInputs.alimentacaoDias || 0)}</td><td className="py-0.5 text-right tabular-nums">{fmtNum(calc.subsidioAlimentacao)}</td></tr>
+                  )}
+                  {calc.alojamento > 0 && (
+                    <tr><td className="py-0.5">13</td><td className="py-0.5">Subsídio de Alojamento</td><td className="py-0.5 text-center">Vg</td><td className="py-0.5 text-right tabular-nums">{fmtNum(calc.alojamento)}</td></tr>
+                  )}
+                  {calc.outros > 0 && (
+                    <tr><td className="py-0.5">15</td><td className="py-0.5">Outros Subsídios / Acertos</td><td className="py-0.5 text-center">Vg</td><td className="py-0.5 text-right tabular-nums">{fmtNum(calc.outros)}</td></tr>
+                  )}
+                </>
+              )}
+              {calc.appliedPenalties > 0 && (
+                <tr><td className="py-0.5">17</td><td className="py-0.5">Multas / Penalizações</td><td className="py-0.5 text-center">Vg</td><td className="py-0.5 text-right tabular-nums">-{fmtNum(calc.appliedPenalties)}</td></tr>
+              )}
+              <tr>
+                <td className="py-0.5">18</td>
+                <td className="py-0.5 text-center">[07+15+16-17] Total de Vencimento Antes de Impostos</td>
+                <td className="py-0.5" />
+                <td className="py-0.5 text-right tabular-nums">{fmtNum(calc.totalGross)}</td>
+              </tr>
+              <tr>
+                <td colSpan={4} className="pt-1 pb-0.5 font-medium">Impostos</td>
+              </tr>
+              <tr>
+                <td className="py-0.5">19</td>
+                <td className="py-0.5">Segurança Social do Trabalhador [18-08]x3%</td>
+                <td className="py-0.5" />
+                <td className="py-0.5 text-right tabular-nums">{calc.inss_worker > 0 ? `-${fmtNum(calc.inss_worker)}` : '0,00'}</td>
+              </tr>
+              <tr>
+                <td className="py-0.5">20</td>
+                <td className="py-0.5">
+                  {calc.irt > 0 ? 'IRT - Lei 15/23 (Imposto sobre Rendimento do Trabalho)' : 'Não sujeito a IRT - Lei 15/23'}
+                </td>
+                <td className="py-0.5" />
+                <td className="py-0.5 text-right tabular-nums">{calc.irt > 0 ? `-${fmtNum(calc.irt)}` : '0,00'}</td>
+              </tr>
+              <tr>
+                <td className="py-0.5">21</td>
+                <td className="py-0.5 text-center">Vencimento liquido depois de impostos [18-19-20]</td>
+                <td className="py-0.5" />
+                <td className="py-0.5 text-right tabular-nums border-t border-zinc-700">{fmtNum(calc.netAfterTax)}</td>
+              </tr>
+              <tr>
+                <td className="pt-2 font-medium">22</td>
+                <td className="pt-2 font-medium uppercase">VENCIMENTO LIQUIDO</td>
+                <td className="pt-2" />
+                <td className="pt-2 text-right font-medium tabular-nums">{fmtNum(calc.totalNet)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div className="pt-10">
+          <div className="text-[8.5px] text-center text-zinc-700 pb-0.5">
+            {selectedReceipt.paymentByTransfer !== false
+              ? `Transferência p/conta banco ${emp.bank_name || 'N/D'} conta Nº:${emp.bank_account || 'N/D'} Montante: ${fmtNum(calc.totalNet)} akz  Titular ${(emp as any).bank_account_holder || emp.name}`
+              : `Pagamento em Numerário / Caixa Montante: ${fmtNum(calc.totalNet)} akz  Titular ${emp.name}`}
+          </div>
+          <div className="border-t border-dashed border-zinc-600 pt-1 flex justify-between items-center text-[11px]">
+            <div className="flex gap-8">
+              <span>24</span>
+              <span className="uppercase">TOTAL A RECEBER [22-23]</span>
+            </div>
+            <span className="font-medium tabular-nums">{fmtNum(calc.totalNet)}</span>
+          </div>
+        </div>
+      </div>
+    );
+
+    return (
+      <div className="min-h-screen bg-zinc-100 p-4 print:p-0 print:bg-white">
+        <style>{`@media print { @page { size: A4 landscape; margin: 8mm; } }`}</style>
+        <div className="max-w-[1160px] mx-auto mb-3 flex justify-between items-center no-print">
+          <button
+            onClick={() => setSelectedReceipt(null)}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-zinc-300 text-xs font-bold text-[#003366] hover:bg-zinc-50"
+          >
+            <ArrowLeft size={14} /> Voltar
+          </button>
+          <button
+            onClick={() => window.print()}
+            className="flex items-center gap-1.5 px-4 py-1.5 bg-[#003366] hover:bg-[#002244] text-white text-xs font-bold uppercase tracking-wider"
+          >
+            <Printer size={14} /> Imprimir Recibo (Duplicado A4)
+          </button>
+        </div>
+
+        <div className="max-w-[1160px] mx-auto bg-white shadow-md print:shadow-none grid grid-cols-1 md:grid-cols-2 border border-zinc-200 print:border-none">
+          <div className="md:border-r border-dashed border-zinc-500">
+            {renderReceiptHalf('ORIGINAL')}
+          </div>
+          <div>
+            {renderReceiptHalf('DUPLICADO')}
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="space-y-8">
       <header>
@@ -6838,7 +7553,6 @@ const HRModule = ({
 
         {activeTab === 'salary_receipts' && (
           <div className="space-y-6">
-            {!selectedReceipt ? (
               <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
                 <div className="p-6 border-b border-zinc-100 flex justify-between items-center bg-zinc-50/50">
                   <h3 className="font-bold text-[#003366] uppercase tracking-widest text-xs">Recibos de Salário Processados</h3>
@@ -7106,609 +7820,6 @@ const HRModule = ({
                   </table>
                 </div>
               </div>
-            ) : (
-              <div className="max-w-4xl mx-auto bg-white border border-zinc-200 shadow-2xl p-12 relative overflow-hidden">
-                <button 
-                  onClick={() => setSelectedReceipt(null)}
-                  className="absolute top-6 left-6 text-zinc-400 hover:text-[#003366] flex items-center gap-2 text-[10px] font-black uppercase tracking-widest"
-                >
-                  <ArrowLeft size={16} /> Voltar Ã  Lista
-                </button>
-                
-                <div className="flex justify-end gap-2 absolute top-6 right-6 no-print">
-                  <button 
-                    onClick={() => {
-                      if (!selectedReceipt) return;
-                      const receiptsToPrint = [selectedReceipt];
-                      const win = window.open('', '_blank');
-                      if (!win) return;
-                      const fCurrency = (val: number) => Number(val || 0).toLocaleString('pt-AO', { style: 'currency', currency: 'AOA' });
-                      const htmlContent = receiptsToPrint.map(receipt => {
-                          const { employee, period, inputs, calculations } = receipt;
-                          const content = (tipo: 'ORIGINAL' | 'DUPLICADO') => `
-                              <div style="flex: 1; padding: 20px 30px; font-family: 'Inter', sans-serif; font-size: 10px; color: #111; ${tipo === 'ORIGINAL' ? 'border-right: 1px dashed #ccc;' : ''}">
-                                  <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px;">
-                                      <div style="text-align: center; width: 100%;">
-                                          <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                                             <div style="text-align: left;">
-                                                 <h2 style="margin: 0; font-size: 13px; text-transform: uppercase;">${companyName}</h2>
-                                                 <p style="margin: 0;">NIF: ${companyNif}</p>
-                                             </div>
-                                             <div style="text-align: right;">
-                                                 <p style="margin: 0;">${tipo}</p>
-                                                 <p style="margin: 0;">RECIBO DE VENCIMENTO</p>
-                                             </div>
-                                          </div>
-                                      </div>
-                                  </div>
-                                  
-                                  <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #000; margin-bottom: 10px; padding-bottom: 5px;">
-                                      <div style="font-weight: bold; text-transform: uppercase;">${String(employee.id).padStart(4, '0')} ${employee.name}</div>
-                                      <div>${period}</div>
-                                  </div>
-
-                                  <div style="display: flex; justify-content: space-between; margin-bottom: 15px;">
-                                      <div>Profissão: ${employee.role || '---'}</div>
-                                      <div style="text-align: right;">
-                                          NIF NÂº: ${employee.nif || '---'}<br/>
-                                          INSS NÂº: ${employee.inss_number || '---'}
-                                      </div>
-                                  </div>
-
-                                  <table style="width: 100%; border-collapse: collapse; font-size: 9px; margin-bottom: 15px;">
-                                      <thead style="border-bottom: 1px solid #000; border-top: 1px solid #000;">
-                                          <tr>
-                                              <th style="text-align: left; padding: 4px 0;">COD</th>
-                                              <th style="text-align: left; padding: 4px 0;">Descrição</th>
-                                              <th style="text-align: center; padding: 4px 0;">QTD</th>
-                                              <th style="text-align: right; padding: 4px 0;">VALOR</th>
-                                          </tr>
-                                      </thead>
-                                      <tbody>
-                                          <tr>
-                                              <td style="padding: 2px 0;">01</td>
-                                              <td style="padding: 2px 0;">Vencimento Base para a Categoria Profissional</td>
-                                              <td style="text-align: center; padding: 2px 0;">30</td>
-                                              <td style="text-align: right; padding: 2px 0;">${fCurrency(employee.salary)}</td>
-                                          </tr>
-                                          ${inputs.premios ? `<tr><td style="padding: 2px 0;">02</td><td style="padding: 2px 0;">Prémios</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.premios)}</td></tr>` : ''}
-                                          ${inputs.gratificacoes ? `<tr><td style="padding: 2px 0;">03</td><td style="padding: 2px 0;">Gratificações</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.gratificacoes)}</td></tr>` : ''}
-                                          ${inputs.abonos ? `<tr><td style="padding: 2px 0;">04</td><td style="padding: 2px 0;">Abonos</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.abonos)}</td></tr>` : ''}
-                                          <tr>
-                                              <td></td>
-                                              <td style="padding: 4px 0; font-weight: bold;">[01+02+03-04+05-06] Total de Vencimento</td>
-                                              <td></td>
-                                              <td style="text-align: right; padding: 4px 0; font-weight: bold;">${fCurrency(employee.salary + (inputs.premios||0) + (inputs.gratificacoes||0) + (inputs.abonos||0))}</td>
-                                          </tr>
-
-                                          <tr>
-                                              <td colspan="4" style="padding: 6px 0 2px 0; font-weight: bold;">Subsidios</td>
-                                          </tr>
-                                          ${inputs.subsidioAlimentacao ? `<tr><td style="padding: 2px 0;">10</td><td style="padding: 2px 0;">SubsÃ­dio de Alimentação</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.subsidioAlimentacao)}</td></tr>` : ''}
-                                          ${inputs.subsidioTransporte ? `<tr><td style="padding: 2px 0;">11</td><td style="padding: 2px 0;">SubsÃ­dio de Transporte</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.subsidioTransporte)}</td></tr>` : ''}
-                                          ${inputs.alojamento ? `<tr><td style="padding: 2px 0;">12</td><td style="padding: 2px 0;">SubsÃ­dio de Alojamento</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.alojamento)}</td></tr>` : ''}
-                                          <tr>
-                                              <td></td>
-                                              <td style="padding: 4px 0; font-weight: bold;">[08+09+10+11+12+13+14] Total de Subsidios</td>
-                                              <td></td>
-                                              <td style="text-align: right; padding: 4px 0; font-weight: bold;">${fCurrency((inputs.subsidioAlimentacao||0) + (inputs.subsidioTransporte||0) + (inputs.alojamento||0))}</td>
-                                          </tr>
-
-                                          <tr>
-                                              <td></td>
-                                              <td style="padding: 8px 0; font-weight: bold;">[07+15+16-17] Total de Vencimento Antes de Impostos</td>
-                                              <td></td>
-                                              <td style="text-align: right; padding: 8px 0; font-weight: bold;">${fCurrency(calculations.totalGross)}</td>
-                                          </tr>
-
-                                          <tr>
-                                              <td colspan="4" style="padding: 6px 0 2px 0; font-weight: bold;">Impostos</td>
-                                          </tr>
-                                          <tr>
-                                              <td style="padding: 2px 0;">19</td>
-                                              <td style="padding: 2px 0;">Segurança Social do Trabalhador x3%</td>
-                                              <td style="text-align: center; padding: 2px 0;">---</td>
-                                              <td style="text-align: right; padding: 2px 0;">${fCurrency(calculations.inss_worker)}</td>
-                                          </tr>
-                                          <tr>
-                                              <td style="padding: 2px 0;">20</td>
-                                              <td style="padding: 2px 0;">IRT</td>
-                                              <td style="text-align: center; padding: 2px 0;">---</td>
-                                              <td style="text-align: right; padding: 2px 0;">${fCurrency(calculations.irt)}</td>
-                                          </tr>
-                                          ${calculations.absenceDeduction > 0 ? `<tr><td style="padding: 2px 0;">21</td><td style="padding: 2px 0;">Desconto por Faltas</td><td style="text-align: center; padding: 2px 0;">${inputs.faltasInjustificadas}d</td><td style="text-align: right; padding: 2px 0;">${fCurrency(calculations.absenceDeduction)}</td></tr>` : ''}
-                                          
-                                          <tr>
-                                              <td></td>
-                                              <td style="padding: 8px 0; font-weight: bold;">[18-19-20] Vencimento liquido depois de impostos</td>
-                                              <td></td>
-                                              <td style="text-align: right; padding: 8px 0; font-weight: bold;">${fCurrency(calculations.totalNet)}</td>
-                                          </tr>
-                                          <tr>
-                                              <td></td>
-                                              <td style="padding: 4px 0; font-weight: bold;">VENCIMENTO LIQUIDO</td>
-                                              <td></td>
-                                              <td style="text-align: right; padding: 4px 0; font-weight: bold;">${fCurrency(calculations.totalNet)}</td>
-                                          </tr>
-                                      </tbody>
-                                  </table>
-                                  <div style="border-top: 1px dashed #000; margin-top: 30px; padding-top: 10px; display: flex; justify-content: space-between; font-weight: bold; font-size: 11px;">
-                                      <div>TOTAL A RECEBER [22-23]</div>
-                                      <div>${fCurrency(calculations.totalNet)}</div>
-                                  </div>
-                              </div>
-                          `;
-
-                          return `
-                              <div style="display: flex; width: 100%; height: 100vh; flex-direction: row; page-break-after: always; padding: 10px; box-sizing: border-box;">
-                                  ${content('ORIGINAL')}
-                                  ${content('DUPLICADO')}
-                              </div>
-                          `;
-                      }).join('');
-
-                      win.document.write(`
-                          <html>
-                              <head>
-                                  <title>Recibo de Vencimento - ${selectedReceipt.employee.name}</title>
-                                  <style>
-                                      body { margin: 0; padding: 0; font-family: sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                                      @media print {
-                                          @page { size: A4 landscape; margin: 0; }
-                                      }
-                                  </style>
-                              </head>
-                              <body onload="window.print(); window.close();">
-                                  ${htmlContent}
-                              </body>
-                          </html>
-                      `);
-                      win.document.close();
-                    }}
-                    className="bg-zinc-100 hover:bg-zinc-200 text-zinc-600 p-2 rounded-none transition-all"
-                    title="Imprimir Duplicado"
-                  >
-                    <Printer size={18} />
-                  </button>
-                  <button 
-                    onClick={() => {
-                      if (!selectedReceipt) return;
-                      const { employee, period, inputs, calculations } = selectedReceipt;
-                      const doc = new jsPDF('l', 'mm', 'a4');
-                      const fCurrency = (val: number) => Number(val || 0).toLocaleString('pt-AO', { style: 'currency', currency: 'AOA' });
-                      
-                      const drawReceipt = (xOffset: number, tipo: 'ORIGINAL' | 'DUPLICADO') => {
-                        doc.setFont("Helvetica", "bold");
-                        doc.setFontSize(12);
-                        doc.setTextColor(0, 51, 102);
-                        doc.text(companyName, xOffset + 10, 20);
-                        
-                        doc.setFont("Helvetica", "normal");
-                        doc.setFontSize(8);
-                        doc.setTextColor(100, 100, 100);
-                        doc.text(`NIF: ${companyNif}`, xOffset + 10, 25);
-                        
-                        doc.setFont("Helvetica", "bold");
-                        doc.setTextColor(50, 50, 50);
-                        doc.text(tipo, xOffset + 100, 20);
-                        doc.setFontSize(7);
-                        doc.text("RECIBO DE VENCIMENTO", xOffset + 80, 25);
-                        
-                        doc.setDrawColor(0, 0, 0);
-                        doc.setLineWidth(0.5);
-                        doc.line(xOffset + 10, 29, xOffset + 130, 29);
-                        
-                        doc.setFontSize(9);
-                        doc.text(`${String(employee.id).padStart(4, '0')} ${employee.name}`, xOffset + 10, 34);
-                        doc.text(period, xOffset + 100, 34);
-                        
-                        doc.setLineWidth(0.2);
-                        doc.line(xOffset + 10, 37, xOffset + 130, 37);
-                        
-                        doc.setFontSize(8);
-                        doc.text(`Profissao: ${employee.role || '---'}`, xOffset + 10, 42);
-                        doc.text(`NIF: ${employee.nif || '---'}`, xOffset + 85, 42);
-                        doc.text(`INSS: ${employee.inss_number || '---'}`, xOffset + 85, 46);
-                        
-                        doc.setFont("Helvetica", "bold");
-                        doc.text("COD", xOffset + 10, 55);
-                        doc.text("Descricao", xOffset + 25, 55);
-                        doc.text("Qtd", xOffset + 85, 55);
-                        doc.text("Valor", xOffset + 115, 55);
-                        doc.line(xOffset + 10, 57, xOffset + 130, 57);
-                        
-                        doc.setFont("Helvetica", "normal");
-                        let y = 62;
-                        doc.text("01", xOffset + 10, y);
-                        doc.text("Vencimento Base", xOffset + 25, y);
-                        doc.text("30", xOffset + 85, y);
-                        doc.text(fCurrency(employee.salary), xOffset + 110, y);
-                        y += 5;
-                        
-                        if (inputs.premios) {
-                          doc.text("02", xOffset + 10, y);
-                          doc.text("Premios", xOffset + 25, y);
-                          doc.text("---", xOffset + 85, y);
-                          doc.text(fCurrency(inputs.premios), xOffset + 110, y);
-                          y += 5;
-                        }
-                        if (inputs.gratificacoes) {
-                          doc.text("03", xOffset + 10, y);
-                          doc.text("Gratificacoes", xOffset + 25, y);
-                          doc.text("---", xOffset + 85, y);
-                          doc.text(fCurrency(inputs.gratificacoes), xOffset + 110, y);
-                          y += 5;
-                        }
-                        if (inputs.abonos) {
-                          doc.text("04", xOffset + 10, y);
-                          doc.text("Abonos", xOffset + 25, y);
-                          doc.text("---", xOffset + 85, y);
-                          doc.text(fCurrency(inputs.abonos), xOffset + 110, y);
-                          y += 5;
-                        }
-                        
-                        doc.setFont("Helvetica", "bold");
-                        doc.text("Total Vencimento", xOffset + 25, y);
-                        doc.text(fCurrency(employee.salary + (inputs.premios||0) + (inputs.gratificacoes||0) + (inputs.abonos||0)), xOffset + 110, y);
-                        y += 6;
-                        
-                        doc.text("Subsidios", xOffset + 25, y);
-                        y += 5;
-                        doc.setFont("Helvetica", "normal");
-                        if (inputs.subsidioAlimentacao) {
-                          doc.text("10", xOffset + 10, y);
-                          doc.text("Subsidio Alimentacao", xOffset + 25, y);
-                          doc.text(fCurrency(inputs.subsidioAlimentacao), xOffset + 110, y);
-                          y += 5;
-                        }
-                        if (inputs.subsidioTransporte) {
-                          doc.text("11", xOffset + 10, y);
-                          doc.text("Subsidio Transporte", xOffset + 25, y);
-                          doc.text(fCurrency(inputs.subsidioTransporte), xOffset + 110, y);
-                          y += 5;
-                        }
-                        if (inputs.alojamento) {
-                          doc.text("12", xOffset + 10, y);
-                          doc.text("Subsidio Alojamento", xOffset + 25, y);
-                          doc.text(fCurrency(inputs.alojamento), xOffset + 110, y);
-                          y += 5;
-                        }
-                        
-                        doc.setFont("Helvetica", "bold");
-                        doc.text("Total Subsidios", xOffset + 25, y);
-                        doc.text(fCurrency((inputs.subsidioAlimentacao||0) + (inputs.subsidioTransporte||0) + (inputs.alojamento||0)), xOffset + 110, y);
-                        y += 6;
-                        
-                        doc.text("Vencimento Antes Impostos", xOffset + 25, y);
-                        doc.text(fCurrency(calculations.totalGross), xOffset + 110, y);
-                        y += 6;
-                        
-                        doc.text("Impostos", xOffset + 25, y);
-                        y += 5;
-                        doc.setFont("Helvetica", "normal");
-                        doc.text("19", xOffset + 10, y);
-                        doc.text("Seguranca Social (3%)", xOffset + 25, y);
-                        doc.text(fCurrency(calculations.inss_worker), xOffset + 110, y);
-                        y += 5;
-                        
-                        doc.text("20", xOffset + 10, y);
-                        doc.text("IRT", xOffset + 25, y);
-                        doc.text(fCurrency(calculations.irt), xOffset + 110, y);
-                        y += 5;
-                        
-                        if (calculations.absenceDeduction) {
-                          doc.text("21", xOffset + 10, y);
-                          doc.text("Desconto de Faltas", xOffset + 25, y);
-                          doc.text(fCurrency(calculations.absenceDeduction), xOffset + 110, y);
-                          y += 5;
-                        }
-                        
-                        doc.setFont("Helvetica", "bold");
-                        doc.text("VENCIMENTO LIQUIDO", xOffset + 25, y);
-                        doc.text(fCurrency(calculations.totalNet), xOffset + 110, y);
-                        y += 10;
-                        
-                        doc.line(xOffset + 10, y, xOffset + 130, y);
-                        y += 5;
-                        doc.text("TOTAL A RECEBER", xOffset + 10, y);
-                        doc.text(fCurrency(calculations.totalNet), xOffset + 110, y);
-                      };
-                      
-                      drawReceipt(0, 'ORIGINAL');
-                      doc.setDrawColor(180, 180, 180);
-                      (doc as any).setLineDash([2, 2], 0);
-                      doc.line(148, 10, 148, 200);
-                      (doc as any).setLineDash([], 0);
-                      
-                      drawReceipt(148, 'DUPLICADO');
-                      doc.save(`Recibo_Duplicado_${employee.name.replace(/ /g, '_')}.pdf`);
-                    }}
-                    className="bg-zinc-100 hover:bg-zinc-200 text-zinc-600 p-2 rounded-none transition-all"
-                    title="Baixar PDF Duplicado"
-                  >
-                    <FileDown size={18} />
-                  </button>
-                </div>
-
-                {/* Receipt Header */}
-                <div className="flex justify-between items-start mb-12 mt-8 border-b-2 border-zinc-900 pb-8">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 bg-[#003366] flex items-center justify-center text-white font-black text-xl">TS</div>
-                      <div>
-                        <h1 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Grupo TecnoSys</h1>
-                        <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Soluções Tecnológicas & Gestão</p>
-                      </div>
-                    </div>
-                    <div className="text-[10px] font-bold text-zinc-600 space-y-1 uppercase">
-                      <p>NIF: 000 000 000</p>
-                      <p>EndereÃ§o: Luanda, Angola</p>
-                      <p>Email: info@tecnosys.ao</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="bg-zinc-900 text-white px-6 py-2 font-black uppercase tracking-[0.3em] text-sm mb-4">
-                      Recibo de Salário
-                    </div>
-                    <div className="text-[10px] font-bold text-zinc-600 space-y-1 uppercase">
-                      <p>NÂº Recibo: {new Date().getFullYear()}/{selectedReceipt.id.toString().padStart(4, '0')}</p>
-                      <p>Data de Emissão: {new Date().toLocaleDateString('pt-AO')}</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Employee Info */}
-                <div className="grid grid-cols-2 gap-8 mb-12 bg-zinc-50 p-6 border border-zinc-100">
-                  <div className="space-y-3">
-                    <div>
-                      <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest block mb-1">FuncionÃ¡rio</label>
-                      <p className="text-sm font-black text-[#003366] uppercase">{selectedReceipt.employee.name}</p>
-                      <p className="text-[10px] font-bold text-zinc-500 uppercase mt-1">NÂº {1000 + selectedReceipt.employee.id}</p>
-                    </div>
-                    <div>
-                      <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest block mb-1">Cargo / Função</label>
-                      <p className="text-xs font-bold text-zinc-700 uppercase">{selectedReceipt.employee.role}</p>
-                    </div>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-3 gap-4">
-                      <div>
-                        <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest block mb-1">Data Admissão</label>
-                        <p className="text-xs font-bold text-zinc-700 uppercase">{new Date(selectedReceipt.employee.hired_at).toLocaleDateString('pt-AO')}</p>
-                      </div>
-                      <div>
-                        <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest block mb-1">PerÃ­odo</label>
-                        <p className="text-xs font-bold text-zinc-700 uppercase">{selectedReceipt.period}</p>
-                      </div>
-                      <div>
-                        <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest block mb-1">Data Pagamento</label>
-                        <p className="text-xs font-bold text-zinc-700 uppercase">{selectedReceipt.paymentDate}</p>
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-[9px] font-black text-zinc-400 uppercase tracking-widest block mb-1">IBAN para DepÃ³sito</label>
-                      <p className="text-xs font-mono font-bold text-zinc-700">{selectedReceipt.employee.iban || 'N/A'}</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Earnings & Deductions Table */}
-                <div className="mb-12">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b-2 border-zinc-900 text-[10px] font-black uppercase tracking-widest text-zinc-900">
-                        <th className="py-3 w-16">CÃ³d.</th>
-                        <th className="py-3">Descrição das Verbas</th>
-                        <th className="py-3 text-center w-24">Qtd/Ref</th>
-                        <th className="py-3 text-right w-32">Vencimentos</th>
-                        <th className="py-3 text-right w-32">Descontos</th>
-                      </tr>
-                    </thead>
-                    <tbody className="text-[11px] font-bold text-zinc-700 uppercase">
-                      <tr className="border-b border-zinc-100">
-                        <td className="py-4">01</td>
-                        <td className="py-4">Vencimento Base</td>
-                        <td className="py-4 text-center">{selectedReceipt.inputs.diasTrabalho} Dias</td>
-                        <td className="py-4 text-right font-mono">{Number(selectedReceipt.employee.salary).toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                        <td className="py-4 text-right font-mono">-</td>
-                      </tr>
-                      {selectedReceipt.inputs.subsidioTransporte > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">02</td>
-                          <td className="py-4">SubsÃ­dio de Transporte</td>
-                          <td className="py-4 text-center">-</td>
-                          <td className="py-4 text-right font-mono">{selectedReceipt.inputs.subsidioTransporte.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.subsidioAlimentacao > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">03</td>
-                          <td className="py-4">SubsÃ­dio de Alimentação</td>
-                          <td className="py-4 text-center">-</td>
-                          <td className="py-4 text-right font-mono">{selectedReceipt.inputs.subsidioAlimentacao.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.subsidioAlojamento > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">04</td>
-                          <td className="py-4">SubsÃ­dio de Alojamento</td>
-                          <td className="py-4 text-center">-</td>
-                          <td className="py-4 text-right font-mono">{selectedReceipt.inputs.subsidioAlojamento.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.premios > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">05</td>
-                          <td className="py-4">Prémios de Desempenho</td>
-                          <td className="py-4 text-center">-</td>
-                          <td className="py-4 text-right font-mono">{selectedReceipt.inputs.premios.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.gratificacoes > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">06</td>
-                          <td className="py-4">Gratificações</td>
-                          <td className="py-4 text-center">-</td>
-                          <td className="py-4 text-right font-mono">{selectedReceipt.inputs.gratificacoes.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.abonos > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">07</td>
-                          <td className="py-4">Abonos</td>
-                          <td className="py-4 text-center">-</td>
-                          <td className="py-4 text-right font-mono">{selectedReceipt.inputs.abonos.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.acertosSalariais > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">08</td>
-                          <td className="py-4">Acertos Salariais</td>
-                          <td className="py-4 text-center">-</td>
-                          <td className="py-4 text-right font-mono">{selectedReceipt.inputs.acertosSalariais.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.subsidioNatal > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">09</td>
-                          <td className="py-4">SubsÃ­dio de Natal</td>
-                          <td className="py-4 text-center">-</td>
-                          <td className="py-4 text-right font-mono">{selectedReceipt.inputs.subsidioNatal.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.outrosSubsidios > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">10</td>
-                          <td className="py-4">Outros SubsÃ­dios</td>
-                          <td className="py-4 text-center">-</td>
-                          <td className="py-4 text-right font-mono">{selectedReceipt.inputs.outrosSubsidios.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.calculations.overtimePay > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">11</td>
-                          <td className="py-4">Horas ExtraordinÃ¡rias (50%)</td>
-                          <td className="py-4 text-center">{selectedReceipt.inputs.horasExtras} Hrs</td>
-                          <td className="py-4 text-right font-mono">{selectedReceipt.calculations.overtimePay.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                        </tr>
-                      )}
-                      
-                      {/* Deductions */}
-                      <tr className="border-b border-zinc-100">
-                        <td className="py-4">D1</td>
-                        <td className="py-4">Segurança Social (INSS 3%)</td>
-                        <td className="py-4 text-center">3%</td>
-                        <td className="py-4 text-right font-mono">-</td>
-                        <td className="py-4 text-right font-mono text-red-600">{selectedReceipt.calculations.inss_worker.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                      </tr>
-                      <tr className="border-b border-zinc-100">
-                        <td className="py-4">D2</td>
-                        <td className="py-4">Imposto sobre Rendimento (IRT)</td>
-                        <td className="py-4 text-center">Tabela</td>
-                        <td className="py-4 text-right font-mono">-</td>
-                        <td className="py-4 text-right font-mono text-red-600">{selectedReceipt.calculations.irt.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                      </tr>
-                      {selectedReceipt.calculations.absenceDeduction > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">D3</td>
-                          <td className="py-4">Faltas Injustificadas</td>
-                          <td className="py-4 text-center">{selectedReceipt.inputs.faltasInjustificadas} Dias</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                          <td className="py-4 text-right font-mono text-red-600">{selectedReceipt.calculations.absenceDeduction.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.calculations.lostHoursDeduction > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">D4</td>
-                          <td className="py-4">Horas Perdidas</td>
-                          <td className="py-4 text-center">{selectedReceipt.inputs.horasPerdidas} Hrs</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                          <td className="py-4 text-right font-mono text-red-600">{selectedReceipt.calculations.lostHoursDeduction.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.adiantamentos > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">D5</td>
-                          <td className="py-4">Adiantamentos</td>
-                          <td className="py-4 text-center">-</td>
-                          <td className="py-4 text-right font-mono">-</td>
-                          <td className="py-4 text-right font-mono text-red-600">{selectedReceipt.inputs.adiantamentos.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.faltasJustificadas > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">I1</td>
-                          <td className="py-4 text-zinc-400 italic">Faltas Justificadas (Informativo)</td>
-                          <td className="py-4 text-center text-zinc-400 italic">{selectedReceipt.inputs.faltasJustificadas} Dias</td>
-                          <td className="py-4 text-right font-mono text-zinc-400 italic">-</td>
-                          <td className="py-4 text-right font-mono text-zinc-400 italic">-</td>
-                        </tr>
-                      )}
-                      {selectedReceipt.inputs.ferias > 0 && (
-                        <tr className="border-b border-zinc-100">
-                          <td className="py-4">I2</td>
-                          <td className="py-4 text-zinc-400 italic">Férias (Informativo)</td>
-                          <td className="py-4 text-center text-zinc-400 italic">{selectedReceipt.inputs.ferias} Dias</td>
-                          <td className="py-4 text-right font-mono text-zinc-400 italic">-</td>
-                          <td className="py-4 text-right font-mono text-zinc-400 italic">-</td>
-                        </tr>
-                      )}
-                    </tbody>
-                    <tfoot>
-                      <tr className="bg-zinc-900 text-white font-black text-xs uppercase tracking-widest">
-                        <td colSpan={3} className="px-6 py-4">Totais</td>
-                        <td className="px-6 py-4 text-right font-mono">{selectedReceipt.calculations.totalGross.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                        <td className="px-6 py-4 text-right font-mono">{(selectedReceipt.calculations.inss_worker + selectedReceipt.calculations.irt + selectedReceipt.calculations.absenceDeduction + selectedReceipt.calculations.lostHoursDeduction + (selectedReceipt.inputs.adiantamentos || 0)).toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-
-                {/* Net Summary */}
-                <div className="flex justify-end mb-12">
-                  <div className="w-full max-w-sm space-y-4">
-                    <div className="flex justify-between items-center bg-[#003366] text-white p-6">
-                      <span className="font-black text-xs uppercase tracking-[0.2em]">Total a Receber</span>
-                      <span className="text-xl font-black font-mono">{selectedReceipt.calculations.totalNet.toLocaleString('pt-AO', { style: 'currency', currency: 'AOA' })}</span>
-                    </div>
-                    <div className="p-4 border-2 border-dashed border-zinc-200 text-[10px] font-bold text-zinc-500 uppercase leading-relaxed italic">
-                      Recebi a importÃ¢ncia de {selectedReceipt.calculations.totalNet.toLocaleString('pt-AO', { style: 'currency', currency: 'AOA' })} por extenso, correspondente ao vencimento do perÃ­odo acima indicado.
-                    </div>
-                  </div>
-                </div>
-
-                {/* Signatures */}
-                <div className="grid grid-cols-2 gap-24 mt-24">
-                  <div className="text-center space-y-4">
-                    <div className="border-t border-zinc-900 pt-4">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-zinc-900">A Administração</p>
-                      <p className="text-[8px] font-bold text-zinc-400 uppercase mt-1">Assinatura e Carimbo</p>
-                    </div>
-                  </div>
-                  <div className="text-center space-y-4">
-                    <div className="border-t border-zinc-900 pt-4">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-zinc-900">{selectedReceipt.employee.name}</p>
-                      <p className="text-[8px] font-bold text-zinc-400 uppercase mt-1">Assinatura do Colaborador</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Footer */}
-                <div className="mt-12 pt-8 border-t border-zinc-100 text-center">
-                  <p className="text-[8px] font-bold text-zinc-300 uppercase tracking-[0.5em]">Processado por Sistema TecnoSys ERP - {new Date().getFullYear()}</p>
-                </div>
-              </div>
-            )}
           </div>
         )}
 
@@ -8580,736 +8691,505 @@ const HRModule = ({
           );
         })()}
 
-        {activeTab === 'payroll' && (
-          <div className="space-y-6">
-            <div className="bg-[#003366] text-white p-4 flex justify-between items-center">
-              <h2 className="text-lg font-black uppercase tracking-widest">LISTA DE PROCESSAMENTO DE SALÃRIO</h2>
-              {isProcessingComplete && (
-                <button 
-                  onClick={() => {
-                    // Logic fix: Just go to settlement page, do not mark as paid yet
-                    alert('Processamento concluÃ­do! Pode agora proceder Ã  liquidação dos salários na página seguinte.');
-                    setActiveTab('pay_salary');
-                  }}
-                  className="bg-[#F27D26] hover:bg-[#d96a1a] text-white px-4 py-2 text-[10px] font-black uppercase tracking-widest flex items-center gap-2 transition-all shadow-lg"
-                >
-                  <ArrowRightLeft size={14} /> Proceder Ã  Liquidação
-                </button>
-              )}
-            </div>
+        {activeTab === 'payroll' && (() => {
+          const fmtNum = (v: number) => Number(v || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          const fmtDateBr = (iso?: string) => {
+            if (!iso) return '';
+            const clean = String(iso).split('T')[0];
+            const p = clean.split('-');
+            return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : clean;
+          };
+          const monthParts = selectedMonth.split('/');
+          const periodTitle = `${(monthParts[0] || '').replace('MarÃ§o', 'Março').trim()} de ${(monthParts[1] || fiscalYear).trim()}`;
+          const unpaidUnprocessedIds = payrollFiltered
+            .filter(emp => !processedAttendance[`${emp.id}_${selectedMonth}`] && attendanceDone[`${emp.id}_${selectedMonth}`])
+            .map(emp => emp.id);
+          const allItemsChecked = payrollFiltered.length > 0 && payrollFiltered.every(emp => !!selectedEmployeesToProcess[emp.id]);
+          const allMagicChecked = payrollFiltered.length > 0 && payrollFiltered.every(emp => !!(payrollInputs[`${emp.id}_${selectedMonth}`]?.magic));
 
-            <div className="bg-white p-6 border border-zinc-200 shadow-sm flex flex-wrap items-end justify-between gap-6">
-              <div className="flex gap-6 flex-wrap">
-                <div className="min-w-[200px]">
-                  <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Empresa:</label>
-                  <select className="w-full border border-zinc-200 px-4 py-2 text-xs focus:outline-none focus:border-[#003366] font-bold text-[#003366]">
-                    <option>Grupo TecnoSys</option>
-                  </select>
-                </div>
-                <div className="min-w-[200px]">
-                  <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Local de Trabalho:</label>
-                  <select 
-                    value={payrollWorkSiteId}
-                    onChange={(e) => setPayrollWorkSiteId(e.target.value)}
-                    className="w-full border border-zinc-200 px-4 py-2 text-xs focus:outline-none focus:border-[#003366] font-bold text-[#003366]"
-                  >
-                    <option value="">Todos os Locais</option>
-                    {workSites.map(ws => (
-                      <option key={ws.id} value={String(ws.id)}>{ws.title}</option>
-                    ))}
-                  </select>
-                </div>
-                {isProcessingComplete && (
-                  <div className="min-w-[200px] animate-in fade-in duration-300">
-                    <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Caixa de Pagamento:</label>
-                    <select 
-                      value={selectedPaymentCaixa}
-                      onChange={(e) => setSelectedPaymentCaixa(e.target.value)}
-                      className="w-full border border-zinc-200 px-4 py-2 text-xs focus:outline-none focus:border-[#003366] font-bold text-[#003366]"
-                    >
-                      <option value="">Selecionar Caixa...</option>
-                      {caixas.map(c => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </select>
+          const rowContexts = payrollFiltered.map((emp, idx) => ({
+            emp,
+            idx,
+            ...buildEmployeePayrollContext(emp)
+          }));
+          const totalNetList = rowContexts.reduce((acc, r) => acc + Number(r.receipt.calculations.totalNet || 0), 0);
+
+          const handleBatchExecute = async () => {
+            const chosenIds = Object.keys(selectedEmployeesToProcess)
+              .filter(id => selectedEmployeesToProcess[Number(id)] === true)
+              .map(Number)
+              .filter(id => !processedAttendance[`${id}_${selectedMonth}`]);
+            const targetIds = chosenIds.length > 0 ? chosenIds : unpaidUnprocessedIds;
+            if (targetIds.length === 0) {
+              alert('Selecione colaboradores elegíveis (com assiduidade processada e ainda não processados).');
+              return;
+            }
+            const missingAtt = targetIds.filter(id => !attendanceDone[`${id}_${selectedMonth}`]);
+            if (missingAtt.length > 0) {
+              alert('Atenção: existem colaboradores selecionados com assiduidade Incompleta. Processe a assiduidade primeiro.');
+              return;
+            }
+            const receiptsToSave = rowContexts
+              .filter(r => targetIds.includes(r.emp.id))
+              .map(r => r.receipt);
+
+            const nextProcessed = { ...processedAttendance };
+            targetIds.forEach(id => { nextProcessed[`${id}_${selectedMonth}`] = true; });
+            setProcessedAttendance(nextProcessed);
+            setProcessedReceipts(prev => [
+              ...prev.filter(r => !targetIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) || r.period !== selectedMonth),
+              ...receiptsToSave
+            ]);
+            setIsProcessingComplete(true);
+            if (user?.empresa_id) {
+              Promise.all(
+                receiptsToSave.map(rec =>
+                  payrollService.savePayroll(user.empresa_id, String(rec.employee.id), selectedMonth, rec)
+                )
+              ).catch(err => console.error('Failed to sync payrolls to supabase', err));
+            }
+            alert(`Processamento concluído com sucesso para ${receiptsToSave.length} colaborador(es).`);
+          };
+
+          const handleBatchUnprocess = async () => {
+            const selectedProcIds = Object.keys(selectedEmployeesToProcess)
+              .filter(id => selectedEmployeesToProcess[Number(id)] === true)
+              .map(Number)
+              .filter(id => processedAttendance[`${id}_${selectedMonth}`]);
+            if (selectedProcIds.length === 0) {
+              alert('Marque na coluna Item os colaboradores já processados que deseja desprocessar.');
+              return;
+            }
+            if (!confirm(`Desprocessar ${selectedProcIds.length} salário(s) em ${selectedMonth}?`)) return;
+            const nextProcessed = { ...processedAttendance };
+            selectedProcIds.forEach(id => { delete nextProcessed[`${id}_${selectedMonth}`]; });
+            setProcessedAttendance(nextProcessed);
+            setProcessedReceipts(prev => prev.filter(r => !selectedProcIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) || r.period !== selectedMonth));
+            if (user?.empresa_id) {
+              Promise.all(
+                selectedProcIds.map(id => payrollService.desprocessarPayroll(user.empresa_id, String(id), selectedMonth))
+              ).catch(err => console.error('Failed to unsync payrolls', err));
+            }
+            const remaining = processedReceipts.filter(r => !selectedProcIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) && r.period === selectedMonth);
+            if (remaining.length === 0) setIsProcessingComplete(false);
+          };
+
+          return (
+            <div className="bg-white border border-zinc-300 shadow-sm overflow-hidden">
+              <div
+                className="w-full py-1.5 px-4 text-center border-b border-zinc-300"
+                style={{ background: 'linear-gradient(180deg, #e5e7eb 0%, #f3f4f6 45%, #d1d5db 100%)' }}
+              >
+                <h2 className="text-[13px] font-bold text-zinc-800 tracking-wide uppercase">
+                  PROCESSAMENTO AUTOMATICO DE SALARIOS
+                </h2>
+              </div>
+
+              <div className="px-4 py-2 bg-white border-b border-zinc-300 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <div className="text-[9px] text-zinc-500 font-semibold leading-none mb-0.5">
+                    Processamento referente ao mês de
                   </div>
-                )}
-                <div className="min-w-[200px]">
-                  <label className="block text-[10px] font-black uppercase tracking-widest text-[#003366] mb-2">MÃªs/Ano de Processamento:</label>
-                  <select 
+                  <div className="text-[18px] font-bold text-zinc-900 leading-tight">{periodTitle}</div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 no-print">
+                  <select
                     value={selectedMonth}
                     onChange={(e) => {
                       setSelectedMonth(e.target.value);
                       setSelectedEmployeesToProcess({});
                       setIsProcessingComplete(false);
                     }}
-                    className="w-full border-2 border-zinc-100 px-4 py-2 text-xs focus:outline-none focus:border-[#003366] font-black text-[#003366] bg-zinc-50"
+                    className="border border-zinc-300 px-2.5 py-1 text-[11px] font-bold text-zinc-800 bg-zinc-50 focus:outline-none focus:border-[#003366]"
                   >
                     {[
-                      "Janeiro", "Fevereiro", "MarÃ§o", "Abril", "Maio", "Junho",
-                      "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+                      'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+                      'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
                     ].map(m => `${m} / ${fiscalYear}`).map(m => (
                       <option key={m} value={m}>{m}</option>
                     ))}
                   </select>
+
+                  <select
+                    value={payrollWorkSiteId}
+                    onChange={(e) => setPayrollWorkSiteId(e.target.value)}
+                    className="border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 bg-zinc-50 focus:outline-none focus:border-[#003366]"
+                  >
+                    <option value="">Todos os Postos</option>
+                    {workSites.map(ws => (
+                      <option key={ws.id} value={String(ws.id)}>{ws.title}</option>
+                    ))}
+                  </select>
+
+                  <div className="relative">
+                    <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" size={12} />
+                    <input
+                      type="text"
+                      value={payrollSearch}
+                      onChange={(e) => setPayrollSearch(e.target.value)}
+                      placeholder="Pesquisar..."
+                      className="border border-zinc-300 pl-6 pr-2.5 py-1 text-[11px] w-40 focus:outline-none focus:border-[#003366]"
+                    />
+                  </div>
+
+                  <button
+                    onClick={handleBatchExecute}
+                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold uppercase tracking-wider transition-colors"
+                  >
+                    Processar Lote
+                  </button>
+                  <button
+                    onClick={handleBatchUnprocess}
+                    className="px-2.5 py-1 bg-zinc-500 hover:bg-zinc-600 text-white text-[10px] font-bold uppercase tracking-wider transition-colors"
+                  >
+                    Desprocessar
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('pay_salary')}
+                    className="px-2.5 py-1 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-bold uppercase tracking-wider transition-colors"
+                  >
+                    Liquidar
+                  </button>
+                  <button
+                    onClick={() => window.print()}
+                    className="px-2.5 py-1 border border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[10px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1"
+                  >
+                    <Printer size={11} /> Imprimir
+                  </button>
                 </div>
               </div>
-              <div className="relative min-w-[300px]">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
-                <input 
-                  type="text" 
-                  value={payrollSearch}
-                  onChange={(e) => setPayrollSearch(e.target.value)}
-                  placeholder="Pesquisar funcionÃ¡rio..." 
-                  className="w-full border border-zinc-200 pl-10 pr-4 py-2 text-xs focus:outline-none focus:border-[#003366]"
-                />
-              </div>
-            </div>
 
-            <div className="flex gap-2">
-              <button 
-                onClick={() => {
-                  const selectedEmpIds = Object.keys(selectedEmployeesToProcess)
-                    .filter(id => selectedEmployeesToProcess[Number(id)] === true)
-                    .map(Number)
-                    .filter(id => !processedAttendance[`${id}_${selectedMonth}`]);
-                  
-                  if (selectedEmpIds.length === 0) {
-                    alert("Por favor, selecione os funcionÃ¡rios na lista que ainda não foram processados!");
-                    return;
-                  }
+              <div className="w-full overflow-x-auto">
+                <table className="w-full border-collapse text-[10.5px] text-zinc-900">
+                  <thead>
+                    <tr className="bg-white border-b border-zinc-200 text-[10px] font-semibold text-zinc-800">
+                      <th className="px-1.5 py-1 text-left w-7" rowSpan={2}>Nº</th>
+                      <th className="px-1.5 py-1 text-left w-24">IDNF</th>
+                      <th className="px-1.5 py-1 text-left min-w-[165px]">Nome</th>
+                      <th className="px-1.5 py-1 text-center w-20">Datas</th>
+                      <th className="px-1.5 py-1 text-left min-w-[120px]">Pagamentos</th>
+                      <th className="px-1.5 py-1 text-right w-24">S. base</th>
+                      <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={4}>Subsídios Pontuais Manuais</th>
+                      <th className="px-1 py-1 text-center w-16" rowSpan={2}>
+                        <div>Abono</div>
+                        <div>Familia</div>
+                      </th>
+                      <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={2}>Sub Isentos</th>
+                      <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={3}>Outros Acertos Salariais</th>
+                      <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={4}>Processamento</th>
+                    </tr>
+                    <tr className="bg-white border-b-2 border-zinc-400 text-[9.5px] font-semibold text-zinc-700">
+                      <th className="px-1.5 pb-1 text-left font-normal">POSTO</th>
+                      <th className="px-1.5 pb-1 text-left font-normal">Profissão</th>
+                      <th className="px-1.5 pb-1 text-center font-normal leading-tight">
+                        <div>Admissão</div>
+                        <div>Demissão</div>
+                      </th>
+                      <th className="px-1.5 pb-1 text-left font-normal leading-tight">
+                        <div>Titular</div>
+                        <div>Caixa</div>
+                      </th>
+                      <th className="px-1.5 pb-1 text-right font-normal">Compl.Sal</th>
+                      <th className="px-1 pb-1 text-right font-normal leading-tight w-16">
+                        <div>Abonos</div>
+                        <div>Adianta</div>
+                      </th>
+                      <th className="px-1 pb-1 text-center font-normal w-14">Ferias</th>
+                      <th className="px-1 pb-1 text-center font-normal w-14">Natal</th>
+                      <th className="px-1 pb-1 text-center font-normal w-14">Alojamento</th>
+                      <th className="px-1 pb-1 text-center font-normal w-12 leading-tight">
+                        <div>SUB</div>
+                        <div>ALIM</div>
+                      </th>
+                      <th className="px-1 pb-1 text-center font-normal w-12 leading-tight">
+                        <div>SUB</div>
+                        <div>TRANS</div>
+                      </th>
+                      <th className="px-1 pb-1 text-right font-normal w-14 leading-tight">
+                        <div>Outros</div>
+                        <div>Subsidios</div>
+                      </th>
+                      <th className="px-1 pb-1 text-right font-normal w-14 leading-tight">
+                        <div>Acertos</div>
+                        <div>Salariais</div>
+                      </th>
+                      <th className="px-1 pb-1 text-right font-normal w-14 leading-tight">
+                        <div>Multas</div>
+                        <div>Penaliza</div>
+                      </th>
+                      <th className="px-1 pb-1 text-center w-10">
+                        <div className="text-[9px] font-semibold text-red-600 leading-none mb-0.5">Magic</div>
+                        <input
+                          type="checkbox"
+                          checked={allMagicChecked}
+                          onChange={(e) => {
+                            const checked = e.target.checked ? 1 : 0;
+                            payrollFiltered.forEach(emp => {
+                              const t = calculateAttendanceTotals(emp.id);
+                              updatePayrollInput(emp.id, 'magic', checked);
+                              if (checked) {
+                                if (Number(emp.subsidy_food || 0) > 0) updatePayrollInput(emp.id, 'alimentacaoDias', t.p || 22);
+                                if (Number(emp.subsidy_transport || 0) > 0) updatePayrollInput(emp.id, 'transporteDias', t.p || 22);
+                              }
+                            });
+                          }}
+                          className="w-3 h-3 accent-zinc-500 cursor-pointer"
+                          title="Aplicar dias trabalhados aos subsídios isentos"
+                        />
+                      </th>
+                      <th className="px-1 pb-1 text-center font-normal w-20 leading-tight">
+                        <div>Processar</div>
+                        <div>Assiduida</div>
+                      </th>
+                      <th className="px-1 pb-1 text-center font-normal w-12 leading-tight">
+                        <div>Horas</div>
+                        <div>Faltas</div>
+                      </th>
+                      <th className="px-1 pb-1 text-center w-10">
+                        <div className="text-[9px] font-semibold text-red-600 leading-none mb-0.5">Item</div>
+                        <input
+                          type="checkbox"
+                          checked={allItemsChecked}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            const next: Record<number, boolean> = { ...selectedEmployeesToProcess };
+                            payrollFiltered.forEach(emp => {
+                              if (checked) next[emp.id] = true;
+                              else delete next[emp.id];
+                            });
+                            setSelectedEmployeesToProcess(next);
+                          }}
+                          className="w-3 h-3 accent-red-600 cursor-pointer"
+                          title="Selecionar todos para processamento/desprocessamento"
+                        />
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rowContexts.map(({ emp, idx, inputs, attTotals, appliedPenalties, isAttendanceDone, isProcessed, existingProcessed, receipt }) => {
+                      const wsName = workSites.find(ws => String(ws.id) === String(emp.local_trabalho_id))?.title || emp.department || 'Obra Generica';
+                      const baseSalary = Number(inputs.salarioBaseOverride ?? emp.salary ?? 0);
+                      const compSal = Number(inputs.complementoSalarial ?? emp.complemento_salarial ?? 0);
+                      const abonosNet = Number(inputs.abonos || 0) - Number(inputs.adiantamentos || 0);
+                      const outrosSubs = Number(inputs.outrosSubsidios || 0) + Number(inputs.premios || 0) + Number(inputs.gratificacoes || 0);
+                      const acertosVal = Number(inputs.acertos || 0);
+                      const subFoodRate = Number(emp.subsidy_food || 0);
+                      const subTransRate = Number(emp.subsidy_transport || 0);
+                      const hasBankOrCaixa = !!(emp.bank_account || emp.iban || emp.bank_name);
+                      const titularLabel = hasBankOrCaixa ? ((emp as any).bank_account_holder || emp.name) : '';
+                      const caixaOrBankLabel = (emp as any).caixa_name || (emp.bank_name ? emp.bank_name : '');
+                      const faltasHorasLabel = attTotals.fi > 0 || attTotals.hp > 0
+                        ? `${attTotals.hp > 0 ? `${attTotals.hp}h` : ''}${attTotals.hp > 0 && attTotals.fi > 0 ? '/' : ''}${attTotals.fi > 0 ? `${attTotals.fi}d` : ''}`
+                        : '';
+                      const rowDisplayNet = isProcessed && existingProcessed?.calculations?.totalNet !== undefined
+                        ? Number(existingProcessed.calculations.totalNet)
+                        : Number(receipt.calculations.totalNet || 0);
 
-                  // VALIDATION: Cannot process without attendance
-                  const pendingAttendance = selectedEmpIds.filter(id => !attendanceDone[`${id}_${selectedMonth}`]);
-                  if (pendingAttendance.length > 0) {
-                     alert("AtenÃ§Ã£o: Os salários não podem ser processados sem assiduidade processada primeiro! Verifique os colaboradores selecionados.");
-                     return;
-                  }
-
-                  const receipts = activeEmployees
-                    .filter(emp => selectedEmpIds.includes(emp.id))
-                    .map(emp => {
-                     const baseInputs = payrollInputs[`${emp.id}_${selectedMonth}`] || { 
-                       premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0,
-                       faltasJustificadas: 0, faltasInjustificadas: 0, ferias: 0, horasExtras: 0, horasPerdidas: 0,
-                       subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0, diasTrabalho: 22, diasFolga: 8
-                     };
-                     const attTotals = calculateAttendanceTotals(emp.id);
-                     const inputs = {
-                       ...baseInputs,
-                       horasExtras: attTotals.he,
-                       horasPerdidas: attTotals.hp,
-                       faltasJustificadas: attTotals.fj,
-                       faltasInjustificadas: attTotals.fi,
-                       ferias: attTotals.fe
-                     };
-                    const inss_worker = emp.subject_to_inss !== false ? emp.salary * 0.03 : 0;
-                    const base_taxable = emp.subject_to_irt !== false ? (emp.salary - inss_worker) : 0;
-                    const irt = emp.subject_to_irt !== false ? calculateIRT(base_taxable) : 0;
-                    
-                    const dailyRate = emp.salary / 22;
-                    const hourlyRate = emp.salary / 173.33;
-                    const overtimeRate = hourlyRate * 1.5;
-                    const absenceDeduction = inputs.faltasInjustificadas * dailyRate;
-                    const lostHoursDeduction = inputs.horasPerdidas * hourlyRate;
-                    const overtimePay = inputs.horasExtras * overtimeRate;
-                    
-                    const totalGross = emp.salary + inputs.premios + inputs.gratificacoes + inputs.abonos + 
-                                     inputs.subsidioNatal + inputs.alojamento + inputs.outrosSubsidios + 
-                                     inputs.subsidioTransporte + inputs.subsidioAlimentacao + overtimePay + inputs.acertos;
-                    
-                    const monthMap: Record<string, string> = { 'Janeiro': '01', 'Fevereiro': '02', 'MarÃ§o': '03', 'Abril': '04', 'Maio': '05', 'Junho': '06', 'Julho': '07', 'Agosto': '08', 'Setembro': '09', 'Outubro': '10', 'Novembro': '11', 'Dezembro': '12' };
-                    const selMonthParts = selectedMonth.split(' / ');
-                    const penaltyMonthStr = (selMonthParts.length === 2 && monthMap[selMonthParts[0]]) ? `${monthMap[selMonthParts[0]]}/${selMonthParts[1]}` : selectedMonth;
-                    const appliedPenalties = penalties.filter(p => p.employee_id === emp.id && p.month === penaltyMonthStr).reduce((acc, p) => acc + Number(p.amount || 0), 0);
-                    
-                    const totalNet = totalGross - inss_worker - irt - absenceDeduction - lostHoursDeduction - inputs.adiantamentos - appliedPenalties;
-
-                    return {
-                      id: emp.id,
-                      employee: emp,
-                      inputs,
-                      calculations: {
-                        inss_worker,
-                        irt,
-                        absenceDeduction,
-                        lostHoursDeduction,
-                        overtimePay,
-                        totalGross,
-                        totalNet,
-                        dailyRate,
-                        hourlyRate,
-                        overtimeRate
-                      },
-                      period: selectedMonth,
-                      status: 'processed',
-                      paymentDate: new Date().toLocaleDateString('pt-AO')
-                    };
-                  });
-
-                  const nextProcessed = { ...processedAttendance };
-                  selectedEmpIds.forEach(id => {
-                    nextProcessed[`${id}_${selectedMonth}`] = true;
-                  });
-                  setProcessedAttendance(nextProcessed);
-                  setProcessedReceipts(prev => [...prev.filter(r => !selectedEmpIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) || r.period !== selectedMonth), ...receipts]);
-                  setIsProcessingComplete(true);
-                  
-                  if (user?.empresa_id) {
-                     Promise.all(receipts.map(rec => payrollService.savePayroll(user.empresa_id, String(rec?.employee?.id ?? (rec as any)?.employee_id ?? rec?.id), selectedMonth, rec))).catch(err => {
-                        console.error('Failed to sync payrolls to supabase', err);
-                     });
-                  }
-
-                  alert('Processamento concluÃ­do com sucesso para os funcionÃ¡rios selecionados.');
-                }}
-                className="px-8 py-2 text-xs font-black uppercase tracking-widest transition-all shadow-lg bg-[#F27D26] hover:bg-[#d96a1a] text-white"
-              >
-                EXECUTAR PROCESSAMENTO
-              </button>
-              <button 
-                onClick={() => {
-                  const selectedEmpIds = Object.keys(selectedEmployeesToProcess)
-                    .filter(id => selectedEmployeesToProcess[Number(id)] === true)
-                    .map(Number)
-                    .filter(id => processedAttendance[`${id}_${selectedMonth}`]);
-                  
-                  if (selectedEmpIds.length === 0) {
-                    alert("Selecione funcionÃ¡rios jÃ¡ processados para desprocessar.");
-                    return;
-                  }
-
-                  if (!confirm("Tem certeza que deseja desprocessar os salários selecionados?")) return;
-
-                  const nextProcessed = { ...processedAttendance };
-                  selectedEmpIds.forEach(id => {
-                    delete nextProcessed[`${id}_${selectedMonth}`];
-                  });
-                  setProcessedAttendance(nextProcessed);
-                  setProcessedReceipts(prev => prev.filter(r => !selectedEmpIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) || r.period !== selectedMonth));
-                  
-                  if (user?.empresa_id) {
-                     Promise.all(selectedEmpIds.map(id => payrollService.desprocessarPayroll(user.empresa_id, String(id), selectedMonth))).catch(err => {
-                        console.error('Failed to unsync payrolls from supabase', err);
-                     });
-                  }
-                  
-                  // if none are left for this month, toggle isProcessingComplete false
-                  const stillProcessed = processedReceipts.filter(r => !selectedEmpIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) && r.period === selectedMonth);
-                  if (stillProcessed.length === 0) setIsProcessingComplete(false);
-
-                  alert('Salários desprocessados com sucesso.');
-                }}
-                className="px-4 py-2 text-xs font-black uppercase tracking-widest transition-all shadow-lg bg-zinc-600 hover:bg-zinc-700 text-white ml-2"
-              >
-                DESPROCESSAR SALÃRIOS
-              </button>
-              <div className="flex-1"></div>
-              <button className="bg-[#2563EB] hover:bg-[#1d4ed8] text-white px-4 py-2 text-xs font-black uppercase tracking-widest transition-all flex items-center gap-2">
-                <Printer size={14} /> Imprimir Lista
-              </button>
-              <button className="bg-[#DC2626] hover:bg-[#b91c1c] text-white px-4 py-2 text-xs font-black uppercase tracking-widest transition-all flex items-center gap-2">
-                <FileDown size={14} /> Baixar PDF
-              </button>
-              <button className="bg-[#16A34A] hover:bg-[#15803d] text-white px-4 py-2 text-xs font-black uppercase tracking-widest transition-all flex items-center gap-2">
-                <FileSpreadsheet size={14} /> Baixar Excel
-              </button>
-            </div>
-
-            <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden rounded-lg">
-              <div className="w-full">
-                  <table className="w-full text-left border-collapse table-fixed text-xs">
-                    <thead>
-                      <tr className="bg-[#1e293b] text-white text-[8px] uppercase tracking-wider font-black">
-                        <th className="px-2 py-3 border-r border-white/10 w-8 text-center">
-                          <input 
-                            type="checkbox" 
-                            id="selectAllEmployees"
-                            className="rounded-none accent-[#F27D26] w-3.5 h-3.5 cursor-pointer" 
-                            checked={payrollFiltered.length > 0 && payrollFiltered.filter(emp => !processedAttendance[`${emp.id}_${selectedMonth}`]).length > 0 && payrollFiltered.filter(emp => !processedAttendance[`${emp.id}_${selectedMonth}`]).every(emp => !!selectedEmployeesToProcess[emp.id])}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              const nextSelected: Record<number, boolean> = { ...selectedEmployeesToProcess };
-                              payrollFiltered.forEach(emp => {
-                                const isEmpProcessed = !!processedAttendance[`${emp.id}_${selectedMonth}`];
-                                if (!isEmpProcessed) {
-                                  if (checked) {
-                                    nextSelected[emp.id] = true;
-                                  } else {
-                                    delete nextSelected[emp.id];
+                      return (
+                        <tr
+                          key={emp.id}
+                          className={`border-b border-zinc-200 ${idx % 2 === 1 ? 'bg-zinc-100/90' : 'bg-white'} hover:bg-amber-50/40 transition-colors`}
+                        >
+                          <td className="px-1.5 py-1.5 text-center font-medium text-zinc-700">{idx + 1}</td>
+                          <td className="px-1.5 py-1.5 leading-tight">
+                            <div className="font-semibold text-zinc-900">{emp.id}</div>
+                            <div className="text-[9.5px] text-zinc-600 truncate max-w-[95px]" title={wsName}>{wsName}</div>
+                          </td>
+                          <td className="px-1.5 py-1.5 leading-tight">
+                            <div className="font-semibold text-zinc-900">{emp.name}</div>
+                            <div className="text-[9.5px] text-zinc-600 truncate max-w-[200px]">{emp.role || emp.profession_name || ''}</div>
+                          </td>
+                          <td className="px-1.5 py-1.5 text-center leading-tight tabular-nums">
+                            <div className="font-medium text-zinc-800">{fmtDateBr(emp.hired_at)}</div>
+                            <div className="text-[9.5px] text-zinc-500">{fmtDateBr(emp.dismissed_at)}</div>
+                          </td>
+                          <td className="px-1.5 py-1.5 leading-tight">
+                            <div className="font-medium text-zinc-800 truncate max-w-[135px]">{titularLabel}</div>
+                            <div className="text-[9.5px] text-zinc-600 truncate max-w-[135px]">{caixaOrBankLabel}</div>
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right leading-tight tabular-nums">
+                            <div className="font-bold text-zinc-900">{fmtNum(baseSalary)}</div>
+                            <div className="text-zinc-700">{fmtNum(compSal)}</div>
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right tabular-nums font-medium text-zinc-800">
+                            {fmtNum(abonosNet)}
+                          </td>
+                          <td className="px-1 py-1 text-center">
+                            <input
+                              type="number"
+                              disabled={isProcessed}
+                              value={inputs.subsidioFerias || ''}
+                              onChange={(e) => updatePayrollInput(emp.id, 'subsidioFerias', Number(e.target.value || 0))}
+                              className="w-12 h-5 bg-zinc-200/70 border border-zinc-300 px-1 text-right text-[10px] focus:bg-white focus:outline-none focus:border-[#003366] disabled:opacity-60"
+                            />
+                          </td>
+                          <td className="px-1 py-1 text-center">
+                            <input
+                              type="number"
+                              disabled={isProcessed}
+                              value={inputs.subsidioNatal || ''}
+                              onChange={(e) => updatePayrollInput(emp.id, 'subsidioNatal', Number(e.target.value || 0))}
+                              className="w-12 h-5 bg-zinc-200/70 border border-zinc-300 px-1 text-right text-[10px] focus:bg-white focus:outline-none focus:border-[#003366] disabled:opacity-60"
+                            />
+                          </td>
+                          <td className="px-1 py-1 text-center">
+                            <input
+                              type="number"
+                              disabled={isProcessed}
+                              value={inputs.alojamento || ''}
+                              onChange={(e) => updatePayrollInput(emp.id, 'alojamento', Number(e.target.value || 0))}
+                              className="w-12 h-5 bg-zinc-200/70 border border-zinc-300 px-1 text-right text-[10px] focus:bg-white focus:outline-none focus:border-[#003366] disabled:opacity-60"
+                            />
+                          </td>
+                          <td className="px-1 py-1 text-center">
+                            <input
+                              type="number"
+                              disabled={isProcessed}
+                              value={inputs.abonoFamilia || ''}
+                              onChange={(e) => updatePayrollInput(emp.id, 'abonoFamilia', Number(e.target.value || 0))}
+                              className="w-14 h-5 bg-zinc-200/70 border border-zinc-300 px-1 text-right text-[10px] focus:bg-white focus:outline-none focus:border-[#003366] disabled:opacity-60"
+                            />
+                          </td>
+                          <td className="px-1 py-1 text-center leading-tight">
+                            {subFoodRate > 0 ? (
+                              <div className="flex flex-col items-center">
+                                <input
+                                  type="number"
+                                  disabled={isProcessed}
+                                  value={inputs.alimentacaoDias ?? 0}
+                                  onChange={(e) => {
+                                    const d = Number(e.target.value || 0);
+                                    updatePayrollInput(emp.id, 'alimentacaoDias', d);
+                                    updatePayrollInput(emp.id, 'subsidioAlimentacao', d * subFoodRate);
+                                  }}
+                                  className="w-9 h-4 bg-zinc-200/70 border border-zinc-300 text-center text-[9.5px] focus:bg-white focus:outline-none"
+                                />
+                                <span className="text-[8px] text-zinc-500">x{fmtNum(subFoodRate)}</span>
+                              </div>
+                            ) : (
+                              <span className="text-[9.5px] text-zinc-500">NA</span>
+                            )}
+                          </td>
+                          <td className="px-1 py-1 text-center leading-tight">
+                            {subTransRate > 0 ? (
+                              <div className="flex flex-col items-center">
+                                <input
+                                  type="number"
+                                  disabled={isProcessed}
+                                  value={inputs.transporteDias ?? 0}
+                                  onChange={(e) => {
+                                    const d = Number(e.target.value || 0);
+                                    updatePayrollInput(emp.id, 'transporteDias', d);
+                                    updatePayrollInput(emp.id, 'subsidioTransporte', d * subTransRate);
+                                  }}
+                                  className="w-9 h-4 bg-zinc-200/70 border border-zinc-300 text-center text-[9.5px] focus:bg-white focus:outline-none"
+                                />
+                                <span className="text-[8px] text-zinc-500">x{fmtNum(subTransRate)}</span>
+                              </div>
+                            ) : (
+                              <span className="text-[9.5px] text-zinc-500">NA</span>
+                            )}
+                          </td>
+                          <td className="px-1 py-1.5 text-right tabular-nums">{fmtNum(outrosSubs)}</td>
+                          <td className="px-1 py-1.5 text-right tabular-nums">{fmtNum(acertosVal)}</td>
+                          <td className="px-1 py-1.5 text-right tabular-nums">{fmtNum(appliedPenalties)}</td>
+                          <td className="px-1 py-1.5 text-center">
+                            <input
+                              type="checkbox"
+                              disabled={isProcessed}
+                              checked={!!inputs.magic}
+                              onChange={(e) => {
+                                const checked = e.target.checked ? 1 : 0;
+                                updatePayrollInput(emp.id, 'magic', checked);
+                                if (checked) {
+                                  if (subFoodRate > 0) {
+                                    const d = attTotals.p || 22;
+                                    updatePayrollInput(emp.id, 'alimentacaoDias', d);
+                                    updatePayrollInput(emp.id, 'subsidioAlimentacao', d * subFoodRate);
+                                  }
+                                  if (subTransRate > 0) {
+                                    const d = attTotals.p || 22;
+                                    updatePayrollInput(emp.id, 'transporteDias', d);
+                                    updatePayrollInput(emp.id, 'subsidioTransporte', d * subTransRate);
                                   }
                                 }
-                              });
-                              setSelectedEmployeesToProcess(nextSelected);
-                            }}
-                          />
-                        </th>
-                        <th className="px-2 py-3 border-r border-white/10 w-44">
-                          <label htmlFor="selectAllEmployees" className="cursor-pointer">FUNCIONÃRIO</label>
-                        </th>
-                        <th className="px-1.5 py-3 border-r border-white/10 text-center w-20">DIAS TRAB. / FOLGA</th>
-                        <th className="px-1.5 py-3 border-r border-white/10 text-center w-24">FALTAS (JUST. / INJUST.)</th>
-                        <th className="px-1.5 py-3 border-r border-white/10 text-center w-24">FÃ‰RIAS / ABONOS</th>
-                        <th className="px-1.5 py-3 border-r border-white/10 text-center w-28">H. EXTRA / H. PERD. / PRÃ‰MIOS</th>
-                        <th className="px-1.5 py-3 border-r border-white/10 text-center w-32">SUBSÃDIOS (TRANSP. / ALIM. / NATAL)</th>
-                        <th className="px-1.5 py-3 border-r border-white/10 text-center w-32">ADIANT. / ACERTO / ALOJ.</th>
-                        <th className="px-2 py-3 border-r border-white/10 text-center w-32">VALOR PROCESSADO</th>
-                        <th className="px-2 py-3 text-center w-20">OPÃ‡Ã•ES</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-100">
-                      <tr className="bg-zinc-50/80 text-[8.5px] font-black text-zinc-500 uppercase border-b border-zinc-200">
-                        <td className="px-2 py-1.5 text-center"></td>
-                        <td className="px-2 py-1.5" colSpan={9}>Empresa: Grupo TecnoSys • Caixa: {selectedPaymentCaixa ? selectedPaymentCaixa.replace('_', ' ').toUpperCase() : 'NÃƒO SELECIONADO'}</td>
-                      </tr>
-                      {payrollFiltered.map(emp => {
-                      const baseInputs = payrollInputs[`${emp.id}_${selectedMonth}`] || { 
-                        premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0,
-                        faltasJustificadas: 0, faltasInjustificadas: 0, ferias: 0, horasExtras: 0, horasPerdidas: 0,
-                        subsidioTransporte: 0, subsidioAlimentacao: 0, diasTrabalho: 22, diasFolga: 8
-                      };
-                      const attTotals = calculateAttendanceTotals(emp.id);
-                      const inputs = {
-                        ...baseInputs,
-                        horasExtras: attTotals.he,
-                        horasPerdidas: attTotals.hp,
-                        faltasJustificadas: attTotals.fj,
-                        faltasInjustificadas: attTotals.fi,
-                        ferias: attTotals.fe
-                      };
-                      
-                      const monthMap: Record<string, string> = { 'Janeiro': '01', 'Fevereiro': '02', 'MarÃ§o': '03', 'Abril': '04', 'Maio': '05', 'Junho': '06', 'Julho': '07', 'Agosto': '08', 'Setembro': '09', 'Outubro': '10', 'Novembro': '11', 'Dezembro': '12' };
-                      const selMonthParts = selectedMonth.split(' / ');
-                      const penaltyMonthStr = (selMonthParts.length === 2 && monthMap[selMonthParts[0]]) ? `${monthMap[selMonthParts[0]]}/${selMonthParts[1]}` : selectedMonth;
-                      
-                      const appliedPenalties = penalties.filter(p => p.employee_id === emp.id && p.month === penaltyMonthStr).reduce((acc, p) => acc + Number(p.amount || 0), 0);
-
-                      const inss_worker = emp.subject_to_inss !== false ? emp.salary * 0.03 : 0;
-                      const base_taxable = emp.subject_to_irt !== false ? (emp.salary - inss_worker) : 0;
-                      const irt = emp.subject_to_irt !== false ? calculateIRT(base_taxable) : 0;
-                      
-                      const dailyRate = emp.salary / 22;
-                      const hourlyRate = emp.salary / 173.33;
-                      const overtimeRate = hourlyRate * 1.5;
-                      const absenceDeduction = inputs.faltasInjustificadas * dailyRate;
-                      const lostHoursDeduction = inputs.horasPerdidas * hourlyRate;
-                      const overtimePay = inputs.horasExtras * overtimeRate;
-                      
-                      const totalGross = emp.salary + inputs.premios + inputs.gratificacoes + inputs.abonos + 
-                                       inputs.subsidioNatal + inputs.alojamento + inputs.outrosSubsidios + 
-                                       inputs.subsidioTransporte + inputs.subsidioAlimentacao + overtimePay + inputs.acertos;
-                      
-                      const totalNet = totalGross - inss_worker - irt - absenceDeduction - lostHoursDeduction - (inputs.adiantamentos || 0) - appliedPenalties;
-
-                      const isProcessed = !!processedAttendance[`${emp.id}_${selectedMonth}`];
-                      const isPaid = processedReceipts.find(r => (r?.employee?.id === emp.id || r?.employee_id === emp.id || r?.id === emp.id) && r?.period === selectedMonth)?.status === 'paid';
-
-                      const receipt = {
-                        id: emp.id,
-                        employee: emp,
-                        inputs,
-                        calculations: {
-                          inss_worker,
-                          irt,
-                          absenceDeduction,
-                          lostHoursDeduction,
-                          overtimePay,
-                          totalGross,
-                          totalNet,
-                          dailyRate,
-                          hourlyRate,
-                          overtimeRate
-                        },
-                        period: selectedMonth,
-                        status: 'processed',
-                        paymentDate: new Date().toLocaleDateString('pt-AO')
-                      };
-                      
-                      return (
-                        <tr key={emp.id} className="hover:bg-zinc-50 transition-colors group border-b border-zinc-100">
-                          <td className="px-2 py-3 border-r border-zinc-200 text-center">
-                            <input 
-                              type="checkbox" 
-                              className="rounded-none accent-[#003366] w-3.5 h-3.5 cursor-pointer" 
-                              checked={isProcessed || !!selectedEmployeesToProcess[emp.id]}
-                              disabled={isProcessed}
+                              }}
+                              className="w-3 h-3 accent-zinc-600 cursor-pointer"
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5 text-center leading-tight">
+                            {!isAttendanceDone ? (
+                              <button
+                                onClick={() => {
+                                  setSelectedEmployeeId(emp.id);
+                                  setActiveTab('attendance_map');
+                                }}
+                                className="text-red-600 hover:underline font-semibold text-[10.5px] cursor-pointer"
+                                title="Clique para preencher e processar assiduidade"
+                              >
+                                Incompleto
+                              </button>
+                            ) : isProcessed ? (
+                              <div className="flex flex-col items-center">
+                                <span className="font-bold text-zinc-900 tabular-nums text-[10.5px]">{fmtNum(rowDisplayNet)}</span>
+                                <button
+                                  onClick={() => setSelectedReceipt(existingProcessed || receipt)}
+                                  className="text-amber-600 hover:underline font-semibold text-[10px] cursor-pointer"
+                                >
+                                  Consultar
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-center">
+                                <span className="font-semibold text-zinc-800 tabular-nums text-[10.5px]">{fmtNum(rowDisplayNet)}</span>
+                                <button
+                                  onClick={() => setDraftReceipt({ ...receipt, roundTarget: String(Math.round(rowDisplayNet)) })}
+                                  className="text-amber-700 hover:text-[#003366] hover:underline font-semibold text-[10px] cursor-pointer"
+                                >
+                                  (Prev) Recibo
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-1 py-1.5 text-center text-[10px] text-zinc-700">{faltasHorasLabel}</td>
+                          <td className="px-1 py-1.5 text-center">
+                            <input
+                              type="checkbox"
+                              checked={!!selectedEmployeesToProcess[emp.id]}
                               onChange={(e) => {
                                 setSelectedEmployeesToProcess(prev => ({
                                   ...prev,
                                   [emp.id]: e.target.checked
                                 }));
                               }}
+                              className="w-3.5 h-3.5 accent-red-600 cursor-pointer"
                             />
-                          </td>
-                          <td className="px-2 py-3 border-r border-zinc-200">
-                            <div className="flex items-center gap-2">
-                              <div className="w-8 h-8 bg-zinc-100 rounded-none overflow-hidden border border-zinc-200 flex items-center justify-center shrink-0">
-                                {emp.image_url ? <img src={emp.image_url} className="w-full h-full object-cover" /> : <UserIcon size={14} className="text-zinc-300" />}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <div className="font-black text-[#003366] uppercase text-[11px] truncate">{emp.name}</div>
-                                  {isProcessed && (
-                                    <span className={`px-1.5 py-0.2 text-[7.5px] font-black uppercase tracking-wider border ${
-                                      isPaid
-                                        ? 'bg-blue-100 text-blue-600 border-blue-200'
-                                        : 'bg-emerald-100 text-emerald-600 border-emerald-200'
-                                    }`}>
-                                    {isPaid ? 'PAGO' : 'Proc.'}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-[8.5px] text-zinc-400 uppercase truncate">NÂº {String(emp.id).padStart(3, '0')} • {emp.role}</div>
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* 1. DIAS TRABALHO / FOLGA STACKED */}
-                          <td className="p-1 border-r border-zinc-200">
-                            <div className="flex flex-col gap-1">
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-zinc-600 uppercase">
-                                <span>Trab:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.diasTrabalho ?? 22}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'diasTrabalho', Number(e.target.value))}
-                                  className="w-9 border border-zinc-200 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-[#003366] disabled:bg-zinc-100 disabled:text-zinc-500" 
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-zinc-400 uppercase">
-                                <span>Folga:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.diasFolga ?? 8}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'diasFolga', Number(e.target.value))}
-                                  className="w-9 border border-zinc-200 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-[#003366] disabled:bg-zinc-100 disabled:text-zinc-500" 
-                                />
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* 2. FALTAS (JUSTIFICADAS / INJUSTIFICADAS STACKED) */}
-                          <td className="p-1 border-r border-zinc-200">
-                            <div className="flex flex-col gap-1">
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-purple-700 uppercase">
-                                <span>Just.:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.faltasJustificadas ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'faltasJustificadas', Number(e.target.value))}
-                                  className="w-9 border border-purple-200 text-purple-800 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-purple-600 disabled:bg-zinc-100" 
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-red-700 uppercase">
-                                <span>Injust:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.faltasInjustificadas ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'faltasInjustificadas', Number(e.target.value))}
-                                  className="w-9 border border-red-200 text-red-800 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-red-600 disabled:bg-zinc-100" 
-                                />
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* 3. FÃ‰RIAS / ABONOS STACKED */}
-                          <td className="p-1 border-r border-zinc-200">
-                            <div className="flex flex-col gap-1">
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-amber-700 uppercase">
-                                <span>Férias:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.ferias ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'ferias', Number(e.target.value))}
-                                  className="w-9 border border-amber-200 text-amber-800 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-amber-600 disabled:bg-zinc-100" 
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-blue-700 uppercase">
-                                <span>Abono:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.abonos ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'abonos', Number(e.target.value))}
-                                  className="w-12 border border-zinc-200 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-[#003366] disabled:bg-zinc-100" 
-                                />
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* 4. HORAS EXTRA, HORAS PERDIDAS, PREMIOS STACKED */}
-                          <td className="p-1 border-r border-zinc-200">
-                            <div className="flex flex-col gap-1">
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-blue-800 uppercase">
-                                <span>H.Ext:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.horasExtras ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'horasExtras', Number(e.target.value))}
-                                  className="w-12 border border-blue-200 text-blue-800 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-blue-600 disabled:bg-zinc-100" 
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-red-800 uppercase">
-                                <span>H.Perd:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.horasPerdidas ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'horasPerdidas', Number(e.target.value))}
-                                  className="w-12 border border-red-200 text-red-800 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-red-600 disabled:bg-zinc-100" 
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-emerald-700 uppercase">
-                                <span>Prémio:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.premios ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'premios', Number(e.target.value))}
-                                  className="w-12 border border-zinc-200 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-[#003366] disabled:bg-zinc-100" 
-                                />
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* 5. SUBSÃDIOS (TRANSPORTE / ALIMENTAÃ‡ÃƒO / NATAL / OUTROS STACKED) */}
-                          <td className="p-1 border-r border-zinc-200">
-                            <div className="flex flex-col gap-1">
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-zinc-600 uppercase">
-                                <span>Transp:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.subsidioTransporte ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'subsidioTransporte', Number(e.target.value))}
-                                  className="w-14 border border-zinc-200 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-[#003366] disabled:bg-zinc-100" 
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-zinc-600 uppercase">
-                                <span>Alim.:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.subsidioAlimentacao ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'subsidioAlimentacao', Number(e.target.value))}
-                                  className="w-14 border border-zinc-200 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-[#003366] disabled:bg-zinc-100" 
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-zinc-500 uppercase">
-                                <span>Natal:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.subsidioNatal ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'subsidioNatal', Number(e.target.value))}
-                                  className="w-14 border border-zinc-200 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-[#003366] disabled:bg-zinc-100" 
-                                />
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* 6. ADIANTAMENTO / ACERTO / ALOJAMENTO STACKED */}
-                          <td className="p-1 border-r border-zinc-200">
-                            <div className="flex flex-col gap-1">
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-amber-800 uppercase">
-                                <span>Adiant:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.adiantamentos ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'adiantamentos', Number(e.target.value))}
-                                  className="w-14 border border-zinc-200 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-[#003366] disabled:bg-zinc-100" 
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-blue-700 uppercase">
-                                <span>Acerto:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.acertos ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'acertos', Number(e.target.value))}
-                                  className="w-14 border border-zinc-200 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-[#003366] disabled:bg-zinc-100" 
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-[7.5px] font-black text-zinc-600 uppercase">
-                                <span>Aloj.:</span>
-                                <input 
-                                  type="number" 
-                                  value={inputs.alojamento ?? 0}
-                                  disabled={isProcessed}
-                                  onChange={(e) => updatePayrollInput(emp.id, 'alojamento', Number(e.target.value))}
-                                  className="w-14 border border-zinc-200 px-0.5 py-0.5 text-center text-[10px] font-bold focus:outline-none focus:border-[#003366] disabled:bg-zinc-100" 
-                                />
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* VALOR PROCESSADO */}
-                          <td className="px-2 py-3 border-r border-zinc-200 text-right bg-white group-hover:bg-zinc-50 font-mono text-xs">
-                            <div className="flex flex-col items-end">
-                              <div className="font-black text-[#16A34A] font-mono text-[11px]">
-                                {isProcessed ? formatCurrency(totalNet) : formatCurrency(totalNet) + ' (Prev)'}
-                              </div>
-                              {isProcessed ? (
-                                <span className={`inline-flex items-center gap-1 text-[7.5px] font-black px-1.5 py-0.2 mt-1 uppercase tracking-widest border ${
-                                  isPaid
-                                    ? 'bg-blue-100 text-blue-800 border-blue-200'
-                                    : 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                }`}>
-                                  â— {isPaid ? 'PAGO' : 'PROCESSADO'}
-                                </span>
-                              ) : (
-                                <button 
-                                  onClick={() => setDraftReceipt(receipt)}
-                                  className="flex items-center gap-1 text-[7.5px] text-[#003366] hover:text-[#F27D26] mt-1 uppercase font-black cursor-pointer"
-                                >
-                                  <Eye size={10} /> Recibo
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4 text-center">
-                            <div className="flex items-center justify-center gap-2">
-                              {isProcessed ? (
-                                <button 
-                                  onClick={() => {
-                                    setProcessedAttendance(prev => {
-                                      const next = {...prev};
-                                      delete next[`${emp.id}_${selectedMonth}`];
-                                      return next;
-                                    });
-                                    setProcessedReceipts(prev => prev.filter(r => !(Number(r?.employee?.id ?? r?.employee_id ?? r?.id) === Number(emp.id) && r.period === selectedMonth)));
-                                  }}
-                                  className="bg-amber-600 text-white px-3 py-1.5 text-[9px] font-black uppercase tracking-widest hover:bg-amber-700 flex items-center gap-1"
-                                >
-                                  <RotateCcw size={10} /> Desprocessar
-                                </button>
-                              ) : (
-                                <button 
-                                  onClick={() => {
-                                    setSelectedEmployeesToProcess(prev => ({ ...prev, [emp.id]: true }));
-                                    setProcessedAttendance(prev => ({...prev, [`${emp.id}_${selectedMonth}`]: true}));
-                                    setProcessedReceipts(prev => [...prev.filter(r => !(Number(r?.employee?.id ?? r?.employee_id ?? r?.id) === Number(emp.id) && r.period === selectedMonth)), receipt]);
-                                  }}
-                                  className="bg-emerald-600 text-white px-3 py-1.5 text-[9px] font-black uppercase tracking-widest hover:bg-emerald-700"
-                                >
-                                  Processar
-                                </button>
-                              )}
-                            </div>
                           </td>
                         </tr>
                       );
                     })}
+                    {rowContexts.length === 0 && (
+                      <tr>
+                        <td colSpan={20} className="px-4 py-8 text-center text-zinc-500 text-xs">
+                          Nenhum colaborador encontrado para os filtros selecionados.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
-                  <tfoot>
-                    <tr className="bg-zinc-50 font-black text-[#003366] text-[8.5px] uppercase tracking-wider border-t border-zinc-200">
-                      <td className="px-2 py-3 text-center"></td>
-                      <td className="px-2 py-3">TOTAL GERAL ({payrollFiltered.length})</td>
-                      <td className="px-1 py-3 text-center">
-                        <div className="text-zinc-700">T: {(payrollFiltered || []).reduce((sum, emp) => sum + (payrollInputs[`${emp.id}_${selectedMonth}`]?.diasTrabalho || 22), 0)}</div>
-                        <div className="text-zinc-400">F: {(payrollFiltered || []).reduce((sum, emp) => sum + (payrollInputs[`${emp.id}_${selectedMonth}`]?.diasFolga || 8), 0)}</div>
-                      </td>
-                      <td className="px-1 py-3 text-center">
-                        <div className="text-purple-700">J: {(payrollFiltered || []).reduce((sum, emp) => sum + (payrollInputs[`${emp.id}_${selectedMonth}`]?.faltasJustificadas || 0), 0)}</div>
-                        <div className="text-red-700">I: {(payrollFiltered || []).reduce((sum, emp) => sum + (payrollInputs[`${emp.id}_${selectedMonth}`]?.faltasInjustificadas || 0), 0)}</div>
-                      </td>
-                      <td className="px-1 py-3 text-center">
-                        <div className="text-amber-700">F: {(payrollFiltered || []).reduce((sum, emp) => sum + (payrollInputs[`${emp.id}_${selectedMonth}`]?.ferias || 0), 0)}</div>
-                        <div className="text-blue-700">A: {formatCurrency((payrollFiltered || []).reduce((sum, emp) => sum + (payrollInputs[`${emp.id}_${selectedMonth}`]?.abonos || 0), 0))}</div>
-                      </td>
-                      <td className="px-1 py-3 text-center">
-                        <div className="text-blue-800">HE: {(payrollFiltered || []).reduce((sum, emp) => sum + (payrollInputs[`${emp.id}_${selectedMonth}`]?.horasExtras || 0), 0)}</div>
-                        <div className="text-emerald-700">P: {formatCurrency((payrollFiltered || []).reduce((sum, emp) => sum + (payrollInputs[`${emp.id}_${selectedMonth}`]?.premios || 0), 0))}</div>
-                      </td>
-                      <td className="px-1 py-3 text-center">
-                        <div className="text-zinc-700">{formatCurrency((payrollFiltered || []).reduce((sum, emp) => sum + (payrollInputs[`${emp.id}_${selectedMonth}`]?.subsidioTransporte || 0) + (payrollInputs[`${emp.id}_${selectedMonth}`]?.subsidioAlimentacao || 0), 0))}</div>
-                      </td>
-                      <td className="px-1 py-3 text-center">
-                        <div className="text-amber-800">{formatCurrency((payrollFiltered || []).reduce((sum, emp) => sum + (payrollInputs[`${emp.id}_${selectedMonth}`]?.adiantamentos || 0) + (payrollInputs[`${emp.id}_${selectedMonth}`]?.acertos || 0), 0))}</div>
-                      </td>
-                      <td className="px-2 py-3 text-right text-[#F27D26] font-mono text-[11px] font-black">
-                        {formatCurrency((payrollFiltered || []).reduce((sum, emp) => {
-                          const inputs = payrollInputs[`${emp.id}_${selectedMonth}`] || { 
-                            premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0,
-                            faltasJustificadas: 0, faltasInjustificadas: 0, ferias: 0, horasExtras: 0, horasPerdidas: 0,
-                            subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0, diasTrabalho: 22, diasFolga: 8
-                          };
-                          const inss_worker = emp.subject_to_inss !== false ? emp.salary * 0.03 : 0;
-                          const base_taxable = emp.subject_to_irt !== false ? (emp.salary - inss_worker) : 0;
-                          const irt = emp.subject_to_irt !== false ? calculateIRT(base_taxable) : 0;
-                          
-                          const dailyRate = emp.salary / 22;
-                          const hourlyRate = emp.salary / 173.33;
-                          const overtimeRate = hourlyRate * 1.5;
-                          const absenceDeduction = inputs.faltasInjustificadas * dailyRate;
-                          const lostHoursDeduction = inputs.horasPerdidas * hourlyRate;
-                          const overtimePay = inputs.horasExtras * overtimeRate;
-                          
-                          const totalGross = emp.salary + inputs.premios + inputs.gratificacoes + inputs.abonos + 
-                                           inputs.subsidioNatal + inputs.alojamento + inputs.outrosSubsidios + 
-                                           inputs.subsidioTransporte + inputs.subsidioAlimentacao + overtimePay + inputs.acertos;
-                          
-                          const monthMap: Record<string, string> = { 'Janeiro': '01', 'Fevereiro': '02', 'MarÃ§o': '03', 'Abril': '04', 'Maio': '05', 'Junho': '06', 'Julho': '07', 'Agosto': '08', 'Setembro': '09', 'Outubro': '10', 'Novembro': '11', 'Dezembro': '12' };
-                          const selMonthParts = selectedMonth.split(' / ');
-                          const penaltyMonthStr = (selMonthParts.length === 2 && monthMap[selMonthParts[0]]) ? `${monthMap[selMonthParts[0]]}/${selMonthParts[1]}` : selectedMonth;
-                          const appliedPenalties = penalties.filter(p => p.employee_id === emp.id && p.month === penaltyMonthStr).reduce((acc, p) => acc + Number(p.amount || 0), 0);
-                          
-                          const totalNet = totalGross - inss_worker - irt - absenceDeduction - lostHoursDeduction - inputs.adiantamentos - appliedPenalties;
-                          return sum + totalNet;
-                        }, 0))}
-                      </td>
-                      <td className="px-2 py-3"></td>
-                    </tr>
-                  </tfoot>
                 </table>
               </div>
-            </div>
 
-            <div className="flex flex-col gap-4 mt-6">
-              <div className="text-sm font-bold text-zinc-700">FuncionÃ¡rios na Lista: {payrollFiltered.length}</div>
-              <div className="flex justify-between items-center border-t border-zinc-200 pt-4">
-                <div className="text-sm font-black text-[#003366] uppercase tracking-widest">
-                  Total Processado na Lista: <span className="text-lg">{formatCurrency((payrollFiltered || []).reduce((sum, emp) => {
-                    const inputs = payrollInputs[`${emp.id}_${selectedMonth}`] || { 
-                      premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0,
-                      faltasJustificadas: 0, faltasInjustificadas: 0, ferias: 0, horasExtras: 0, horasPerdidas: 0,
-                      subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0, diasTrabalho: 22, diasFolga: 8
-                    };
-                    const inss_worker = emp.subject_to_inss !== false ? emp.salary * 0.03 : 0;
-                    const base_taxable = emp.subject_to_irt !== false ? (emp.salary - inss_worker) : 0;
-                    const irt = emp.subject_to_irt !== false ? calculateIRT(base_taxable) : 0;
-                    
-                    const dailyRate = emp.salary / 22;
-                    const hourlyRate = emp.salary / 173.33;
-                    const overtimeRate = hourlyRate * 1.5;
-                    const absenceDeduction = inputs.faltasInjustificadas * dailyRate;
-                    const lostHoursDeduction = inputs.horasPerdidas * hourlyRate;
-                    const overtimePay = inputs.horasExtras * overtimeRate;
-                    
-                    const totalGross = emp.salary + inputs.premios + inputs.gratificacoes + inputs.abonos + 
-                                     inputs.subsidioNatal + inputs.alojamento + inputs.outrosSubsidios + 
-                                     inputs.subsidioTransporte + inputs.subsidioAlimentacao + overtimePay + inputs.acertos;
-                    
-                    const monthMap: Record<string, string> = { 'Janeiro': '01', 'Fevereiro': '02', 'MarÃ§o': '03', 'Abril': '04', 'Maio': '05', 'Junho': '06', 'Julho': '07', 'Agosto': '08', 'Setembro': '09', 'Outubro': '10', 'Novembro': '11', 'Dezembro': '12' };
-                    const selMonthParts = selectedMonth.split(' / ');
-                    const penaltyMonthStr = (selMonthParts.length === 2 && monthMap[selMonthParts[0]]) ? `${monthMap[selMonthParts[0]]}/${selMonthParts[1]}` : selectedMonth;
-                    const appliedPenalties = penalties.filter(p => p.employee_id === emp.id && p.month === penaltyMonthStr).reduce((acc, p) => acc + Number(p.amount || 0), 0);
-                    
-                    const totalNet = totalGross - inss_worker - irt - absenceDeduction - lostHoursDeduction - inputs.adiantamentos - appliedPenalties;
-                    return sum + totalNet;
-                  }, 0)).replace('â‚¬', '')} Kz</span>
+              <div className="px-4 py-2 bg-zinc-50 border-t border-zinc-200 flex justify-between items-center text-[11px]">
+                <div className="text-zinc-600 font-semibold">
+                  Colaboradores: <span className="text-zinc-900 font-bold">{rowContexts.length}</span> • Total Líquido Lista:{' '}
+                  <span className="text-[#003366] font-bold tabular-nums">{fmtNum(totalNetList)} AKZ</span>
                 </div>
+                <div className="text-[10.5px] font-semibold text-zinc-700">Fim de Listagem</div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {activeTab === 'professions' && (
           <div className="space-y-8">
@@ -12512,430 +12392,7 @@ const HRModule = ({
           </div>
         )}
       </div>
-      {draftReceipt && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white w-full max-w-[800px] shadow-2xl relative">
-            <div className="sticky top-0 bg-zinc-100 p-4 border-b border-zinc-200 flex justify-between items-center z-10">
-              <h3 className="text-sm font-black uppercase tracking-widest text-[#003366]">Recibo de Salário - Rascunho</h3>
-              <div className="flex gap-2">
-                <button 
-                  onClick={() => setDraftReceipt(null)}
-                  className="px-4 py-2 text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:bg-zinc-200 transition-all"
-                >
-                  Cancelar
-                </button>
-                <button 
-                  onClick={async () => {
-                    try {
-                      if (user?.empresa_id && draftReceipt) {
-                        await payrollService.savePayroll(user.empresa_id, String(draftReceipt.employee.id), draftReceipt.period, draftReceipt);
-                      }
-                      setProcessedReceipts(prev => [...prev, draftReceipt]);
-                      const attendanceKey = `${draftReceipt.employee.id}_${draftReceipt.period}`;
-                      setProcessedAttendance(prev => ({...prev, [attendanceKey]: true}));
-                      setDraftReceipt(null);
-                      setActiveTab('salary_receipts');
-                      alert('Recibo criado e gravado com sucesso!');
-                    } catch (err) {
-                      console.error('Erro ao gravar recibo:', err);
-                      alert('Erro ao gravar recibo.');
-                    }
-                  }}
-                  className="px-6 py-2 text-[10px] font-black uppercase tracking-widest bg-[#16A34A] text-white hover:bg-[#15803d] transition-all shadow-lg"
-                >
-                  Finalizar e Registar
-                </button>
-              </div>
-            </div>
-
-            <div className="p-8 bg-white min-h-[1123px] font-sans text-zinc-800">
-              {/* Header */}
-              <div className="flex justify-between items-start mb-8 border-b-2 border-[#003366] pb-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 bg-[#003366] flex items-center justify-center text-white font-black text-2xl">
-                    {(companyData?.name || companyData?.nome_empresa || companyName || "Grupo TecnoSys").substring(0, 2).toUpperCase()}
-                  </div>
-                  <div>
-                    <h1 className="text-xl font-black text-[#003366] uppercase tracking-tighter">{companyData?.name || companyData?.nome_empresa || companyName || "Grupo TecnoSys"}</h1>
-                    <p className="text-[10px] text-zinc-500 uppercase font-bold">{companyData?.activity || companyData?.regime || "Soluções Tecnológicas Integradas"}</p>
-                    <p className="text-[9px] text-zinc-400 mt-1">{companyData?.address || companyData?.localizacao || "Luanda, Angola"} • NIF: {companyData?.nif || "5417283940"}</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="bg-[#003366] text-white px-4 py-1 text-[10px] font-black uppercase tracking-widest mb-2">
-                    Recibo de Salário
-                  </div>
-                  <p className="text-[10px] font-bold text-zinc-500 uppercase">PerÃ­odo: {draftReceipt.period}</p>
-                  <p className="text-[10px] font-bold text-zinc-500 uppercase">Data: {draftReceipt.paymentDate}</p>
-                </div>
-              </div>
-
-              {/* Employee Info */}
-              <div className="grid grid-cols-2 gap-8 mb-8 bg-zinc-50 p-6 border border-zinc-200">
-                <div className="space-y-2">
-                  <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest">FuncionÃ¡rio</label>
-                  <p className="text-sm font-black text-[#003366] uppercase">{draftReceipt.employee.name}</p>
-                  <p className="text-[10px] font-bold text-zinc-500 uppercase">{draftReceipt.employee.role}</p>
-                  <p className="text-[10px] text-zinc-400 uppercase">NIF: {draftReceipt.employee.nif || '---'}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest">NÂº Empregado</label>
-                    <p className="text-xs font-bold text-zinc-700">{String(draftReceipt.employee.id).padStart(4, '0')}</p>
-                  </div>
-                  <div>
-                    <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest">Data Admissão</label>
-                    <p className="text-xs font-bold text-zinc-700">{draftReceipt.employee.hired_at || '---'}</p>
-                  </div>
-                  <div>
-                    <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest">IBAN</label>
-                    <p className="text-[10px] font-bold text-zinc-700">{draftReceipt.employee.iban || '---'}</p>
-                  </div>
-                  <div>
-                    <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest">Seg. Social</label>
-                    <p className="text-xs font-bold text-zinc-700">{draftReceipt.employee.inss_number || '---'}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Attendance Summary Section */}
-              <div className="mb-8 bg-blue-50/30 p-4 border border-blue-100 grid grid-cols-5 gap-4 text-center">
-                 <div>
-                    <label className="block text-[8px] font-black text-[#003366] uppercase tracking-widest mb-1">Dias Trabalhados</label>
-                    <span className="text-xs font-black text-[#003366]">{draftReceipt.inputs.diasTrabalho || 0}</span>
-                 </div>
-                 <div>
-                    <label className="block text-[8px] font-black text-[#003366] uppercase tracking-widest mb-1">Dias Folga</label>
-                    <span className="text-xs font-black text-[#003366]">{draftReceipt.inputs.diasFolga || 0}</span>
-                 </div>
-                 <div>
-                    <label className="block text-[8px] font-black font-semibold text-emerald-600 uppercase tracking-widest mb-1">Faltas Just.</label>
-                    <span className="text-xs font-black text-emerald-600">{draftReceipt.inputs.faltasJustificadas || 0}</span>
-                 </div>
-                 <div>
-                    <label className="block text-[8px] font-black text-red-600 uppercase tracking-widest mb-1">Faltas Injust.</label>
-                    <span className="text-xs font-black text-red-600">{draftReceipt.inputs.faltasInjustificadas || 0}</span>
-                 </div>
-                 <div>
-                    <label className="block text-[8px] font-black text-purple-600 uppercase tracking-widest mb-1">Horas Extras</label>
-                    <span className="text-xs font-black text-purple-600">{draftReceipt.inputs.horasExtras || 0}h</span>
-                 </div>
-              </div>
-
-              {/* Earnings & Deductions Table */}
-              <div className="border border-zinc-200 mb-8">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#003366] text-white text-[10px] uppercase font-black tracking-widest">
-                      <th className="px-4 py-3 border-r border-white/10">Descrição</th>
-                      <th className="px-4 py-3 border-r border-white/10 text-center w-24">Qtd/Base</th>
-                      <th className="px-4 py-3 border-r border-white/10 text-right w-32">Vencimentos</th>
-                      <th className="px-4 py-3 text-right w-32">Descontos</th>
-                    </tr>
-                  </thead>
-                  <tbody className="text-[11px] font-bold text-zinc-700 divide-y divide-zinc-100">
-                    {/* Salary Base */}
-                    <tr>
-                      <td className="px-4 py-3 uppercase">Salário Base</td>
-                      <td className="px-4 py-3 text-center">30 Dias</td>
-                      <td className="px-4 py-3 text-right font-mono">{formatCurrency(draftReceipt.employee.salary)}</td>
-                      <td className="px-4 py-3 text-right font-mono">---</td>
-                    </tr>
-
-                    {/* Subsidies - Editable */}
-                    {[
-                      { label: 'SubsÃ­dio de Alimentação', field: 'subsidioAlimentacao' },
-                      { label: 'SubsÃ­dio de Transporte', field: 'subsidioTransporte' },
-                      { label: 'SubsÃ­dio de Alojamento', field: 'alojamento' },
-                      { label: 'PrÃªmios', field: 'premios' },
-                      { label: 'Gratificações', field: 'gratificacoes' },
-                      { label: 'Abonos', field: 'abonos' },
-                      { label: 'Acertos Salariais', field: 'acertos' },
-                      { label: 'SubsÃ­dio de Natal', field: 'subsidioNatal' },
-                      { label: 'Outros SubsÃ­dios', field: 'outrosSubsidios' },
-                    ].map(item => (
-                      <tr key={item.field}>
-                        <td className="px-4 py-3 uppercase">{item.label}</td>
-                        <td className="px-4 py-3 text-center">---</td>
-                        <td className="px-4 py-3 text-right">
-                          <input 
-                            type="number"
-                            value={draftReceipt.inputs[item.field] || 0}
-                            onChange={(e) => {
-                              const newVal = Number(e.target.value);
-                              const updatedInputs = { ...draftReceipt.inputs, [item.field]: newVal };
-                              
-                              // Recalculate
-                              const inss_worker = draftReceipt.employee.subject_to_inss !== false ? draftReceipt.employee.salary * 0.03 : 0;
-                              const base_taxable = draftReceipt.employee.subject_to_irt !== false ? (draftReceipt.employee.salary - inss_worker) : 0;
-                              const irt = draftReceipt.employee.subject_to_irt !== false ? calculateIRT(base_taxable) : 0;
-                              
-                              const dailyRate = draftReceipt.employee.salary / 22;
-                              const hourlyRate = draftReceipt.employee.salary / 173.33;
-                              const overtimeRate = hourlyRate * 1.5;
-                              const absenceDeduction = updatedInputs.faltasInjustificadas * dailyRate;
-                              const lostHoursDeduction = updatedInputs.horasPerdidas * hourlyRate;
-                              const overtimePay = updatedInputs.horasExtras * overtimeRate;
-                              
-                              const totalGross = draftReceipt.employee.salary + updatedInputs.premios + updatedInputs.gratificacoes + updatedInputs.abonos + 
-                                               updatedInputs.subsidioNatal + updatedInputs.alojamento + updatedInputs.outrosSubsidios + 
-                                               updatedInputs.subsidioTransporte + updatedInputs.subsidioAlimentacao + overtimePay + updatedInputs.acertos;
-                              
-                              const totalNet = totalGross - inss_worker - irt - absenceDeduction - lostHoursDeduction - updatedInputs.adiantamentos;
-
-                              setDraftReceipt({
-                                ...draftReceipt,
-                                inputs: updatedInputs,
-                                calculations: {
-                                  ...draftReceipt.calculations,
-                                  totalGross,
-                                  totalNet,
-                                  inss_worker,
-                                  irt,
-                                  absenceDeduction,
-                                  lostHoursDeduction,
-                                  overtimePay
-                                }
-                              });
-                            }}
-                            className="w-full bg-zinc-50 border-b border-zinc-200 text-right font-mono focus:outline-none focus:border-[#003366] p-1"
-                          />
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono">---</td>
-                      </tr>
-                    ))}
-
-                    {/* Overtime */}
-                    <tr>
-                      <td className="px-4 py-3 uppercase">Horas Extras (50%)</td>
-                      <td className="px-4 py-3 text-center">
-                        <input 
-                          type="number"
-                          value={draftReceipt.inputs.horasExtras || 0}
-                          onChange={(e) => {
-                            const newVal = Number(e.target.value);
-                            const updatedInputs = { ...draftReceipt.inputs, horasExtras: newVal };
-                            // Recalculate...
-                            const hourlyRate = draftReceipt.employee.salary / 173.33;
-                            const overtimeRate = hourlyRate * 1.5;
-                            const overtimePay = newVal * overtimeRate;
-                            
-                            const inss_worker = draftReceipt.employee.subject_to_inss !== false ? draftReceipt.employee.salary * 0.03 : 0;
-                            const base_taxable = draftReceipt.employee.subject_to_irt !== false ? (draftReceipt.employee.salary - inss_worker) : 0;
-                            const irt = draftReceipt.employee.subject_to_irt !== false ? calculateIRT(base_taxable) : 0;
-                            const dailyRate = draftReceipt.employee.salary / 22;
-                            const absenceDeduction = updatedInputs.faltasInjustificadas * dailyRate;
-                            const lostHoursDeduction = updatedInputs.horasPerdidas * hourlyRate;
-
-                            const totalGross = draftReceipt.employee.salary + updatedInputs.premios + updatedInputs.gratificacoes + updatedInputs.abonos + 
-                                             updatedInputs.subsidioNatal + updatedInputs.alojamento + updatedInputs.outrosSubsidios + 
-                                             updatedInputs.subsidioTransporte + updatedInputs.subsidioAlimentacao + overtimePay + updatedInputs.acertos;
-                            
-                            const totalNet = totalGross - inss_worker - irt - absenceDeduction - lostHoursDeduction - updatedInputs.adiantamentos;
-
-                            setDraftReceipt({
-                              ...draftReceipt,
-                              inputs: updatedInputs,
-                              calculations: {
-                                ...draftReceipt.calculations,
-                                overtimePay,
-                                totalGross,
-                                totalNet,
-                                inss_worker,
-                                irt,
-                                absenceDeduction,
-                                lostHoursDeduction
-                              }
-                            });
-                          }}
-                          className="w-12 bg-zinc-50 border-b border-zinc-200 text-center focus:outline-none focus:border-[#003366] p-1"
-                        />
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono">{formatCurrency(draftReceipt.calculations.overtimePay)}</td>
-                      <td className="px-4 py-3 text-right font-mono">---</td>
-                    </tr>
-
-                    {/* Deductions */}
-                    <tr>
-                      <td className="px-4 py-3 uppercase">Segurança Social (3%)</td>
-                      <td className="px-4 py-3 text-center">3%</td>
-                      <td className="px-4 py-3 text-right font-mono">---</td>
-                      <td className="px-4 py-3 text-right font-mono text-red-600">{formatCurrency(draftReceipt.calculations.inss_worker)}</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-3 uppercase">IRT (Imposto de Rendimento)</td>
-                      <td className="px-4 py-3 text-center">Tabela</td>
-                      <td className="px-4 py-3 text-right font-mono">---</td>
-                      <td className="px-4 py-3 text-right font-mono text-red-600">{formatCurrency(draftReceipt.calculations.irt)}</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-3 uppercase">Faltas Injustificadas</td>
-                      <td className="px-4 py-3 text-center">
-                        <input 
-                          type="number"
-                          value={draftReceipt.inputs.faltasInjustificadas || 0}
-                          onChange={(e) => {
-                            const newVal = Number(e.target.value);
-                            const updatedInputs = { ...draftReceipt.inputs, faltasInjustificadas: newVal };
-                            // Recalculate...
-                            const dailyRate = draftReceipt.employee.salary / 22;
-                            const absenceDeduction = newVal * dailyRate;
-                            
-                            const inss_worker = draftReceipt.employee.subject_to_inss !== false ? draftReceipt.employee.salary * 0.03 : 0;
-                            const base_taxable = draftReceipt.employee.subject_to_irt !== false ? (draftReceipt.employee.salary - inss_worker) : 0;
-                            const irt = draftReceipt.employee.subject_to_irt !== false ? calculateIRT(base_taxable) : 0;
-                            const hourlyRate = draftReceipt.employee.salary / 173.33;
-                            const overtimeRate = hourlyRate * 1.5;
-                            const overtimePay = updatedInputs.horasExtras * overtimeRate;
-                            const lostHoursDeduction = updatedInputs.horasPerdidas * hourlyRate;
-
-                            const totalGross = draftReceipt.employee.salary + updatedInputs.premios + updatedInputs.gratificacoes + updatedInputs.abonos + 
-                                             updatedInputs.subsidioNatal + updatedInputs.alojamento + updatedInputs.outrosSubsidios + 
-                                             updatedInputs.subsidioTransporte + updatedInputs.subsidioAlimentacao + overtimePay + updatedInputs.acertos;
-                            
-                            const totalNet = totalGross - inss_worker - irt - absenceDeduction - lostHoursDeduction - updatedInputs.adiantamentos;
-
-                            setDraftReceipt({
-                              ...draftReceipt,
-                              inputs: updatedInputs,
-                              calculations: {
-                                ...draftReceipt.calculations,
-                                absenceDeduction,
-                                totalGross,
-                                totalNet,
-                                inss_worker,
-                                irt,
-                                overtimePay,
-                                lostHoursDeduction
-                              }
-                            });
-                          }}
-                          className="w-12 bg-zinc-50 border-b border-zinc-200 text-center focus:outline-none focus:border-[#003366] p-1"
-                        />
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono">---</td>
-                      <td className="px-4 py-3 text-right font-mono text-red-600">{formatCurrency(draftReceipt.calculations.absenceDeduction)}</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-3 uppercase">Horas Perdidas</td>
-                      <td className="px-4 py-3 text-center">
-                        <input 
-                          type="number"
-                          value={draftReceipt.inputs.horasPerdidas || 0}
-                          onChange={(e) => {
-                            const newVal = Number(e.target.value);
-                            const updatedInputs = { ...draftReceipt.inputs, horasPerdidas: newVal };
-                            // Recalculate...
-                            const hourlyRate = draftReceipt.employee.salary / 173.33;
-                            const lostHoursDeduction = newVal * hourlyRate;
-                            
-                            const inss_worker = draftReceipt.employee.subject_to_inss !== false ? draftReceipt.employee.salary * 0.03 : 0;
-                            const base_taxable = draftReceipt.employee.subject_to_irt !== false ? (draftReceipt.employee.salary - inss_worker) : 0;
-                            const irt = draftReceipt.employee.subject_to_irt !== false ? calculateIRT(base_taxable) : 0;
-                            const dailyRate = draftReceipt.employee.salary / 22;
-                            const absenceDeduction = updatedInputs.faltasInjustificadas * dailyRate;
-                            const overtimeRate = hourlyRate * 1.5;
-                            const overtimePay = updatedInputs.horasExtras * overtimeRate;
-
-                            const totalGross = draftReceipt.employee.salary + updatedInputs.premios + updatedInputs.gratificacoes + updatedInputs.abonos + 
-                                             updatedInputs.subsidioNatal + updatedInputs.alojamento + updatedInputs.outrosSubsidios + 
-                                             updatedInputs.subsidioTransporte + updatedInputs.subsidioAlimentacao + overtimePay + updatedInputs.acertos;
-                            
-                            const totalNet = totalGross - inss_worker - irt - absenceDeduction - lostHoursDeduction - updatedInputs.adiantamentos;
-
-                            setDraftReceipt({
-                              ...draftReceipt,
-                              inputs: updatedInputs,
-                              calculations: {
-                                ...draftReceipt.calculations,
-                                lostHoursDeduction,
-                                totalGross,
-                                totalNet,
-                                inss_worker,
-                                irt,
-                                absenceDeduction,
-                                overtimePay
-                              }
-                            });
-                          }}
-                          className="w-12 bg-zinc-50 border-b border-zinc-200 text-center focus:outline-none focus:border-[#003366] p-1"
-                        />
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono">---</td>
-                      <td className="px-4 py-3 text-right font-mono text-red-600">{formatCurrency(draftReceipt.calculations.lostHoursDeduction)}</td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-3 uppercase">Adiantamentos</td>
-                      <td className="px-4 py-3 text-center">---</td>
-                      <td className="px-4 py-3 text-right font-mono">---</td>
-                      <td className="px-4 py-3 text-right font-mono text-red-600">
-                        <input 
-                          type="number"
-                          value={draftReceipt.inputs.adiantamentos || 0}
-                          onChange={(e) => {
-                            const newVal = Number(e.target.value);
-                            const updatedInputs = { ...draftReceipt.inputs, adiantamentos: newVal };
-                            // Recalculate...
-                            const totalNet = draftReceipt.calculations.totalGross - draftReceipt.calculations.inss_worker - draftReceipt.calculations.irt - draftReceipt.calculations.absenceDeduction - draftReceipt.calculations.lostHoursDeduction - newVal;
-                            setDraftReceipt({
-                              ...draftReceipt,
-                              inputs: updatedInputs,
-                              calculations: {
-                                ...draftReceipt.calculations,
-                                totalNet
-                              }
-                            });
-                          }}
-                          className="w-full bg-zinc-50 border-b border-zinc-200 text-right font-mono focus:outline-none focus:border-[#003366] p-1"
-                        />
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Totals */}
-              <div className="grid grid-cols-3 gap-0 border-2 border-[#003366] mb-12">
-                <div className="p-4 bg-zinc-50 border-r border-[#003366]">
-                  <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1">Total Vencimentos</label>
-                  <p className="text-lg font-black text-[#003366] font-mono">{formatCurrency(draftReceipt.calculations.totalGross)}</p>
-                </div>
-                <div className="p-4 bg-zinc-50 border-r border-[#003366]">
-                  <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1">Total Descontos</label>
-                  <p className="text-lg font-black text-red-600 font-mono">
-                    {formatCurrency(draftReceipt.calculations.inss_worker + draftReceipt.calculations.irt + draftReceipt.calculations.absenceDeduction + draftReceipt.calculations.lostHoursDeduction + draftReceipt.inputs.adiantamentos)}
-                  </p>
-                </div>
-                <div className="p-4 bg-[#003366] text-white">
-                  <label className="block text-[9px] font-black text-white/50 uppercase tracking-widest mb-1">LÃ­quido a Receber</label>
-                  <p className="text-xl font-black font-mono">{formatCurrency(draftReceipt.calculations.totalNet)}</p>
-                </div>
-              </div>
-
-              {/* Signatures */}
-              <div className="grid grid-cols-2 gap-16 mt-24">
-                <div className="text-center">
-                  <div className="border-t border-zinc-400 pt-2">
-                    <p className="text-[10px] font-black uppercase text-[#003366]">A Entidade Empregadora</p>
-                    <p className="text-[8px] text-zinc-400 mt-1">Carimbo e Assinatura</p>
-                  </div>
-                </div>
-                <div className="text-center">
-                  <div className="border-t border-zinc-400 pt-2">
-                    <p className="text-[10px] font-black uppercase text-[#003366]">O FuncionÃ¡rio</p>
-                    <p className="text-[8px] text-zinc-400 mt-1">Assinatura</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Footer Note */}
-              <div className="mt-16 text-center text-[8px] text-zinc-400 uppercase font-bold tracking-widest">
-                Este documento serve como comprovativo de pagamento de salário para efeitos legais.
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* draftReceipt is now rendered as its own dedicated full page inside HRModule */}
       {showOptionsMenu && selectedEmployeeForOptions && (
         <EmployeeOptionsMenu 
           employee={selectedEmployeeForOptions} 

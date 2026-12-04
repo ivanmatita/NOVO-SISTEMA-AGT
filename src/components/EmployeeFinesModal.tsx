@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Ban, Trash2, Edit, Save, Plus, AlertCircle, TrendingDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Employee, EmployeePenalty } from '../types';
-import { supabase } from '../lib/supabase';
+import { fetchWithAuth } from '../lib/fetchWithAuth';
 import { useAuth } from '../contexts/AuthContext';
 
 export const EmployeeFinesModal = ({ 
@@ -36,16 +36,14 @@ export const EmployeeFinesModal = ({
   const fetchPenalties = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('employee_penalties')
-        .select('*')
-        .eq('employee_id', employee.id)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setPenalties(data || []);
+      const empParam = user?.empresa_id ? `&empresa_id=${encodeURIComponent(user.empresa_id)}` : '';
+      const res = await fetchWithAuth(`/api/employees/penalties?employee_id=${encodeURIComponent(String(employee.id))}${empParam}`);
+      if (!res.ok) throw new Error('Falha ao listar penalizações');
+      const data = await res.json();
+      setPenalties(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Error fetching penalties:', err);
+      setPenalties([]);
     } finally {
       setLoading(false);
     }
@@ -78,17 +76,20 @@ export const EmployeeFinesModal = ({
       };
 
       if (editingPenalty) {
-        const { error } = await supabase
-          .from('employee_penalties')
-          .update(penaltyData)
-          .eq('id', editingPenalty.id);
-        if (error) throw error;
+        const res = await fetchWithAuth(`/api/employees/penalties/${editingPenalty.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(penaltyData)
+        });
+        if (!res.ok) throw new Error('Erro ao atualizar');
         alert('Registo disciplinar atualizado com sucesso!');
       } else {
-        const { error } = await supabase
-          .from('employee_penalties')
-          .insert([penaltyData]);
-        if (error) throw error;
+        const res = await fetchWithAuth('/api/employees/penalties', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(penaltyData)
+        });
+        if (!res.ok) throw new Error('Erro ao criar');
         alert('Multa/Penalização registada com sucesso! O valor será descontado no processamento do mês ' + month);
       }
 
@@ -114,11 +115,10 @@ export const EmployeeFinesModal = ({
   const handleDelete = async (id: string | number) => {
     if (!confirm('Eliminar este registo permanentemente?')) return;
     try {
-      const { error } = await supabase
-        .from('employee_penalties')
-        .delete()
-        .eq('id', id);
-      if (error) throw error;
+      const res = await fetchWithAuth(`/api/employees/penalties/${id}`, {
+        method: 'DELETE'
+      });
+      if (!res.ok) throw new Error('Erro ao eliminar');
       fetchPenalties();
     } catch (err) {
       console.error('Error deleting penalty:', err);

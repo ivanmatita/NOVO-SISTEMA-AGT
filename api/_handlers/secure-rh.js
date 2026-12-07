@@ -43,13 +43,88 @@ export default async function handler(req, res) {
       }
     }
 
-    // Identificar submódulo: colaboradores, payroll, attendance, absences, labor-terminations, professions
+    // Identificar submódulo: colaboradores, penalties, payroll, attendance, absences, labor-terminations, professions
+    const isPenalties = pathname.includes('penalt') || pathname.includes('multa');
     const isProfessions = pathname.includes('profession') || pathname.includes('profiss') || pathname.includes('cargo');
     const isPayroll = pathname.includes('payroll') || pathname.includes('processamento') || pathname.includes('salario');
     const isAttendance = pathname.includes('attendance') || pathname.includes('assiduidade');
     const isAbsences = pathname.includes('absence') || pathname.includes('falta');
     const isLaborTerminations = pathname.includes('labor-termination') || pathname.includes('demitido') || pathname.includes('rescisao');
-    const isColaboradores = !isPayroll && !isAttendance && !isProfessions && !isAbsences && !isLaborTerminations;
+    const isColaboradores = !isPenalties && !isPayroll && !isAttendance && !isProfessions && !isAbsences && !isLaborTerminations;
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // 0.0 SUBMÓDULO: MULTAS E PENALIZAÇÕES (EMPLOYEE PENALTIES)
+    // ──────────────────────────────────────────────────────────────────────────
+    if (isPenalties) {
+      const pathParts = pathname.split('/').filter(Boolean);
+      const lastSeg = pathParts[pathParts.length - 1];
+      const penaltyId = (lastSeg && !['penalties', 'penaltis', 'multas'].includes(lastSeg)) ? lastSeg : null;
+
+      if (req.method === 'GET') {
+        const empFilter = parsedUrl.searchParams.get('employee_id') || req.query?.employee_id;
+        let url = `${config.supabaseUrl}/rest/v1/employee_penalties?empresa_id=eq.${targetEmpresaId}&order=created_at.desc`;
+        if (empFilter) url += `&employee_id=eq.${encodeURIComponent(String(empFilter))}`;
+        const fetchRes = await fetch(url, {
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+        });
+        if (!fetchRes.ok) return res.status(200).json([]);
+        const data = await fetchRes.json();
+        return res.status(200).json(Array.isArray(data) ? data : []);
+      }
+
+      if (req.method === 'POST') {
+        const payload = { ...(req.body || {}), empresa_id: targetEmpresaId };
+        delete payload.id;
+        const insertRes = await fetch(`${config.supabaseUrl}/rest/v1/employee_penalties`, {
+          method: 'POST',
+          headers: {
+            'apikey': config.serviceRoleKey,
+            'Authorization': authHeader,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=representation'
+          },
+          body: JSON.stringify([payload])
+        });
+        const created = await insertRes.json().catch(() => ({}));
+        if (!insertRes.ok) return res.status(400).json({ error: created.message || 'Erro ao registar penalização' });
+        return res.status(201).json(Array.isArray(created) ? created[0] : created);
+      }
+
+      if (req.method === 'PUT' || req.method === 'PATCH') {
+        const targetId = penaltyId || req.body?.id;
+        if (!targetId) return res.status(400).json({ error: 'ID da penalização obrigatório.' });
+        const patchBody = { ...(req.body || {}) };
+        delete patchBody.id;
+        delete patchBody.empresa_id;
+        const updateRes = await fetch(`${config.supabaseUrl}/rest/v1/employee_penalties?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(targetId))}`, {
+          method: 'PATCH',
+          headers: {
+            'apikey': config.serviceRoleKey,
+            'Authorization': authHeader,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=representation'
+          },
+          body: JSON.stringify(patchBody)
+        });
+        const updated = await updateRes.json().catch(() => ({}));
+        if (!updateRes.ok) return res.status(400).json({ error: updated.message || 'Erro ao atualizar penalização' });
+        return res.status(200).json(Array.isArray(updated) ? updated[0] : updated);
+      }
+
+      if (req.method === 'DELETE') {
+        const targetId = penaltyId || req.query?.id || parsedUrl.searchParams.get('id');
+        if (!targetId) return res.status(400).json({ error: 'ID da penalização obrigatório.' });
+        const deleteRes = await fetch(`${config.supabaseUrl}/rest/v1/employee_penalties?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(targetId))}`, {
+          method: 'DELETE',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+        });
+        if (!deleteRes.ok) {
+          const errData = await deleteRes.json().catch(() => ({}));
+          return res.status(400).json({ error: errData.message || 'Erro ao eliminar penalização' });
+        }
+        return res.status(200).json({ success: true });
+      }
+    }
 
     // ──────────────────────────────────────────────────────────────────────────
     // 0. SUBMÓDULO: AUSÊNCIAS / FALTAS (ABSENCES)
@@ -266,24 +341,11 @@ export default async function handler(req, res) {
         return res.status(200).json(Array.isArray(updated) && updated.length > 0 ? updated[0] : updated);
       }
 
-      // DELETE /api/secure-rh/colaboradores/:id
+      // DELETE /api/secure-rh/colaboradores/:id — BLOQUEADO POR SEGURANÇA
       if (req.method === 'DELETE') {
-        const targetId = employeeId || req.query?.id || parsedUrl.searchParams.get('id');
-        if (!targetId) {
-          return res.status(400).json({ error: 'ID do colaborador é obrigatório para exclusão.' });
-        }
-
-        const deleteRes = await fetch(`${config.supabaseUrl}/rest/v1/colaboradores?empresa_id=eq.${targetEmpresaId}&id=eq.${targetId}`, {
-          method: 'DELETE',
-          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+        return res.status(403).json({
+          error: 'Eliminação permanente de colaboradores desativada. Utilize o processo de Demissão / Extinção de Vínculo Laboral.'
         });
-
-        if (!deleteRes.ok) {
-          const errData = await deleteRes.json().catch(() => ({}));
-          return res.status(400).json({ error: errData.message || 'Erro ao excluir colaborador' });
-        }
-
-        return res.status(200).json({ success: true, message: 'Colaborador removido com sucesso' });
       }
     }
 

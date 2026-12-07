@@ -5,8 +5,10 @@ import {
   BookCopy, Wallet, Library, Truck, SearchCode, Printer, Download, RefreshCw,
   Edit2, Trash2, X, Eye, Phone, Mail, Award, AlertCircle, ChevronDown, CheckCircle2,
   TrendingUp, Activity, ShieldCheck, ShieldAlert, FileCheck, QrCode, AlertTriangle,
-  FileSpreadsheet, Filter, ArrowRight, ArrowLeft, ExternalLink, UserPlus, FilePlus
+  FileSpreadsheet, Filter, ArrowRight, ArrowLeft, ExternalLink, UserPlus, FilePlus,
+  Utensils, Monitor, FolderOpen, MessageSquare, UserCheck
 } from 'lucide-react';
+import { SchoolExtendedModules, ExtendedSchoolTabId } from './SchoolExtendedModules';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -239,20 +241,39 @@ async function apiPost(url: string, body: any) { const res = await fetch(url, { 
 async function apiPut(url: string, body: any) { const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
 async function apiDelete(url: string) { const res = await fetch(url, { method: 'DELETE' }); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
 
-type TabType = 'dashboard' | 'alunos' | 'professores' | 'turmas' | 'propinas' | 'notas' | 'secretaria' | 'disciplina' | 'biblioteca' | 'transporte' | 'relatorios';
+type TabType =
+  | 'dashboard'
+  | 'alunos'
+  | 'professores'
+  | 'turmas'
+  | 'propinas'
+  | 'notas'
+  | 'secretaria'
+  | 'disciplina'
+  | 'biblioteca'
+  | 'transporte'
+  | 'relatorios'
+  | ExtendedSchoolTabId;
 
-const TABS: { id: TabType; label: string; icon: any }[] = [
-  { id: 'dashboard', label: 'Resumo Geral', icon: LayoutDashboard },
-  { id: 'alunos', label: 'Alunos / Matrículas', icon: Users },
-  { id: 'professores', label: 'Professores', icon: BookOpen },
-  { id: 'turmas', label: 'Turmas & Horários', icon: Calendar },
-  { id: 'propinas', label: 'Tesouraria & Propinas', icon: Wallet },
-  { id: 'notas', label: 'Pautas & Avaliações', icon: FileText },
-  { id: 'secretaria', label: 'Secretaria Digital', icon: FileCheck },
-  { id: 'disciplina', label: 'Assiduidade & Disciplina', icon: ShieldAlert },
-  { id: 'biblioteca', label: 'Biblioteca', icon: Library },
-  { id: 'transporte', label: 'Transporte & Frota', icon: Truck },
-  { id: 'relatorios', label: 'Mapas & Relatórios Interativos', icon: Printer },
+const TABS: { id: TabType; label: string; icon: any; description: string }[] = [
+  { id: 'dashboard', label: 'Resumo Geral', icon: LayoutDashboard, description: 'Visão geral e painéis da instituição' },
+  { id: 'candidaturas', label: 'Candidaturas & Admissões', icon: UserPlus, description: 'Seleção, testes e matrícula de candidatos' },
+  { id: 'alunos', label: 'Alunos / Matrículas', icon: Users, description: 'Gestão de alunos, turmas e cartões QR' },
+  { id: 'portal_encarregados', label: 'Portal Encarregados', icon: UserCheck, description: 'Notas, faltas, propinas e recibos' },
+  { id: 'gestao_documental', label: 'Gestão Documental', icon: FolderOpen, description: 'Arquivo digital, fotos e docs em falta' },
+  { id: 'pedagogica', label: 'Gestão Pedagógica', icon: BookCopy, description: 'Currículos, planos de aula, calendário e exames' },
+  { id: 'turmas', label: 'Turmas & Horários', icon: Calendar, description: 'Salas de aula, turnos e vagas' },
+  { id: 'professores', label: 'Professores', icon: BookOpen, description: 'Corpo docente, cargas e vencimentos' },
+  { id: 'notas', label: 'Pautas & Avaliações', icon: FileText, description: 'Lançamento de MAC, NPP, NPT e médias' },
+  { id: 'elearning', label: 'Ensino Digital (E-learning)', icon: Monitor, description: 'Salas virtuais, materiais e testes online' },
+  { id: 'disciplina', label: 'Assiduidade & Disciplina', icon: ShieldAlert, description: 'Faltas, ocorrências e medidas' },
+  { id: 'propinas', label: 'Tesouraria & Propinas', icon: Wallet, description: 'Cobrança de mensalidades e recibos' },
+  { id: 'cantina', label: 'Cantina & Alimentação', icon: Utensils, description: 'Refeições, planos e integração com Stock' },
+  { id: 'relatorios', label: 'Mapas & Relatórios', icon: Printer, description: 'Mapas fiscais, pautas e exportação A4' },
+  { id: 'secretaria', label: 'Secretaria Digital', icon: FileCheck, description: 'Declarações, certificados e transferências' },
+  { id: 'comunicacao', label: 'Comunicação & Notificações', icon: MessageSquare, description: 'Comunicados, avisos, SMS e WhatsApp' },
+  { id: 'biblioteca', label: 'Biblioteca', icon: Library, description: 'Acervo bibliográfico e empréstimos' },
+  { id: 'transporte', label: 'Transporte & Frota', icon: Truck, description: 'Rotas escolares, viaturas e mensalidades' },
 ];
 
 const Field = ({ label, children, half }: { label: string; children: React.ReactNode; half?: boolean }) => (
@@ -569,159 +590,198 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           <button type="button" onClick={fetchAllData} className="px-3 py-1 bg-amber-600 text-white font-black uppercase text-[10px] rounded-xs">Tentar Novamente</button>
         </div>
       )}
-      {/* CABEÇALHO MODERNO */}
-      <header className="bg-white px-6 py-4 border-b border-zinc-200 shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-4 sticky top-0 z-20">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-blue-900 flex items-center justify-center rounded-xs shadow-xs">
-            <GraduationCap size={24} className="text-white" />
-          </div>
+      {/* CABEÇALHO LEVE & BANNER ILUSTRATIVO */}
+      <header className="bg-white px-6 py-4 border-b border-zinc-200 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4 no-print">
+        <div className="flex items-center gap-3 shrink-0">
+          {companyData?.logo_url || companyData?.logotipo || companyData?.logo ? (
+            <img
+              src={companyData?.logo_url || companyData?.logotipo || companyData?.logo}
+              alt="Logo"
+              className="h-10 w-auto object-contain border border-zinc-200 p-0.5 bg-white"
+            />
+          ) : (
+            <div className="w-10 h-10 bg-[#003366] flex items-center justify-center shrink-0">
+              <GraduationCap size={22} className="text-white" />
+            </div>
+          )}
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-black text-blue-950 uppercase tracking-tight">Gestão Escolar ERP & Secretaria Digital</h2>
-              <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs flex items-center gap-1 ${supabaseConnected ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-800 border border-amber-200'}`}>
-                {supabaseConnected ? <ShieldCheck size={12} /> : <ShieldAlert size={12} />}
-                {supabaseConnected ? 'Supabase RLS Ativo' : 'Modo API Server'}
+              <h2 className="text-lg font-bold text-[#003366] tracking-tight">Gestão Escolar</h2>
+              <span className={`px-2 py-0.5 text-[9px] font-bold uppercase flex items-center gap-1 ${supabaseConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
+                {supabaseConnected ? <ShieldCheck size={11} /> : <ShieldAlert size={11} />}
+                {supabaseConnected ? 'Supabase Conectado' : 'Modo API'}
               </span>
             </div>
-            <p className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">Plataforma Académica Integrada • Propinas • Pautas • Documentos Oficiais</p>
+            <p className="text-[11px] text-zinc-500">{companyData?.nome_empresa || companyData?.name || 'Instituição de Ensino'} • Plataforma Académica Integrada</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button onClick={fetchAllData} className="p-2 border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 transition-all rounded-xs" title="Recarregar dados do Supabase">
-            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-          </button>
-          <button onClick={() => {
-            if (onEmitirFatura) onEmitirFatura();
-            else if (onNavigate) onNavigate('invoices');
-          }} className="bg-emerald-600 border border-emerald-700 text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-1.5 hover:bg-emerald-700 transition-all rounded-xs shadow-sm">
-            <FileText size={14} /> Emitir Fatura
-          </button>
-          <button onClick={() => window.print()} className="bg-white border border-zinc-300 text-zinc-700 px-3 py-2 text-[10px] font-black uppercase flex items-center gap-1.5 hover:bg-zinc-50 transition-all rounded-xs shadow-xs">
-            <Printer size={14} /> Imprimir
-          </button>
-          <button onClick={() => { setEditingItem(null); setShowAlunoModal(true); }} className="bg-blue-900 text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-1.5 shadow-sm hover:bg-blue-950 transition-all rounded-xs">
-            <UserPlus size={14} /> Nova Matrícula
-          </button>
-        </div>
+        {activeTab === 'dashboard' ? (
+          <div className="w-full lg:w-[560px] xl:w-[660px] h-[76px] overflow-hidden border border-[#003366]/20 shadow-xs bg-[#003366] shrink-0">
+            <img
+              src="/images/school-banner.svg"
+              alt="Gestão Escolar - Educação e Organização Académica"
+              className="w-full h-full object-cover object-center"
+            />
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={fetchAllData} className="p-2 border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100" title="Recarregar dados">
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            </button>
+            <button onClick={() => {
+              if (onEmitirFatura) onEmitirFatura();
+              else if (onNavigate) onNavigate('invoices');
+            }} className="bg-emerald-600 text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-emerald-700">
+              <FileText size={13} /> Emitir Fatura
+            </button>
+            <button onClick={() => window.print()} className="bg-white border border-zinc-300 text-zinc-700 px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-zinc-50">
+              <Printer size={13} /> Imprimir
+            </button>
+            <button onClick={() => { setEditingItem(null); setShowAlunoModal(true); }} className="bg-[#003366] text-white px-3.5 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-[#002244]">
+              <UserPlus size={13} /> Nova Matrícula
+            </button>
+          </div>
+        )}
       </header>
 
-      {/* ABAS */}
-      <div className="flex border-b border-zinc-200 bg-white overflow-x-auto no-scrollbar">
-        {TABS.map(tab => (
+      {/* NAVEGAÇÃO LEVE (IGUAL AO PAINEL DE RH - BOTÃO VOLTAR AO RESUMO GERAL) */}
+      {activeTab !== 'dashboard' && (
+        <div className="px-6 pt-3 flex items-center justify-between gap-3 no-print">
           <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-3 flex items-center gap-2 text-[10px] font-black uppercase tracking-wider whitespace-nowrap border-b-2 transition-all ${
-              activeTab === tab.id
-                ? 'border-blue-900 text-blue-900 bg-blue-50/50'
-                : 'border-transparent text-zinc-400 hover:text-zinc-800 hover:bg-zinc-50'
-            }`}
+            onClick={() => setActiveTab('dashboard')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#003366] text-[#003366] hover:text-white text-[10px] font-bold uppercase tracking-wider border border-zinc-300 transition-colors"
           >
-            <tab.icon size={14} />
-            {tab.label}
+            <ArrowLeft size={12} /> Resumo Geral Gestão Escolar
           </button>
-        ))}
-      </div>
+          <span className="text-[11px] font-bold uppercase text-[#003366]">
+            {TABS.find(t => t.id === activeTab)?.label}
+          </span>
+        </div>
+      )}
 
       {/* CONTEÚDO DAS ABAS */}
-      <div className="p-6 space-y-6">
+      <div className="p-6 space-y-5">
         <AnimatePresence mode="wait">
           <motion.div key={activeTab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.15 }}>
             
-            {/* 1. DASHBOARD */}
-            {activeTab === 'dashboard' && (
-              <div className="space-y-6">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="bg-white border border-zinc-200 p-5 flex items-center justify-between shadow-xs rounded-xs">
-                    <div>
-                      <p className="text-[10px] font-black text-zinc-400 uppercase tracking-wider">Alunos Inscritos</p>
-                      <h3 className="text-2xl font-black text-blue-950 mt-1">{totalAlunos}</h3>
-                      <p className="text-[10px] text-emerald-600 font-bold mt-0.5">{alunosAtivos} alunos ativos</p>
+            {/* 1. RESUMO GERAL LEVE & MODERNO ORGANIZADO COMO PAINEL DE RH */}
+            {activeTab === 'dashboard' && (() => {
+              const groups: { title: string; ids: TabType[] }[] = [
+                { title: 'Admissões, Alunos & Encarregados', ids: ['candidaturas', 'alunos', 'portal_encarregados', 'gestao_documental'] },
+                { title: 'Gestão Pedagógica & Ensino Digital', ids: ['pedagogica', 'turmas', 'professores', 'notas', 'elearning', 'disciplina'] },
+                { title: 'Tesouraria, Cantina & Mapas', ids: ['propinas', 'cantina', 'relatorios'] },
+                { title: 'Secretaria, Comunicação & Serviços', ids: ['secretaria', 'comunicacao', 'biblioteca', 'transporte'] },
+              ];
+              return (
+                <div className="space-y-4">
+                  {/* KPIs Compactos */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="bg-white border border-zinc-200 p-3.5 flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] font-bold text-zinc-500 uppercase">Alunos Inscritos</p>
+                        <h3 className="text-xl font-bold text-[#003366] mt-0.5">{totalAlunos}</h3>
+                        <p className="text-[10px] text-emerald-700 font-semibold">{alunosAtivos} ativos</p>
+                      </div>
+                      <Users size={20} className="text-[#003366]" />
                     </div>
-                    <div className="w-11 h-11 bg-blue-50 flex items-center justify-center rounded-xs"><Users size={22} className="text-blue-900" /></div>
-                  </div>
-
-                  <div className="bg-white border border-zinc-200 p-5 flex items-center justify-between shadow-xs rounded-xs">
-                    <div>
-                      <p className="text-[10px] font-black text-zinc-400 uppercase tracking-wider">Propinas Arrecadadas</p>
-                      <h3 className="text-xl font-black text-emerald-700 mt-1">{fmtAOA(propinasPagas)}</h3>
-                      <p className="text-[10px] text-zinc-500 font-bold mt-0.5">Arrecadação Mês Atual</p>
+                    <div className="bg-white border border-zinc-200 p-3.5 flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] font-bold text-zinc-500 uppercase">Propinas Arrecadadas</p>
+                        <h3 className="text-lg font-bold text-emerald-700 mt-0.5">{fmtAOA(propinasPagas)}</h3>
+                        <p className="text-[10px] text-zinc-500">Pendente: {fmtAOA(propinasPendentes)}</p>
+                      </div>
+                      <Wallet size={20} className="text-emerald-700" />
                     </div>
-                    <div className="w-11 h-11 bg-emerald-50 flex items-center justify-center rounded-xs"><Wallet size={22} className="text-emerald-700" /></div>
-                  </div>
-
-                  <div className="bg-white border border-zinc-200 p-5 flex items-center justify-between shadow-xs rounded-xs">
-                    <div>
-                      <p className="text-[10px] font-black text-zinc-400 uppercase tracking-wider">Corpo Docente</p>
-                      <h3 className="text-2xl font-black text-amber-900 mt-1">{totalProfessores}</h3>
-                      <p className="text-[10px] text-zinc-500 font-bold mt-0.5">Professores Efetivos</p>
+                    <div className="bg-white border border-zinc-200 p-3.5 flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] font-bold text-zinc-500 uppercase">Corpo Docente</p>
+                        <h3 className="text-xl font-bold text-[#003366] mt-0.5">{totalProfessores}</h3>
+                        <p className="text-[10px] text-zinc-500">Professores registados</p>
+                      </div>
+                      <BookOpen size={20} className="text-[#003366]" />
                     </div>
-                    <div className="w-11 h-11 bg-amber-50 flex items-center justify-center rounded-xs"><BookOpen size={22} className="text-amber-800" /></div>
-                  </div>
-
-                  <div className="bg-white border border-zinc-200 p-5 flex items-center justify-between shadow-xs rounded-xs">
-                    <div>
-                      <p className="text-[10px] font-black text-zinc-400 uppercase tracking-wider">Turmas Ativas</p>
-                      <h3 className="text-2xl font-black text-purple-950 mt-1">{totalTurmas}</h3>
-                      <p className="text-[10px] text-zinc-500 font-bold mt-0.5">Ano Lectivo 2026</p>
+                    <div className="bg-white border border-zinc-200 p-3.5 flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] font-bold text-zinc-500 uppercase">Turmas Ativas</p>
+                        <h3 className="text-xl font-bold text-[#003366] mt-0.5">{totalTurmas}</h3>
+                        <p className="text-[10px] text-zinc-500">Ano Lectivo {new Date().getFullYear()}</p>
+                      </div>
+                      <Calendar size={20} className="text-[#003366]" />
                     </div>
-                    <div className="w-11 h-11 bg-purple-50 flex items-center justify-center rounded-xs"><Calendar size={22} className="text-purple-800" /></div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="bg-white border border-zinc-200 p-5 shadow-xs rounded-xs">
-                    <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider mb-4 flex items-center gap-2">
-                      <BarChart3 size={16} className="text-blue-900" /> Arrecadação de Propinas (AOA)
-                    </h3>
-                    <ResponsiveContainer width="100%" height={220}>
-                      <BarChart data={chartDataPropinas}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                        <XAxis dataKey="name" fontSize={10} axisLine={false} tickLine={false} />
-                        <YAxis fontSize={10} axisLine={false} tickLine={false} />
-                        <Tooltip />
-                        <Legend iconType="circle" wrapperStyle={{ fontSize: '10px' }} />
-                        <Bar dataKey="Pagas" fill="#10b981" radius={[2, 2, 0, 0]} />
-                        <Bar dataKey="Pendentes" fill="#ef4444" radius={[2, 2, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
                   </div>
 
-                  <div className="bg-white border border-zinc-200 p-5 shadow-xs rounded-xs">
-                    <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider mb-4 flex items-center gap-2">
-                      <Activity size={16} className="text-blue-900" /> Distribuição de Alunos por Estado
-                    </h3>
-                    <ResponsiveContainer width="100%" height={220}>
-                      <PieChart>
-                        <Pie data={chartDataAlunosStatus} cx="50%" cy="50%" innerRadius={45} outerRadius={70} dataKey="value">
-                          {chartDataAlunosStatus.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
-                        </Pie>
-                        <Tooltip />
-                        <Legend iconType="circle" wrapperStyle={{ fontSize: '10px' }} />
-                      </PieChart>
-                    </ResponsiveContainer>
+                  {/* Ações Rápidas + Resumo Financeiro/Académico Leve */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <div className="lg:col-span-7 bg-white border border-zinc-200 p-4">
+                      <h3 className="text-xs font-bold text-[#003366] uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <BarChart3 size={15} /> Arrecadação de Propinas (AOA)
+                      </h3>
+                      <ResponsiveContainer width="100%" height={185}>
+                        <BarChart data={chartDataPropinas}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
+                          <XAxis dataKey="name" fontSize={10} axisLine={false} tickLine={false} />
+                          <YAxis fontSize={10} axisLine={false} tickLine={false} />
+                          <Tooltip />
+                          <Legend iconType="circle" wrapperStyle={{ fontSize: '10px' }} />
+                          <Bar dataKey="Pagas" fill="#003366" radius={[2, 2, 0, 0]} />
+                          <Bar dataKey="Pendentes" fill="#ef4444" radius={[2, 2, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="lg:col-span-5 bg-white border border-zinc-200 p-4 flex flex-col justify-between">
+                      <h3 className="text-xs font-bold text-[#003366] uppercase tracking-wider mb-2 flex items-center gap-2">
+                        <Activity size={15} /> Ações Rápidas da Instituição
+                      </h3>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          { label: 'Nova Matrícula', icon: UserPlus, action: () => { setEditingItem(null); setShowAlunoModal(true); } },
+                          { label: 'Liquidar Propina', icon: Wallet, action: () => { setEditingItem(null); setShowPropinaModal(true); } },
+                          { label: 'Emitir Documento', icon: FileCheck, action: () => { setEditingItem(null); setShowSecretariaModal(true); } },
+                          { label: 'Registar Falta', icon: ShieldAlert, action: () => { setEditingItem(null); setShowDisciplinaModal(true); } },
+                          { label: 'Emitir Fatura', icon: FileText, action: () => { if (onEmitirFatura) onEmitirFatura(); else if (onNavigate) onNavigate('invoices'); } },
+                          { label: 'Recarregar BD', icon: RefreshCw, action: fetchAllData }
+                        ].map((a, i) => (
+                          <button
+                            key={i}
+                            onClick={a.action}
+                            className="p-2.5 border border-zinc-200 bg-zinc-50 hover:bg-[#003366] hover:text-white text-[#003366] flex items-center gap-2 text-[10px] font-bold uppercase transition-colors"
+                          >
+                            <a.icon size={14} /> {a.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                </div>
 
-                <div className="bg-white border border-zinc-200 p-5 shadow-xs rounded-xs">
-                  <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider mb-3">Atalhos ERP & Navegação Rápida</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {[
-                      { label: 'Nova Matrícula', icon: UserPlus, action: () => { setEditingItem(null); setShowAlunoModal(true); }, color: 'bg-blue-900' },
-                      { label: 'Liquidar Propina', icon: Wallet, action: () => { setEditingItem(null); setShowPropinaModal(true); }, color: 'bg-emerald-700' },
-                      { label: 'Emitir Documento', icon: FileCheck, action: () => { setEditingItem(null); setShowSecretariaModal(true); }, color: 'bg-indigo-900' },
-                      { label: 'Registar Falta/Ocorrência', icon: ShieldAlert, action: () => { setEditingItem(null); setShowDisciplinaModal(true); }, color: 'bg-amber-800' },
-                    ].map((a, i) => (
-                      <button key={i} onClick={a.action} className={`${a.color} text-white p-4 flex flex-col items-center gap-2 text-[10px] font-black uppercase tracking-wider hover:opacity-90 transition-all shadow-xs rounded-xs`}>
-                        <a.icon size={18} />
-                        {a.label}
-                      </button>
+                  {/* SECÇÕES ORGANIZADAS IGUAL AO PAINEL DE RH */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {groups.map(grp => (
+                      <div key={grp.title} className="bg-white border border-zinc-200 p-3.5 space-y-2.5">
+                        <div className="text-xs font-bold text-[#003366] uppercase border-b border-zinc-100 pb-1.5">{grp.title}</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {TABS.filter(t => grp.ids.includes(t.id)).map(tab => (
+                            <button
+                              key={tab.id}
+                              onClick={() => setActiveTab(tab.id)}
+                              className="flex items-center gap-2.5 p-2.5 border border-zinc-200 bg-zinc-50/70 hover:bg-[#003366] hover:text-white hover:border-[#003366] transition-colors text-left group"
+                            >
+                              <div className="text-[#003366] group-hover:text-white shrink-0">
+                                <tab.icon size={15} />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-[10px] font-bold uppercase truncate">{tab.label}</div>
+                                <div className="text-[9px] text-zinc-500 group-hover:text-white/80 truncate">{tab.description}</div>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* 2. ALUNOS */}
             {activeTab === 'alunos' && (
@@ -1994,6 +2054,24 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                 </div>
               );
             })()}
+
+            {/* NOVAS ÁREAS DA GESTÃO ESCOLAR LIGADAS AO SUPABASE */}
+            {['candidaturas', 'pedagogica', 'portal_encarregados', 'cantina', 'elearning', 'gestao_documental', 'comunicacao'].includes(activeTab) && (
+              <SchoolExtendedModules
+                activeTab={activeTab as ExtendedSchoolTabId}
+                eid={eid}
+                companyData={companyData}
+                activeUser={activeUser}
+                alunos={alunos}
+                setAlunos={setAlunos}
+                professores={professores}
+                turmas={turmas}
+                propinas={propinas}
+                notas={notas}
+                disciplina={disciplina}
+                onRedirectToTab={setActiveTab}
+              />
+            )}
           </motion.div>
         </AnimatePresence>
       </div>

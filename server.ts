@@ -488,6 +488,7 @@ let professions: any[] = savedData?.professions || [];
 let attendance: any[] = savedData?.attendance || [];
 let absences: any[] = savedData?.absences || [];
 let laborTerminations: any[] = savedData?.laborTerminations || [];
+let workstationTransfers: any[] = savedData?.workstationTransfers || [];
 let contracts: any[] = savedData?.contracts || [];
 
 // --- Supabase Persistence Layer (Cloud Sync) ---
@@ -573,6 +574,7 @@ async function syncFromSupabase(): Promise<void> {
       if (json.attendance) attendance = json.attendance;
       if (json.absences) absences = json.absences;
       if (json.laborTerminations) laborTerminations = json.laborTerminations;
+      if (json.workstationTransfers) workstationTransfers = json.workstationTransfers;
       if (json.contracts) contracts = json.contracts;
       if (json.accountingJournals) accountingJournals = json.accountingJournals;
       if (json.accountingMovements) accountingMovements = json.accountingMovements;
@@ -610,7 +612,7 @@ const saveData = () => {
             systemUsers, archives, fleetVehicles, projectTasks, companies,
             stockMovements, securityOccurrences, securityArmory, securityRoster,
             transactions, receipts, suppliers, purchases, professions,
-            attendance, absences, laborTerminations, contracts,
+            attendance, absences, laborTerminations, workstationTransfers, contracts,
             costCenters, posPoints, sessions, posSales, posSuspendedSales,
             accountingJournals, accountingMovements, pgcAccounts
         };
@@ -8893,10 +8895,175 @@ app.use((req, res, next) => {
       return res.status(500).json({ error: err.message });
     }
   });
-  app.get("/api/labor-terminations", (req, res) => {
-    const { empresa_id } = req.query;
-    if (empresa_id) return res.json(laborTerminations.filter(l => String(l.empresa_id) === String(empresa_id)));
-    res.json(laborTerminations);
+  app.get("/api/labor-terminations", async (req, res) => {
+    const authCtx = await getAuthUserContext(req);
+    const targetEmpresaId = authCtx && authCtx.role !== 'superadmin' ? authCtx.empresaId : (req.query.empresa_id as string);
+    let combined = targetEmpresaId
+      ? laborTerminations.filter(l => String(l.empresa_id) === String(targetEmpresaId))
+      : [...laborTerminations];
+
+    if (supabaseAdmin && targetEmpresaId) {
+      try {
+        const { data: dismissedRows } = await supabaseAdmin
+          .from('colaboradores')
+          .select('id, name, nome, role, cargo, salary, salario, dismissed_at, dismissal_reason, dismissal_ordered_by, dismissal_observations, local_trabalho_id, nif, bi')
+          .eq('empresa_id', targetEmpresaId)
+          .eq('status', 'dismissed');
+        if (Array.isArray(dismissedRows)) {
+          const seenIds: Record<string, boolean> = {};
+          combined.forEach(item => { seenIds[String(item.employee_id)] = true; });
+          dismissedRows.forEach((d: any) => {
+            if (!seenIds[String(d.id)]) {
+              combined.push({
+                id: `LT-${d.id}`,
+                empresa_id: targetEmpresaId,
+                employee_id: d.id,
+                employee_name: d.name || d.nome || 'Colaborador',
+                employee_role: d.role || d.cargo || '---',
+                salary: Number(d.salary ?? d.salario ?? 0),
+                dismissal_date: d.dismissed_at || '',
+                reason: d.dismissal_reason || 'Rescisão',
+                ordered_by: d.dismissal_ordered_by || 'Direcção',
+                observations: d.dismissal_observations || '',
+                created_at: d.dismissed_at || new Date().toISOString()
+              });
+            }
+          });
+        }
+      } catch (e) {}
+    }
+    res.json(combined);
+  });
+
+  app.post("/api/labor-terminations", async (req, res) => {
+    const authCtx = await getAuthUserContext(req);
+    if (!authCtx) return res.status(401).json({ error: "Sessão inválida" });
+    const targetEmpresaId = authCtx.role !== 'superadmin' ? authCtx.empresaId : (req.body.empresa_id || authCtx.empresaId);
+    const {
+      employee_id, employee_name, employee_role, salary,
+      reason, dismissal_date, last_work_date, checklist,
+      proportional_salary, unused_vacation, holiday_bonus,
+      indemnity_total, observations, ordered_by, document_html
+    } = req.body;
+
+    if (!employee_id) return res.status(400).json({ error: "employee_id é obrigatório" });
+
+    if (supabaseAdmin && targetEmpresaId) {
+      try {
+        await supabaseAdmin
+          .from('colaboradores')
+          .update({
+            status: 'dismissed',
+            dismissed_at: dismissal_date || new Date().toISOString().split('T')[0],
+            dismissal_reason: reason || 'Mútuo Acordo',
+            dismissal_ordered_by: ordered_by || 'Direcção de RH',
+            dismissal_observations: observations || ''
+          })
+          .eq('id', employee_id)
+          .eq('empresa_id', targetEmpresaId);
+      } catch (err) {
+        console.warn('[POST /api/labor-terminations] Supabase update warning:', err);
+      }
+    }
+
+    const empIdx = employees.findIndex(e => String(e.id) === String(employee_id));
+    if (empIdx !== -1) {
+      employees[empIdx].status = 'dismissed';
+      employees[empIdx].dismissed_at = dismissal_date || new Date().toISOString().split('T')[0];
+      employees[empIdx].dismissal_reason = reason;
+      employees[empIdx].dismissal_observations = observations;
+      employees[empIdx].is_blocked = true;
+    }
+
+    const newRecord = {
+      id: generateId(),
+      empresa_id: targetEmpresaId,
+      employee_id,
+      employee_name: employee_name || 'Colaborador',
+      employee_role: employee_role || '---',
+      salary: Number(salary || 0),
+      reason: reason || 'Mútuo Acordo',
+      dismissal_date: dismissal_date || new Date().toISOString().split('T')[0],
+      last_work_date: last_work_date || dismissal_date || new Date().toISOString().split('T')[0],
+      checklist: checklist || [],
+      proportional_salary: Number(proportional_salary || 0),
+      unused_vacation: Number(unused_vacation || 0),
+      holiday_bonus: Number(holiday_bonus || 0),
+      indemnity_total: Number(indemnity_total || 0),
+      ordered_by: ordered_by || 'Direcção de RH',
+      observations: observations || '',
+      document_html: document_html || '',
+      created_at: new Date().toISOString()
+    };
+
+    const existingIdx = laborTerminations.findIndex(lt => String(lt.employee_id) === String(employee_id) && String(lt.empresa_id) === String(targetEmpresaId));
+    if (existingIdx !== -1) laborTerminations[existingIdx] = { ...laborTerminations[existingIdx], ...newRecord };
+    else laborTerminations.unshift(newRecord);
+    saveData();
+    res.json(newRecord);
+  });
+
+  app.get("/api/hr/workstation-transfers", async (req, res) => {
+    const authCtx = await getAuthUserContext(req);
+    const targetEmpresaId = authCtx && authCtx.role !== 'superadmin' ? authCtx.empresaId : (req.query.empresa_id as string);
+    const list = targetEmpresaId
+      ? workstationTransfers.filter(t => String(t.empresa_id) === String(targetEmpresaId))
+      : workstationTransfers;
+    res.json(list);
+  });
+
+  app.post("/api/hr/workstation-transfers", async (req, res) => {
+    const authCtx = await getAuthUserContext(req);
+    if (!authCtx) return res.status(401).json({ error: "Sessão inválida" });
+    const targetEmpresaId = authCtx.role !== 'superadmin' ? authCtx.empresaId : (req.body.empresa_id || authCtx.empresaId);
+    const {
+      employee_id, employee_name, employee_role,
+      from_worksite_id, from_worksite_name,
+      to_worksite_id, to_worksite_name,
+      reason, transfer_date, transferred_by
+    } = req.body;
+
+    if (!employee_id || !to_worksite_id) {
+      return res.status(400).json({ error: "Colaborador e posto de destino são obrigatórios" });
+    }
+
+    if (supabaseAdmin && targetEmpresaId) {
+      try {
+        const { error } = await supabaseAdmin
+          .from('colaboradores')
+          .update({ local_trabalho_id: to_worksite_id })
+          .eq('id', employee_id)
+          .eq('empresa_id', targetEmpresaId);
+        if (error) throw error;
+      } catch (err: any) {
+        return res.status(500).json({ error: err?.message || "Erro ao atualizar local de trabalho no Supabase" });
+      }
+    }
+
+    const empIdx = employees.findIndex(e => String(e.id) === String(employee_id));
+    if (empIdx !== -1) {
+      employees[empIdx].local_trabalho_id = to_worksite_id;
+    }
+
+    const newTransfer = {
+      id: generateId(),
+      empresa_id: targetEmpresaId,
+      employee_id,
+      employee_name: employee_name || 'Colaborador',
+      employee_role: employee_role || '---',
+      from_worksite_id: from_worksite_id || '',
+      from_worksite_name: from_worksite_name || 'Não atribuído',
+      to_worksite_id,
+      to_worksite_name: to_worksite_name || 'Destino',
+      reason: reason || 'Necessidade de serviço',
+      transfer_date: transfer_date || new Date().toISOString().split('T')[0],
+      transferred_by: transferred_by || authCtx.email || 'Sistema',
+      created_at: new Date().toISOString()
+    };
+
+    workstationTransfers.unshift(newTransfer);
+    saveData();
+    res.json(newTransfer);
   });
   app.get("/api/contracts", async (req, res) => {
     let { empresa_id, colaborador_id } = req.query;

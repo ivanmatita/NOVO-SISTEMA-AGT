@@ -8754,16 +8754,10 @@ app.use((req, res, next) => {
       res.status(404).json({ error: "Funcionário não encontrado" });
     }
   });
-  app.delete("/api/employees/:id", (req, res) => {
-    const id = req.params.id;
-    const index = employees.findIndex(e => String(e.id) === String(id));
-    if (index !== -1) {
-      employees.splice(index, 1);
-      saveData();
-      res.json({ success: true });
-    } else {
-      res.status(404).json({ error: "Funcionário não encontrado" });
-    }
+  app.delete("/api/employees/:id", (_req, res) => {
+    return res.status(403).json({
+      error: "Eliminação permanente de colaboradores desativada por política de integridade. Utilize Demissão / Extinção Laboral."
+    });
   });
   app.get("/api/professions", (req, res) => {
     const { empresa_id } = req.query;

@@ -113,121 +113,124 @@ export const EmployeeFinesModal = ({
   };
 
   const handleDelete = async (id: string | number) => {
-    if (!confirm('Eliminar este registo permanentemente?')) return;
+    if (!confirm('Eliminar apenas este registo de penalização? O colaborador permanecerá intacto.')) return;
     try {
-      const res = await fetchWithAuth(`/api/employees/penalties/${id}`, {
+      const empParam = user?.empresa_id ? `?empresa_id=${encodeURIComponent(user.empresa_id)}` : '';
+      const res = await fetchWithAuth(`/api/employees/penalties/${id}${empParam}`, {
         method: 'DELETE'
       });
-      if (!res.ok) throw new Error('Erro ao eliminar');
-      fetchPenalties();
+      if (!res.ok) throw new Error('Erro ao eliminar penalização');
+      await fetchPenalties();
+      if (onRefresh) onRefresh();
     } catch (err) {
       console.error('Error deleting penalty:', err);
+      alert('Não foi possível eliminar a penalização.');
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-zinc-900/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-zinc-900/50 backdrop-blur-xs">
       <motion.div 
-        initial={{ opacity: 0, scale: 0.95 }}
+        initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="bg-white w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col border border-zinc-200"
+        className="bg-white w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col border border-zinc-300 shadow-2xl"
       >
-        <div className="bg-red-600 text-white p-5 flex items-center justify-between">
+        <div className="bg-[#003366] text-white px-5 py-3.5 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Ban size={20} />
+            <Ban size={18} />
             <div>
-              <h3 className="font-extrabold uppercase tracking-widest text-xs">Multas e Penalizações Disciplinares</h3>
-              <p className="text-[10px] text-white/70 uppercase font-bold mt-0.5">{employee.name}</p>
+              <h3 className="font-bold uppercase tracking-wider text-xs">Novo Registo de Multa ou Penalização</h3>
+              <p className="text-[11px] text-white/80 font-medium mt-0.5">{employee.name}</p>
             </div>
           </div>
-          <button onClick={onClose} className="hover:bg-white/10 p-1.5 transition-colors">
-            <X size={20} />
+          <button onClick={onClose} className="hover:bg-white/15 p-1 transition-colors">
+            <X size={18} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-8">
-          <div className="bg-zinc-50 border border-zinc-200 p-8 space-y-8 shadow-sm mb-10">
-             <div className="flex items-center gap-3 border-b border-zinc-100 pb-4">
-                <div className="w-1.5 h-6 bg-red-600" />
-                <h4 className="text-sm font-black text-red-600 uppercase tracking-tighter">
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          <div className="bg-zinc-50 border border-zinc-200 p-4 space-y-4">
+             <div className="flex items-center gap-2 border-b border-zinc-200 pb-2">
+                <div className="w-1 h-4 bg-[#003366]" />
+                <h4 className="text-xs font-bold text-[#003366] uppercase">
                   {editingPenalty ? 'Editar Registo Disciplinar' : 'Novo Registo de Multa ou Penalização'}
                 </h4>
              </div>
 
-             <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-6">
+             <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Selecionar tipo</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase">Tipo</label>
                   <select 
                     value={formData.type}
                     onChange={e => setFormData({ ...formData, type: e.target.value as any })}
-                    className="w-full border border-zinc-200 p-3 text-xs font-bold uppercase focus:border-red-600 outline-none bg-white"
+                    className="w-full border border-zinc-300 px-3 py-2 text-xs font-semibold focus:border-[#003366] outline-none bg-white"
                   >
-                    <option value="multa">multa</option>
-                    <option value="penalizacao">penalização</option>
+                    <option value="multa">Multa</option>
+                    <option value="penalizacao">Penalização</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Data</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase">Data</label>
                   <input 
                     type="date"
                     value={formData.date}
                     onChange={e => setFormData({ ...formData, date: e.target.value })}
-                    className="w-full border border-zinc-200 p-3 text-xs font-bold uppercase focus:border-red-600 outline-none"
+                    className="w-full border border-zinc-300 px-3 py-2 text-xs font-semibold bg-white focus:border-[#003366] outline-none"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Mandante</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase">Mandante</label>
                   <input 
                     type="text"
-                    placeholder="Quem ordenou a medida?"
+                    placeholder="Quem ordenou?"
                     value={formData.ordered_by}
                     onChange={e => setFormData({ ...formData, ordered_by: e.target.value })}
-                    className="w-full border border-zinc-200 p-3 text-xs font-bold uppercase focus:border-red-600 outline-none"
+                    className="w-full border border-zinc-300 px-3 py-2 text-xs bg-white focus:border-[#003366] outline-none"
                   />
                 </div>
 
                 <div className="md:col-span-2 space-y-1">
-                  <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Motivo da penalização ou multa</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase">Motivo da Penalização ou Multa</label>
                   <input 
                     type="text"
                     required
-                    placeholder="Ex: Falta não justificada, Atraso reiterado, Má conduta..."
+                    placeholder="Ex: Falta não justificada, Atraso..."
                     value={formData.reason}
                     onChange={e => setFormData({ ...formData, reason: e.target.value })}
-                    className="w-full border border-zinc-200 p-3 text-xs font-bold uppercase focus:border-red-600 outline-none"
+                    className="w-full border border-zinc-300 px-3 py-2 text-xs bg-white focus:border-[#003366] outline-none"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Valor descontado</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase">Valor Descontado (AOA)</label>
                   <input 
                     type="number"
                     required
                     value={formData.amount}
                     onChange={e => setFormData({ ...formData, amount: e.target.value })}
-                    className="w-full border border-zinc-200 p-3 text-xs font-black text-red-600 focus:border-red-600 outline-none"
+                    className="w-full border border-zinc-300 px-3 py-2 text-xs font-bold text-[#003366] bg-white focus:border-[#003366] outline-none"
                     placeholder="0.00"
                   />
                 </div>
 
                 <div className="md:col-span-3 space-y-1">
-                  <label className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Observação</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase">Observação</label>
                   <textarea 
                     value={formData.observation}
                     onChange={e => setFormData({ ...formData, observation: e.target.value })}
-                    className="w-full border border-zinc-200 p-3 text-xs font-medium focus:border-red-600 outline-none h-24 resize-none"
-                    placeholder="Descreva o incidente ou justificação legal da medida aplicada..."
+                    className="w-full border border-zinc-300 px-3 py-2 text-xs bg-white focus:border-[#003366] outline-none h-16 resize-none"
+                    placeholder="Detalhes do incidente ou justificação legal..."
                   />
                 </div>
 
-                <div className="md:col-span-3 flex justify-end gap-3 pt-4 border-t border-zinc-100">
+                <div className="md:col-span-3 flex justify-end gap-2 pt-2 border-t border-zinc-200">
                   {editingPenalty && (
                     <button 
                       type="button" 
                       onClick={() => { setEditingPenalty(null); setFormData({ type: 'multa', date: new Date().toISOString().split('T')[0], reason: '', observation: '', ordered_by: '', amount: '' }); }}
-                      className="px-8 py-3 border border-zinc-200 text-[10px] font-black uppercase tracking-widest text-zinc-400 hover:bg-zinc-100 transition-colors"
+                      className="px-4 py-1.5 border border-zinc-300 text-[10px] font-bold uppercase text-zinc-600 hover:bg-zinc-100"
                     >
                       Cancelar Edição
                     </button>
@@ -235,28 +238,28 @@ export const EmployeeFinesModal = ({
                   <button 
                     type="submit" 
                     disabled={submitting}
-                    className="px-10 py-3 bg-red-600 text-white text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-red-700 transition-all disabled:opacity-50 shadow-lg"
+                    className="px-6 py-2 bg-[#003366] text-white text-[10px] font-bold uppercase tracking-wider hover:bg-[#002244] disabled:opacity-50"
                   >
-                    {submitting ? 'Aguarde...' : editingPenalty ? 'Salvar' : 'registar'}
+                    {submitting ? 'A guardar...' : editingPenalty ? 'Atualizar Penalização' : 'Registar Penalização'}
                   </button>
                 </div>
              </form>
           </div>
 
-          <div className="space-y-6">
-             <div className="flex items-center justify-between border-b border-zinc-100 pb-4">
-                <h4 className="text-xs font-black text-zinc-800 uppercase tracking-tight flex items-center gap-2">
-                  <TrendingDown size={14} className="text-red-500" /> Histórico Disciplinar e de Descontos
+          <div className="space-y-3">
+             <div className="flex items-center justify-between border-b border-zinc-200 pb-2">
+                <h4 className="text-xs font-bold text-[#003366] uppercase flex items-center gap-1.5">
+                  <TrendingDown size={14} /> Histórico de Multas e Penalizações
                 </h4>
-                <div className="bg-red-50 text-red-600 px-3 py-1 text-[9px] font-black uppercase tracking-widest border border-red-100">
+                <div className="bg-[#003366]/10 text-[#003366] px-2.5 py-1 text-[10px] font-bold uppercase border border-[#003366]/20">
                   Total Descontos: {new Intl.NumberFormat('pt-AO', { style: 'currency', currency: 'AOA' }).format(penalties.reduce((sum, p) => sum + Number(p.amount), 0))}
                 </div>
              </div>
 
              {loading ? (
-                <div className="p-10 text-center text-zinc-400">Consultando base de dados...</div>
+                <div className="p-6 text-center text-xs text-zinc-400">Consultando base de dados...</div>
              ) : penalties.length === 0 ? (
-                <div className="p-16 text-center text-zinc-300 font-bold uppercase text-xs tracking-widest border-2 border-dashed border-zinc-50">
+                <div className="p-8 text-center text-zinc-400 text-xs border border-dashed border-zinc-200">
                   Nenhuma multa ou penalização registada para este colaborador.
                 </div>
              ) : (

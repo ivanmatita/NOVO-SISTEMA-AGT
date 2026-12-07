@@ -156,87 +156,57 @@ export const EmployeeOptionsMenu = ({
     }
   };
 
-  const handlePermanentDelete = async () => {
-    const doubleConfirm = window.confirm(
-      `ATENÇÃO: Deseja realmente ELIMINAR permanentemente o registro de ${employee.name}?\nEsta ação é irreversível e excluirá todos os dados do colaborador.`
-    );
-    if (!doubleConfirm) return;
-
-    try {
-      await handleDeleteEmployee(employee.id);
-      alert('Colaborador eliminado permanentemente do sistema!');
-      onRefreshHRData();
-      onClose();
-    } catch (err) {
-      console.error('Error deleting employee:', err);
-      alert('Ocorreu um erro ao eliminar o colaborador.');
-    }
-  };
+  // Eliminação permanente de colaboradores desativada por segurança
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-zinc-900/60 backdrop-blur-sm">
-      <motion.div 
-        initial={{ opacity: 0, scale: 0.95, y: 15 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        className="w-full max-w-lg bg-white shadow-2xl overflow-hidden flex flex-col border border-zinc-200"
-      >
-        {/* Modal Header */}
-        <div className="bg-[#003366] text-white p-5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-none bg-white/10`}>
-              {isDismissed ? <UserMinus size={20} /> : <UserCheck size={20} />}
-            </div>
-            <div>
-              <h3 className="font-extrabold uppercase tracking-widest text-xs leading-none">
-                {currentView === 'options' && 'Opções do Colaborador'}
-                {currentView === 'dismiss' && 'Processar Extinção Laboral'}
-                {currentView === 'readmit' && 'Processar Readmissão'}
-              </h3>
-              <p className="text-[10px] text-white/75 mt-1 uppercase font-bold tracking-tighter">
-                {employee.name} • ID: {String(employee.id).padStart(4, '0')}
-              </p>
-            </div>
+    <>
+      <div
+        className="fixed inset-0 z-[140] bg-black/30 backdrop-blur-[1px] animate-in fade-in duration-150"
+        onClick={onClose}
+      />
+      <div className="fixed right-0 top-0 bottom-0 z-[150] w-80 bg-white border-l border-zinc-200 shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
+        {/* Drawer Header matching CaixaListPage Opções */}
+        <div className="flex items-center justify-between px-4 py-3 bg-[#003366] text-white">
+          <div className="min-w-0">
+            <span className="text-[10px] font-black uppercase tracking-widest text-blue-200 block">
+              {currentView === 'options' && 'Opções do Colaborador'}
+              {currentView === 'dismiss' && 'Extinção Laboral'}
+              {currentView === 'readmit' && 'Readmissão'}
+            </span>
+            <span className="text-xs font-black truncate block mt-0.5">{employee.name}</span>
           </div>
-          <button 
-            onClick={onClose} 
-            className="text-white/80 hover:text-white transition-colors"
+          <button
+            onClick={onClose}
+            className="p-1 hover:bg-white/20 rounded transition-colors"
           >
-            <X size={20} />
+            <X size={16} />
           </button>
         </div>
 
-        {/* Modal Body */}
-        <div className="p-6 overflow-y-auto max-h-[75vh]">
-          {currentView === 'options' && (
-            <div className="space-y-6">
-              {/* Briefly show employee details */}
-              <div className="p-4 bg-zinc-50 border border-zinc-200 flex items-center gap-4">
-                <div className="w-12 h-12 bg-zinc-200 flex items-center justify-center overflow-hidden shrink-0">
-                  {employee.image_url ? (
-                    <img referrerPolicy="no-referrer" src={employee.image_url} alt="Foto" className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-zinc-400 font-bold uppercase text-lg">{employee.name[0]}</span>
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-black text-xs text-[#003366] uppercase truncate">{employee.name}</p>
-                  <p className="text-[10px] text-zinc-500 uppercase tracking-wide font-semibold mt-0.5">{employee.role}</p>
-                  <p className="text-[9px] text-zinc-400 font-mono mt-1">Salário Base: {formatCurrency(employee.salary)}</p>
-                </div>
-                <div className="text-right">
-                  <span className={`px-2 py-0.5 text-[8px] font-black uppercase tracking-widest border ${
-                    isDismissed 
-                      ? 'bg-red-50 text-red-600 border-red-200' 
-                      : 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                  }`}>
-                    {isDismissed ? 'Contrato Extinto' : 'No Quadro'}
-                  </span>
-                </div>
-              </div>
+        {/* Employee Summary */}
+        <div className="p-4 bg-zinc-50 border-b border-zinc-200 flex items-center gap-3">
+          <div className="w-11 h-11 bg-zinc-200 flex items-center justify-center overflow-hidden shrink-0 border border-zinc-300">
+            {employee.image_url ? (
+              <img referrerPolicy="no-referrer" src={employee.image_url} alt="Foto" className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-[#003366] font-bold uppercase text-base">{(employee.name || 'C')[0]}</span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[10px] font-bold text-zinc-700 uppercase block truncate">{employee.role}</span>
+            <span className="text-xs font-black text-[#003366] font-mono block">{formatCurrency(employee.salary)}</span>
+            <span className={`inline-block mt-0.5 px-1.5 py-0.5 text-[8px] font-black uppercase ${
+              isDismissed ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+            }`}>
+              {isDismissed ? 'Contrato Extinto' : 'Activo no Quadro'}
+            </span>
+          </div>
+        </div>
 
-              {/* Grid of Actions */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[50vh] overflow-y-auto pr-1">
+        {/* Drawer Body */}
+        <div className="flex-1 overflow-y-auto py-1">
+          {currentView === 'options' && (
+            <div>
                 
                 {/* Visualizar Ficha */}
                 <button
@@ -245,14 +215,14 @@ export const EmployeeOptionsMenu = ({
                     setActiveTab('ficha_pessoal');
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-blue-50 text-blue-600 border border-blue-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <Eye size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Ver Ficha Pessoal</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Dossier e dados completos</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Ver Ficha Pessoal</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Dossier e dados completos</p>
                   </div>
                 </button>
 
@@ -262,14 +232,14 @@ export const EmployeeOptionsMenu = ({
                     handleEditEmployee(employee);
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-amber-50 text-amber-600 border border-amber-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <Edit size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Editar Cadastro</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Alterar informações cadastrais</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Editar Cadastro</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Alterar informações e foto</p>
                   </div>
                 </button>
 
@@ -284,14 +254,14 @@ export const EmployeeOptionsMenu = ({
                     }
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <FileSignature size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Emitir Contrato</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Gerar vínculo laboral em PDF</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Emitir Contrato</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Gerar vínculo laboral</p>
                   </div>
                 </button>
 
@@ -302,14 +272,14 @@ export const EmployeeOptionsMenu = ({
                     setActiveTab('payroll');
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-teal-50 text-teal-600 border border-teal-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <Coins size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Acerto Salarial</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Lançar compensações extra</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Processamento & Acertos</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Subsídios e vencimento</p>
                   </div>
                 </button>
 
@@ -320,50 +290,32 @@ export const EmployeeOptionsMenu = ({
                     setActiveTab('payroll');
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-orange-50 text-orange-600 border border-orange-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <Wallet size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Adiantamento</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Registar adiantamento mensal</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Adiantamento</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Registar adiantamento mensal</p>
                   </div>
                 </button>
 
-                {/* Fardas ou Equipamentos */}
+                {/* Fardas / Posto */}
                 <button
                   onClick={() => {
                     setAppSelectedEmployee(employee);
                     setActiveTab('workstation_management');
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-slate-50 text-slate-600 border border-slate-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <Shirt size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Fardas e Equipos</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Controlo de fardaria e EPIs</p>
-                  </div>
-                </button>
-
-                {/* Informações Complementares */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    setActiveTab('personal_registry');
-                    onClose();
-                  }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
-                >
-                  <div className="p-1.5 bg-cyan-50 text-cyan-600 border border-cyan-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
-                    <Info size={14} />
-                  </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Inf. Complementares</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Dossier de dados adicionais</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Gestão de Posto</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Posto de trabalho e transferências</p>
                   </div>
                 </button>
 
@@ -378,14 +330,14 @@ export const EmployeeOptionsMenu = ({
                     }
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-red-50 text-red-600 border border-red-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-red-600 border border-zinc-200 shrink-0">
                     <Ban size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Multas e Penalizações</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Registar descontos disciplinares</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Multas e Penalizações</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Registar descontos disciplinares</p>
                   </div>
                 </button>
 
@@ -400,32 +352,32 @@ export const EmployeeOptionsMenu = ({
                     }
                     onClose();
                   }}
-                  className="flex items-center gap-4 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-purple-50 text-purple-600 border border-purple-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <FolderUp size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Upload Documentos</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Habilitar dossier anexado</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Upload Documentos</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Dossier anexado do colaborador</p>
                   </div>
                 </button>
 
-                {/* Ocorrências */}
+                {/* Assiduidade */}
                 <button
                   onClick={() => {
                     setAppSelectedEmployee(employee);
                     setActiveTab('attendance_map');
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-lime-50 text-lime-600 border border-lime-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <ClipboardList size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Ocorrências</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Historial das faltas e justificações</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Assiduidade / Ocorrências</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Presenças, faltas e horas</p>
                   </div>
                 </button>
 
@@ -436,50 +388,14 @@ export const EmployeeOptionsMenu = ({
                     setActiveTab('personal_registry');
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-sky-50 text-sky-600 border border-sky-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <UserCheck size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Cadastro Geral</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Controlo de dados primordiais</p>
-                  </div>
-                </button>
-
-                {/* Relatório do Colaborador */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    setActiveTab('ficha_pessoal');
-                    onClose();
-                  }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
-                >
-                  <div className="p-1.5 bg-yellow-50 text-yellow-600 border border-yellow-105 group-hover:bg-[#003366] group-hover:text-white transition-all">
-                    <Eye size={14} />
-                  </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Relatório do Colaborador</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Visão curricular e financeira</p>
-                  </div>
-                </button>
-
-                {/* Outros Subsídios */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    setActiveTab('payroll');
-                    onClose();
-                  }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
-                >
-                  <div className="p-1.5 bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
-                    <PlusCircle size={14} />
-                  </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Outros Subsídios</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Abonos, prémios e gratificações</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Cadastro Geral</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Controlo de dados individuais</p>
                   </div>
                 </button>
 
@@ -490,14 +406,14 @@ export const EmployeeOptionsMenu = ({
                     setActiveTab('declaracao_servico');
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-cyan-50 text-cyan-600 border border-cyan-100 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <FileSignature size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Declaração de Serviço</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Emitir comprovativo profissional</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Declaração de Serviço</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Emitir documento editável</p>
                   </div>
                 </button>
 
@@ -508,52 +424,51 @@ export const EmployeeOptionsMenu = ({
                     setActiveTab('acordo_confidencialidade');
                     onClose();
                   }}
-                  className="flex items-center gap-3 p-2 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 hover:border-[#003366] text-left transition-all group cursor-pointer"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                 >
-                  <div className="p-1.5 bg-purple-50 text-purple-600 border border-purple-105 group-hover:bg-[#003366] group-hover:text-white transition-all">
+                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
                     <ShieldCheck size={14} />
                   </div>
-                  <div>
-                    <p className="text-[9px] font-black text-[#003366] uppercase tracking-wider">Confidencialidade</p>
-                    <p className="text-[7px] text-zinc-400 uppercase font-bold mt-0.5">Gerar acordo de sigilo e ética</p>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Confidencialidade</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Acordo de sigilo profissional</p>
                   </div>
                 </button>
 
-                {/* Demitir / Suspensão ou Readmitir */}
+                {/* Demitir ou Readmitir (sem botão Eliminar) */}
                 {!isDismissed ? (
                   <button
                     onClick={() => setCurrentView('dismiss')}
-                    className="flex items-center gap-3 p-2 bg-[#FFF5F5] hover:bg-red-50 border border-red-105 hover:border-red-600 text-left transition-all group cursor-pointer"
+                    className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-red-50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                   >
-                    <div className="p-1.5 bg-red-100 text-red-600 border border-red-200 group-hover:bg-red-600 group-hover:text-white transition-all">
+                    <div className="w-8 h-8 flex items-center justify-center bg-red-50 text-red-600 border border-red-200 shrink-0">
                       <UserMinus size={14} />
                     </div>
-                    <div>
-                      <p className="text-[9px] font-black text-red-600 uppercase tracking-wider">Demitir Colaborador</p>
-                      <p className="text-[7px] text-red-400 uppercase font-bold mt-0.5">Rescisão e bloqueio de acesso</p>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-black text-red-600">Demitir Colaborador</p>
+                      <p className="text-[9px] text-red-400 uppercase truncate">Rescisão e inativação segura</p>
                     </div>
                   </button>
                 ) : (
                   <button
                     onClick={() => setCurrentView('readmit')}
-                    className="flex items-center gap-3 p-2 bg-emerald-50 hover:bg-emerald-110 border border-emerald-100 hover:border-emerald-600 text-left transition-all group cursor-pointer"
+                    className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-emerald-50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
                   >
-                    <div className="p-1.5 bg-emerald-100 text-emerald-600 border border-emerald-200 group-hover:bg-emerald-600 group-hover:text-white transition-all">
+                    <div className="w-8 h-8 flex items-center justify-center bg-emerald-50 text-emerald-600 border border-emerald-200 shrink-0">
                       <UserCheck size={14} />
                     </div>
-                    <div>
-                      <p className="text-[9px] font-black text-emerald-600 uppercase tracking-wider">Readmitir Colaborador</p>
-                      <p className="text-[7px] text-emerald-400 uppercase font-bold mt-0.5">Reativar vínculo no quadro de ativos</p>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-black text-emerald-600">Readmitir Colaborador</p>
+                      <p className="text-[9px] text-emerald-500 uppercase truncate">Reativar vínculo no quadro</p>
                     </div>
                   </button>
                 )}
 
-              </div>
             </div>
           )}
 
           {currentView === 'dismiss' && (
-            <form onSubmit={handleDismissSubmit} className="space-y-4">
+            <form onSubmit={handleDismissSubmit} className="p-4 space-y-4">
               <div className="bg-red-50 border border-red-100 p-4 text-xs text-red-800 flex gap-3">
                 <Info size={18} className="shrink-0 text-red-600" />
                 <div>
@@ -717,7 +632,12 @@ export const EmployeeOptionsMenu = ({
             </form>
           )}
         </div>
-      </motion.div>
-    </div>
+        <div className="px-4 py-2.5 bg-zinc-50 border-t border-zinc-200 text-center">
+          <span className="text-[9px] text-zinc-400 font-bold uppercase tracking-widest">
+            Gestão de Colaboradores
+          </span>
+        </div>
+      </div>
+    </>
   );
 };

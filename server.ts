@@ -8818,19 +8818,39 @@ app.use((req, res, next) => {
     res.json([]);
   });
 
-  // Employee penalties proxy with safe fallback when employee_penalties table is absent
+  // Employee penalties proxy with real Supabase persistence (employee_penalties + documentos_empresa fallback)
   const localPenaltiesStore: any[] = [];
   app.get("/api/employees/penalties", async (req, res) => {
     try {
       const authCtx = await getAuthUserContext(req);
+      const adminClient = authCtx?.adminClient || getActiveAdminClient(req) || supabaseAdmin;
       const empresa_id = (req.query.empresa_id as string) || authCtx?.empresaId;
       const employee_id = req.query.employee_id as string | undefined;
       if (!empresa_id) return res.json([]);
-      if (supabaseAdmin) {
-        let q = supabaseAdmin.from('employee_penalties').select('*').eq('empresa_id', empresa_id);
+      if (adminClient) {
+        let q = adminClient.from('employee_penalties').select('*').eq('empresa_id', empresa_id);
         if (employee_id) q = q.eq('employee_id', employee_id);
         const { data, error } = await q.order('created_at', { ascending: false });
         if (!error && Array.isArray(data)) return res.json(data);
+
+        // Fallback persisted in documentos_empresa (tipo = 'employee_penalty')
+        const { data: docRows, error: docErr } = await adminClient
+          .from('documentos_empresa')
+          .select('*')
+          .eq('empresa_id', empresa_id)
+          .eq('tipo', 'employee_penalty')
+          .order('created_at', { ascending: false });
+        if (!docErr && Array.isArray(docRows)) {
+          const parsed = docRows.map((row: any) => {
+            try {
+              const p = JSON.parse(row.descricao || '{}');
+              return { ...p, id: row.id, empresa_id: row.empresa_id, created_at: row.created_at };
+            } catch {
+              return { id: row.id, empresa_id: row.empresa_id, employee_id: row.titulo_documento, reason: row.nome || 'Penalização', created_at: row.created_at };
+            }
+          }).filter((p: any) => !employee_id || String(p.employee_id) === String(employee_id));
+          return res.json(parsed);
+        }
       }
       const filtered = localPenaltiesStore.filter(p =>
         String(p.empresa_id) === String(empresa_id) &&
@@ -8844,12 +8864,27 @@ app.use((req, res, next) => {
   app.post("/api/employees/penalties", async (req, res) => {
     try {
       const authCtx = await getAuthUserContext(req);
+      const adminClient = authCtx?.adminClient || getActiveAdminClient(req) || supabaseAdmin;
       const empresa_id = req.body?.empresa_id || authCtx?.empresaId;
       if (!empresa_id) return res.status(400).json({ error: 'empresa_id obrigatório' });
       const payload = { ...req.body, empresa_id };
-      if (supabaseAdmin) {
-        const { data, error } = await supabaseAdmin.from('employee_penalties').insert([payload]).select().single();
+      if (adminClient) {
+        const { data, error } = await adminClient.from('employee_penalties').insert([payload]).select().single();
         if (!error && data) return res.json(data);
+
+        const docRow = {
+          empresa_id,
+          tipo: 'employee_penalty',
+          titulo_documento: String(payload.employee_id || ''),
+          nome: String(payload.reason || 'Penalização'),
+          descricao: JSON.stringify(payload),
+          data_emissao: payload.date || new Date().toISOString().split('T')[0],
+          ativo: true
+        };
+        const { data: savedDoc, error: docErr } = await adminClient.from('documentos_empresa').insert([docRow]).select().single();
+        if (!docErr && savedDoc) {
+          return res.json({ ...payload, id: savedDoc.id, created_at: savedDoc.created_at });
+        }
       }
       const created = { ...payload, id: generateId(), created_at: new Date().toISOString() };
       localPenaltiesStore.unshift(created);
@@ -8861,9 +8896,19 @@ app.use((req, res, next) => {
   app.put("/api/employees/penalties/:id", async (req, res) => {
     try {
       const { id } = req.params;
-      if (supabaseAdmin) {
-        const { data, error } = await supabaseAdmin.from('employee_penalties').update(req.body).eq('id', id).select().single();
+      const authCtx = await getAuthUserContext(req);
+      const adminClient = authCtx?.adminClient || getActiveAdminClient(req) || supabaseAdmin;
+      if (adminClient) {
+        const { data, error } = await adminClient.from('employee_penalties').update(req.body).eq('id', id).select().single();
         if (!error && data) return res.json(data);
+
+        const { data: savedDoc, error: docErr } = await adminClient
+          .from('documentos_empresa')
+          .update({ nome: String(req.body?.reason || 'Penalização'), descricao: JSON.stringify(req.body), data_emissao: req.body?.date })
+          .eq('id', id)
+          .select()
+          .single();
+        if (!docErr && savedDoc) return res.json({ ...req.body, id: savedDoc.id });
       }
       const idx = localPenaltiesStore.findIndex(p => String(p.id) === String(id));
       if (idx !== -1) {
@@ -8878,9 +8923,13 @@ app.use((req, res, next) => {
   app.delete("/api/employees/penalties/:id", async (req, res) => {
     try {
       const { id } = req.params;
-      if (supabaseAdmin) {
-        const { error } = await supabaseAdmin.from('employee_penalties').delete().eq('id', id);
+      const authCtx = await getAuthUserContext(req);
+      const adminClient = authCtx?.adminClient || getActiveAdminClient(req) || supabaseAdmin;
+      if (adminClient) {
+        const { error } = await adminClient.from('employee_penalties').delete().eq('id', id);
         if (!error) return res.json({ success: true });
+        await adminClient.from('documentos_empresa').delete().eq('id', id).eq('tipo', 'employee_penalty');
+        return res.json({ success: true });
       }
       const idx = localPenaltiesStore.findIndex(p => String(p.id) === String(id));
       if (idx !== -1) localPenaltiesStore.splice(idx, 1);
@@ -8999,7 +9048,31 @@ app.use((req, res, next) => {
 
   app.get("/api/hr/workstation-transfers", async (req, res) => {
     const authCtx = await getAuthUserContext(req);
+    const adminClient = authCtx?.adminClient || getActiveAdminClient(req) || supabaseAdmin;
     const targetEmpresaId = authCtx && authCtx.role !== 'superadmin' ? authCtx.empresaId : (req.query.empresa_id as string);
+    if (adminClient && targetEmpresaId) {
+      try {
+        const { data, error } = await adminClient
+          .from('workstation_transfers')
+          .select('*')
+          .eq('empresa_id', targetEmpresaId)
+          .order('created_at', { ascending: false });
+        if (!error && Array.isArray(data)) return res.json(data);
+
+        const { data: docRows, error: docErr } = await adminClient
+          .from('documentos_empresa')
+          .select('*')
+          .eq('empresa_id', targetEmpresaId)
+          .eq('tipo', 'workstation_transfer')
+          .order('created_at', { ascending: false });
+        if (!docErr && Array.isArray(docRows)) {
+          return res.json(docRows.map((r: any) => {
+            try { return { ...JSON.parse(r.descricao || '{}'), id: r.id, created_at: r.created_at }; }
+            catch { return { id: r.id, employee_name: r.nome || 'Colaborador', to_worksite_name: r.titulo_documento, created_at: r.created_at }; }
+          }));
+        }
+      } catch {}
+    }
     const list = targetEmpresaId
       ? workstationTransfers.filter(t => String(t.empresa_id) === String(targetEmpresaId))
       : workstationTransfers;
@@ -9008,29 +9081,29 @@ app.use((req, res, next) => {
 
   app.post("/api/hr/workstation-transfers", async (req, res) => {
     const authCtx = await getAuthUserContext(req);
-    if (!authCtx) return res.status(401).json({ error: "Sessão inválida" });
-    const targetEmpresaId = authCtx.role !== 'superadmin' ? authCtx.empresaId : (req.body.empresa_id || authCtx.empresaId);
+    const adminClient = authCtx?.adminClient || getActiveAdminClient(req) || supabaseAdmin;
+    const targetEmpresaId = (authCtx && authCtx.role !== 'superadmin')
+      ? authCtx.empresaId
+      : (req.body.empresa_id || authCtx?.empresaId);
     const {
       employee_id, employee_name, employee_role,
       from_worksite_id, from_worksite_name,
       to_worksite_id, to_worksite_name,
       reason, transfer_date, transferred_by
-    } = req.body;
+    } = req.body || {};
 
     if (!employee_id || !to_worksite_id) {
       return res.status(400).json({ error: "Colaborador e posto de destino são obrigatórios" });
     }
 
-    if (supabaseAdmin && targetEmpresaId) {
-      try {
-        const { error } = await supabaseAdmin
-          .from('colaboradores')
-          .update({ local_trabalho_id: to_worksite_id })
-          .eq('id', employee_id)
-          .eq('empresa_id', targetEmpresaId);
-        if (error) throw error;
-      } catch (err: any) {
-        return res.status(500).json({ error: err?.message || "Erro ao atualizar local de trabalho no Supabase" });
+    if (adminClient && targetEmpresaId) {
+      const { error } = await adminClient
+        .from('colaboradores')
+        .update({ local_trabalho_id: String(to_worksite_id), updated_at: new Date().toISOString() })
+        .eq('id', employee_id)
+        .eq('empresa_id', targetEmpresaId);
+      if (error) {
+        return res.status(400).json({ error: error.message || "Erro ao atualizar posto no banco de dados" });
       }
     }
 
@@ -9042,22 +9115,181 @@ app.use((req, res, next) => {
     const newTransfer = {
       id: generateId(),
       empresa_id: targetEmpresaId,
-      employee_id,
+      employee_id: String(employee_id),
       employee_name: employee_name || 'Colaborador',
       employee_role: employee_role || '---',
-      from_worksite_id: from_worksite_id || '',
+      from_worksite_id: String(from_worksite_id || ''),
       from_worksite_name: from_worksite_name || 'Não atribuído',
-      to_worksite_id,
+      to_worksite_id: String(to_worksite_id),
       to_worksite_name: to_worksite_name || 'Destino',
       reason: reason || 'Necessidade de serviço',
       transfer_date: transfer_date || new Date().toISOString().split('T')[0],
-      transferred_by: transferred_by || authCtx.email || 'Sistema',
+      transferred_by: transferred_by || authCtx?.email || 'Sistema',
       created_at: new Date().toISOString()
     };
+
+    if (adminClient && targetEmpresaId) {
+      try {
+        const { data: savedWt, error: wtErr } = await adminClient.from('workstation_transfers').insert([{
+          empresa_id: targetEmpresaId,
+          employee_id: newTransfer.employee_id,
+          employee_name: newTransfer.employee_name,
+          employee_role: newTransfer.employee_role,
+          from_worksite_id: newTransfer.from_worksite_id,
+          from_worksite_name: newTransfer.from_worksite_name,
+          to_worksite_id: newTransfer.to_worksite_id,
+          to_worksite_name: newTransfer.to_worksite_name,
+          reason: newTransfer.reason,
+          transfer_date: newTransfer.transfer_date,
+          transferred_by: newTransfer.transferred_by
+        }]).select().single();
+        if (!wtErr && savedWt) return res.json(savedWt);
+
+        const { data: savedDoc } = await adminClient.from('documentos_empresa').insert([{
+          empresa_id: targetEmpresaId,
+          tipo: 'workstation_transfer',
+          titulo_documento: newTransfer.to_worksite_name,
+          nome: newTransfer.employee_name,
+          descricao: JSON.stringify(newTransfer),
+          data_emissao: newTransfer.transfer_date,
+          ativo: true
+        }]).select().single();
+        if (savedDoc) return res.json({ ...newTransfer, id: savedDoc.id });
+      } catch {}
+    }
 
     workstationTransfers.unshift(newTransfer);
     saveData();
     res.json(newTransfer);
+  });
+
+  // Qualificador Ocupacional CRUD (Supabase qualificador_ocupacional + documentos_empresa fallback)
+  const localQualificadoresStore: any[] = [];
+  app.get("/api/hr/qualificador-ocupacional", async (req, res) => {
+    try {
+      const authCtx = await getAuthUserContext(req);
+      const adminClient = authCtx?.adminClient || getActiveAdminClient(req) || supabaseAdmin;
+      const empresa_id = (req.query.empresa_id as string) || authCtx?.empresaId;
+      if (!empresa_id) return res.json([]);
+      if (adminClient) {
+        const { data, error } = await adminClient
+          .from('qualificador_ocupacional')
+          .select('*')
+          .eq('empresa_id', empresa_id)
+          .order('created_at', { ascending: false });
+        if (!error && Array.isArray(data)) return res.json(data);
+
+        const { data: docRows, error: docErr } = await adminClient
+          .from('documentos_empresa')
+          .select('*')
+          .eq('empresa_id', empresa_id)
+          .eq('tipo', 'qualificador_ocupacional')
+          .order('created_at', { ascending: false });
+        if (!docErr && Array.isArray(docRows)) {
+          return res.json(docRows.map((row: any) => {
+            try { return { ...JSON.parse(row.descricao || '{}'), id: row.id, empresa_id: row.empresa_id, created_at: row.created_at }; }
+            catch { return { id: row.id, categoria_funcional: row.nome || '', area_funcional: row.titulo_documento || '', created_at: row.created_at }; }
+          }));
+        }
+      }
+      return res.json(localQualificadoresStore.filter(q => String(q.empresa_id) === String(empresa_id)));
+    } catch {
+      return res.json([]);
+    }
+  });
+  app.post("/api/hr/qualificador-ocupacional", async (req, res) => {
+    try {
+      const authCtx = await getAuthUserContext(req);
+      const adminClient = authCtx?.adminClient || getActiveAdminClient(req) || supabaseAdmin;
+      const empresa_id = req.body?.empresa_id || authCtx?.empresaId;
+      if (!empresa_id) return res.status(400).json({ error: 'empresa_id obrigatório' });
+      const payload = {
+        empresa_id,
+        categoria_funcional: req.body?.categoria_funcional || '',
+        area_funcional: req.body?.area_funcional || '',
+        grupo_salarial: req.body?.grupo_salarial || '',
+        salario_minimo: Number(req.body?.salario_minimo || 0),
+        salario_maximo: Number(req.body?.salario_maximo || 0),
+        principais_funcoes: req.body?.principais_funcoes || '',
+        requisitos_exigidos: req.body?.requisitos_exigidos || '',
+        profissoes_indexadas: req.body?.profissoes_indexadas || '',
+        salario_base: Number(req.body?.salario_base || 0)
+      };
+      if (adminClient) {
+        const { data, error } = await adminClient.from('qualificador_ocupacional').insert([payload]).select().single();
+        if (!error && data) return res.json(data);
+
+        const { data: savedDoc, error: docErr } = await adminClient.from('documentos_empresa').insert([{
+          empresa_id,
+          tipo: 'qualificador_ocupacional',
+          titulo_documento: payload.area_funcional || payload.categoria_funcional,
+          nome: payload.categoria_funcional,
+          descricao: JSON.stringify(payload),
+          ativo: true
+        }]).select().single();
+        if (!docErr && savedDoc) return res.json({ ...payload, id: savedDoc.id, created_at: savedDoc.created_at });
+      }
+      const created = { ...payload, id: generateId(), created_at: new Date().toISOString() };
+      localQualificadoresStore.unshift(created);
+      return res.json(created);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+  app.put("/api/hr/qualificador-ocupacional/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const authCtx = await getAuthUserContext(req);
+      const adminClient = authCtx?.adminClient || getActiveAdminClient(req) || supabaseAdmin;
+      const payload = {
+        categoria_funcional: req.body?.categoria_funcional || '',
+        area_funcional: req.body?.area_funcional || '',
+        grupo_salarial: req.body?.grupo_salarial || '',
+        salario_minimo: Number(req.body?.salario_minimo || 0),
+        salario_maximo: Number(req.body?.salario_maximo || 0),
+        principais_funcoes: req.body?.principais_funcoes || '',
+        requisitos_exigidos: req.body?.requisitos_exigidos || '',
+        profissoes_indexadas: req.body?.profissoes_indexadas || '',
+        salario_base: Number(req.body?.salario_base || 0)
+      };
+      if (adminClient) {
+        const { data, error } = await adminClient.from('qualificador_ocupacional').update({ ...payload, updated_at: new Date().toISOString() }).eq('id', id).select().single();
+        if (!error && data) return res.json(data);
+
+        const { data: savedDoc, error: docErr } = await adminClient.from('documentos_empresa').update({
+          titulo_documento: payload.area_funcional || payload.categoria_funcional,
+          nome: payload.categoria_funcional,
+          descricao: JSON.stringify(payload)
+        }).eq('id', id).select().single();
+        if (!docErr && savedDoc) return res.json({ ...payload, id: savedDoc.id });
+      }
+      const idx = localQualificadoresStore.findIndex(q => String(q.id) === String(id));
+      if (idx !== -1) {
+        localQualificadoresStore[idx] = { ...localQualificadoresStore[idx], ...payload };
+        return res.json(localQualificadoresStore[idx]);
+      }
+      return res.json({ id, ...payload });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+  app.delete("/api/hr/qualificador-ocupacional/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const authCtx = await getAuthUserContext(req);
+      const adminClient = authCtx?.adminClient || getActiveAdminClient(req) || supabaseAdmin;
+      if (adminClient) {
+        const { error } = await adminClient.from('qualificador_ocupacional').delete().eq('id', id);
+        if (!error) return res.json({ success: true });
+        await adminClient.from('documentos_empresa').delete().eq('id', id).eq('tipo', 'qualificador_ocupacional');
+        return res.json({ success: true });
+      }
+      const idx = localQualificadoresStore.findIndex(q => String(q.id) === String(id));
+      if (idx !== -1) localQualificadoresStore.splice(idx, 1);
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
   });
   app.get("/api/contracts", async (req, res) => {
     let { empresa_id, colaborador_id } = req.query;

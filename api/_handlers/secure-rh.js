@@ -43,17 +43,19 @@ export default async function handler(req, res) {
       }
     }
 
-    // Identificar submódulo: colaboradores, penalties, payroll, attendance, absences, labor-terminations, professions
+    // Identificar submódulo: colaboradores, penalties, workstationTransfers, qualificador, payroll, attendance, absences, labor-terminations, professions
     const isPenalties = pathname.includes('penalt') || pathname.includes('multa');
+    const isWorkstationTransfers = pathname.includes('workstation-transfer');
+    const isQualificador = pathname.includes('qualificador');
     const isProfessions = pathname.includes('profession') || pathname.includes('profiss') || pathname.includes('cargo');
     const isPayroll = pathname.includes('payroll') || pathname.includes('processamento') || pathname.includes('salario');
     const isAttendance = pathname.includes('attendance') || pathname.includes('assiduidade');
     const isAbsences = pathname.includes('absence') || pathname.includes('falta');
     const isLaborTerminations = pathname.includes('labor-termination') || pathname.includes('demitido') || pathname.includes('rescisao');
-    const isColaboradores = !isPenalties && !isPayroll && !isAttendance && !isProfessions && !isAbsences && !isLaborTerminations;
+    const isColaboradores = !isPenalties && !isWorkstationTransfers && !isQualificador && !isPayroll && !isAttendance && !isProfessions && !isAbsences && !isLaborTerminations;
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 0.0 SUBMÓDULO: MULTAS E PENALIZAÇÕES (EMPLOYEE PENALTIES)
+    // 0.0 SUBMÓDULO: MULTAS E PENALIZAÇÕES (EMPLOYEE PENALTIES + documentos_empresa fallback)
     // ──────────────────────────────────────────────────────────────────────────
     if (isPenalties) {
       const pathParts = pathname.split('/').filter(Boolean);
@@ -67,9 +69,20 @@ export default async function handler(req, res) {
         const fetchRes = await fetch(url, {
           headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
         });
-        if (!fetchRes.ok) return res.status(200).json([]);
-        const data = await fetchRes.json();
-        return res.status(200).json(Array.isArray(data) ? data : []);
+        if (fetchRes.ok) {
+          const data = await fetchRes.json();
+          return res.status(200).json(Array.isArray(data) ? data : []);
+        }
+        const docRes = await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&tipo=eq.employee_penalty&order=created_at.desc`, {
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+        });
+        if (!docRes.ok) return res.status(200).json([]);
+        const docRows = await docRes.json();
+        const parsed = (Array.isArray(docRows) ? docRows : []).map(r => {
+          try { return { ...JSON.parse(r.descricao || '{}'), id: r.id, empresa_id: r.empresa_id, created_at: r.created_at }; }
+          catch { return { id: r.id, empresa_id: r.empresa_id, employee_id: r.titulo_documento, reason: r.nome, created_at: r.created_at }; }
+        }).filter(p => !empFilter || String(p.employee_id) === String(empFilter));
+        return res.status(200).json(parsed);
       }
 
       if (req.method === 'POST') {
@@ -77,17 +90,30 @@ export default async function handler(req, res) {
         delete payload.id;
         const insertRes = await fetch(`${config.supabaseUrl}/rest/v1/employee_penalties`, {
           method: 'POST',
-          headers: {
-            'apikey': config.serviceRoleKey,
-            'Authorization': authHeader,
-            'Content-Type': 'application/json',
-            'Prefer': 'return=representation'
-          },
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
           body: JSON.stringify([payload])
         });
-        const created = await insertRes.json().catch(() => ({}));
-        if (!insertRes.ok) return res.status(400).json({ error: created.message || 'Erro ao registar penalização' });
-        return res.status(201).json(Array.isArray(created) ? created[0] : created);
+        if (insertRes.ok) {
+          const created = await insertRes.json();
+          return res.status(201).json(Array.isArray(created) ? created[0] : created);
+        }
+        const docRes = await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa`, {
+          method: 'POST',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify([{
+            empresa_id: targetEmpresaId,
+            tipo: 'employee_penalty',
+            titulo_documento: String(payload.employee_id || ''),
+            nome: String(payload.reason || 'Penalização'),
+            descricao: JSON.stringify(payload),
+            data_emissao: payload.date || new Date().toISOString().split('T')[0],
+            ativo: true
+          }])
+        });
+        const savedDoc = await docRes.json().catch(() => ({}));
+        if (!docRes.ok) return res.status(400).json({ error: savedDoc.message || 'Erro ao registar penalização' });
+        const row = Array.isArray(savedDoc) ? savedDoc[0] : savedDoc;
+        return res.status(201).json({ ...payload, id: row?.id, created_at: row?.created_at });
       }
 
       if (req.method === 'PUT' || req.method === 'PATCH') {
@@ -98,17 +124,20 @@ export default async function handler(req, res) {
         delete patchBody.empresa_id;
         const updateRes = await fetch(`${config.supabaseUrl}/rest/v1/employee_penalties?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(targetId))}`, {
           method: 'PATCH',
-          headers: {
-            'apikey': config.serviceRoleKey,
-            'Authorization': authHeader,
-            'Content-Type': 'application/json',
-            'Prefer': 'return=representation'
-          },
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
           body: JSON.stringify(patchBody)
         });
-        const updated = await updateRes.json().catch(() => ({}));
-        if (!updateRes.ok) return res.status(400).json({ error: updated.message || 'Erro ao atualizar penalização' });
-        return res.status(200).json(Array.isArray(updated) ? updated[0] : updated);
+        if (updateRes.ok) {
+          const updated = await updateRes.json();
+          return res.status(200).json(Array.isArray(updated) ? updated[0] : updated);
+        }
+        const docUpd = await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(targetId))}`, {
+          method: 'PATCH',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify({ nome: String(patchBody.reason || 'Penalização'), descricao: JSON.stringify(patchBody), data_emissao: patchBody.date })
+        });
+        if (!docUpd.ok) return res.status(400).json({ error: 'Erro ao atualizar penalização' });
+        return res.status(200).json({ ...patchBody, id: targetId });
       }
 
       if (req.method === 'DELETE') {
@@ -119,8 +148,204 @@ export default async function handler(req, res) {
           headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
         });
         if (!deleteRes.ok) {
-          const errData = await deleteRes.json().catch(() => ({}));
-          return res.status(400).json({ error: errData.message || 'Erro ao eliminar penalização' });
+          await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(targetId))}&tipo=eq.employee_penalty`, {
+            method: 'DELETE',
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+          });
+        }
+        return res.status(200).json({ success: true });
+      }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // 0.0B SUBMÓDULO: TRANSFERÊNCIAS DE POSTO DE TRABALHO
+    // ──────────────────────────────────────────────────────────────────────────
+    if (isWorkstationTransfers) {
+      if (req.method === 'GET') {
+        const wtRes = await fetch(`${config.supabaseUrl}/rest/v1/workstation_transfers?empresa_id=eq.${targetEmpresaId}&order=created_at.desc`, {
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+        });
+        if (wtRes.ok) {
+          const data = await wtRes.json();
+          return res.status(200).json(Array.isArray(data) ? data : []);
+        }
+        const docRes = await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&tipo=eq.workstation_transfer&order=created_at.desc`, {
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+        });
+        if (!docRes.ok) return res.status(200).json([]);
+        const docRows = await docRes.json();
+        return res.status(200).json((Array.isArray(docRows) ? docRows : []).map(r => {
+          try { return { ...JSON.parse(r.descricao || '{}'), id: r.id, created_at: r.created_at }; }
+          catch { return { id: r.id, employee_name: r.nome, to_worksite_name: r.titulo_documento, created_at: r.created_at }; }
+        }));
+      }
+
+      if (req.method === 'POST') {
+        const b = req.body || {};
+        if (!b.employee_id || !b.to_worksite_id) {
+          return res.status(400).json({ error: 'Colaborador e posto de destino são obrigatórios.' });
+        }
+        const updEmp = await fetch(`${config.supabaseUrl}/rest/v1/colaboradores?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(b.employee_id))}`, {
+          method: 'PATCH',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify({ local_trabalho_id: String(b.to_worksite_id), updated_at: new Date().toISOString() })
+        });
+        if (!updEmp.ok) {
+          const err = await updEmp.json().catch(() => ({}));
+          return res.status(400).json({ error: err.message || 'Erro ao atualizar posto do colaborador no banco.' });
+        }
+        const transferPayload = {
+          empresa_id: targetEmpresaId,
+          employee_id: String(b.employee_id),
+          employee_name: b.employee_name || 'Colaborador',
+          employee_role: b.employee_role || '---',
+          from_worksite_id: String(b.from_worksite_id || ''),
+          from_worksite_name: b.from_worksite_name || 'Não atribuído',
+          to_worksite_id: String(b.to_worksite_id),
+          to_worksite_name: b.to_worksite_name || 'Destino',
+          reason: b.reason || 'Transferência de serviço',
+          transfer_date: b.transfer_date || new Date().toISOString().split('T')[0],
+          transferred_by: b.transferred_by || auth.email || 'RH'
+        };
+        const wtIns = await fetch(`${config.supabaseUrl}/rest/v1/workstation_transfers`, {
+          method: 'POST',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify([transferPayload])
+        });
+        if (wtIns.ok) {
+          const saved = await wtIns.json();
+          return res.status(201).json(Array.isArray(saved) ? saved[0] : saved);
+        }
+        const docIns = await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa`, {
+          method: 'POST',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify([{
+            empresa_id: targetEmpresaId,
+            tipo: 'workstation_transfer',
+            titulo_documento: transferPayload.to_worksite_name,
+            nome: transferPayload.employee_name,
+            descricao: JSON.stringify(transferPayload),
+            data_emissao: transferPayload.transfer_date,
+            ativo: true
+          }])
+        });
+        const savedDoc = await docIns.json().catch(() => ({}));
+        const row = Array.isArray(savedDoc) ? savedDoc[0] : savedDoc;
+        return res.status(201).json({ ...transferPayload, id: row?.id || Date.now(), created_at: row?.created_at || new Date().toISOString() });
+      }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // 0.0C SUBMÓDULO: QUALIFICADOR OCUPACIONAL
+    // ──────────────────────────────────────────────────────────────────────────
+    if (isQualificador) {
+      const pathParts = pathname.split('/').filter(Boolean);
+      const lastSeg = pathParts[pathParts.length - 1];
+      const qualId = (lastSeg && !lastSeg.includes('qualificador')) ? lastSeg : null;
+
+      if (req.method === 'GET') {
+        const qRes = await fetch(`${config.supabaseUrl}/rest/v1/qualificador_ocupacional?empresa_id=eq.${targetEmpresaId}&order=created_at.desc`, {
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+        });
+        if (qRes.ok) {
+          const data = await qRes.json();
+          return res.status(200).json(Array.isArray(data) ? data : []);
+        }
+        const docRes = await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&tipo=eq.qualificador_ocupacional&order=created_at.desc`, {
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+        });
+        if (!docRes.ok) return res.status(200).json([]);
+        const docRows = await docRes.json();
+        return res.status(200).json((Array.isArray(docRows) ? docRows : []).map(r => {
+          try { return { ...JSON.parse(r.descricao || '{}'), id: r.id, empresa_id: r.empresa_id, created_at: r.created_at }; }
+          catch { return { id: r.id, categoria_funcional: r.nome || '', area_funcional: r.titulo_documento || '', created_at: r.created_at }; }
+        }));
+      }
+
+      if (req.method === 'POST') {
+        const b = req.body || {};
+        const payload = {
+          empresa_id: targetEmpresaId,
+          categoria_funcional: b.categoria_funcional || '',
+          area_funcional: b.area_funcional || '',
+          grupo_salarial: b.grupo_salarial || '',
+          salario_minimo: Number(b.salario_minimo || 0),
+          salario_maximo: Number(b.salario_maximo || 0),
+          principais_funcoes: b.principais_funcoes || '',
+          requisitos_exigidos: b.requisitos_exigidos || '',
+          profissoes_indexadas: b.profissoes_indexadas || '',
+          salario_base: Number(b.salario_base || 0)
+        };
+        const qIns = await fetch(`${config.supabaseUrl}/rest/v1/qualificador_ocupacional`, {
+          method: 'POST',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify([payload])
+        });
+        if (qIns.ok) {
+          const saved = await qIns.json();
+          return res.status(201).json(Array.isArray(saved) ? saved[0] : saved);
+        }
+        const docIns = await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa`, {
+          method: 'POST',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify([{
+            empresa_id: targetEmpresaId,
+            tipo: 'qualificador_ocupacional',
+            titulo_documento: payload.area_funcional || payload.categoria_funcional,
+            nome: payload.categoria_funcional,
+            descricao: JSON.stringify(payload),
+            ativo: true
+          }])
+        });
+        const savedDoc = await docIns.json().catch(() => ({}));
+        const row = Array.isArray(savedDoc) ? savedDoc[0] : savedDoc;
+        return res.status(201).json({ ...payload, id: row?.id, created_at: row?.created_at });
+      }
+
+      if (req.method === 'PUT' || req.method === 'PATCH') {
+        const targetId = qualId || req.body?.id;
+        if (!targetId) return res.status(400).json({ error: 'ID obrigatório.' });
+        const b = req.body || {};
+        const payload = {
+          categoria_funcional: b.categoria_funcional || '',
+          area_funcional: b.area_funcional || '',
+          grupo_salarial: b.grupo_salarial || '',
+          salario_minimo: Number(b.salario_minimo || 0),
+          salario_maximo: Number(b.salario_maximo || 0),
+          principais_funcoes: b.principais_funcoes || '',
+          requisitos_exigidos: b.requisitos_exigidos || '',
+          profissoes_indexadas: b.profissoes_indexadas || '',
+          salario_base: Number(b.salario_base || 0)
+        };
+        const qUpd = await fetch(`${config.supabaseUrl}/rest/v1/qualificador_ocupacional?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(targetId))}`, {
+          method: 'PATCH',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify({ ...payload, updated_at: new Date().toISOString() })
+        });
+        if (qUpd.ok) {
+          const upd = await qUpd.json();
+          return res.status(200).json(Array.isArray(upd) ? upd[0] : upd);
+        }
+        await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(targetId))}`, {
+          method: 'PATCH',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ titulo_documento: payload.area_funcional || payload.categoria_funcional, nome: payload.categoria_funcional, descricao: JSON.stringify(payload) })
+        });
+        return res.status(200).json({ ...payload, id: targetId });
+      }
+
+      if (req.method === 'DELETE') {
+        const targetId = qualId || req.query?.id || parsedUrl.searchParams.get('id');
+        if (!targetId) return res.status(400).json({ error: 'ID obrigatório.' });
+        const qDel = await fetch(`${config.supabaseUrl}/rest/v1/qualificador_ocupacional?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(targetId))}`, {
+          method: 'DELETE',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+        });
+        if (!qDel.ok) {
+          await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(targetId))}&tipo=eq.qualificador_ocupacional`, {
+            method: 'DELETE',
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+          });
         }
         return res.status(200).json({ success: true });
       }

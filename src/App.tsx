@@ -4726,6 +4726,36 @@ const HRModule = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [employeeListTab, setEmployeeListTab] = useState<'activos' | 'inactivos' | 'todos'>('activos');
   const [selectedAttEmployees, setSelectedAttEmployees] = useState<Record<number, boolean>>({});
+  const [qualificadores, setQualificadores] = useState<any[]>([]);
+  const [showQualificadorModal, setShowQualificadorModal] = useState(false);
+  const [editingQualificador, setEditingQualificador] = useState<any | null>(null);
+  const [qualForm, setQualForm] = useState({
+    categoria_funcional: '',
+    area_funcional: '',
+    grupo_salarial: 'I',
+    salario_minimo: '0',
+    salario_maximo: '0',
+    principais_funcoes: '',
+    requisitos_exigidos: '',
+    profissoes_indexadas: '',
+    salario_base: '0'
+  });
+  const [inssListSearch, setInssListSearch] = useState('');
+  const [extinctionReportSearch, setExtinctionReportSearch] = useState('');
+  const [payrollAdjustModal, setPayrollAdjustModal] = useState<{
+    emp: Employee;
+    focus: 'subAlim' | 'subTrans' | 'outrosSubsidios' | 'acertos' | 'multas';
+  } | null>(null);
+  const [payrollModalPenalty, setPayrollModalPenalty] = useState({
+    amount: '',
+    reason: '',
+    observation: '',
+    ordered_by: '',
+    date: new Date().toISOString().split('T')[0]
+  });
+  const [procedurePayTarget, setProcedurePayTarget] = useState<any | null>(null);
+  const [procedureSearch, setProcedureSearch] = useState('');
+  const [uploadingPhotoEmpId, setUploadingPhotoEmpId] = useState<string | number | null>(null);
   const [showReadmitModal, setShowReadmitModal] = useState(false);
   const [readmitTarget, setReadmitTarget] = useState<Employee | null>(null);
   const [readmitData, setReadmitData] = useState({
@@ -5348,6 +5378,12 @@ const HRModule = ({
     } catch (wsErr) {
       console.error('Error fetching workSites inside HRModule:', wsErr);
     }
+    try {
+      const qualData = await fetchJson(`/api/hr/qualificador-ocupacional?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []);
+      setQualificadores(Array.isArray(qualData) ? qualData : []);
+    } catch {
+      setQualificadores([]);
+    }
   };
 
   useEffect(() => { 
@@ -5411,10 +5447,63 @@ const HRModule = ({
     alert('Por política de segurança e integridade, não é permitido eliminar colaboradores. Utilize o processo de Demissão / Extinção de Vínculo Laboral.');
   };
 
-  const openEmployeeFieldEditor = (emp: Employee, focusKey: 'birthDate' | 'gender' | 'maritalStatus' | 'bi' | 'nif' | 'inssNumber') => {
+  const handleQuickPhotoUpload = async (emp: Employee, file: File) => {
+    try {
+      setUploadingPhotoEmpId(emp.id);
+      const empresaId = companyData?.id || user?.empresa_id;
+      let finalUrl = '';
+      try {
+        if (empresaId) {
+          const cleanName = file.name.replace(/\s+/g, '_');
+          const filePath = `${empresaId}/colaborador-${emp.id}-${Date.now()}-${cleanName}`;
+          const { error: uploadErr } = await supabase.storage.from('media').upload(filePath, file, { upsert: true });
+          if (!uploadErr) {
+            const { data: urlData } = supabase.storage.from('media').getPublicUrl(filePath);
+            if (urlData?.publicUrl) finalUrl = urlData.publicUrl;
+          }
+        }
+      } catch (storageErr) {
+        console.warn('Storage upload fallback:', storageErr);
+      }
+
+      if (!finalUrl) {
+        finalUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(String(reader.result || ''));
+          reader.readAsDataURL(file);
+        });
+      }
+      if (!finalUrl) return;
+
+      await employeeService.updateEmployee(emp.id, {
+        image_url: finalUrl,
+        photo_url: finalUrl,
+        avatar_url: finalUrl
+      } as any);
+
+      setLocalEmployees(prev => prev.map(item =>
+        String(item.id) === String(emp.id)
+          ? { ...item, image_url: finalUrl, photo_url: finalUrl, avatar_url: finalUrl } as any
+          : item
+      ));
+      toast.success(`Fotografia de ${emp.name} atualizada no banco de dados!`);
+    } catch (err: any) {
+      console.error('Erro ao carregar foto do colaborador:', err);
+      toast.error(err?.message || 'Erro ao guardar fotografia do colaborador.');
+    } finally {
+      setUploadingPhotoEmpId(null);
+    }
+  };
+
+  const openEmployeeFieldEditor = (
+    emp: Employee,
+    focusKey: 'birthDate' | 'gender' | 'maritalStatus' | 'bi' | 'nif' | 'inssNumber' | 'role' | 'bankName' | 'localTrabalhoId'
+  ) => {
     handleEditEmployee(emp);
     setOpenDadosPessoais(['birthDate', 'gender', 'maritalStatus', 'bi'].includes(focusKey));
     setOpenDadosFiscais(['nif', 'inssNumber'].includes(focusKey));
+    setOpenDadosProfissionais(['role', 'localTrabalhoId'].includes(focusKey));
+    setOpenOutrosDados(['bankName'].includes(focusKey));
     setTimeout(() => {
       const el = document.querySelector(`[data-emp-field="${focusKey}"]`) as HTMLElement | null;
       if (el) {
@@ -5507,7 +5596,7 @@ const HRModule = ({
       address: combinedAddress || address,
       iban,
       bank_name: bankName,
-      image_url: imageUrl,
+      image_url: imageUrl, photo_url: imageUrl, avatar_url: imageUrl,
       birth_date: birthDate,
       gender,
       marital_status: maritalStatus,
@@ -5669,28 +5758,31 @@ const HRModule = ({
   const tabs = [
     { id: 'dashboard', label: 'DASHBOARD', icon: <LayoutDashboard size={14} />, description: 'Visão geral dos recursos humanos' },
     { id: 'attendance_map', label: 'ASSIDUIDADE', icon: <Clock size={14} />, description: 'Controle de presenças e faltas' },
-    { id: 'professions', label: 'PROFISSÃ•ES', icon: <Briefcase size={14} />, description: 'Gestão de cargos e salários base' },
+    { id: 'professions', label: 'PROFISSÕES', icon: <Briefcase size={14} />, description: 'Gestão de cargos e salários base' },
+    { id: 'qualificador_ocupacional', label: 'QUALIFICADOR OCUPACIONAL', icon: <Layers size={14} />, description: 'Categorias, grupos salariais e funções' },
     { id: 'list', label: 'COLABORADORES', icon: <Users size={14} />, description: 'Listagem e cadastro de pessoal' },
     { id: 'active_employees', label: 'TRABALHADORES ATIVOS', icon: <Users size={14} />, description: 'Lista de trabalhadores ativos' },
     { id: 'effective_list', label: 'LISTA EFETIVA', icon: <Users size={14} />, description: 'Lista detalhada de trabalhadores' },
-    { id: 'salary_procedures', label: 'PROCEDIMENTOS DE SALÃRIO', icon: <FileText size={14} />, description: 'Gestão de procedimentos salariais' },
-    { id: 'payroll', label: 'PROCESSAMENTO', icon: <Calculator size={14} />, description: 'Cálculo de vencimentos e subsÃ­dios' },
-    { id: 'pay_salary', label: 'PAGAR SALÃRIO', icon: <Wallet size={14} />, description: 'Liquidação de salários processados' },
-    { id: 'salary_receipts', label: 'RECIBOS DE SALÃRIO', icon: <FileCheck size={14} />, description: 'Emissão de recibos de vencimento' },
-    { id: 'contracts', label: 'GESTÃƒO DE CONTRATOS', icon: <FileText size={14} />, description: 'Controle de vÃ­nculos laborais' },
+    { id: 'inss_registered', label: 'INSCRITOS NA INSS', icon: <ShieldCheck size={14} />, description: 'Lista oficial de colaboradores inscritos no INSS' },
+    { id: 'salary_procedures', label: 'PROCEDIMENTOS DE SALÁRIO', icon: <FileText size={14} />, description: 'Processamentos feitos e liquidação' },
+    { id: 'payroll', label: 'PROCESSAMENTO', icon: <Calculator size={14} />, description: 'Cálculo de vencimentos e subsídios' },
+    { id: 'pay_salary', label: 'PAGAR SALÁRIO', icon: <Wallet size={14} />, description: 'Liquidação de salários processados' },
+    { id: 'salary_receipts', label: 'RECIBOS DE SALÁRIO', icon: <FileCheck size={14} />, description: 'Emissão de recibos de vencimento' },
+    { id: 'contracts', label: 'GESTÃO DE CONTRATOS', icon: <FileText size={14} />, description: 'Controle de vínculos laborais' },
     { id: 'irt_table', label: 'TABELA IRT', icon: <Table size={14} />, description: 'Configuração de escalões de imposto' },
-    { id: 'transfer_order', label: 'ORDEM DE TRANSFERÃŠNCIA', icon: <ArrowRightLeft size={14} />, description: 'Pagamentos bancÃ¡rios' },
+    { id: 'transfer_order', label: 'ORDEM DE TRANSFERÊNCIA', icon: <ArrowRightLeft size={14} />, description: 'Pagamentos bancários' },
     { id: 'irt_inss_map', label: 'MAPA GERAL IRT/INSS', icon: <Layers size={14} />, description: 'Relatórios fiscais e segurança social' },
     { id: 'personal_registry', label: 'CADASTRO PESSOAL', icon: <UserCheck size={14} />, description: 'Dossier individual do colaborador' },
-    { id: 'maps', label: 'MAPAS', icon: <Map size={14} />, description: 'Mapas estatÃ­sticos e obrigatórios' },
-    { id: 'work_card', label: 'CARTÃƒO DE TRABALHO', icon: <CreditCard size={14} />, description: 'Identificação profissional' },
-    { id: 'labor_registration', label: 'INSCRIÃ‡ÃƒO LABORAL', icon: <FilePlus size={14} />, description: 'Registo nos Ã³rgÃ£os competentes' },
-    { id: 'performance_analysis', label: 'ANÃLISE DE DESEMPENHO', icon: <TrendingUp size={14} />, description: 'Avaliação de produtividade' },
-    { id: 'workstation_management', label: 'GESTÃƒO DE POSTO', icon: <Monitor size={14} />, description: 'Alocação de recursos fÃ­sicos' },
-    { id: 'labor_extinction', label: 'EXTINÃ‡ÃƒO LABORAL', icon: <UserMinus size={14} />, description: 'Processos de rescisão' },
-    { id: 'print_list', label: 'IMPRIMIR LISTA', icon: <Printer size={14} />, description: 'Relatórios rÃ¡pidos de pessoal' },
+    { id: 'maps', label: 'MAPAS', icon: <Map size={14} />, description: 'Mapas estatísticos e obrigatórios' },
+    { id: 'work_card', label: 'CARTÃO DE TRABALHO', icon: <CreditCard size={14} />, description: 'Identificação profissional' },
+    { id: 'labor_registration', label: 'INSCRIÇÃO LABORAL', icon: <FilePlus size={14} />, description: 'Registo nos órgãos competentes' },
+    { id: 'performance_analysis', label: 'ANÁLISE DE DESEMPENHO', icon: <TrendingUp size={14} />, description: 'Avaliação de produtividade' },
+    { id: 'workstation_management', label: 'GESTÃO DE POSTO', icon: <Monitor size={14} />, description: 'Alocação de recursos físicos' },
+    { id: 'labor_extinction', label: 'EXTINÇÃO LABORAL', icon: <UserMinus size={14} />, description: 'Processos de rescisão' },
+    { id: 'extinction_reports', label: 'REGISTOS E RELATÓRIO DE EXTINÇÕES', icon: <FileText size={14} />, description: 'Histórico e relatórios de cessação laboral' },
+    { id: 'print_list', label: 'IMPRIMIR LISTA', icon: <Printer size={14} />, description: 'Relatórios rápidos de pessoal' },
     { id: 'ficha_pessoal', label: 'FICHA PESSOAL', icon: <FileText size={14} />, description: 'Dossier individual do colaborador' },
-    { id: 'declaracao_servico', label: 'DECLARAÃ‡ÃƒO DE SERVIÃ‡O', icon: <FileSignature size={14} />, description: 'Emissão de declarações' },
+    { id: 'declaracao_servico', label: 'DECLARAÇÃO DE SERVIÇO', icon: <FileSignature size={14} />, description: 'Emissão de declarações' },
     { id: 'acordo_confidencialidade', label: 'ACORDO DE CONFIDENCIALIDADE', icon: <ShieldCheck size={14} />, description: 'Acordo de confidencialidade' },
     { id: 'colaboradores_demitidos', label: 'COLABORADORES DEMITIDOS', icon: <UserMinus size={14} />, description: 'Gestão de demissões' },
   ];
@@ -6455,16 +6547,25 @@ const HRModule = ({
     <div className="space-y-4">
       <header className="no-print">
         <Breadcrumbs paths={['Home', 'Área Reservada', 'Recursos Humanos']} />
-        <div className="flex justify-between items-center">
-          <div>
+        <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4">
+          <div className="shrink-0">
             <div className="flex items-center gap-2.5">
               <h2 className="text-xl font-bold text-[#003366] tracking-tight">Recursos Humanos</h2>
               <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#003366]/10 text-[#003366] text-[10px] font-bold uppercase border border-[#003366]/20">
                 Exercício {fiscalYear}
               </span>
             </div>
-            <p className="text-zinc-500 text-xs">Gestão de colaboradores, assiduidade, salários, postos e documentos</p>
+            <p className="text-zinc-500 text-xs mt-0.5">Gestão de colaboradores, assiduidade, salários, postos e qualificador ocupacional</p>
           </div>
+          {activeTab === 'dashboard' && (
+            <div className="w-full md:w-[500px] lg:w-[620px] xl:w-[700px] h-[72px] sm:h-[82px] overflow-hidden border border-[#003366]/20 shadow-sm bg-[#003366] shrink-0">
+              <img
+                src="/images/rh-banner.png"
+                alt="Recursos Humanos - Pessoas, o nosso maior valor"
+                className="w-full h-full object-cover object-center contrast-[1.06] saturate-[1.05]"
+              />
+            </div>
+          )}
         </div>
       </header>
 
@@ -6941,7 +7042,7 @@ const HRModule = ({
                                 <div className="space-y-1">
                                   <FormLabel required>Profissão / Cargo</FormLabel>
                                   <select 
-                                    value={professionId} 
+                                    data-emp-field="role" value={professionId} 
                                     onChange={e => {
                                       const pid = e.target.value;
                                       setProfessionId(pid);
@@ -7061,7 +7162,7 @@ const HRModule = ({
                                 <div className="space-y-1">
                                   <FormLabel required>Local de Serviço Base</FormLabel>
                                   <select 
-                                    value={localTrabalhoId} 
+                                    data-emp-field="localTrabalhoId" value={localTrabalhoId} 
                                     onChange={e => setLocalTrabalhoId(e.target.value)} 
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-bold"
                                     required
@@ -7247,7 +7348,7 @@ const HRModule = ({
                                   <div className="space-y-1">
                                     <FormLabel>Banco</FormLabel>
                                     <input 
-                                      value={bankName} 
+                                      data-emp-field="bankName" value={bankName} 
                                       onChange={e => setBankName(e.target.value)} 
                                       className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" 
                                       placeholder="Ex: BFA, BIC, BAI..." 
@@ -7290,185 +7391,355 @@ const HRModule = ({
           </div>
         )}
 
-        {activeTab === 'salary_procedures' && (
-          <div className="space-y-6">
-            {!selectedProcedure ? (
-              <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
-                <div className="p-6 border-b border-zinc-100 flex justify-between items-center bg-zinc-50/50">
-                  <h3 className="font-bold text-[#003366] uppercase tracking-widest text-xs">Procedimentos de Salário</h3>
+        {activeTab === 'salary_procedures' && (() => {
+          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+          const resolvedCompanyName = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
+          const resolvedCompanyNif = companyData?.nif || companyNif || '---';
+          const filteredProcedures = processedReceipts.filter(proc => {
+            const q = procedureSearch.toLowerCase().trim();
+            if (!q) return true;
+            const empName = (proc.employee?.name || proc.employee_name || '').toLowerCase();
+            const empRole = (proc.employee?.role || proc.employee_role || '').toLowerCase();
+            const period = (proc.period || '').toLowerCase();
+            return empName.includes(q) || empRole.includes(q) || period.includes(q);
+          });
+
+          const handleConfirmPayFromProcedure = async () => {
+            if (!procedurePayTarget) return;
+            if (!selectedPayCaixaId) {
+              alert('Selecione o Caixa de Pagamento para liquidar este processamento.');
+              return;
+            }
+            const chosenCaixa = caixas.find(c => String(c.id) === String(selectedPayCaixaId));
+            const payDate = new Date().toISOString().split('T')[0];
+            const emp = procedurePayTarget.employee || {};
+            const netVal = Number(procedurePayTarget.calculations?.totalNet || 0);
+            const nextOrder = {
+              id: 'OT-' + String(transferOrders.length + 1).padStart(4, '0'),
+              date: payDate,
+              month: procedurePayTarget.period || selectedMonth,
+              caixaId: selectedPayCaixaId,
+              caixaName: chosenCaixa ? chosenCaixa.name : 'Caixa Principal',
+              employeeCount: 1,
+              totalPaid: netVal,
+              employees: [{
+                id: emp.id,
+                name: emp.name || procedurePayTarget.employee_name || 'Colaborador',
+                salary: Number(emp.salary || 0),
+                role: emp.role || procedurePayTarget.employee_role || '---',
+                iban: emp.iban || '',
+                bankName: emp.bankName || emp.bank_name || '---',
+                net: netVal,
+                inss: Number(procedurePayTarget.calculations?.inss_worker || 0),
+                irt: Number(procedurePayTarget.calculations?.irt || 0)
+              }]
+            };
+            const updatedRec = { ...procedurePayTarget, status: 'paid', paymentCaixaId: selectedPayCaixaId, paymentDate: payDate };
+            setProcessedReceipts(prev => prev.map(r =>
+              (String(r.employee?.id || r.id) === String(emp.id || procedurePayTarget.id) && r.period === procedurePayTarget.period)
+                ? updatedRec
+                : r
+            ));
+            setTransferOrders(prev => [...prev, nextOrder]);
+            if (user?.empresa_id) {
+              try {
+                await Promise.all([
+                  payrollService.savePayroll(user.empresa_id, String(emp.id || procedurePayTarget.id), procedurePayTarget.period || selectedMonth, updatedRec),
+                  pagamentoService.saveOrdem(user.empresa_id, nextOrder)
+                ]);
+              } catch (err) {
+                console.error('Erro ao liquidar procedimento:', err);
+              }
+            }
+            setProcedurePayTarget(null);
+            toast.success(`Salário de ${emp.name || 'Colaborador'} liquidado e sincronizado com o banco de dados!`);
+          };
+
+          const handlePrintProcedureItem = (proc: any) => {
+            const win = window.open('', '_blank');
+            if (!win) return;
+            const emp = proc.employee || {};
+            const calc = proc.calculations || {};
+            win.document.write(`
+              <html><head><title>Procedimento - ${emp.name || 'Colaborador'}</title>
+              <style>@page{size:A4 portrait;margin:16mm;}body{font-family:Arial,sans-serif;font-size:11px;color:#18181b;-webkit-print-color-adjust:exact;print-color-adjust:exact;}.hdr{border-bottom:2px solid #003366;padding-bottom:10px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;}table{width:100%;border-collapse:collapse;margin-top:12px;}th{background:#003366;color:#fff;padding:7px;text-align:left;font-size:10px;text-transform:uppercase;}td{border-bottom:1px solid #e4e4e7;padding:7px;}</style>
+              </head><body onload="window.print();window.close();">
+                <div class="hdr">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    ${resolvedLogo ? `<img src="${resolvedLogo}" style="height:40px;object-fit:contain;" />` : ''}
+                    <div>
+                      <div style="font-weight:bold;color:#003366;font-size:14px;">${resolvedCompanyName}</div>
+                      <div style="font-size:10px;color:#52525b;">NIF: ${resolvedCompanyNif} • Procedimento de Processamento de Salário</div>
+                    </div>
+                  </div>
+                  <div style="text-align:right;font-size:10px;">
+                    <div><strong>Período:</strong> ${proc.period || selectedMonth}</div>
+                    <div><strong>Estado:</strong> ${proc.status === 'paid' ? 'PAGO / LIQUIDADO' : 'PROCESSADO'}</div>
+                  </div>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-widest font-black">
-                        <th className="px-6 py-4">FuncionÃ¡rio</th>
-                        <th className="px-6 py-4">Cargo</th>
-                        <th className="px-6 py-4">MÃªs/Ano</th>
-                        <th className="px-6 py-4 text-right">Salário Base</th>
-                        <th className="px-6 py-4 text-right">LÃ­quido</th>
-                        <th className="px-6 py-4 text-center">Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-100">
-                      {processedReceipts.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="px-6 py-12 text-center text-zinc-400 text-xs uppercase font-bold">
-                            Nenhum procedimento registado.
-                          </td>
+                <div style="background:#f4f4f5;padding:10px;border:1px solid #e4e4e7;margin-bottom:12px;">
+                  <strong>Colaborador:</strong> ${emp.name || proc.employee_name || '---'} • <strong>Cargo:</strong> ${emp.role || proc.employee_role || '---'} • <strong>NIF:</strong> ${emp.nif || '---'}
+                </div>
+                <table>
+                  <thead><tr><th>Rubrica</th><th style="text-align:right;">Vencimentos</th><th style="text-align:right;">Descontos</th></tr></thead>
+                  <tbody>
+                    <tr><td>Salário Base</td><td style="text-align:right;">${formatCurrency(emp.salary || 0)}</td><td style="text-align:right;">---</td></tr>
+                    ${Number(proc.inputs?.subsidioAlimentacao || calc.subsidioAlimentacao || 0) > 0 ? `<tr><td>Subsídio de Alimentação</td><td style="text-align:right;">${formatCurrency(proc.inputs?.subsidioAlimentacao || calc.subsidioAlimentacao || 0)}</td><td style="text-align:right;">---</td></tr>` : ''}
+                    ${Number(proc.inputs?.subsidioTransporte || calc.subsidioTransporte || 0) > 0 ? `<tr><td>Subsídio de Transporte</td><td style="text-align:right;">${formatCurrency(proc.inputs?.subsidioTransporte || calc.subsidioTransporte || 0)}</td><td style="text-align:right;">---</td></tr>` : ''}
+                    <tr><td>Segurança Social (INSS 3%)</td><td style="text-align:right;">---</td><td style="text-align:right;color:#dc2626;">${formatCurrency(calc.inss_worker || calc.inss || 0)}</td></tr>
+                    <tr><td>IRT</td><td style="text-align:right;">---</td><td style="text-align:right;color:#dc2626;">${formatCurrency(calc.irt || 0)}</td></tr>
+                    <tr style="background:#00336610;font-weight:bold;"><td>TOTAL LÍQUIDO</td><td style="text-align:right;" colspan="2">${formatCurrency(calc.totalNet || 0)}</td></tr>
+                  </tbody>
+                </table>
+              </body></html>
+            `);
+            win.document.close();
+          };
+
+          return (
+            <div className="space-y-4">
+              {!selectedProcedure ? (
+                <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-zinc-200 flex flex-wrap justify-between items-center gap-3 bg-zinc-50/70">
+                    <div className="flex items-center gap-3">
+                      {resolvedLogo && <img src={resolvedLogo} alt="Logo" className="h-9 w-auto object-contain border border-zinc-200 bg-white p-0.5" />}
+                      <div>
+                        <h3 className="font-bold text-[#003366] uppercase tracking-wider text-xs">Procedimentos de Salário ({filteredProcedures.length})</h3>
+                        <p className="text-[10px] text-zinc-500">{resolvedCompanyName} • NIF: {resolvedCompanyNif} • Somente processamentos registados no banco de dados</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 no-print">
+                      <div className="relative">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={12} />
+                        <input
+                          type="text"
+                          value={procedureSearch}
+                          onChange={(e) => setProcedureSearch(e.target.value)}
+                          placeholder="Filtrar colaborador ou período..."
+                          className="pl-7 pr-3 py-1 border border-zinc-300 text-xs bg-white focus:outline-none focus:border-[#003366]"
+                        />
+                      </div>
+                      <button
+                        onClick={() => window.print()}
+                        className="px-3 py-1.5 bg-[#003366] text-white text-[10px] font-bold uppercase flex items-center gap-1"
+                      >
+                        <Printer size={12} /> Imprimir Lista
+                      </button>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-wider font-bold">
+                          <th className="px-4 py-3">Funcionário</th>
+                          <th className="px-4 py-3">Cargo</th>
+                          <th className="px-4 py-3">Mês/Ano</th>
+                          <th className="px-4 py-3 text-right">Salário Base</th>
+                          <th className="px-4 py-3 text-right">Líquido</th>
+                          <th className="px-4 py-3 text-center">Estado</th>
+                          <th className="px-4 py-3 text-center no-print">Ações</th>
                         </tr>
-                      ) : (
-                        processedReceipts.map(proc => (
-                          <tr key={proc.id} className="hover:bg-zinc-50 transition-colors text-xs font-bold text-zinc-600">
-                            <td className="px-6 py-4 uppercase">{proc.employee?.name || proc.employee_name || 'Colaborador'}</td>
-                            <td className="px-6 py-4 uppercase text-zinc-400">{proc.employee?.role || proc.employee_role || 'FuncionÃ¡rio'}</td>
-                            <td className="px-6 py-4 uppercase">{proc.period}</td>
-                            <td className="px-6 py-4 text-right font-mono">{formatCurrency(proc.employee?.salary || 0)}</td>
-                            <td className="px-6 py-4 text-right font-mono text-emerald-600">{formatCurrency(proc.calculations?.totalNet || 0)}</td>
-                            <td className="px-6 py-4">
-                              <div className="flex items-center justify-center gap-2">
-                                <button 
-                                  onClick={() => setSelectedProcedure(proc)}
-                                  className="p-1.5 text-zinc-400 hover:text-[#003366] transition-all"
-                                  title="Visualizar"
-                                >
-                                  <Eye size={14} />
-                                </button>
-                                <button className="p-1.5 text-zinc-400 hover:text-[#003366] transition-all" title="Imprimir">
-                                  <Printer size={14} />
-                                </button>
-                                <button className="p-1.5 text-zinc-400 hover:text-[#003366] transition-all" title="Editar">
-                                  <Edit size={14} />
-                                </button>
-                                <button className="p-1.5 text-zinc-400 hover:text-[#003366] transition-all" title="Associar">
-                                  <Link size={14} />
-                                </button>
-                                <button className="p-1.5 text-zinc-400 hover:text-red-500 transition-all" title="Apagar">
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-200">
+                        {filteredProcedures.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="px-6 py-10 text-center text-zinc-400 text-xs font-semibold">
+                              Nenhum processamento salarial concluído registado no banco de dados.
                             </td>
                           </tr>
-                        ))
+                        ) : (
+                          filteredProcedures.map((proc, idx) => (
+                            <tr key={`${proc.id || idx}_${proc.period}`} className={`${idx % 2 === 1 ? 'bg-zinc-50' : 'bg-white'} hover:bg-[#003366]/5`}>
+                              <td className="px-4 py-2.5 font-bold text-[#003366]">{proc.employee?.name || proc.employee_name || 'Colaborador'}</td>
+                              <td className="px-4 py-2.5 text-zinc-600">{proc.employee?.role || proc.employee_role || 'Funcionário'}</td>
+                              <td className="px-4 py-2.5 font-mono text-zinc-700">{proc.period}</td>
+                              <td className="px-4 py-2.5 text-right font-mono">{formatCurrency(proc.employee?.salary || 0)}</td>
+                              <td className="px-4 py-2.5 text-right font-mono font-bold text-emerald-700">{formatCurrency(proc.calculations?.totalNet || 0)}</td>
+                              <td className="px-4 py-2.5 text-center">
+                                {proc.status === 'paid' ? (
+                                  <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">Pago</span>
+                                ) : (
+                                  <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">Processado</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-2.5 no-print">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <button
+                                    onClick={() => setSelectedProcedure(proc)}
+                                    className="p-1.5 text-[#003366] hover:bg-[#003366]/10"
+                                    title="Visualizar Detalhes"
+                                  >
+                                    <Eye size={14} />
+                                  </button>
+                                  <button
+                                    onClick={() => handlePrintProcedureItem(proc)}
+                                    className="p-1.5 text-[#003366] hover:bg-[#003366]/10"
+                                    title="Imprimir Procedimento"
+                                  >
+                                    <Printer size={14} />
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      if (proc.period) setSelectedMonth(proc.period);
+                                      setActiveTab('payroll');
+                                    }}
+                                    className="p-1.5 text-[#003366] hover:bg-[#003366]/10"
+                                    title="Abrir no Processamento de Salários"
+                                  >
+                                    <Edit size={14} />
+                                  </button>
+                                  {proc.status !== 'paid' && (
+                                    <button
+                                      onClick={() => setProcedurePayTarget(proc)}
+                                      className="px-2 py-1 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-bold uppercase flex items-center gap-1"
+                                      title="Pagar Processamento (Liquidar Salário)"
+                                    >
+                                      <Wallet size={12} /> Pagar
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-white border border-zinc-200 shadow-lg p-6 max-w-5xl mx-auto relative">
+                  <div className="flex justify-between items-center mb-4 no-print">
+                    <button
+                      onClick={() => setSelectedProcedure(null)}
+                      className="text-zinc-600 hover:text-[#003366] flex items-center gap-1.5 text-xs font-bold uppercase"
+                    >
+                      <ArrowLeft size={14} /> Voltar
+                    </button>
+                    <div className="flex gap-2">
+                      {selectedProcedure.status !== 'paid' && (
+                        <button
+                          onClick={() => setProcedurePayTarget(selectedProcedure)}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5"
+                        >
+                          <Wallet size={13} /> Pagar Salário
+                        </button>
                       )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ) : (
-              <div className="bg-white border border-zinc-200 shadow-2xl p-8 max-w-5xl mx-auto relative">
-                <button 
-                  onClick={() => setSelectedProcedure(null)}
-                  className="absolute top-4 left-4 text-zinc-400 hover:text-[#003366] flex items-center gap-2 text-[10px] font-black uppercase tracking-widest"
-                >
-                  <ArrowLeft size={16} /> Voltar
-                </button>
-                
-                <div className="flex justify-end gap-2 mb-8">
-                  <button className="bg-[#003366] text-white px-4 py-2 text-[10px] font-black uppercase tracking-widest flex items-center gap-2">
-                    <Printer size={14} /> Imprimir
-                  </button>
-                  <button className="bg-[#F27D26] text-white px-4 py-2 text-[10px] font-black uppercase tracking-widest flex items-center gap-2">
-                    <FileDown size={14} /> Baixar
-                  </button>
-                </div>
-
-                <div className="border-2 border-zinc-900 p-8">
-                  <div className="flex justify-between items-start mb-8 border-b border-zinc-200 pb-6">
-                    <div>
-                      <h2 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Procedimento de Processamento de Salário</h2>
-                      <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Grupo TecnoSys - Recursos Humanos</p>
-                    </div>
-                    <div className="text-right text-[10px] font-bold uppercase">
-                      <p>Data: {new Date().toLocaleDateString()}</p>
-                      <p>PerÃ­odo: {selectedProcedure?.period}</p>
+                      <button
+                        onClick={() => handlePrintProcedureItem(selectedProcedure)}
+                        className="bg-[#003366] text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5"
+                      >
+                        <Printer size={13} /> Imprimir
+                      </button>
+                      <button
+                        onClick={() => exportToPDF('procedure-detail-print', `Procedimento_${selectedProcedure?.employee?.name || 'Colaborador'}.pdf`)}
+                        className="bg-zinc-800 text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5"
+                      >
+                        <FileDown size={13} /> Baixar PDF
+                      </button>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-8 mb-8">
-                    <div className="space-y-4">
-                      <div className="bg-zinc-50 p-4 border border-zinc-100">
-                        <h4 className="text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-2">Dados do Colaborador</h4>
+                  <div id="procedure-detail-print" className="border border-zinc-300 p-6">
+                    <div className="flex justify-between items-start mb-6 border-b-2 border-[#003366] pb-4">
+                      <div className="flex items-center gap-3">
+                        {resolvedLogo && <img src={resolvedLogo} alt="Logo" className="h-11 w-auto object-contain" />}
+                        <div>
+                          <h2 className="text-base font-black text-[#003366] uppercase">Procedimento de Processamento de Salário</h2>
+                          <p className="text-[11px] font-bold text-zinc-600 uppercase">{resolvedCompanyName} • NIF: {resolvedCompanyNif}</p>
+                        </div>
+                      </div>
+                      <div className="text-right text-[11px] font-bold uppercase">
+                        <p>Período: {selectedProcedure?.period}</p>
+                        <p className={selectedProcedure?.status === 'paid' ? 'text-emerald-700' : 'text-amber-700'}>
+                          Estado: {selectedProcedure?.status === 'paid' ? 'PAGO / LIQUIDADO' : 'PROCESSADO'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                      <div className="bg-zinc-50 p-4 border border-zinc-200">
+                        <h4 className="text-[10px] font-bold text-zinc-500 uppercase mb-1.5">Dados do Colaborador</h4>
                         <p className="text-sm font-black text-[#003366] uppercase">{selectedProcedure?.employee?.name || selectedProcedure?.employee_name || 'Colaborador'}</p>
-                        <p className="text-[10px] font-bold text-zinc-600 uppercase mt-1">{selectedProcedure?.employee?.role || selectedProcedure?.employee_role || 'FuncionÃ¡rio'}</p>
-                        <p className="text-[10px] font-mono text-zinc-500 mt-1">NIF: {selectedProcedure?.employee?.nif || '---'}</p>
+                        <p className="text-xs font-semibold text-zinc-600 mt-1">{selectedProcedure?.employee?.role || selectedProcedure?.employee_role || 'Funcionário'}</p>
+                        <p className="text-xs font-mono text-zinc-500 mt-1">NIF: {selectedProcedure?.employee?.nif || '---'}</p>
+                      </div>
+                      <div className="bg-zinc-50 p-4 border border-zinc-200 space-y-1.5">
+                        <h4 className="text-[10px] font-bold text-zinc-500 uppercase mb-1">Resumo Financeiro</h4>
+                        <div className="flex justify-between text-xs"><span className="text-zinc-600">Salário Base:</span><span className="font-bold">{formatCurrency(selectedProcedure?.employee?.salary || 0)}</span></div>
+                        <div className="flex justify-between text-xs"><span className="text-zinc-600">Total Descontos:</span><span className="font-bold text-red-600">-{formatCurrency(selectedProcedure?.calculations?.totalDeductions || 0)}</span></div>
+                        <div className="pt-1.5 border-t border-zinc-200 flex justify-between text-xs"><span className="font-black text-[#003366]">Valor Líquido:</span><span className="font-black text-emerald-700">{formatCurrency(selectedProcedure?.calculations?.totalNet || 0)}</span></div>
                       </div>
                     </div>
-                    <div className="space-y-4">
-                      <div className="bg-zinc-50 p-4 border border-zinc-100">
-                        <h4 className="text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-2">Resumo Financeiro</h4>
-                        <div className="flex justify-between items-center mb-1">
-                          <span className="text-[10px] font-bold text-zinc-500 uppercase">Salário Base:</span>
-                          <span className="text-xs font-black">{formatCurrency(selectedProcedure?.employee?.salary || 0)}</span>
-                        </div>
-                        <div className="flex justify-between items-center mb-1">
-                          <span className="text-[10px] font-bold text-zinc-500 uppercase">Total Descontos:</span>
-                          <span className="text-xs font-black text-red-500">-{formatCurrency(selectedProcedure?.calculations?.totalDeductions || 0)}</span>
-                        </div>
-                        <div className="pt-2 border-t border-zinc-200 flex justify-between items-center">
-                          <span className="text-[10px] font-black text-[#003366] uppercase">Valor LÃ­quido:</span>
-                          <span className="text-sm font-black text-emerald-600">{formatCurrency(selectedProcedure?.calculations?.totalNet || 0)}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-[10px]">
+                    <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-zinc-900 text-white font-black uppercase tracking-widest">
+                        <tr className="bg-[#003366] text-white font-bold uppercase">
                           <th className="px-4 py-2">Descrição</th>
                           <th className="px-4 py-2 text-right">Vencimentos</th>
                           <th className="px-4 py-2 text-right">Descontos</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-200 font-bold uppercase">
-                        <tr>
-                          <td className="px-4 py-3">Salário Base</td>
-                          <td className="px-4 py-3 text-right">{formatCurrency(selectedProcedure?.employee?.salary || 0)}</td>
-                          <td className="px-4 py-3 text-right">---</td>
-                        </tr>
-                        <tr>
-                          <td className="px-4 py-3">Segurança Social (3%)</td>
-                          <td className="px-4 py-3 text-right">---</td>
-                          <td className="px-4 py-3 text-right text-red-500">{formatCurrency(selectedProcedure?.calculations?.inss || 0)}</td>
-                        </tr>
-                        <tr>
-                          <td className="px-4 py-3">IRT</td>
-                          <td className="px-4 py-3 text-right">---</td>
-                          <td className="px-4 py-3 text-right text-red-500">{formatCurrency(selectedProcedure?.calculations?.irt || 0)}</td>
-                        </tr>
-                        {Number(selectedProcedure?.inputs?.subsidioTransporte || 0) > 0 && (
-                          <tr>
-                            <td className="px-4 py-3">SubsÃ­dio de Transporte</td>
-                            <td className="px-4 py-3 text-right">{formatCurrency(selectedProcedure?.inputs?.subsidioTransporte || 0)}</td>
-                            <td className="px-4 py-3 text-right">---</td>
-                          </tr>
+                      <tbody className="divide-y divide-zinc-200">
+                        <tr><td className="px-4 py-2.5">Salário Base</td><td className="px-4 py-2.5 text-right">{formatCurrency(selectedProcedure?.employee?.salary || 0)}</td><td className="px-4 py-2.5 text-right">---</td></tr>
+                        {Number(selectedProcedure?.inputs?.subsidioAlimentacao || 0) > 0 && (
+                          <tr><td className="px-4 py-2.5">Subsídio de Alimentação</td><td className="px-4 py-2.5 text-right">{formatCurrency(selectedProcedure?.inputs?.subsidioAlimentacao || 0)}</td><td className="px-4 py-2.5 text-right">---</td></tr>
                         )}
-                        {/* Add other subsidies as needed */}
+                        {Number(selectedProcedure?.inputs?.subsidioTransporte || 0) > 0 && (
+                          <tr><td className="px-4 py-2.5">Subsídio de Transporte</td><td className="px-4 py-2.5 text-right">{formatCurrency(selectedProcedure?.inputs?.subsidioTransporte || 0)}</td><td className="px-4 py-2.5 text-right">---</td></tr>
+                        )}
+                        <tr><td className="px-4 py-2.5">Segurança Social (3%)</td><td className="px-4 py-2.5 text-right">---</td><td className="px-4 py-2.5 text-right text-red-600">{formatCurrency(selectedProcedure?.calculations?.inss_worker || selectedProcedure?.calculations?.inss || 0)}</td></tr>
+                        <tr><td className="px-4 py-2.5">IRT</td><td className="px-4 py-2.5 text-right">---</td><td className="px-4 py-2.5 text-right text-red-600">{formatCurrency(selectedProcedure?.calculations?.irt || 0)}</td></tr>
                       </tbody>
                       <tfoot>
-                        <tr className="bg-zinc-50 font-black uppercase">
-                          <td className="px-4 py-3">Totais</td>
-                          <td className="px-4 py-3 text-right">{formatCurrency(selectedProcedure.calculations.totalGross)}</td>
-                          <td className="px-4 py-3 text-right text-red-500">{formatCurrency(selectedProcedure.calculations.totalDeductions)}</td>
+                        <tr className="bg-zinc-100 font-bold">
+                          <td className="px-4 py-2.5">Totais</td>
+                          <td className="px-4 py-2.5 text-right">{formatCurrency(selectedProcedure?.calculations?.totalGross || 0)}</td>
+                          <td className="px-4 py-2.5 text-right text-red-600">{formatCurrency(selectedProcedure?.calculations?.totalDeductions || 0)}</td>
                         </tr>
                       </tfoot>
                     </table>
                   </div>
+                </div>
+              )}
 
-                  <div className="mt-12 grid grid-cols-2 gap-12 text-center">
-                    <div className="border-t border-zinc-900 pt-4">
-                      <p className="text-[10px] font-black uppercase tracking-widest">O ResponsÃ¡vel</p>
+              {/* Confirm Payment Modal inside Procedimentos de Salário */}
+              {procedurePayTarget && (
+                <div className="fixed inset-0 z-[260] bg-black/50 flex items-center justify-center p-4 no-print">
+                  <div className="bg-white border border-zinc-300 w-full max-w-md shadow-2xl p-5 space-y-4">
+                    <div className="flex justify-between items-center border-b border-zinc-200 pb-2">
+                      <span className="text-xs font-bold text-[#003366] uppercase">Pagar Processamento Salarial</span>
+                      <button onClick={() => setProcedurePayTarget(null)} className="text-zinc-400 hover:text-zinc-700"><X size={16} /></button>
                     </div>
-                    <div className="border-t border-zinc-900 pt-4">
-                      <p className="text-[10px] font-black uppercase tracking-widest">O Colaborador</p>
+                    <div className="text-xs space-y-1 bg-zinc-50 p-3 border border-zinc-200">
+                      <p className="font-bold text-[#003366]">{procedurePayTarget.employee?.name || procedurePayTarget.employee_name}</p>
+                      <p className="text-zinc-600">Período: <span className="font-mono font-semibold">{procedurePayTarget.period}</span></p>
+                      <p className="font-bold text-emerald-700">Líquido a Pagar: {formatCurrency(procedurePayTarget.calculations?.totalNet || 0)}</p>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Caixa de Pagamento (Banco de Dados)</label>
+                      <select
+                        value={selectedPayCaixaId}
+                        onChange={(e) => setSelectedPayCaixaId(e.target.value)}
+                        className="w-full border border-zinc-300 px-3 py-2 text-xs font-semibold text-[#003366] bg-white focus:outline-none focus:border-[#003366]"
+                      >
+                        <option value="">Selecionar Caixa...</option>
+                        {caixas.map(c => (
+                          <option key={c.id} value={String(c.id)}>{c.name} ({formatCurrency(c.currentBalance || 0)})</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2">
+                      <button onClick={() => setProcedurePayTarget(null)} className="px-3 py-1.5 text-xs border border-zinc-300 text-zinc-600">Cancelar</button>
+                      <button onClick={handleConfirmPayFromProcedure} className="px-4 py-1.5 bg-[#003366] text-white text-xs font-bold uppercase flex items-center gap-1.5">
+                        <Wallet size={13} /> Confirmar Pagamento
+                      </button>
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          );
+        })()}
         {activeTab === 'effective_list' && (
           <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
             <div className="p-4 bg-[#003366] text-white flex justify-between items-center">
@@ -7575,18 +7846,24 @@ const HRModule = ({
           const totalNetMonth = processedReceipts
             .filter(r => r.period === selectedMonth)
             .reduce((acc, r) => acc + Number(r.calculations?.totalNet || 0), 0);
+          const inssCount = localEmployees.filter(e =>
+            e.status !== 'dismissed' &&
+            e.subject_to_inss !== false &&
+            ((e.inss_number && String(e.inss_number).trim() && e.inss_number !== '0000') ||
+             (e.inss_number_antigo && String(e.inss_number_antigo).trim() && e.inss_number_antigo !== '0000'))
+          ).length;
           const groups = [
-            { title: 'Pessoal e Cadastro', ids: ['list', 'professions', 'contracts', 'workstation_management', 'personal_registry'] },
+            { title: 'Pessoal e Cadastro', ids: ['list', 'professions', 'qualificador_ocupacional', 'contracts', 'workstation_management', 'personal_registry'] },
             { title: 'Assiduidade e Salários', ids: ['attendance_map', 'payroll', 'pay_salary', 'salary_receipts', 'transfer_order'] },
-            { title: 'Mapas Fiscais e Contabilísticos', ids: ['irt_inss_map', 'irt_table', 'maps', 'salary_procedures'] },
-            { title: 'Documentos e Cessação', ids: ['declaracao_servico', 'acordo_confidencialidade', 'labor_extinction', 'colaboradores_demitidos', 'print_list'] }
+            { title: 'Mapas Fiscais e Contabilísticos', ids: ['irt_inss_map', 'inss_registered', 'irt_table', 'maps', 'salary_procedures'] },
+            { title: 'Documentos e Cessação', ids: ['declaracao_servico', 'acordo_confidencialidade', 'labor_extinction', 'extinction_reports', 'colaboradores_demitidos', 'print_list'] }
           ];
           return (
             <div className="space-y-4">
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="bg-white border border-zinc-200 p-3.5">
                   <div className="text-[10px] font-bold uppercase text-zinc-500">Colaboradores Activos</div>
-                  <div className="text-xl font-bold text-[#003366] mt-0.5">{activeEmployees.length}</div>
+                  <div className="text-xl font-bold text-[#003366] mt-0.5">{activeEmployees.length} • {inssCount} INSS</div>
                 </div>
                 <div className="bg-white border border-zinc-200 p-3.5">
                   <div className="text-[10px] font-bold uppercase text-zinc-500">Processados ({selectedMonth})</div>
@@ -7597,8 +7874,8 @@ const HRModule = ({
                   <div className="text-xl font-bold text-[#003366] mt-0.5">{workSites.length}</div>
                 </div>
                 <div className="bg-white border border-zinc-200 p-3.5">
-                  <div className="text-[10px] font-bold uppercase text-zinc-500">Profissões / Demitidos</div>
-                  <div className="text-xl font-bold text-[#003366] mt-0.5">{professions.length} / {localEmployees.filter(e => e.status === 'dismissed').length}</div>
+                  <div className="text-[10px] font-bold uppercase text-zinc-500">Qualificador / Profissões</div>
+                  <div className="text-xl font-bold text-[#003366] mt-0.5">{qualificadores.length} / {professions.length}</div>
                 </div>
               </div>
 
@@ -7985,10 +8262,28 @@ const HRModule = ({
 
           return (
             <div className="bg-white border border-zinc-300 shadow-sm overflow-hidden">
+              {/* Logged Company Header (Logo + Info) */}
+              <div className="px-3 py-2 bg-white border-b border-zinc-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  {(companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo')) && (
+                    <img
+                      src={companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || ''}
+                      alt="Logotipo Empresa"
+                      className="h-9 w-auto object-contain border border-zinc-200 p-0.5 bg-white"
+                    />
+                  )}
+                  <div>
+                    <div className="text-xs font-black text-[#003366] uppercase">{companyData?.nome_empresa || companyData?.name || companyName}</div>
+                    <div className="text-[10px] text-zinc-500">NIF: {companyData?.nif || companyNif} • Lista Oficial de Colaboradores</div>
+                  </div>
+                </div>
+                <div className="text-[10px] font-bold text-[#003366] uppercase">Total: {displayedEmps.length}</div>
+              </div>
+
               {/* Top System Header Bar matching LISTA FUNCIONARIO.PNG with #003366 palette */}
-              <div className="px-3 py-1.5 bg-[#003366] text-white flex flex-wrap justify-between items-center gap-2">
+              <div className="px-3 py-1.5 bg-[#003366] text-white flex flex-wrap justify-between items-center gap-2 no-print">
                 <span className="text-[12px] font-bold uppercase tracking-wider">FUNCIONARIOS</span>
-                <div className="flex items-center gap-2 no-print">
+                <div className="flex items-center gap-2">
                   <div className="relative">
                     <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-white/60" size={12} />
                     <input
@@ -7999,6 +8294,12 @@ const HRModule = ({
                       className="pl-6 pr-2.5 py-1 bg-white/10 border border-white/25 text-white placeholder-white/60 text-[11px] w-44 focus:outline-none focus:bg-white focus:text-zinc-900"
                     />
                   </div>
+                  <button
+                    onClick={() => window.print()}
+                    className="bg-white/15 hover:bg-white/25 text-white font-bold px-2.5 py-1 text-[10px] uppercase tracking-wider flex items-center gap-1"
+                  >
+                    <Printer size={12} /> Imprimir Lista
+                  </button>
                   <button
                     onClick={() => {
                       setEditingEmployee(null);
@@ -8011,14 +8312,12 @@ const HRModule = ({
                 </div>
               </div>
 
-              {/* Status Pill Tabs matching LISTA FUNCIONARIO.PNG with system colors */}
-              <div className="px-2 pt-2 bg-zinc-50 border-b border-zinc-300 flex items-end gap-1">
+              {/* Status Pill Tabs */}
+              <div className="px-2 pt-2 bg-zinc-50 border-b border-zinc-300 flex items-end gap-1 no-print">
                 <button
                   onClick={() => setEmployeeListTab('activos')}
                   className={`px-3 py-1 text-[10.5px] font-bold uppercase rounded-t transition-colors ${
-                    employeeListTab === 'activos'
-                      ? 'bg-[#003366] text-white'
-                      : 'bg-[#003366]/15 text-[#003366] hover:bg-[#003366]/25'
+                    employeeListTab === 'activos' ? 'bg-[#003366] text-white' : 'bg-[#003366]/15 text-[#003366] hover:bg-[#003366]/25'
                   }`}
                 >
                   ACTIVOS ({activeEmps.length})
@@ -8026,9 +8325,7 @@ const HRModule = ({
                 <button
                   onClick={() => setEmployeeListTab('inactivos')}
                   className={`px-3 py-1 text-[10.5px] font-bold uppercase rounded-t transition-colors ${
-                    employeeListTab === 'inactivos'
-                      ? 'bg-[#003366] text-white'
-                      : 'bg-[#003366]/15 text-[#003366] hover:bg-[#003366]/25'
+                    employeeListTab === 'inactivos' ? 'bg-[#003366] text-white' : 'bg-[#003366]/15 text-[#003366] hover:bg-[#003366]/25'
                   }`}
                 >
                   INACTIVOS ({inactiveEmps.length})
@@ -8036,17 +8333,14 @@ const HRModule = ({
                 <button
                   onClick={() => setEmployeeListTab('todos')}
                   className={`px-3 py-1 text-[10.5px] font-bold uppercase rounded-t transition-colors ${
-                    employeeListTab === 'todos'
-                      ? 'bg-[#003366] text-white'
-                      : 'bg-[#003366]/15 text-[#003366] hover:bg-[#003366]/25'
+                    employeeListTab === 'todos' ? 'bg-[#003366] text-white' : 'bg-[#003366]/15 text-[#003366] hover:bg-[#003366]/25'
                   }`}
                 >
                   TODOS ({allEmps.length})
                 </button>
               </div>
 
-              {/* Lightweight Grid matching LISTA FUNCIONARIO.PNG */}
-              {/* Readable & Clean Grid without IDNF/AccountID, clickable personal/fiscal fields & photo */}
+              {/* Readable Grid with direct photo upload and clickable Profissão / Banco / Posto Base / Identification fields */}
               <div className="w-full overflow-x-auto">
                 <table className="w-full border-collapse text-xs text-zinc-900">
                   <thead>
@@ -8060,7 +8354,7 @@ const HRModule = ({
                     <tr className="bg-[#003366] text-white text-[10.5px] font-semibold">
                       <th className="px-2 py-2 text-center w-8">Ln</th>
                       <th className="px-2 py-2 text-center w-14">Status</th>
-                      <th className="px-2 py-2 text-center w-10">Foto</th>
+                      <th className="px-2 py-2 text-center w-12">Foto</th>
                       <th className="px-2 py-2 text-center">Agente</th>
                       <th className="px-1.5 py-2 text-center">EPI</th>
                       <th className="px-1.5 py-2 text-center">DP</th>
@@ -8082,7 +8376,7 @@ const HRModule = ({
                       <th className="px-2.5 py-2 text-left min-w-[130px]">Posto Base</th>
                       <th className="px-1.5 py-2 text-center">Conf</th>
                       <th className="px-1.5 py-2 text-center">NAS</th>
-                      <th className="px-2 py-2 text-center">OPC</th>
+                      <th className="px-2 py-2 text-center no-print">OPC</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -8091,7 +8385,7 @@ const HRModule = ({
                       const age = calcAge(emp.birth_date);
                       const photoUrl = emp.image_url || (emp as any).photo_url || (emp as any).avatar_url || '';
                       const hasInss = emp.subject_to_inss !== false && !!(emp.inss_number && String(emp.inss_number).trim() && emp.inss_number !== '0000');
-                      const wsName = (workSites || []).find(w => String(w.id) === String(emp.local_trabalho_id))?.title || emp.department || '---';
+                      const wsName = (workSites || []).find(w => String(w.id) === String(emp.local_trabalho_id))?.title || emp.department || 'Definir Posto';
 
                       return (
                         <tr
@@ -8105,20 +8399,44 @@ const HRModule = ({
                           <td className="px-2 py-2 text-center font-bold">
                             {isInactive ? <span className="text-red-600">OFF ✕</span> : <span className="text-emerald-700">ON ✓</span>}
                           </td>
-                          <td className="px-2 py-1.5 text-center">
-                            {photoUrl ? (
-                              <img referrerPolicy="no-referrer" src={photoUrl} alt={emp.name} className="w-7 h-7 rounded-full object-cover inline-block border border-zinc-300" />
-                            ) : (
-                              <div className="w-7 h-7 rounded-full bg-zinc-100 border border-zinc-300 inline-flex items-center justify-center">
-                                <UserIcon size={14} className="text-[#003366]" />
-                              </div>
-                            )}
+                          <td className="px-2 py-1.5 text-center" onClick={(e) => e.stopPropagation()}>
+                            <label
+                              className="relative group inline-block cursor-pointer"
+                              title="Clique para carregar fotografia do colaborador"
+                            >
+                              {photoUrl ? (
+                                <img referrerPolicy="no-referrer" src={photoUrl} alt={emp.name} className="w-8 h-8 rounded-full object-cover inline-block border border-[#003366]/30" />
+                              ) : (
+                                <div className="w-8 h-8 rounded-full bg-zinc-100 border border-dashed border-[#003366]/40 inline-flex items-center justify-center">
+                                  <Camera size={13} className="text-[#003366]" />
+                                </div>
+                              )}
+                              <span className="no-print absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-[#003366] text-white rounded-full flex items-center justify-center opacity-85 group-hover:opacity-100">
+                                {uploadingPhotoEmpId === emp.id ? '...' : <Plus size={9} />}
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) handleQuickPhotoUpload(emp, f);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
                           </td>
                           <td className="px-2 py-2 text-center font-mono">{emp.agente_no || emp.id}</td>
                           <td className="px-1.5 py-2 text-center"><span className="inline-block w-2.5 h-2.5 rounded-full bg-amber-500" title="EPI" /></td>
                           <td className="px-1.5 py-2 text-center"><span className="inline-block w-2.5 h-2.5 rounded-full bg-[#003366]" title="DP" /></td>
                           <td className="px-2.5 py-2 font-semibold text-[#003366]">{emp.name}</td>
-                          <td className="px-2.5 py-2 text-zinc-700">{emp.role || emp.profession_name || '---'}</td>
+                          <td
+                            onClick={(e) => { e.stopPropagation(); openEmployeeFieldEditor(emp, 'role'); }}
+                            className="px-2.5 py-2 text-[#003366] font-medium hover:underline cursor-pointer"
+                            title="Clique para alterar Profissão / Cargo"
+                          >
+                            {emp.role || emp.profession_name || 'Definir'}
+                          </td>
                           <td
                             onClick={(e) => { e.stopPropagation(); openEmployeeFieldEditor(emp, 'birthDate'); }}
                             className="px-2 py-2 text-center font-mono text-[#003366] hover:underline cursor-pointer"
@@ -8175,11 +8493,23 @@ const HRModule = ({
                           <td className="px-1.5 py-2 text-center"><span className="inline-block w-2.5 h-2.5 rounded-full border border-zinc-400" /></td>
                           <td className="px-1.5 py-2 text-center"><span className="inline-block w-2.5 h-2.5 rounded-full border border-zinc-400" /></td>
                           <td className="px-1.5 py-2 text-center"><span className="inline-block w-2.5 h-2.5 rounded-full border border-zinc-400" /></td>
-                          <td className="px-2 py-2">{emp.bank_name || '---'}</td>
-                          <td className="px-2.5 py-2 text-zinc-700 uppercase">{wsName}</td>
+                          <td
+                            onClick={(e) => { e.stopPropagation(); openEmployeeFieldEditor(emp, 'bankName'); }}
+                            className="px-2 py-2 text-[#003366] font-medium hover:underline cursor-pointer"
+                            title="Clique para alterar Banco / Conta Bancária"
+                          >
+                            {emp.bank_name || 'Definir'}
+                          </td>
+                          <td
+                            onClick={(e) => { e.stopPropagation(); openEmployeeFieldEditor(emp, 'localTrabalhoId'); }}
+                            className="px-2.5 py-2 text-[#003366] font-medium uppercase hover:underline cursor-pointer"
+                            title="Clique para alterar Posto Base"
+                          >
+                            {wsName}
+                          </td>
                           <td className="px-1.5 py-2 text-center"><span className="inline-block w-2.5 h-2.5 rounded-full border border-zinc-400" /></td>
                           <td className="px-1.5 py-2 text-center font-bold text-[#003366]">{emp.dependents || 0}</td>
-                          <td className="px-2 py-2 text-center">
+                          <td className="px-2 py-2 text-center no-print">
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -8537,67 +8867,64 @@ const HRModule = ({
                     })}
                   </div>
 
-                  <button
-                    onClick={async () => {
-                      const chosen = activeEmployees.filter(e => !!selectedAttEmployees[e.id]);
-                      const targets = chosen.length > 0 ? chosen : [];
-                      if (targets.length === 0) {
-                        toast.error('Selecione pelo menos um colaborador para processar a assiduidade em lote.');
-                        return;
-                      }
-                      const pending = targets.filter(e => !attendanceDone[`${e.id}_${selectedMonth}`]);
-                      const alreadyDone = targets.filter(e => !!attendanceDone[`${e.id}_${selectedMonth}`]);
-                      if (pending.length === 0) {
-                        toast.error(`Não é possível processar: a assiduidade de ${selectedMonth} já foi processada para os colaboradores selecionados!`);
-                        return;
-                      }
-
-                      const nextMaps = { ...attendanceMap };
-                      const nextDone = { ...attendanceDone };
-                      const nextPayroll = { ...payrollInputs };
-
-                      for (const emp of pending) {
-                        const existingMap = { ...(nextMaps[emp.id] || {}) };
-                        const hasAnyDay = daysArray.some(d => ['P', 'D', 'FJ', 'FI', 'FE'].includes(existingMap[d]));
-                        if (!hasAnyDay) {
-                          for (let d = 1; d <= daysInMonth; d++) {
-                            const wDay = new Date(yr, mIndex, d).getDay();
-                            existingMap[d] = (wDay === 0 || wDay === 6) ? 'D' : 'P';
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={async () => {
+                          const chosen = activeEmployees.filter(e => !!selectedAttEmployees[e.id]);
+                          const targets = chosen.length > 0 ? chosen : [];
+                          if (targets.length === 0) { toast.error('Selecione pelo menos um colaborador para processar a assiduidade em lote.'); return; }
+                          const pending = targets.filter(e => !attendanceDone[`${e.id}_${selectedMonth}`]);
+                          const alreadyDone = targets.filter(e => !!attendanceDone[`${e.id}_${selectedMonth}`]);
+                          if (pending.length === 0) { toast.error(`Não é possível processar: a assiduidade de ${selectedMonth} já foi processada para os colaboradores selecionados!`); return; }
+                          const nextMaps = { ...attendanceMap };
+                          const nextDone = { ...attendanceDone };
+                          const nextPayroll = { ...payrollInputs };
+                          for (const emp of pending) {
+                            const existingMap = { ...(nextMaps[emp.id] || {}) };
+                            const hasAnyDay = daysArray.some(d => ['P', 'D', 'FJ', 'FI', 'FE'].includes(existingMap[d]));
+                            if (!hasAnyDay) {
+                              for (let d = 1; d <= daysInMonth; d++) {
+                                const wDay = new Date(yr, mIndex, d).getDay();
+                                existingMap[d] = (wDay === 0 || wDay === 6) ? 'D' : 'P';
+                              }
+                            }
+                            nextMaps[emp.id] = existingMap;
+                            nextDone[`${emp.id}_${selectedMonth}`] = true;
+                            let fj = 0, fi = 0, fe = 0, he = 0, hp = 0, p = 0, dCount = 0;
+                            for (let day = 1; day <= daysInMonth; day++) {
+                              const st = existingMap[day] || ((new Date(yr, mIndex, day).getDay() === 0 || new Date(yr, mIndex, day).getDay() === 6) ? 'D' : 'P');
+                              if (st === 'FJ') fj++; else if (st === 'FI') fi++; else if (st === 'FE') fe++; else if (st === 'P') p++; else if (st === 'D') dCount++;
+                              he += Number(existingMap[day + '_he'] || 0);
+                              hp += Number(existingMap[day + '_hp'] || 0);
+                            }
+                            nextPayroll[`${emp.id}_${selectedMonth}`] = {
+                              ...(nextPayroll[`${emp.id}_${selectedMonth}`] || { premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0, subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0 }),
+                              faltasJustificadas: fj, faltasInjustificadas: fi, ferias: fe, horasExtras: he, horasPerdidas: hp, diasTrabalho: p, diasFolga: dCount
+                            };
+                            if (user?.empresa_id) {
+                              await attendanceService.saveAttendanceMap(user.empresa_id, String(emp.id), selectedMonth, existingMap);
+                              await attendanceService.setAttendanceProcessed(user.empresa_id, String(emp.id), selectedMonth, true);
+                            }
                           }
-                        }
-                        nextMaps[emp.id] = existingMap;
-                        nextDone[`${emp.id}_${selectedMonth}`] = true;
-
-                        let fj = 0, fi = 0, fe = 0, he = 0, hp = 0, p = 0, dCount = 0;
-                        for (let day = 1; day <= daysInMonth; day++) {
-                          const st = existingMap[day] || ((new Date(yr, mIndex, day).getDay() === 0 || new Date(yr, mIndex, day).getDay() === 6) ? 'D' : 'P');
-                          if (st === 'FJ') fj++; else if (st === 'FI') fi++; else if (st === 'FE') fe++; else if (st === 'P') p++; else if (st === 'D') dCount++;
-                          he += Number(existingMap[day + '_he'] || 0);
-                          hp += Number(existingMap[day + '_hp'] || 0);
-                        }
-                        nextPayroll[`${emp.id}_${selectedMonth}`] = {
-                          ...(nextPayroll[`${emp.id}_${selectedMonth}`] || { premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0, subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0 }),
-                          faltasJustificadas: fj, faltasInjustificadas: fi, ferias: fe, horasExtras: he, horasPerdidas: hp, diasTrabalho: p, diasFolga: dCount
-                        };
-
-                        if (user?.empresa_id) {
-                          await attendanceService.saveAttendanceMap(user.empresa_id, String(emp.id), selectedMonth, existingMap);
-                          await attendanceService.setAttendanceProcessed(user.empresa_id, String(emp.id), selectedMonth, true);
-                        }
-                      }
-
-                      setAttendanceMap(nextMaps);
-                      setAttendanceDone(nextDone);
-                      setPayrollInputs(nextPayroll);
-                      setSelectedAttEmployees({});
-                      toast.success(
-                        `Assiduidade processada para ${pending.length} colaborador(es)!${alreadyDone.length > 0 ? ` (${alreadyDone.length} já processado(s) ignorado(s))` : ''}`
-                      );
-                    }}
-                    className="bg-[#003366] hover:bg-[#002244] text-white px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
-                  >
-                    Processar Assiduidade Selecionados
-                  </button>
+                          setAttendanceMap(nextMaps);
+                          setAttendanceDone(nextDone);
+                          setPayrollInputs(nextPayroll);
+                          setSelectedAttEmployees({});
+                          toast.success(`Assiduidade processada para ${pending.length} colaborador(es)!${alreadyDone.length > 0 ? ` (${alreadyDone.length} já processado(s) ignorado(s))` : ''}`);
+                        }}
+                        className="bg-[#003366] hover:bg-[#002244] text-white px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+                      >
+                        Processar Assiduidade Selecionados
+                      </button>
+                      {Object.keys(attendanceDone).some(k => k.endsWith(`_${selectedMonth}`) && attendanceDone[k]) && (
+                        <button
+                          onClick={() => setActiveTab('payroll')}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                        >
+                          <Calculator size={12} /> Processar Salário
+                        </button>
+                      )}
+                    </div>
                 </div>
               </div>
 
@@ -8908,67 +9235,52 @@ const HRModule = ({
                   </div>
 
                   {/* Right: Confirmation and Processing Button */}
-                  <button 
-                    onClick={async () => {
-                      if (!empId) {
-                        toast.error("Por favor, selecione um colaborador.");
-                        return;
-                      }
-                      
-                      const isLocked = !!attendanceDone[`${empId}_${selectedMonth}`];
-                      if (isLocked) {
-                        toast.error("Esta assiduidade jÃ¡ foi processada e estÃ¡ bloqueada.");
-                        return;
-                      }
-
-                      const currentEmpMap = attendanceMap[empId] || {};
-                      
-                      if (user?.empresa_id) {
-                        try {
-                          // 1. Save attendance map
-                          await attendanceService.saveAttendanceMap(user.empresa_id, String(empId), selectedMonth, currentEmpMap);
-                          
-                          // 2. Mark as processed (lock)
-                          await attendanceService.setAttendanceProcessed(user.empresa_id, String(empId), selectedMonth, true);
-                          
-                          // Update local states
-                          setAttendanceDone(prev => ({
-                            ...prev,
-                            [`${empId}_${selectedMonth}`]: true
-                          }));
-
-                          // Calculate totals for payroll processing
-                          const totals = calculateAttendanceTotals(empId);
-                          setPayrollInputs(prev => ({
-                            ...prev,
-                            [`${empId}_${selectedMonth}`]: {
-                              ...(prev[`${empId}_${selectedMonth}`] || { 
-                                premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0,
-                                subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0, diasTrabalho: 22, diasFolga: 8
-                              }),
-                              faltasJustificadas: totals.fj,
-                              faltasInjustificadas: totals.fi,
-                              ferias: totals.fe,
-                              horasExtras: totals.he,
-                              horasPerdidas: totals.hp,
-                              diasTrabalho: totals.p,
-                              diasFolga: totals.d
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={async () => {
+                          if (!empId) { toast.error("Por favor, selecione um colaborador."); return; }
+                          const isLocked = !!attendanceDone[`${empId}_${selectedMonth}`];
+                          if (isLocked) { toast.error("Esta assiduidade já foi processada e está bloqueada."); return; }
+                          const currentEmpMap = attendanceMap[empId] || {};
+                          if (user?.empresa_id) {
+                            try {
+                              await attendanceService.saveAttendanceMap(user.empresa_id, String(empId), selectedMonth, currentEmpMap);
+                              await attendanceService.setAttendanceProcessed(user.empresa_id, String(empId), selectedMonth, true);
+                              setAttendanceDone(prev => ({ ...prev, [`${empId}_${selectedMonth}`]: true }));
+                              const totals = calculateAttendanceTotals(empId);
+                              setPayrollInputs(prev => ({
+                                ...prev,
+                                [`${empId}_${selectedMonth}`]: {
+                                  ...(prev[`${empId}_${selectedMonth}`] || {
+                                    premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0,
+                                    subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0, diasTrabalho: 22, diasFolga: 8
+                                  }),
+                                  faltasJustificadas: totals.fj, faltasInjustificadas: totals.fi, ferias: totals.fe,
+                                  horasExtras: totals.he, horasPerdidas: totals.hp, diasTrabalho: totals.p, diasFolga: totals.d
+                                }
+                              }));
+                              toast.success(`Efetividade de ${selectedEmployee.name} processada e confirmada com sucesso!`);
+                            } catch (err) {
+                              console.error(err);
+                              toast.error("Erro ao processar e confirmar efetividade.");
                             }
-                          }));
-
-                          toast.success(`Efetividade de ${selectedEmployee.name} processada e confirmada com sucesso!`);
-                        } catch (err) {
-                          console.error(err);
-                          toast.error("Erro ao processar e confirmar efetividade.");
-                        }
-                      }
-                    }}
-                    disabled={empId ? !!attendanceDone[`${empId}_${selectedMonth}`] : false}
-                    className="bg-[#003366] hover:bg-[#002244] disabled:bg-zinc-300 text-white font-black uppercase text-xs tracking-widest px-6 py-3 rounded-lg flex items-center gap-2.5 transition-all shadow-md active:scale-95 disabled:cursor-not-allowed cursor-pointer"
-                  >
-                    <Save size={16} className="stroke-[2.5]" />
-                    <span>Confirmar e Processar Efetividade</span>
-                  </button>
+                          }
+                        }}
+                        disabled={empId ? !!attendanceDone[`${empId}_${selectedMonth}`] : false}
+                        className="bg-[#003366] hover:bg-[#002244] disabled:bg-zinc-300 text-white font-black uppercase text-xs tracking-widest px-5 py-2.5 flex items-center gap-2 transition-all shadow-sm disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        <Save size={15} />
+                        <span>Confirmar e Processar Efetividade</span>
+                      </button>
+                      {Object.keys(attendanceDone).some(k => k.endsWith(`_${selectedMonth}`) && attendanceDone[k]) && (
+                        <button
+                          onClick={() => setActiveTab('payroll')}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase text-xs tracking-wider px-4 py-2.5 flex items-center gap-2 shadow-sm cursor-pointer"
+                        >
+                          <Calculator size={15} /> Processar Salário
+                        </button>
+                      )}
+                    </div>
                 </div>
               )}
             </div>
@@ -9145,12 +9457,14 @@ const HRModule = ({
                   >
                     Desprocessar
                   </button>
-                  <button
-                    onClick={() => setActiveTab('pay_salary')}
-                    className="px-2.5 py-1 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-bold uppercase tracking-wider transition-colors"
-                  >
-                    Liquidar
-                  </button>
+                  {(isProcessingComplete || Object.keys(processedAttendance).some(k => k.endsWith(`_${selectedMonth}`) && processedAttendance[k]) || processedReceipts.some(r => r.period === selectedMonth)) && (
+                    <button
+                      onClick={() => setActiveTab('pay_salary')}
+                      className="px-3 py-1 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1"
+                    >
+                      <Wallet size={12} /> Pagar Salário
+                    </button>
+                  )}
                   <button
                     onClick={() => window.print()}
                     className="px-2.5 py-1 border border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[10px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1"
@@ -9351,49 +9665,62 @@ const HRModule = ({
                               className="w-14 h-5 bg-zinc-200/70 border border-zinc-300 px-1 text-right text-[10px] focus:bg-white focus:outline-none focus:border-[#003366] disabled:opacity-60"
                             />
                           </td>
-                          <td className="px-1 py-1 text-center leading-tight">
+                          <td
+                            onClick={() => setPayrollAdjustModal({ emp, focus: 'subAlim' })}
+                            className="px-1 py-1 text-center leading-tight cursor-pointer hover:bg-[#003366]/10 transition-colors"
+                            title="Clique para editar Subsídio de Alimentação"
+                          >
                             {subFoodRate > 0 ? (
                               <div className="flex flex-col items-center">
-                                <input
-                                  type="number"
-                                  disabled={isProcessed}
-                                  value={inputs.alimentacaoDias ?? 0}
-                                  onChange={(e) => {
-                                    const d = Number(e.target.value || 0);
-                                    updatePayrollInput(emp.id, 'alimentacaoDias', d);
-                                    updatePayrollInput(emp.id, 'subsidioAlimentacao', d * subFoodRate);
-                                  }}
-                                  className="w-9 h-4 bg-zinc-200/70 border border-zinc-300 text-center text-[9.5px] focus:bg-white focus:outline-none"
-                                />
-                                <span className="text-[8px] text-zinc-500">x{fmtNum(subFoodRate)}</span>
+                                <span className="font-semibold text-[#003366] underline decoration-dotted">{inputs.alimentacaoDias ?? 0}d</span>
+                                <span className="text-[8px] text-zinc-500">{fmtNum(Number(inputs.subsidioAlimentacao ?? (Number(inputs.alimentacaoDias || 0) * subFoodRate)))}</span>
                               </div>
                             ) : (
-                              <span className="text-[9.5px] text-zinc-500">NA</span>
+                              <span className="text-[9.5px] text-[#003366] underline decoration-dotted">
+                                {Number(inputs.subsidioAlimentacao || 0) > 0 ? fmtNum(Number(inputs.subsidioAlimentacao)) : 'Editar'}
+                              </span>
                             )}
                           </td>
-                          <td className="px-1 py-1 text-center leading-tight">
+                          <td
+                            onClick={() => setPayrollAdjustModal({ emp, focus: 'subTrans' })}
+                            className="px-1 py-1 text-center leading-tight cursor-pointer hover:bg-[#003366]/10 transition-colors"
+                            title="Clique para editar Subsídio de Transporte"
+                          >
                             {subTransRate > 0 ? (
                               <div className="flex flex-col items-center">
-                                <input
-                                  type="number"
-                                  disabled={isProcessed}
-                                  value={inputs.transporteDias ?? 0}
-                                  onChange={(e) => {
-                                    const d = Number(e.target.value || 0);
-                                    updatePayrollInput(emp.id, 'transporteDias', d);
-                                    updatePayrollInput(emp.id, 'subsidioTransporte', d * subTransRate);
-                                  }}
-                                  className="w-9 h-4 bg-zinc-200/70 border border-zinc-300 text-center text-[9.5px] focus:bg-white focus:outline-none"
-                                />
-                                <span className="text-[8px] text-zinc-500">x{fmtNum(subTransRate)}</span>
+                                <span className="font-semibold text-[#003366] underline decoration-dotted">{inputs.transporteDias ?? 0}d</span>
+                                <span className="text-[8px] text-zinc-500">{fmtNum(Number(inputs.subsidioTransporte ?? (Number(inputs.transporteDias || 0) * subTransRate)))}</span>
                               </div>
                             ) : (
-                              <span className="text-[9.5px] text-zinc-500">NA</span>
+                              <span className="text-[9.5px] text-[#003366] underline decoration-dotted">
+                                {Number(inputs.subsidioTransporte || 0) > 0 ? fmtNum(Number(inputs.subsidioTransporte)) : 'Editar'}
+                              </span>
                             )}
                           </td>
-                          <td className="px-1 py-1.5 text-right tabular-nums">{fmtNum(outrosSubs)}</td>
-                          <td className="px-1 py-1.5 text-right tabular-nums">{fmtNum(acertosVal)}</td>
-                          <td className="px-1 py-1.5 text-right tabular-nums">{fmtNum(appliedPenalties)}</td>
+                          <td
+                            onClick={() => setPayrollAdjustModal({ emp, focus: 'outrosSubsidios' })}
+                            className="px-1 py-1.5 text-right tabular-nums cursor-pointer text-[#003366] font-medium hover:underline hover:bg-[#003366]/10"
+                            title="Clique para editar Outros Subsídios / Prémios / Gratificações"
+                          >
+                            {fmtNum(outrosSubs)}
+                          </td>
+                          <td
+                            onClick={() => setPayrollAdjustModal({ emp, focus: 'acertos' })}
+                            className="px-1 py-1.5 text-right tabular-nums cursor-pointer text-[#003366] font-medium hover:underline hover:bg-[#003366]/10"
+                            title="Clique para editar Acertos Salariais"
+                          >
+                            {fmtNum(acertosVal)}
+                          </td>
+                          <td
+                            onClick={() => {
+                              setPayrollModalPenalty({ amount: '', reason: '', observation: '', ordered_by: user?.email || 'RH', date: new Date().toISOString().split('T')[0] });
+                              setPayrollAdjustModal({ emp, focus: 'multas' });
+                            }}
+                            className="px-1 py-1.5 text-right tabular-nums cursor-pointer text-red-700 font-semibold hover:underline hover:bg-red-50"
+                            title="Clique para registar/ver Multas & Penalizações"
+                          >
+                            {fmtNum(appliedPenalties)}
+                          </td>
                           <td className="px-1 py-1.5 text-center">
                             <input
                               type="checkbox"
@@ -9487,6 +9814,224 @@ const HRModule = ({
                 </div>
                 <div className="text-[10.5px] font-semibold text-zinc-700">Fim de Listagem</div>
               </div>
+
+              {/* Front Modal for Subsidies, Salary Adjustments & Penalties */}
+              {payrollAdjustModal && (() => {
+                const mEmp = payrollAdjustModal.emp;
+                const mInputs = payrollInputs[`${mEmp.id}_${selectedMonth}`] || {
+                  premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0,
+                  subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0,
+                  alimentacaoDias: 0, transporteDias: 0
+                };
+                const empPenaltiesMonth = (penalties || []).filter((p: any) =>
+                  String(p.employee_id) === String(mEmp.id)
+                );
+                const mLocked = !!processedAttendance[`${mEmp.id}_${selectedMonth}`];
+                const saveModalInput = (field: string, value: number) => {
+                  updatePayrollInput(mEmp.id, field, value);
+                };
+                return (
+                  <div className="fixed inset-0 z-[260] bg-black/50 flex items-center justify-center p-4 no-print">
+                    <div className="bg-white border border-zinc-300 w-full max-w-2xl shadow-2xl overflow-hidden">
+                      <div className="bg-[#003366] text-white px-4 py-3 flex justify-between items-center">
+                        <div>
+                          <div className="text-xs font-bold uppercase tracking-wider">Subsídios, Acertos & Penalizações</div>
+                          <div className="text-[10px] text-white/80">{mEmp.name} • {selectedMonth}</div>
+                        </div>
+                        <button onClick={() => setPayrollAdjustModal(null)} className="text-white/80 hover:text-white"><X size={18} /></button>
+                      </div>
+                      <div className="p-5 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+                        {mLocked && (
+                          <div className="bg-amber-50 border border-amber-300 px-3 py-2 text-[11px] text-amber-800 font-semibold">
+                            Salário já processado neste mês. Desprocesse primeiro se desejar alterar valores.
+                          </div>
+                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className={`p-3 border ${payrollAdjustModal.focus === 'subAlim' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200 bg-zinc-50/50'}`}>
+                            <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Subsídio Alimentação (SUB ALIM)</label>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <span className="text-[9px] text-zinc-500">Dias</span>
+                                <input
+                                  type="number"
+                                  disabled={mLocked}
+                                  autoFocus={payrollAdjustModal.focus === 'subAlim'}
+                                  value={mInputs.alimentacaoDias ?? 0}
+                                  onChange={(e) => {
+                                    const d = Number(e.target.value || 0);
+                                    saveModalInput('alimentacaoDias', d);
+                                    if (Number(mEmp.subsidy_food || 0) > 0) saveModalInput('subsidioAlimentacao', d * Number(mEmp.subsidy_food));
+                                  }}
+                                  className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white"
+                                />
+                              </div>
+                              <div>
+                                <span className="text-[9px] text-zinc-500">Valor (AKZ)</span>
+                                <input
+                                  type="number"
+                                  disabled={mLocked}
+                                  value={mInputs.subsidioAlimentacao ?? 0}
+                                  onChange={(e) => saveModalInput('subsidioAlimentacao', Number(e.target.value || 0))}
+                                  className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white font-mono"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                          <div className={`p-3 border ${payrollAdjustModal.focus === 'subTrans' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200 bg-zinc-50/50'}`}>
+                            <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Subsídio Transporte (SUB TRANS)</label>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <span className="text-[9px] text-zinc-500">Dias</span>
+                                <input
+                                  type="number"
+                                  disabled={mLocked}
+                                  autoFocus={payrollAdjustModal.focus === 'subTrans'}
+                                  value={mInputs.transporteDias ?? 0}
+                                  onChange={(e) => {
+                                    const d = Number(e.target.value || 0);
+                                    saveModalInput('transporteDias', d);
+                                    if (Number(mEmp.subsidy_transport || 0) > 0) saveModalInput('subsidioTransporte', d * Number(mEmp.subsidy_transport));
+                                  }}
+                                  className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white"
+                                />
+                              </div>
+                              <div>
+                                <span className="text-[9px] text-zinc-500">Valor (AKZ)</span>
+                                <input
+                                  type="number"
+                                  disabled={mLocked}
+                                  value={mInputs.subsidioTransporte ?? 0}
+                                  onChange={(e) => saveModalInput('subsidioTransporte', Number(e.target.value || 0))}
+                                  className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white font-mono"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className={`p-2.5 border ${payrollAdjustModal.focus === 'outrosSubsidios' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200'}`}>
+                            <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Outros Subsídios (AKZ)</label>
+                            <input
+                              type="number"
+                              disabled={mLocked}
+                              autoFocus={payrollAdjustModal.focus === 'outrosSubsidios'}
+                              value={mInputs.outrosSubsidios ?? 0}
+                              onChange={(e) => saveModalInput('outrosSubsidios', Number(e.target.value || 0))}
+                              className="w-full border border-zinc-300 px-2 py-1 text-xs font-mono"
+                            />
+                          </div>
+                          <div className="p-2.5 border border-zinc-200">
+                            <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Prémios / Gratificações</label>
+                            <input
+                              type="number"
+                              disabled={mLocked}
+                              value={mInputs.premios ?? 0}
+                              onChange={(e) => saveModalInput('premios', Number(e.target.value || 0))}
+                              className="w-full border border-zinc-300 px-2 py-1 text-xs font-mono"
+                            />
+                          </div>
+                          <div className={`p-2.5 border ${payrollAdjustModal.focus === 'acertos' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200'}`}>
+                            <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Acertos Salariais (AKZ)</label>
+                            <input
+                              type="number"
+                              disabled={mLocked}
+                              autoFocus={payrollAdjustModal.focus === 'acertos'}
+                              value={mInputs.acertos ?? 0}
+                              onChange={(e) => saveModalInput('acertos', Number(e.target.value || 0))}
+                              className="w-full border border-zinc-300 px-2 py-1 text-xs font-mono"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Direct DB Penalty Registration inside Modal */}
+                        <div className={`p-3 border ${payrollAdjustModal.focus === 'multas' ? 'border-red-400 bg-red-50/40' : 'border-zinc-200 bg-zinc-50/40'} space-y-2`}>
+                          <div className="text-[10px] font-bold uppercase text-red-700">Multas & Penalizações (Gravar no Banco de Dados)</div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input
+                              type="number"
+                              autoFocus={payrollAdjustModal.focus === 'multas'}
+                              placeholder="Valor Multa (AKZ)"
+                              value={payrollModalPenalty.amount}
+                              onChange={(e) => setPayrollModalPenalty(p => ({ ...p, amount: e.target.value }))}
+                              className="border border-zinc-300 px-2 py-1.5 text-xs bg-white font-mono"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Motivo / Descrição"
+                              value={payrollModalPenalty.reason}
+                              onChange={(e) => setPayrollModalPenalty(p => ({ ...p, reason: e.target.value }))}
+                              className="border border-zinc-300 px-2 py-1.5 text-xs bg-white sm:col-span-2"
+                            />
+                          </div>
+                          <div className="flex justify-between items-center pt-1">
+                            <span className="text-[10px] text-zinc-500">{empPenaltiesMonth.length} penalização(ões) registada(s)</span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!payrollModalPenalty.amount || !payrollModalPenalty.reason) {
+                                  alert('Informe o valor e o motivo da penalização.');
+                                  return;
+                                }
+                                try {
+                                  const partsM = selectedMonth.split('/');
+                                  const yrStr = String(partsM[1] || fiscalYear).trim();
+                                  const mIdxP = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"].findIndex(x => x.toLowerCase() === (partsM[0] || '').replace('MarÃ§o','Março').trim().toLowerCase());
+                                  const mFormatted = `${String((mIdxP >= 0 ? mIdxP : new Date().getMonth()) + 1).padStart(2, '0')}/${yrStr}`;
+                                  const res = await fetchWithAuth('/api/employees/penalties', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      employee_id: mEmp.id,
+                                      type: 'multa',
+                                      date: payrollModalPenalty.date,
+                                      reason: payrollModalPenalty.reason,
+                                      observation: payrollModalPenalty.observation,
+                                      ordered_by: payrollModalPenalty.ordered_by || user?.email || 'RH',
+                                      amount: Number(payrollModalPenalty.amount),
+                                      month: mFormatted,
+                                      empresa_id: companyData?.id || user?.empresa_id
+                                    })
+                                  });
+                                  if (!res.ok) throw new Error('Falha ao gravar multa no servidor');
+                                  setPayrollModalPenalty({ amount: '', reason: '', observation: '', ordered_by: user?.email || 'RH', date: new Date().toISOString().split('T')[0] });
+                                  await fetchHRData();
+                                  toast.success('Multa/Penalização registada no banco de dados!');
+                                } catch (err: any) {
+                                  toast.error(err?.message || 'Erro ao registar penalização.');
+                                }
+                              }}
+                              className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 text-[10px] font-bold uppercase"
+                            >
+                              Registar Multa
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="px-5 py-3 bg-zinc-50 border-t border-zinc-200 flex justify-end gap-2">
+                        <button
+                          onClick={async () => {
+                            if (user?.empresa_id) {
+                              try {
+                                await fetchWithAuth('/api/payroll/save-inputs', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ empresa_id: user.empresa_id, employee_id: mEmp.id, month: selectedMonth, inputs: mInputs })
+                                }).catch(() => null);
+                              } catch {}
+                            }
+                            setPayrollAdjustModal(null);
+                            toast.success('Valores atualizados no processamento!');
+                          }}
+                          className="bg-[#003366] hover:bg-[#002244] text-white px-4 py-1.5 text-xs font-bold uppercase"
+                        >
+                          Guardar e Fechar
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           );
         })()}
@@ -10313,12 +10858,20 @@ const HRModule = ({
                     <p className="text-[10.5px] text-zinc-500">Cessação contratual, termo editável e relatório conectados ao banco de dados</p>
                   </div>
                 </div>
-                <button
-                  onClick={handlePrintExtinctionReport}
-                  className="bg-[#003366] hover:bg-[#002244] text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1"
-                >
-                  <Printer size={12} /> Imprimir Relatório ({laborTerminations.length})
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setActiveTab('extinction_reports')}
+                    className="border border-[#003366] text-[#003366] hover:bg-[#003366]/5 px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1"
+                  >
+                    <FileText size={12} /> Registos e Relatório de Extinções ({laborTerminations.length})
+                  </button>
+                  <button
+                    onClick={handlePrintExtinctionReport}
+                    className="bg-[#003366] hover:bg-[#002244] text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1"
+                  >
+                    <Printer size={12} /> Imprimir Relatório ({laborTerminations.length})
+                  </button>
+                </div>
               </div>
 
               <div className="bg-white border border-zinc-200 p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -10445,38 +10998,113 @@ const HRModule = ({
                 </div>
               </div>
 
-              {/* Historical Report */}
-              <div className="bg-white border border-zinc-200 overflow-hidden">
-                <div className="px-4 py-2 bg-zinc-50 border-b border-zinc-200 text-xs font-bold text-[#003366] uppercase">
-                  Registos e Relatório de Extinções ({laborTerminations.length})
+            </div>
+          );
+        })()}
+
+        {activeTab === 'extinction_reports' && (() => {
+          const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
+          const resolvedNif = companyData?.nif || companyNif || '---';
+          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+          const q = extinctionReportSearch.toLowerCase().trim();
+          const filteredLt = (laborTerminations || []).filter((lt: any) =>
+            !q ||
+            (lt.employee_name || '').toLowerCase().includes(q) ||
+            (lt.employee_role || '').toLowerCase().includes(q) ||
+            (lt.reason || '').toLowerCase().includes(q)
+          );
+          const printReport = () => {
+            const win = window.open('', '_blank');
+            if (!win) return;
+            const rows = filteredLt.map((lt: any, idx: number) => `
+              <tr>
+                <td>${idx + 1}</td>
+                <td style="font-weight:bold;color:#003366;">${lt.employee_name || '---'}</td>
+                <td>${lt.employee_role || '---'}</td>
+                <td>${lt.dismissal_date || '---'}</td>
+                <td>${lt.reason || '---'}</td>
+                <td style="text-align:right;font-weight:bold;">${formatCurrency(lt.indemnity_total || 0)}</td>
+              </tr>
+            `).join('');
+            win.document.write(`
+              <html><head><title>Registos e Relatório de Extinções</title>
+              <style>@page{size:A4 portrait;margin:15mm;}body{font-family:Arial,sans-serif;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}table{width:100%;border-collapse:collapse;margin-top:12px;}th{background:#003366;color:#fff;padding:7px;text-align:left;font-size:9.5px;text-transform:uppercase;}td{border-bottom:1px solid #e4e4e7;padding:6px 7px;}</style>
+              </head><body onload="window.print();window.close();">
+                <div style="border-bottom:2px solid #003366;padding-bottom:8px;margin-bottom:12px;display:flex;align-items:center;gap:12px;">
+                  ${resolvedLogo ? `<img src="${resolvedLogo}" style="height:38px;object-fit:contain;" />` : ''}
+                  <div>
+                    <div style="font-size:15px;font-weight:bold;color:#003366;">REGISTOS E RELATÓRIO DE EXTINÇÕES LABORAIS</div>
+                    <div style="font-size:10px;color:#52525b;">${resolvedCompany} • NIF: ${resolvedNif} • Data: ${new Date().toLocaleDateString('pt-AO')}</div>
+                  </div>
                 </div>
-                <table className="w-full text-left border-collapse text-[11px]">
+                <table><thead><tr><th>Nº</th><th>Colaborador</th><th>Cargo</th><th>Data Saída</th><th>Motivo</th><th style="text-align:right;">Indemnização</th></tr></thead>
+                <tbody>${rows || '<tr><td colspan="6" style="text-align:center;">Sem processos registados.</td></tr>'}</tbody></table>
+              </body></html>
+            `);
+            win.document.close();
+          };
+          return (
+            <div className="space-y-4">
+              <div className="bg-white border border-zinc-200 px-4 py-3 flex flex-wrap justify-between items-center gap-3">
+                <div className="flex items-center gap-3">
+                  {resolvedLogo && <img src={resolvedLogo} alt="Logo" className="h-9 w-auto object-contain border border-zinc-200 p-0.5 bg-white" />}
+                  <div>
+                    <h2 className="text-sm font-bold text-[#003366] uppercase">Registos e Relatório de Extinções ({filteredLt.length})</h2>
+                    <p className="text-[10.5px] text-zinc-500">{resolvedCompany} • Histórico completo conectado ao banco de dados</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 no-print">
+                  <input
+                    type="text"
+                    placeholder="Pesquisar colaborador..."
+                    value={extinctionReportSearch}
+                    onChange={(e) => setExtinctionReportSearch(e.target.value)}
+                    className="border border-zinc-300 px-2.5 py-1 text-xs focus:outline-none focus:border-[#003366]"
+                  />
+                  <button onClick={() => setActiveTab('labor_extinction')} className="border border-[#003366] text-[#003366] hover:bg-[#003366]/5 px-3 py-1.5 text-[10px] font-bold uppercase">
+                    Novo Processo
+                  </button>
+                  <button onClick={printReport} className="bg-[#003366] hover:bg-[#002244] text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1">
+                    <Printer size={12} /> Imprimir Relatório
+                  </button>
+                </div>
+              </div>
+              <div className="bg-white border border-zinc-200 overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-[#003366] text-white text-[9.5px] uppercase font-bold">
-                      <th className="px-3 py-2">Colaborador</th>
-                      <th className="px-3 py-2">Cargo</th>
-                      <th className="px-3 py-2">Data Saída</th>
-                      <th className="px-3 py-2">Motivo</th>
-                      <th className="px-3 py-2 text-right">Indemnização</th>
-                      <th className="px-3 py-2 text-center">Termo</th>
+                    <tr className="bg-[#003366] text-white text-[10px] uppercase font-bold">
+                      <th className="px-3 py-2.5">Nº</th>
+                      <th className="px-3 py-2.5">Colaborador</th>
+                      <th className="px-3 py-2.5">Cargo</th>
+                      <th className="px-3 py-2.5">Data Saída</th>
+                      <th className="px-3 py-2.5">Motivo</th>
+                      <th className="px-3 py-2.5 text-right">Indemnização</th>
+                      <th className="px-3 py-2.5 text-center no-print">Termo</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-200">
-                    {laborTerminations.length === 0 ? (
-                      <tr><td colSpan={6} className="px-4 py-6 text-center text-zinc-400">Nenhuma extinção registada no banco de dados.</td></tr>
-                    ) : laborTerminations.map((lt, idx) => (
+                    {filteredLt.length === 0 ? (
+                      <tr><td colSpan={7} className="px-4 py-8 text-center text-zinc-400">Nenhuma extinção registada no banco de dados.</td></tr>
+                    ) : filteredLt.map((lt: any, idx: number) => (
                       <tr key={lt.id || idx} className={idx % 2 === 1 ? 'bg-zinc-50' : 'bg-white'}>
+                        <td className="px-3 py-2 font-mono text-zinc-500">{idx + 1}</td>
                         <td className="px-3 py-2 font-bold text-[#003366]">{lt.employee_name}</td>
                         <td className="px-3 py-2 text-zinc-600">{lt.employee_role || '---'}</td>
                         <td className="px-3 py-2 font-mono">{lt.dismissal_date || '---'}</td>
                         <td className="px-3 py-2">{lt.reason || '---'}</td>
                         <td className="px-3 py-2 text-right font-mono font-bold">{formatCurrency(lt.indemnity_total || 0)}</td>
-                        <td className="px-3 py-2 text-center">
+                        <td className="px-3 py-2 text-center no-print">
                           <button
-                            onClick={() => handlePrintExtinctionDoc('Termo de Extinção', lt.document_html || `${lt.employee_name} - ${lt.reason} (${lt.dismissal_date})`, lt.employee_name || '')}
-                            className="text-[10px] font-bold text-[#003366] hover:underline"
+                            onClick={() => {
+                              const w = window.open('', '_blank');
+                              if (!w) return;
+                              const bodyHtml = String(lt.document_html || `${lt.employee_name} - ${lt.reason} (${lt.dismissal_date})`).split(/\n\s*\n/).map((p: string) => `<p style="margin:0 0 12px 0;text-align:justify;">${p.replace(/\n/g, '<br/>')}</p>`).join('');
+                              w.document.write(`<html><head><title>Termo - ${lt.employee_name}</title><style>@page{size:A4 portrait;margin:20mm;}body{font-family:Georgia,serif;line-height:1.7;}</style></head><body onload="window.print();window.close();"><div style="border-bottom:2px solid #003366;padding-bottom:8px;margin-bottom:16px;font-family:sans-serif;"><strong>${resolvedCompany}</strong> • NIF: ${resolvedNif}</div>${bodyHtml}</body></html>`);
+                              w.document.close();
+                            }}
+                            className="text-[10px] font-bold text-[#003366] hover:underline flex items-center gap-1 mx-auto"
                           >
-                            Imprimir
+                            <Printer size={11} /> Imprimir
                           </button>
                         </td>
                       </tr>
@@ -10488,166 +11116,452 @@ const HRModule = ({
           );
         })()}
 
-        {activeTab === 'personal_registry' && (
-          <div className="space-y-6">
-            {!appSelectedEmployee ? (
-              <div className="bg-white border border-zinc-200 shadow-sm p-8 text-center max-w-4xl mx-auto space-y-6">
-                <div className="w-16 h-16 bg-blue-50 text-[#003366] flex items-center justify-center rounded-none mx-auto border border-blue-100">
-                  <UserIcon size={28} />
+        {activeTab === 'inss_registered' && (() => {
+          const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
+          const resolvedNif = companyData?.nif || companyNif || '---';
+          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+          const qInss = inssListSearch.toLowerCase().trim();
+          const inssEmployees = (localEmployees || []).filter(emp => {
+            const hasValidInss = emp.subject_to_inss !== false && (
+              (emp.inss_number && String(emp.inss_number).trim() !== '' && emp.inss_number !== '0000') ||
+              (emp.inss_number_antigo && String(emp.inss_number_antigo).trim() !== '' && emp.inss_number_antigo !== '0000')
+            );
+            if (!hasValidInss) return false;
+            if (!qInss) return true;
+            return (
+              (emp.name || '').toLowerCase().includes(qInss) ||
+              (emp.inss_number || '').toLowerCase().includes(qInss) ||
+              (emp.role || '').toLowerCase().includes(qInss) ||
+              (emp.nif || '').toLowerCase().includes(qInss)
+            );
+          });
+          const totalBaseInssList = inssEmployees.reduce((s, e) => s + Number(e.salary || 0), 0);
+          const totalWorker3 = Math.round(totalBaseInssList * 0.03 * 100) / 100;
+          const totalEmp8 = Math.round(totalBaseInssList * 0.08 * 100) / 100;
+          return (
+            <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
+              <div className="px-4 py-3 bg-white border-b border-zinc-200 flex flex-wrap justify-between items-center gap-3">
+                <div className="flex items-center gap-3">
+                  {resolvedLogo && <img src={resolvedLogo} alt="Logo" className="h-9 w-auto object-contain border border-zinc-200 p-0.5 bg-white" />}
+                  <div>
+                    <h2 className="text-sm font-bold text-[#003366] uppercase">Colaboradores Inscritos na Segurança Social (INSS)</h2>
+                    <p className="text-[11px] text-zinc-500">{resolvedCompany} • NIF: {resolvedNif} • {inssEmployees.length} inscrito(s)</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-lg font-black text-[#003366] uppercase tracking-widest">Cadastro de Colaborador</h3>
-                  <p className="text-xs text-zinc-500 font-bold uppercase mt-1">Por favor, selecione um funcionÃ¡rio abaixo para abrir a ficha de cadastro completa.</p>
-                </div>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4 text-left pt-4">
-                  {localEmployees.map(emp => (
-                    <button
-                      key={emp.id}
-                      onClick={() => setAppSelectedEmployee(emp)}
-                      className="bg-zinc-50 border border-zinc-200 p-4 flex items-center gap-4 hover:border-[#003366] transition-all text-left group"
-                    >
-                      <div className="w-10 h-10 bg-zinc-200 rounded-none flex items-center justify-center overflow-hidden shrink-0 border border-zinc-300">
-                        {emp.image_url ? <img referrerPolicy="no-referrer" src={emp.image_url} alt={emp.name} className="w-full h-full object-cover" /> : <UserIcon size={20} className="text-zinc-400" />}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-extrabold text-[#003366] text-xs uppercase truncate">{emp.name}</p>
-                        <p className="text-[9px] text-zinc-500 uppercase truncate font-semibold">{emp.role}</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden p-8">
-                <div className="mb-6 flex no-print">
-                  <button 
-                    onClick={() => setAppSelectedEmployee(null)}
-                    className="flex items-center gap-2 text-zinc-500 hover:text-[#003366] font-black text-[10px] uppercase tracking-widest transition-all"
-                  >
-                    <ArrowLeft size={14} /> Selecionar Outro Colaborador
+                <div className="flex flex-wrap items-center gap-2 no-print">
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={12} />
+                    <input
+                      type="text"
+                      value={inssListSearch}
+                      onChange={(e) => setInssListSearch(e.target.value)}
+                      placeholder="Pesquisar nº INSS, nome..."
+                      className="pl-7 pr-3 py-1 border border-zinc-300 text-xs focus:outline-none focus:border-[#003366]"
+                    />
+                  </div>
+                  <button onClick={() => window.print()} className="bg-[#003366] hover:bg-[#002244] text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1">
+                    <Printer size={12} /> Imprimir Lista
                   </button>
                 </div>
+              </div>
 
-                <div className="flex justify-between items-start mb-8 border-b-2 border-[#003366] pb-6">
-                  <div className="flex items-center gap-6">
-                    <div className="w-24 h-24 bg-zinc-100 border border-zinc-200 flex items-center justify-center">
-                      {appSelectedEmployee?.image_url ? (
-                        <img src={appSelectedEmployee.image_url} alt="Foto" className="w-full h-full object-cover" />
-                      ) : (
-                        <UserIcon size={48} className="text-zinc-300" />
-                      )}
+              <div className="px-4 py-2 bg-zinc-50 border-b border-zinc-200 flex flex-wrap gap-6 text-xs">
+                <div><span className="text-zinc-500">Inscritos:</span> <strong className="text-[#003366]">{inssEmployees.length}</strong></div>
+                <div><span className="text-zinc-500">Total Salários Base:</span> <strong className="text-[#003366] font-mono">{formatCurrency(totalBaseInssList)}</strong></div>
+                <div><span className="text-zinc-500">INSS Trabalhador (3%):</span> <strong className="text-zinc-800 font-mono">{formatCurrency(totalWorker3)}</strong></div>
+                <div><span className="text-zinc-500">INSS Entidade (8%):</span> <strong className="text-zinc-800 font-mono">{formatCurrency(totalEmp8)}</strong></div>
+                <div><span className="text-zinc-500">Total Guia INSS (11%):</span> <strong className="text-emerald-700 font-mono">{formatCurrency(totalWorker3 + totalEmp8)}</strong></div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#003366] text-white text-[10px] uppercase font-bold">
+                      <th className="px-3 py-2.5">Nº</th>
+                      <th className="px-3 py-2.5">Nome do Colaborador</th>
+                      <th className="px-3 py-2.5">Nº INSS</th>
+                      <th className="px-3 py-2.5">NIF / BI</th>
+                      <th className="px-3 py-2.5">Profissão</th>
+                      <th className="px-3 py-2.5">Data Início</th>
+                      <th className="px-3 py-2.5">Contrato</th>
+                      <th className="px-3 py-2.5">Posto Base</th>
+                      <th className="px-3 py-2.5 text-center">Situação Laboral</th>
+                      <th className="px-3 py-2.5 text-right">Salário Base</th>
+                      <th className="px-3 py-2.5 text-right">INSS 3% / 8%</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-200">
+                    {inssEmployees.length === 0 ? (
+                      <tr><td colSpan={11} className="px-4 py-8 text-center text-zinc-400">Nenhum colaborador inscrito no INSS encontrado.</td></tr>
+                    ) : inssEmployees.map((emp, idx) => {
+                      const sal = Number(emp.salary || 0);
+                      const wsName = (workSites || []).find(w => String(w.id) === String(emp.local_trabalho_id))?.title || emp.department || '---';
+                      const isDismissed = emp.status === 'dismissed' || emp.status === 'inactive';
+                      return (
+                        <tr key={emp.id} className={idx % 2 === 1 ? 'bg-zinc-50' : 'bg-white'}>
+                          <td className="px-3 py-2 font-mono text-zinc-500">{idx + 1}</td>
+                          <td className="px-3 py-2 font-bold text-[#003366]">{emp.name}</td>
+                          <td className="px-3 py-2 font-mono font-semibold text-[#003366]">{emp.inss_number || emp.inss_number_antigo}</td>
+                          <td className="px-3 py-2 font-mono text-zinc-600">{emp.nif || emp.bi || '---'}</td>
+                          <td className="px-3 py-2 text-zinc-700">{emp.role || emp.profession_name || '---'}</td>
+                          <td className="px-3 py-2 font-mono">{emp.hired_at ? String(emp.hired_at).split('T')[0] : '---'}</td>
+                          <td className="px-3 py-2 uppercase">{emp.contract_type || 'efetivo'}</td>
+                          <td className="px-3 py-2">{wsName}</td>
+                          <td className="px-3 py-2 text-center">
+                            <span className={`px-2 py-0.5 text-[10px] font-bold uppercase ${isDismissed ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                              {isDismissed ? 'Inativo / Cessado' : 'Ativo'}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-bold">{formatCurrency(sal)}</td>
+                          <td className="px-3 py-2 text-right font-mono text-[11px] text-zinc-700">
+                            {formatCurrency(sal * 0.03)} / {formatCurrency(sal * 0.08)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
+
+        {activeTab === 'qualificador_ocupacional' && (() => {
+          const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
+          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+          const fmtAkz = (v: number) => Number(v || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+          const openNewQual = () => {
+            setEditingQualificador(null);
+            setQualForm({ categoria_funcional: '', area_funcional: '', grupo_salarial: 'I', salario_minimo: '0', salario_maximo: '0', principais_funcoes: '', requisitos_exigidos: '', profissoes_indexadas: '', salario_base: '0' });
+            setShowQualificadorModal(true);
+          };
+
+          const openEditQual = (q: any) => {
+            setEditingQualificador(q);
+            setQualForm({
+              categoria_funcional: q.categoria_funcional || '',
+              area_funcional: q.area_funcional || '',
+              grupo_salarial: q.grupo_salarial || 'I',
+              salario_minimo: String(q.salario_minimo || 0),
+              salario_maximo: String(q.salario_maximo || 0),
+              principais_funcoes: q.principais_funcoes || '',
+              requisitos_exigidos: q.requisitos_exigidos || '',
+              profissoes_indexadas: q.profissoes_indexadas || '',
+              salario_base: String(q.salario_base || 0)
+            });
+            setShowQualificadorModal(true);
+          };
+
+          const saveQualificador = async (e: React.FormEvent) => {
+            e.preventDefault();
+            try {
+              const targetEmpresaId = companyData?.id || user?.empresa_id;
+              const payload = { ...qualForm, empresa_id: targetEmpresaId };
+              const url = editingQualificador
+                ? `/api/hr/qualificador-ocupacional/${editingQualificador.id}`
+                : '/api/hr/qualificador-ocupacional';
+              const res = await fetchWithAuth(url, {
+                method: editingQualificador ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+              });
+              if (!res.ok) throw new Error('Falha ao gravar qualificador ocupacional');
+              const saved = await res.json();
+              if (editingQualificador) {
+                setQualificadores(prev => prev.map(x => String(x.id) === String(editingQualificador.id) ? saved : x));
+              } else {
+                setQualificadores(prev => [saved, ...prev]);
+              }
+              setShowQualificadorModal(false);
+              toast.success('Qualificador Ocupacional guardado no banco de dados!');
+            } catch (err: any) {
+              toast.error(err?.message || 'Erro ao guardar qualificador.');
+            }
+          };
+
+          const deleteQualificador = async (q: any) => {
+            if (!confirm(`Remover a categoria "${q.categoria_funcional}" do Qualificador Ocupacional?`)) return;
+            try {
+              const targetEmpresaId = companyData?.id || user?.empresa_id;
+              const res = await fetchWithAuth(`/api/hr/qualificador-ocupacional/${q.id}?empresa_id=${encodeURIComponent(targetEmpresaId || '')}`, { method: 'DELETE' });
+              if (!res.ok) throw new Error('Erro ao remover');
+              setQualificadores(prev => prev.filter(x => String(x.id) !== String(q.id)));
+              toast.success('Registo removido.');
+            } catch (err: any) {
+              toast.error(err?.message || 'Erro ao remover registo.');
+            }
+          };
+
+          return (
+            <div className="bg-white border border-zinc-300 shadow-sm overflow-hidden">
+              {/* Top Company Name + Right Action Icons matching quali.PNG */}
+              <div className="px-4 py-2 bg-zinc-50 border-b border-zinc-300 flex items-center justify-between gap-3">
+                <div className="w-24 hidden sm:flex items-center">
+                  {resolvedLogo && <img src={resolvedLogo} alt="Logo" className="h-8 w-auto object-contain" />}
+                </div>
+                <div className="text-center flex-1">
+                  <span className="text-xs font-bold italic text-[#003366] uppercase">{resolvedCompany}</span>
+                </div>
+                <div className="flex items-center gap-2 no-print">
+                  <button
+                    onClick={openNewQual}
+                    className="w-7 h-7 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-sm"
+                    title="Adicionar Categoria ao Qualificador"
+                  >
+                    <Plus size={15} />
+                  </button>
+                  <button
+                    onClick={() => window.print()}
+                    className="p-1.5 bg-white border border-zinc-300 hover:bg-[#003366] hover:text-white text-[#003366]"
+                    title="Imprimir Qualificador Ocupacional"
+                  >
+                    <Printer size={14} />
+                  </button>
+                  <button
+                    onClick={() => exportToExcel(qualificadores, 'Qualificador_Ocupacional.xlsx', 'Qualificador')}
+                    className="p-1.5 bg-white border border-zinc-300 hover:bg-emerald-600 hover:text-white text-emerald-700"
+                    title="Exportar Excel"
+                  >
+                    <FileSpreadsheet size={14} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Banner Title */}
+              <div className="py-1.5 px-4 bg-[#003366]/[0.07] border-b border-zinc-300 text-center">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[#003366]">QUALIFICADOR OCUPACIONAL</h2>
+              </div>
+
+              {/* Exact quali.PNG table columns in lightweight #003366 design */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-zinc-100 border-b border-zinc-300 text-[10.5px] font-semibold text-[#003366]">
+                      <th className="px-3 py-2 border-r border-zinc-200" rowSpan={2}>Categoria Funcional</th>
+                      <th className="px-3 py-2 border-r border-zinc-200" rowSpan={2}>Área Funcional</th>
+                      <th className="px-3 py-2 border-r border-zinc-200 text-center" rowSpan={2}>Grupo Salarial</th>
+                      <th className="px-3 py-1 border-r border-zinc-200 text-center border-b border-zinc-300" colSpan={2}>Salário akz</th>
+                      <th className="px-3 py-2 border-r border-zinc-200" rowSpan={2}>Principais Funções</th>
+                      <th className="px-3 py-2 border-r border-zinc-200" rowSpan={2}>Requisitos Exigidos</th>
+                      <th className="px-3 py-2 border-r border-zinc-200" rowSpan={2}>
+                        <div>Profissões Indexadas</div>
+                        <div className="text-[10px] font-normal text-zinc-500">Salário Base</div>
+                      </th>
+                      <th className="px-2 py-2 text-center no-print" rowSpan={2} colSpan={2}>Ações</th>
+                    </tr>
+                    <tr className="bg-zinc-100 border-b-2 border-[#003366] text-[10px] font-semibold text-[#003366]">
+                      <th className="px-3 py-1 text-right border-r border-zinc-200">Mínimo</th>
+                      <th className="px-3 py-1 text-right border-r border-zinc-200">Máximo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-200">
+                    {qualificadores.length === 0 ? (
+                      <tr>
+                        <td colSpan={10} className="px-4 py-8 text-center text-zinc-500">
+                          Nenhum registo no Qualificador Ocupacional. Clique no botão <strong>+</strong> acima para criar o primeiro registo.
+                        </td>
+                      </tr>
+                    ) : qualificadores.map((q: any, i: number) => (
+                      <tr key={q.id || i} className={i % 2 === 1 ? 'bg-zinc-50' : 'bg-white'}>
+                        <td className="px-3 py-2 font-bold text-[#003366] uppercase">{q.categoria_funcional}</td>
+                        <td className="px-3 py-2 text-zinc-800">{q.area_funcional}</td>
+                        <td className="px-3 py-2 text-center font-semibold">{q.grupo_salarial}</td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtAkz(q.salario_minimo)}</td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtAkz(q.salario_maximo)}</td>
+                        <td className="px-3 py-2 text-zinc-700">{q.principais_funcoes || '---'}</td>
+                        <td className="px-3 py-2 text-zinc-700">{q.requisitos_exigidos || '---'}</td>
+                        <td className="px-3 py-2 text-zinc-800">
+                          <div>{q.profissoes_indexadas || '---'}</div>
+                          {Number(q.salario_base || 0) > 0 && <div className="font-mono text-[10px] text-[#003366]">{fmtAkz(q.salario_base)} AKZ</div>}
+                        </td>
+                        <td className="px-1.5 py-2 text-center no-print">
+                          <button onClick={() => deleteQualificador(q)} className="w-5 h-5 rounded-full bg-red-600 hover:bg-red-700 text-white inline-flex items-center justify-center" title="Remover">
+                            <X size={11} />
+                          </button>
+                        </td>
+                        <td className="px-1.5 py-2 text-center no-print">
+                          <button onClick={() => openEditQual(q)} className="w-5 h-5 rounded-full bg-[#003366] hover:bg-[#002244] text-white inline-flex items-center justify-center text-[10px] font-bold" title="Editar">
+                            E
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {showQualificadorModal && (
+                <div className="fixed inset-0 z-[260] bg-black/50 flex items-center justify-center p-4 no-print">
+                  <form onSubmit={saveQualificador} className="bg-white border border-zinc-300 w-full max-w-xl shadow-2xl overflow-hidden">
+                    <div className="bg-[#003366] text-white px-4 py-3 flex justify-between items-center">
+                      <span className="text-xs font-bold uppercase">{editingQualificador ? 'Editar Qualificador Ocupacional' : 'Novo Registo - Qualificador Ocupacional'}</span>
+                      <button type="button" onClick={() => setShowQualificadorModal(false)} className="text-white/80 hover:text-white"><X size={16} /></button>
                     </div>
-                    <div>
-                      <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">
-                        {appSelectedEmployee?.name || 'Selecione um Colaborador'}
-                      </h2>
-                      <p className="text-sm font-bold text-zinc-500 uppercase">{appSelectedEmployee?.role || 'Cargo não definido'}</p>
-                      <p className="text-xs text-zinc-400 mt-2 font-bold">ID: {appSelectedEmployee ? String(appSelectedEmployee.id).padStart(4, '0') : '---'}</p>
+                    <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Categoria Funcional *</label>
+                        <input required value={qualForm.categoria_funcional} onChange={(e) => setQualForm(f => ({ ...f, categoria_funcional: e.target.value }))} placeholder="Ex: TÉCNICO" className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Área Funcional *</label>
+                        <input required value={qualForm.area_funcional} onChange={(e) => setQualForm(f => ({ ...f, area_funcional: e.target.value }))} placeholder="Ex: Produção" className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Grupo Salarial</label>
+                        <input value={qualForm.grupo_salarial} onChange={(e) => setQualForm(f => ({ ...f, grupo_salarial: e.target.value }))} placeholder="Ex: II" className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Profissões Indexadas</label>
+                        <input value={qualForm.profissoes_indexadas} onChange={(e) => setQualForm(f => ({ ...f, profissoes_indexadas: e.target.value }))} placeholder="Ex: Operador, Técnico" className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Salário Mínimo (AKZ)</label>
+                        <input type="number" step="0.01" value={qualForm.salario_minimo} onChange={(e) => setQualForm(f => ({ ...f, salario_minimo: e.target.value }))} className="w-full border border-zinc-300 px-2.5 py-1.5 font-mono" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Salário Máximo (AKZ)</label>
+                        <input type="number" step="0.01" value={qualForm.salario_maximo} onChange={(e) => setQualForm(f => ({ ...f, salario_maximo: e.target.value }))} className="w-full border border-zinc-300 px-2.5 py-1.5 font-mono" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Salário Base Indexado (AKZ)</label>
+                        <input type="number" step="0.01" value={qualForm.salario_base} onChange={(e) => setQualForm(f => ({ ...f, salario_base: e.target.value }))} className="w-full border border-zinc-300 px-2.5 py-1.5 font-mono" />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Principais Funções</label>
+                        <textarea rows={2} value={qualForm.principais_funcoes} onChange={(e) => setQualForm(f => ({ ...f, principais_funcoes: e.target.value }))} className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Requisitos Exigidos</label>
+                        <textarea rows={2} value={qualForm.requisitos_exigidos} onChange={(e) => setQualForm(f => ({ ...f, requisitos_exigidos: e.target.value }))} className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                      </div>
+                    </div>
+                    <div className="px-4 py-3 bg-zinc-50 border-t border-zinc-200 flex justify-end gap-2">
+                      <button type="button" onClick={() => setShowQualificadorModal(false)} className="px-3 py-1.5 border border-zinc-300 text-xs">Cancelar</button>
+                      <button type="submit" className="px-4 py-1.5 bg-[#003366] text-white text-xs font-bold uppercase">Guardar no Banco</button>
+                    </div>
+                  </form>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {activeTab === 'personal_registry' && (() => {
+          const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
+          const resolvedNif = companyData?.nif || companyNif || '---';
+          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+          const qPr = searchTerm.toLowerCase().trim();
+          const filteredPr = localEmployees.filter(emp =>
+            !qPr || (emp.name || '').toLowerCase().includes(qPr) || (emp.role || '').toLowerCase().includes(qPr) || (emp.nif || '').toLowerCase().includes(qPr)
+          );
+          const empPhoto = appSelectedEmployee ? (appSelectedEmployee.image_url || (appSelectedEmployee as any).photo_url || (appSelectedEmployee as any).avatar_url || '') : '';
+          const empWsName = appSelectedEmployee ? ((workSites || []).find(w => String(w.id) === String(appSelectedEmployee.local_trabalho_id))?.title || appSelectedEmployee.department || '---') : '---';
+
+          return (
+            <div className="space-y-4">
+              {!appSelectedEmployee ? (
+                <div className="bg-white border border-zinc-200 shadow-sm p-5 space-y-4">
+                  <div className="flex flex-wrap justify-between items-center gap-3 border-b border-zinc-200 pb-3">
+                    <div className="flex items-center gap-3">
+                      {resolvedLogo && <img src={resolvedLogo} alt="Logo" className="h-9 w-auto object-contain border border-zinc-200 p-0.5" />}
+                      <div>
+                        <h3 className="text-sm font-bold text-[#003366] uppercase">Cadastro Pessoal de Colaboradores</h3>
+                        <p className="text-[11px] text-zinc-500">Selecione um funcionário para consultar ou atualizar o seu dossier completo</p>
+                      </div>
+                    </div>
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={12} />
+                      <input
+                        type="text"
+                        placeholder="Pesquisar colaborador..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        className="pl-7 pr-3 py-1.5 border border-zinc-300 text-xs w-56 focus:outline-none focus:border-[#003366]"
+                      />
                     </div>
                   </div>
-                  <div className="text-right">
-                    <span className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-widest border ${
-                      appSelectedEmployee?.status === 'active' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-red-100 text-red-700 border-red-200'
-                    }`}>
-                      {appSelectedEmployee?.status === 'active' ? 'ATIVO NO QUADRO' : 'INATIVO'}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                    {filteredPr.map(emp => {
+                      const ph = emp.image_url || (emp as any).photo_url || (emp as any).avatar_url || '';
+                      return (
+                        <button
+                          key={emp.id}
+                          onClick={() => setAppSelectedEmployee(emp)}
+                          className="bg-zinc-50/70 border border-zinc-200 p-3 flex items-center gap-3 hover:border-[#003366] hover:bg-white transition-all text-left"
+                        >
+                          <div className="w-10 h-10 bg-zinc-200 rounded-full flex items-center justify-center overflow-hidden shrink-0 border border-zinc-300">
+                            {ph ? <img referrerPolicy="no-referrer" src={ph} alt={emp.name} className="w-full h-full object-cover" /> : <UserIcon size={18} className="text-[#003366]" />}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#003366] text-xs truncate">{emp.name}</p>
+                            <p className="text-[10px] text-zinc-500 truncate">{emp.role || 'Sem cargo'}</p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-white border border-zinc-200 shadow-sm p-6 space-y-5">
+                  <div className="flex justify-between items-center no-print">
+                    <button onClick={() => setAppSelectedEmployee(null)} className="flex items-center gap-1.5 text-zinc-600 hover:text-[#003366] text-xs font-bold uppercase">
+                      <ArrowLeft size={14} /> Selecionar Outro Colaborador
+                    </button>
+                    <div className="flex gap-2">
+                      <button onClick={() => handleEditEmployee(appSelectedEmployee)} className="px-3 py-1.5 border border-[#003366] text-[#003366] hover:bg-[#003366]/5 text-[10px] font-bold uppercase flex items-center gap-1">
+                        <Edit size={12} /> Editar Dados
+                      </button>
+                      <button onClick={() => window.print()} className="px-3 py-1.5 bg-[#003366] text-white text-[10px] font-bold uppercase flex items-center gap-1">
+                        <Printer size={12} /> Imprimir Ficha
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap justify-between items-center gap-4 border-b-2 border-[#003366] pb-4">
+                    <div className="flex items-center gap-4">
+                      <div className="w-16 h-16 bg-zinc-100 border border-zinc-300 overflow-hidden flex items-center justify-center shrink-0">
+                        {empPhoto ? <img referrerPolicy="no-referrer" src={empPhoto} alt={appSelectedEmployee.name} className="w-full h-full object-cover" /> : <UserIcon size={32} className="text-zinc-300" />}
+                      </div>
+                      <div>
+                        <h2 className="text-lg font-black text-[#003366] uppercase">{appSelectedEmployee.name}</h2>
+                        <p className="text-xs font-bold text-zinc-600">{appSelectedEmployee.role || 'Cargo não definido'} • Agente Nº {appSelectedEmployee.agente_no || appSelectedEmployee.id}</p>
+                        <p className="text-[10px] text-zinc-500 mt-0.5">{resolvedCompany} • NIF: {resolvedNif}</p>
+                      </div>
+                    </div>
+                    <span className={`px-3 py-1 text-[10px] font-bold uppercase border ${appSelectedEmployee.status === 'active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+                      {appSelectedEmployee.status === 'active' ? 'Ativo no Quadro' : 'Inativo'}
                     </span>
                   </div>
-                </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                  <div className="space-y-6">
-                    <div className="bg-zinc-50 p-4 border border-zinc-200">
-                      <h3 className="text-[10px] font-black text-[#003366] uppercase tracking-widest mb-4 flex items-center gap-2">
-                         <UserIcon size={14} className="text-[#F27D26]" /> Informações Gerais
-                      </h3>
-                      <div className="space-y-3">
-                        <div className="flex justify-between border-b border-zinc-100 pb-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase">NIF</span>
-                          <span className="text-[10px] font-black">{appSelectedEmployee?.nif || '---'}</span>
-                        </div>
-                        <div className="flex justify-between border-b border-zinc-100 pb-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase">GÃªnero</span>
-                          <span className="text-[10px] font-black uppercase">{appSelectedEmployee?.gender || '---'}</span>
-                        </div>
-                        <div className="flex justify-between border-b border-zinc-100 pb-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase">Estado Civil</span>
-                          <span className="text-[10px] font-black uppercase">{appSelectedEmployee?.marital_status || '---'}</span>
-                        </div>
-                        <div className="flex justify-between border-b border-zinc-100 pb-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase">Habilitações</span>
-                          <span className="text-[10px] font-black uppercase">{appSelectedEmployee?.academic_level || '---'}</span>
-                        </div>
-                      </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                    <div className="bg-zinc-50/70 border border-zinc-200 p-4 space-y-2">
+                      <div className="text-[10px] font-bold text-[#003366] uppercase border-b border-zinc-200 pb-1">Identificação Pessoal</div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Data Nascimento:</span><span className="font-mono font-semibold">{appSelectedEmployee.birth_date || '---'}</span></div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Sexo / Estado Civil:</span><span className="font-semibold">{appSelectedEmployee.gender || '---'} / {appSelectedEmployee.marital_status || '---'}</span></div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Documento ({appSelectedEmployee.document_type || 'BI'}):</span><span className="font-mono font-semibold">{appSelectedEmployee.bi || '---'}</span></div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Habilitações:</span><span className="font-semibold">{appSelectedEmployee.academic_level || '---'}</span></div>
                     </div>
-                  </div>
-
-                  <div className="space-y-6">
-                    <div className="bg-zinc-50 p-4 border border-zinc-200">
-                      <h3 className="text-[10px] font-black text-[#003366] uppercase tracking-widest mb-4 flex items-center gap-2">
-                         <MapPin size={14} className="text-[#F27D26]" /> Contacto e Morada
-                      </h3>
-                      <div className="space-y-3">
-                        <div className="flex justify-between border-b border-zinc-100 pb-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase">Telefone</span>
-                          <span className="text-[10px] font-black">{appSelectedEmployee?.phone || '---'}</span>
-                        </div>
-                        <div className="flex justify-between border-b border-zinc-100 pb-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase">Email</span>
-                          <span className="text-[10px] font-black">{appSelectedEmployee?.email || '---'}</span>
-                        </div>
-                        <div className="space-y-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase block">Morada completa</span>
-                          <span className="text-[10px] font-black uppercase leading-tight block">{appSelectedEmployee?.address || 'EndereÃ§o não disponível'}</span>
-                        </div>
-                      </div>
+                    <div className="bg-zinc-50/70 border border-zinc-200 p-4 space-y-2">
+                      <div className="text-[10px] font-bold text-[#003366] uppercase border-b border-zinc-200 pb-1">Fiscal, INSS e Bancário</div>
+                      <div className="flex justify-between"><span className="text-zinc-500">NIF:</span><span className="font-mono font-semibold">{appSelectedEmployee.nif || '---'}</span></div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Nº INSS:</span><span className="font-mono font-semibold">{appSelectedEmployee.inss_number || '---'}</span></div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Banco / Conta:</span><span className="font-semibold">{appSelectedEmployee.bank_name || '---'} • {appSelectedEmployee.bank_account || '---'}</span></div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Telefone / Email:</span><span className="font-semibold truncate max-w-[160px]">{appSelectedEmployee.phone || '---'}</span></div>
                     </div>
-                  </div>
-
-                  <div className="space-y-6">
-                    <div className="bg-zinc-50 p-4 border border-zinc-200">
-                      <h3 className="text-[10px] font-black text-[#003366] uppercase tracking-widest mb-4 flex items-center gap-2">
-                         <ShieldCheck size={14} className="text-[#F27D26]" /> Situação Laboral
-                      </h3>
-                      <div className="space-y-3">
-                        <div className="flex justify-between border-b border-zinc-100 pb-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase">Admissão</span>
-                          <span className="text-[10px] font-black">{appSelectedEmployee?.hired_at || '---'}</span>
-                        </div>
-                        <div className="flex justify-between border-b border-zinc-100 pb-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase">Vencimento Base</span>
-                          <span className="text-[10px] font-black">{appSelectedEmployee ? formatCurrency(appSelectedEmployee.salary) : '---'}</span>
-                        </div>
-                        <div className="flex justify-between border-b border-zinc-100 pb-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase">Tipo Contrato</span>
-                          <span className="text-[10px] font-black uppercase text-blue-600">{appSelectedEmployee?.contract_type || '---'}</span>
-                        </div>
-                        <div className="flex justify-between border-b border-zinc-100 pb-1">
-                          <span className="text-[9px] font-bold text-zinc-400 uppercase">INSS NÂº</span>
-                          <span className="text-[10px] font-black">{appSelectedEmployee?.inss_number || '---'}</span>
-                        </div>
-                      </div>
+                    <div className="bg-zinc-50/70 border border-zinc-200 p-4 space-y-2">
+                      <div className="text-[10px] font-bold text-[#003366] uppercase border-b border-zinc-200 pb-1">Vínculo Laboral e Posto</div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Admissão:</span><span className="font-mono font-semibold">{appSelectedEmployee.hired_at || '---'}</span></div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Posto Base:</span><span className="font-semibold text-[#003366]">{empWsName}</span></div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Contrato:</span><span className="font-semibold uppercase">{appSelectedEmployee.contract_type || '---'}</span></div>
+                      <div className="flex justify-between"><span className="text-zinc-500">Salário Base:</span><span className="font-mono font-bold text-[#003366]">{formatCurrency(appSelectedEmployee.salary)}</span></div>
                     </div>
                   </div>
                 </div>
-
-                <div className="mt-12 flex justify-end gap-3 no-print">
-                  <button onClick={() => window.print()} className="px-6 py-2 bg-[#003366] text-white text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:bg-[#002244] transition-all shadow-md">
-                    <Printer size={16} /> Imprimir Cadastro Completo
-                  </button>
-                  <button 
-                    onClick={() => {
-                      if (appSelectedEmployee) handleEditEmployee(appSelectedEmployee);
-                    }} 
-                    className="px-6 py-2 bg-zinc-100 text-zinc-600 text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:bg-zinc-200 transition-all border border-zinc-200"
-                  >
-                    <Edit size={16} /> Editar Dados
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          );
+        })()}
 
         {activeTab === 'work_card' && (
           <div className="space-y-8">
@@ -11722,6 +12636,13 @@ const HRModule = ({
               alert('Selecione os colaboradores processados que deseja liquidar.');
               return;
             }
+            const unprocessed = selectedReceiptsToPay.filter(r =>
+              !processedAttendance[`${r.employee?.id}_${selectedMonth}`] || !attendanceDone[`${r.employee?.id}_${selectedMonth}`]
+            );
+            if (unprocessed.length > 0) {
+              alert('Não é possível liquidar salário sem que a Assiduidade e o Processamento Salarial estejam concluídos primeiro.');
+              return;
+            }
             if (!selectedPayCaixaId) {
               alert('Selecione o Caixa de Pagamento conectado ao banco de dados.');
               return;
@@ -11784,9 +12705,12 @@ const HRModule = ({
           return (
             <div className="space-y-4">
               <div className="bg-white border border-zinc-200 px-4 py-3 flex flex-wrap justify-between items-center gap-4">
-                <div>
-                  <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wider">Liquidação de Salários (Pagar Salário)</h3>
-                  <p className="text-[11px] text-zinc-500">Período: <span className="font-semibold text-zinc-800">{selectedMonth}</span> • {unpaidReceipts.length} pendente(s) de pagamento</p>
+                <div className="flex items-center gap-3">
+                  {(companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem("companyLogo")) && <img src={companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem("companyLogo") || ""} alt="Logo" className="h-8 w-auto object-contain border border-zinc-200 p-0.5" />}
+                  <div>
+                    <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wider">Liquidação de Salários (Pagar Salário)</h3>
+                    <p className="text-[11px] text-zinc-500">{companyData?.nome_empresa || companyData?.name || companyName} • Período: <span className="font-semibold text-zinc-800">{selectedMonth}</span> • {unpaidReceipts.length} pendente(s) de pagamento</p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-4 text-xs">
                   {chosenCaixa && (

@@ -58,49 +58,66 @@ export default async function handler(req, res) {
         const rawPerfis = Array.isArray(perfRes) ? perfRes : [];
 
         const normalizeOfficialPlan = (raw) => {
-          if (!raw) return 'Profissional';
+          if (!raw) return 'Sem Plano';
           const s = String(raw).trim().toLowerCase();
+          if (s.includes('trial') || s.includes('teste') || s.includes('em_teste')) return 'Trial / Teste';
           if (s.includes('basic') || s.includes('básic') || s.includes('light') || s.includes('start')) return 'Básico';
           if (s.includes('stand') || s.includes('soft') || s.includes('med')) return 'Standard';
           if (s.includes('enter') || s.includes('plat') || s.includes('corp')) return 'Enterprise';
           if (s.includes('prof') || s.includes('silv') || s.includes('gold') || s.includes('pro') || s.includes('avanc')) return 'Profissional';
-          return 'Profissional';
-        };
-
-        const PLAN_DEFAULT_PRICES = {
-          'Básico': 25000,
-          'Standard': 55000,
-          'Profissional': 65000,
-          'Enterprise': 150000
+          return String(raw).trim();
         };
 
         const companies = rawCompanies.map(c => {
-          const lic = rawLicenses.find(l => String(l.empresa_id) === String(c.id));
+          const companyLics = rawLicenses.filter(l => String(l.empresa_id) === String(c.id));
+          const lic = companyLics.find(l => l.licenca_ativa === true || ['ativa', 'active'].includes(String(l.status_licenca || '').toLowerCase())) || companyLics[0];
           const userCount = rawPerfis.filter(p => String(p.empresa_id) === String(c.id)).length;
 
-          const rawPlano = lic?.plano || lic?.tipo_licenca || c.plano;
+          const rawPlano = lic?.plano || lic?.tipo_plano || lic?.tipo_licenca || c.plano;
           const normPlan = normalizeOfficialPlan(rawPlano);
-          const precoContratado = Number(lic?.valor_licenca || c.valor_licenca || PLAN_DEFAULT_PRICES[normPlan] || 65000);
-          const trialInicio = c.trial_inicio || lic?.trial_inicio || lic?.data_inicio || c.created_at;
-          const trialFim = c.trial_fim || lic?.trial_fim || lic?.data_fim || c.data_expiracao_licenca;
+          const statusLicenca = lic?.status_licenca || c.status_licenca || 'pendente';
+          const isTrialStatus = String(statusLicenca).toLowerCase().includes('trial') || String(statusLicenca).toLowerCase().includes('teste') || String(rawPlano || '').toLowerCase().includes('trial');
+          const precoContratado = lic?.valor_licenca != null
+            ? Number(lic.valor_licenca)
+            : (c.valor_licenca != null ? Number(c.valor_licenca) : 0);
+
+          const dataInicio = isTrialStatus
+            ? (lic?.trial_inicio || c.trial_inicio || lic?.data_inicio || c.created_at || null)
+            : (lic?.data_inicio || c.data_aprovacao || lic?.trial_inicio || c.trial_inicio || c.created_at || null);
+          const dataFim = isTrialStatus
+            ? (lic?.trial_fim || c.trial_fim || lic?.data_fim || lic?.data_validade || lic?.data_expiracao || c.data_expiracao_licenca || null)
+            : (lic?.data_fim || lic?.data_validade || lic?.data_expiracao || c.data_expiracao_licenca || lic?.trial_fim || c.trial_fim || null);
+
+          let duracaoDias = Number(lic?.dias_trial ?? c.duracao_dias ?? 0);
+          if (!duracaoDias && dataInicio && dataFim) {
+            const d1 = new Date(dataInicio).getTime();
+            const d2 = new Date(dataFim).getTime();
+            if (!isNaN(d1) && !isNaN(d2) && d2 >= d1) {
+              duracaoDias = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+            }
+          }
 
           return {
             ...c,
             id: c.id,
             empresa_id: c.id,
             nome_empresa: c.nome_empresa || c.nome || c.razao_social || 'Empresa Sem Nome',
-            status_licenca: lic?.status_licenca || c.status_licenca || 'TRIAL',
+            status_licenca: statusLicenca,
+            licenca_ativa: lic?.licenca_ativa ?? c.licenca_ativa ?? false,
             plano: normPlan,
             tipo_licenca: normPlan,
             valor_licenca: precoContratado,
             preco_contratado: precoContratado,
             modalidade_pagamento: lic?.modalidade || c.periodicidade_pagamento || 'Mensal',
-            data_inicio: trialInicio,
-            data_fim: trialFim,
-            trial_inicio: trialInicio,
-            trial_fim: trialFim,
-            duracao_dias: lic?.duracao_dias || c.duracao_dias || 14,
-            usuarios_count: userCount || 1
+            data_inicio: dataInicio,
+            data_fim: dataFim,
+            data_validade: lic?.data_validade || dataFim,
+            data_expiracao_licenca: c.data_expiracao_licenca || dataFim,
+            trial_inicio: lic?.trial_inicio || c.trial_inicio || null,
+            trial_fim: lic?.trial_fim || c.trial_fim || null,
+            duracao_dias: duracaoDias,
+            dias_trial: lic?.dias_trial ?? null,
+            usuarios_count: userCount
           };
         });
 
@@ -110,10 +127,10 @@ export default async function handler(req, res) {
       // 2. /api/crm/stats
       if (pathname === 'stats') {
         const [compRes, licRes] = await Promise.all([
-          fetch(`${config.supabaseUrl}/rest/v1/empresas?select=id,status_licenca,plano&limit=1000`, {
+          fetch(`${config.supabaseUrl}/rest/v1/empresas?select=id,status_licenca,plano,licenca_ativa,valor_licenca&limit=1000`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }).then(r => r.ok ? r.json() : []).catch(() => []),
-          fetch(`${config.supabaseUrl}/rest/v1/licencas_empresas?select=status_licenca,valor_licenca&limit=1000`, {
+          fetch(`${config.supabaseUrl}/rest/v1/licencas_empresas?select=empresa_id,status_licenca,valor_licenca,licenca_ativa,plano,created_at&order=created_at.desc&limit=1000`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }).then(r => r.ok ? r.json() : []).catch(() => [])
         ]);
@@ -121,13 +138,38 @@ export default async function handler(req, res) {
         const safeComp = Array.isArray(compRes) ? compRes : [];
         const safeLic = Array.isArray(licRes) ? licRes : [];
 
+        // Mapear a licença mais relevante por empresa (DB real, sem multiplicar valores inventados)
+        const latestLicByComp = new Map();
+        for (const l of safeLic) {
+          if (!latestLicByComp.has(String(l.empresa_id))) {
+            latestLicByComp.set(String(l.empresa_id), l);
+          }
+        }
+
+        let active = 0;
+        let vencidas = 0;
+        let pendentes = 0;
+        let trial = 0;
+        let receitaTotal = 0;
+
+        for (const c of safeComp) {
+          const lic = latestLicByComp.get(String(c.id));
+          const st = String(lic?.status_licenca || c.status_licenca || '').toLowerCase();
+          const pl = String(lic?.plano || c.plano || '').toLowerCase();
+          if (st === 'ativa' || st === 'active' || lic?.licenca_ativa === true) active++;
+          else if (st === 'vencida' || st === 'expirada' || st === 'suspensa' || st === 'cancelada' || st === 'bloqueada') vencidas++;
+          else if (st === 'trial' || st === 'em_teste' || pl.includes('trial')) trial++;
+          else if (st === 'pendente') pendentes++;
+          receitaTotal += Number(lic?.valor_licenca ?? c.valor_licenca ?? 0) || 0;
+        }
+
         const stats = {
           total: safeComp.length,
-          active: safeLic.filter(l => l.status_licenca === 'ativa' || l.status_licenca === 'active' || l.status_licenca === 'ACTIVA').length || safeComp.length,
-          vencidas: safeLic.filter(l => l.status_licenca === 'vencida' || l.status_licenca === 'expirada' || l.status_licenca === 'EXPIRADA').length,
-          pendentes: safeLic.filter(l => l.status_licenca === 'pendente').length,
-          trial: safeComp.filter(c => (c.plano || '').toLowerCase().includes('trial') || c.status_licenca === 'em_teste').length,
-          receitaTotal: safeLic.reduce((acc, curr) => acc + (Number(curr.valor_licenca) || 0), 0) || (safeComp.length * 65000)
+          active,
+          vencidas,
+          pendentes,
+          trial,
+          receitaTotal
         };
 
         return res.status(200).json(stats);
@@ -696,36 +738,38 @@ export default async function handler(req, res) {
         });
       }
 
-      // Helper local para sincronização garantida de licenças
+      // Helper local para sincronização garantida de licenças com validação real de erro HTTP
       const syncLicenca = async (targetId, licPayload) => {
+        const cleanPayload = Object.fromEntries(Object.entries(licPayload).filter(([, v]) => v !== undefined));
         const checkRes = await fetch(
           `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetId}&select=id&limit=1`,
           { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
         );
-        const checkList = await checkRes.json();
+        const checkList = await checkRes.json().catch(() => []);
         const exists = Array.isArray(checkList) && checkList.length > 0;
 
-        if (exists) {
-          const pRes = await fetch(
-            `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetId}`,
-            {
-              method: 'PATCH',
-              headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
-              body: JSON.stringify(licPayload)
-            }
-          );
-          return await pRes.json();
-        } else {
-          const iRes = await fetch(
-            `${config.supabaseUrl}/rest/v1/licencas_empresas`,
-            {
-              method: 'POST',
-              headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation,resolution=merge-duplicates' },
-              body: JSON.stringify({ empresa_id: targetId, ...licPayload })
-            }
-          );
-          return await iRes.json();
+        const resLic = exists
+          ? await fetch(
+              `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetId}`,
+              {
+                method: 'PATCH',
+                headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+                body: JSON.stringify(cleanPayload)
+              }
+            )
+          : await fetch(
+              `${config.supabaseUrl}/rest/v1/licencas_empresas`,
+              {
+                method: 'POST',
+                headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation,resolution=merge-duplicates' },
+                body: JSON.stringify({ empresa_id: targetId, ...cleanPayload })
+              }
+            );
+        const parsed = await resLic.json().catch(() => null);
+        if (!resLic.ok) {
+          throw new Error(parsed?.message || parsed?.error || `Falha ao gravar em licencas_empresas (HTTP ${resLic.status})`);
         }
+        return parsed;
       };
 
       // Toggle status utilizador: POST /api/crm/users/:id/toggle-status
@@ -1063,17 +1107,21 @@ export default async function handler(req, res) {
         const endDate = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
         const userEmail = auth.user?.email || 'SuperAdmin CRM';
 
-        await fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}`, {
+        const empPatchRes = await fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}`, {
           method: 'PATCH',
           headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
           body: JSON.stringify({
             status_licenca: newStatus,
             licenca_ativa: isAtiva,
             ativo: isAtiva,
-            data_expiracao_licenca: isAtiva ? endDate.toISOString() : null,
+            data_expiracao_licenca: isAtiva ? endDate.toISOString() : undefined,
             updated_at: now.toISOString()
           })
         });
+        if (!empPatchRes.ok) {
+          const empErr = await empPatchRes.json().catch(() => ({}));
+          return res.status(500).json({ success: false, error: empErr?.message || 'Erro ao atualizar estado na tabela empresas.' });
+        }
 
         await syncLicenca(targetId, {
           status_licenca: newStatus,
@@ -1082,7 +1130,8 @@ export default async function handler(req, res) {
           ativo: isAtiva,
           data_inicio: isAtiva ? now.toISOString() : undefined,
           data_fim: isAtiva ? endDate.toISOString() : undefined,
-          data_validade: isAtiva ? endDate.toISOString() : undefined,
+          data_validade: isAtiva ? endDate.toISOString().split('T')[0] : undefined,
+          data_expiracao: isAtiva ? endDate.toISOString() : undefined,
           aprovado_por: userEmail,
           updated_at: now.toISOString()
         });
@@ -1156,11 +1205,15 @@ export default async function handler(req, res) {
         const now = new Date();
         const userEmail = auth.user?.email || 'SuperAdmin CRM';
 
-        await fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}`, {
+        const empDeactRes = await fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}`, {
           method: 'PATCH',
           headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
           body: JSON.stringify({ status_licenca: 'SUSPENSA', licenca_ativa: false, ativo: false, updated_at: now.toISOString() })
         });
+        if (!empDeactRes.ok) {
+          const empErr = await empDeactRes.json().catch(() => ({}));
+          return res.status(500).json({ success: false, error: empErr?.message || 'Erro ao suspender empresa na base de dados.' });
+        }
 
         await syncLicenca(targetId, {
           status_licenca: 'SUSPENSA',
@@ -1238,13 +1291,15 @@ export default async function handler(req, res) {
         }
 
         const targetId = pathname.split('/')[1];
-        const duracaoDias = Number(body.duracao_dias || 30);
+        const duracaoDias = Math.max(1, Number(body.duracao_dias || 30));
         const plano = body.plano || 'Profissional';
+        const PLAN_PRICES = { 'Básico': 25000, 'Standard': 55000, 'Profissional': 65000, 'Enterprise': 150000 };
+        const valorLicenca = body.valor_licenca !== undefined ? Number(body.valor_licenca) : (PLAN_PRICES[plano] || 65000);
         const now = new Date();
         const endDate = new Date(now.getTime() + duracaoDias * 24 * 60 * 60 * 1000);
         const userEmail = auth.user?.email || 'SuperAdmin CRM';
 
-        await fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}`, {
+        const empPatchRes = await fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}`, {
           method: 'PATCH',
           headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
           body: JSON.stringify({
@@ -1256,6 +1311,10 @@ export default async function handler(req, res) {
             updated_at: now.toISOString()
           })
         });
+        if (!empPatchRes.ok) {
+          const empErr = await empPatchRes.json().catch(() => ({}));
+          return res.status(500).json({ success: false, error: empErr?.message || 'Erro ao atualizar tabela empresas no Supabase.' });
+        }
 
         await syncLicenca(targetId, {
           status_licenca: 'ATIVA',
@@ -1265,9 +1324,12 @@ export default async function handler(req, res) {
           plano,
           tipo_plano: plano,
           tipo_licenca: plano,
+          dias_trial: duracaoDias,
+          valor_licenca: valorLicenca,
           data_inicio: now.toISOString(),
           data_fim: endDate.toISOString(),
-          data_validade: endDate.toISOString(),
+          data_validade: endDate.toISOString().split('T')[0],
+          data_expiracao: endDate.toISOString(),
           data_aprovacao: now.toISOString(),
           aprovado_por: userEmail,
           observacoes_admin: `Ativado pelo SuperAdmin (${userEmail}) por ${duracaoDias} dias`,
@@ -1344,14 +1406,16 @@ export default async function handler(req, res) {
         }
 
         const targetId = pathname.split('/')[1];
-        const novoPlano = body.plano || 'Enterprise';
-        const duracaoDias = Number(body.duracao_dias || 30);
+        const novoPlano = body.plano || body.novo_plano || 'Enterprise';
+        const duracaoDias = Math.max(1, Number(body.duracao_dias || 30));
+        const PLAN_PRICES = { 'Básico': 25000, 'Standard': 55000, 'Profissional': 65000, 'Enterprise': 150000 };
+        const valorLicenca = body.valor_licenca !== undefined ? Number(body.valor_licenca) : (PLAN_PRICES[novoPlano] || 65000);
         const now = new Date();
         const endDate = new Date(now.getTime() + duracaoDias * 24 * 60 * 60 * 1000);
         const isUpgrade = pathname.includes('/upgrade');
         const userEmail = auth.user?.email || 'SuperAdmin CRM';
 
-        await fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}`, {
+        const empUpdRes = await fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}`, {
           method: 'PATCH',
           headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
           body: JSON.stringify({
@@ -1363,6 +1427,10 @@ export default async function handler(req, res) {
             updated_at: now.toISOString()
           })
         });
+        if (!empUpdRes.ok) {
+          const empErr = await empUpdRes.json().catch(() => ({}));
+          return res.status(500).json({ success: false, error: empErr?.message || 'Erro ao atualizar plano na tabela empresas.' });
+        }
 
         await syncLicenca(targetId, {
           plano: novoPlano,
@@ -1372,9 +1440,13 @@ export default async function handler(req, res) {
           estado: 'ativa',
           licenca_ativa: true,
           ativo: true,
+          dias_trial: duracaoDias,
+          valor_licenca: valorLicenca,
           data_inicio: now.toISOString(),
           data_fim: endDate.toISOString(),
-          data_validade: endDate.toISOString(),
+          data_validade: endDate.toISOString().split('T')[0],
+          data_expiracao: endDate.toISOString(),
+          data_aprovacao: now.toISOString(),
           aprovado_por: userEmail,
           observacoes_admin: `Plano alterado para ${novoPlano} (${duracaoDias} dias) pelo SuperAdmin`,
           updated_at: now.toISOString()

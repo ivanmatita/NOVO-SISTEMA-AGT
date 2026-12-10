@@ -10625,18 +10625,54 @@ app.use((req, res, next) => {
       if (!await isSuperAdmin(req)) return res.status(403).json({ error: "Acesso negado. Apenas administradores podem aceder ao CRM." });
       if (!supabaseAdmin) return res.status(500).json({ error: "Supabase Admin não disponível" });
 
-      const { data: companies } = await supabaseAdmin.from('config_empresa').select('plano');
-      const { data: licenses } = await supabaseAdmin.from('licencas_empresas').select('status_licenca, valor_licenca');
-      const { data: usersCount } = await supabaseAdmin.from('perfis').select('id', { count: 'exact' });
+      const [
+        { data: companies, error: compErr },
+        { data: licenses, error: licErr },
+        { count: usersCount }
+      ] = await Promise.all([
+        supabaseAdmin.from('empresas').select('id, status_licenca, plano, licenca_ativa, valor_licenca'),
+        supabaseAdmin.from('licencas_empresas').select('empresa_id, status_licenca, valor_licenca, licenca_ativa, plano, created_at').order('created_at', { ascending: false }),
+        supabaseAdmin.from('perfis').select('id', { count: 'exact', head: true })
+      ]);
+
+      if (compErr) return res.status(500).json({ error: compErr.message });
+      if (licErr) return res.status(500).json({ error: licErr.message });
+
+      const latestLicByComp = new Map<string, any>();
+      for (const l of (licenses || [])) {
+        if (!latestLicByComp.has(String(l.empresa_id))) {
+          latestLicByComp.set(String(l.empresa_id), l);
+        }
+      }
+
+      let active = 0;
+      let vencidas = 0;
+      let pendentes = 0;
+      let bloqueadas = 0;
+      let trial = 0;
+      let receitaTotal = 0;
+
+      for (const c of (companies || [])) {
+        const lic = latestLicByComp.get(String(c.id));
+        const st = String(lic?.status_licenca || c.status_licenca || '').toLowerCase();
+        const pl = String(lic?.plano || c.plano || '').toLowerCase();
+        if (st === 'ativa' || st === 'active' || lic?.licenca_ativa === true) active++;
+        else if (st === 'vencida' || st === 'expirada') vencidas++;
+        else if (st === 'bloqueada' || st === 'suspensa' || st === 'cancelada') bloqueadas++;
+        else if (st === 'trial' || st === 'em_teste' || pl.includes('trial')) trial++;
+        else if (st === 'pendente') pendentes++;
+        receitaTotal += Number(lic?.valor_licenca ?? c.valor_licenca ?? 0) || 0;
+      }
 
       const stats = {
         total: companies?.length || 0,
-        active: licenses?.filter(l => l.status_licenca === 'activa' || l.status_licenca === 'active').length || 0,
-        vencidas: licenses?.filter(l => l.status_licenca === 'vencida').length || 0,
-        pendentes: licenses?.filter(l => l.status_licenca === 'pendente').length || 0,
-        bloqueadas: licenses?.filter(l => l.status_licenca === 'bloqueada').length || 0,
-        receitaTotal: licenses?.reduce((acc, curr) => acc + (Number(curr.valor_licenca) || 0), 0) || 0,
-        usuariosTotais: usersCount?.length || 0
+        active,
+        vencidas,
+        pendentes,
+        bloqueadas,
+        trial,
+        receitaTotal,
+        usuariosTotais: usersCount || 0
       };
 
       res.json(stats);
@@ -10650,42 +10686,60 @@ app.use((req, res, next) => {
       if (!await isSuperAdmin(req)) return res.status(403).json({ error: "Acesso negado." });
       if (!supabaseAdmin) return res.status(500).json({ error: "Supabase Admin não disponível" });
 
-      // Fetch from 'empresas' as the source of truth for ALL registered companies
-      const { data: companiesList } = await supabaseAdmin.from('empresas').select('*');
-      const { data: configEmpresas } = await supabaseAdmin.from('config_empresa').select('*');
-      const { data: licenses } = await supabaseAdmin.from('licencas_empresas').select('*');
-      const { data: profiles } = await supabaseAdmin.from('perfis').select('empresa_id, username, email');
+      const [
+        { data: companiesList, error: compErr },
+        { data: licenses, error: licErr },
+        { data: profiles }
+      ] = await Promise.all([
+        supabaseAdmin.from('empresas').select('*').order('created_at', { ascending: false }),
+        supabaseAdmin.from('licencas_empresas').select('*').order('created_at', { ascending: false }),
+        supabaseAdmin.from('perfis').select('empresa_id, username, email')
+      ]);
 
-      const normalizeCRMPlan = (raw: string | null | undefined): 'Básico' | 'Standard' | 'Profissional' | 'Enterprise' => {
-        if (!raw) return 'Profissional';
+      if (compErr) return res.status(500).json({ error: compErr.message });
+      if (licErr) return res.status(500).json({ error: licErr.message });
+
+      const normalizeCRMPlan = (raw: string | null | undefined): string => {
+        if (!raw) return 'Sem Plano';
         const s = String(raw).trim().toLowerCase();
+        if (s.includes('trial') || s.includes('teste') || s.includes('em_teste')) return 'Trial / Teste';
         if (s.includes('basic') || s.includes('básic') || s.includes('light') || s.includes('start')) return 'Básico';
         if (s.includes('stand') || s.includes('soft') || s.includes('med')) return 'Standard';
         if (s.includes('enter') || s.includes('plat') || s.includes('corp')) return 'Enterprise';
         if (s.includes('prof') || s.includes('silv') || s.includes('gold') || s.includes('pro') || s.includes('avanc')) return 'Profissional';
-        return 'Profissional';
-      };
-
-      const PLAN_DEFAULT_PRICES: Record<string, number> = {
-        'Básico': 25000,
-        'Standard': 55000,
-        'Profissional': 65000,
-        'Enterprise': 150000
+        return String(raw).trim();
       };
 
       const combined = (companiesList || []).map(emp => {
-        const lic = licenses?.find(l => String(l.empresa_id) === String(emp.id));
-        const config = configEmpresas?.find(c => String(c.empresa_id) === String(emp.id));
+        const companyLics = (licenses || []).filter(l => String(l.empresa_id) === String(emp.id));
+        const lic = companyLics.find(l => l.licenca_ativa === true || ['ativa', 'active'].includes(String(l.status_licenca || '').toLowerCase())) || companyLics[0];
         const companyUsers = profiles?.filter(p => String(p.empresa_id) === String(emp.id)).length || 0;
         const adminProfile = profiles?.find(p => String(p.empresa_id) === String(emp.id));
-        const companyUsername = adminProfile?.username || (emp.email ? emp.email.split('@')[0] : 'admin');
-        
-        const rawPlano = lic?.plano || lic?.tipo_licenca || config?.plano || emp.plano;
-        const normPlan = normalizeCRMPlan(rawPlano);
-        const precoContratado = Number(lic?.valor_licenca || PLAN_DEFAULT_PRICES[normPlan] || 65000);
+        const companyUsername = adminProfile?.username || adminProfile?.email || emp.email || '';
 
-        const trialInicio = emp.trial_inicio || lic?.trial_inicio || lic?.data_inicio || emp.created_at;
-        const trialFim = emp.trial_fim || lic?.trial_fim || lic?.data_fim || emp.data_expiracao_licenca;
+        const rawPlano = lic?.plano || lic?.tipo_plano || lic?.tipo_licenca || emp.plano;
+        const normPlan = normalizeCRMPlan(rawPlano);
+        const statusLicenca = lic?.status_licenca || emp.status_licenca || 'pendente';
+        const isTrialStatus = String(statusLicenca).toLowerCase().includes('trial') || String(statusLicenca).toLowerCase().includes('teste') || String(rawPlano || '').toLowerCase().includes('trial');
+        const precoContratado = lic?.valor_licenca != null
+          ? Number(lic.valor_licenca)
+          : (emp.valor_licenca != null ? Number(emp.valor_licenca) : 0);
+
+        const dataInicio = isTrialStatus
+          ? (lic?.trial_inicio || emp.trial_inicio || lic?.data_inicio || emp.created_at || null)
+          : (lic?.data_inicio || emp.data_aprovacao || lic?.trial_inicio || emp.trial_inicio || emp.created_at || null);
+        const dataFim = isTrialStatus
+          ? (lic?.trial_fim || emp.trial_fim || lic?.data_fim || lic?.data_validade || lic?.data_expiracao || emp.data_expiracao_licenca || null)
+          : (lic?.data_fim || lic?.data_validade || lic?.data_expiracao || emp.data_expiracao_licenca || lic?.trial_fim || emp.trial_fim || null);
+
+        let duracaoDias = Number(lic?.dias_trial ?? emp.duracao_dias ?? 0);
+        if (!duracaoDias && dataInicio && dataFim) {
+          const d1 = new Date(dataInicio).getTime();
+          const d2 = new Date(dataFim).getTime();
+          if (!isNaN(d1) && !isNaN(d2) && d2 >= d1) {
+            duracaoDias = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+          }
+        }
 
         return {
           ...emp,
@@ -10693,16 +10747,21 @@ app.use((req, res, next) => {
           nome_empresa: emp.nome_empresa || emp.nome || 'Empresa Sem Nome',
           username: companyUsername,
           admin_username: companyUsername,
-          status_licenca: lic?.status_licenca || emp.status_licenca || config?.status_licenca || 'TRIAL',
+          status_licenca: statusLicenca,
+          licenca_ativa: lic?.licenca_ativa ?? emp.licenca_ativa ?? false,
           plano: normPlan,
           tipo_licenca: normPlan,
           valor_licenca: precoContratado,
           preco_contratado: precoContratado,
           modalidade_pagamento: lic?.modalidade || emp.periodicidade_pagamento || 'Mensal',
-          data_inicio: trialInicio,
-          data_fim: trialFim,
-          trial_inicio: trialInicio,
-          trial_fim: trialFim,
+          data_inicio: dataInicio,
+          data_fim: dataFim,
+          data_validade: lic?.data_validade || dataFim,
+          data_expiracao_licenca: emp.data_expiracao_licenca || dataFim,
+          trial_inicio: lic?.trial_inicio || emp.trial_inicio || null,
+          trial_fim: lic?.trial_fim || emp.trial_fim || null,
+          duracao_dias: duracaoDias,
+          dias_trial: lic?.dias_trial ?? null,
           usuarios_count: companyUsers
         };
       });
@@ -11000,25 +11059,24 @@ app.use((req, res, next) => {
       const licensePayload = {
         empresa_id: empresaId,
         status_licenca: 'ATIVA',
-        status: 'ATIVA',
         tipo_licenca: isTrial ? 'TRIAL' : finalPlano,
         tipo_plano: finalPlano,
         plano: finalPlano,
-        duracao_dias: dias,
-        dias_trial: isTrial ? dias : (Number(req.body.dias_trial) || 0),
+        dias_trial: isTrial ? dias : (Number(req.body.dias_trial) || dias),
         trial_inicio: isTrial ? startDate : null,
         trial_fim: isTrial ? endDate : null,
         licenca_ativa: true,
-        estado: 'Ativa',
+        estado: isTrial ? 'trial' : 'ativa',
         valor_licenca: valor_licenca !== undefined ? valor_licenca : (isTrial ? 0 : (finalPlano === 'Enterprise' ? 150000 : finalPlano === 'Profissional' ? 65000 : finalPlano === 'Standard' ? 55000 : 25000)),
-        modulos: JSON.stringify(modulosList),
+        modulos: modulosList,
         solicitante_email: finalEmail,
         data_inicio: startDate,
         data_fim: endDate,
+        data_validade: new Date(endDate).toISOString().split('T')[0],
         data_expiracao: endDate,
-        data_ativacao: startDate,
-        ativada_por: authCtx?.email || 'SuperAdmin CRM',
-        ativado_por: authCtx?.email || 'SuperAdmin CRM',
+        data_aprovacao: startDate,
+        aprovado_por: authCtx?.email || 'SuperAdmin CRM',
+        observacoes_admin: `Empresa criada via CRM (${finalPlano} - ${dias} dias)`,
         ativo: true,
         updated_at: startDate
       };
@@ -11028,13 +11086,14 @@ app.use((req, res, next) => {
         .upsert(licensePayload, { onConflict: 'empresa_id' });
 
       if (licError) {
-        console.warn("[CRM] Aviso ao criar licencas_empresas:", licError.message);
+        // Fallback insert se não existir constraint UNIQUE em empresa_id
+        const { error: licInsErr } = await supabaseAdmin
+          .from('licencas_empresas')
+          .insert([{ ...licensePayload, created_at: startDate }]);
+        if (licInsErr) {
+          console.error("[CRM] Erro ao criar licencas_empresas:", licInsErr.message);
+        }
       }
-
-      // Sincronização redundante de tabelas de suporte
-      try {
-        await supabaseAdmin.from('licencas_empresa').upsert(licensePayload, { onConflict: 'empresa_id' });
-      } catch (_) {}
 
       try {
         await supabaseAdmin.from('config_empresa').upsert({
@@ -11110,31 +11169,75 @@ app.use((req, res, next) => {
       if (!supabaseAdmin) return res.status(500).json({ error: "Supabase Admin não disponível" });
 
       const { id } = req.params;
-      const { status } = req.body;
+      const newStatus = String(req.body?.status || 'ATIVA').toUpperCase();
+      const isAtiva = newStatus === 'ATIVA' || newStatus === 'ACTIVE';
+      const now = new Date();
+      const endDate = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const authCtx = await getAuthUserContext(req);
+      const userEmail = authCtx?.email || 'SuperAdmin CRM';
 
-      // Update both config_empresa and licencas_empresas just in case
-      await supabaseAdmin
-        .from('config_empresa')
-        .update({ status_licenca: status, updated_at: new Date().toISOString() })
-        .eq('empresa_id', id);
+      const empUpdate: Record<string, any> = {
+        status_licenca: newStatus,
+        licenca_ativa: isAtiva,
+        ativo: isAtiva,
+        updated_at: now.toISOString()
+      };
+      if (isAtiva) empUpdate.data_expiracao_licenca = endDate.toISOString();
 
-      const { error } = await supabaseAdmin
+      const { data: confirmedEmp, error: empErr } = await supabaseAdmin
+        .from('empresas')
+        .update(empUpdate)
+        .eq('id', id)
+        .select('*')
+        .maybeSingle();
+
+      if (empErr) return res.status(500).json({ success: false, error: empErr.message });
+
+      const { data: existingLics } = await supabaseAdmin
         .from('licencas_empresas')
-        .update({ status_licenca: status, updated_at: new Date().toISOString() })
-        .eq('empresa_id', id);
+        .select('id')
+        .eq('empresa_id', id)
+        .order('created_at', { ascending: false })
+        .limit(1);
 
-      if (error) {
-        // If it doesn't exist in licencas_empresas, insert it
-        await supabaseAdmin.from('licencas_empresas').insert({
-          empresa_id: id,
-          status_licenca: status,
-          created_at: new Date().toISOString()
-        });
+      const licPayload: Record<string, any> = {
+        status_licenca: newStatus,
+        estado: isAtiva ? 'ativa' : 'suspensa',
+        licenca_ativa: isAtiva,
+        ativo: isAtiva,
+        aprovado_por: userEmail,
+        updated_at: now.toISOString()
+      };
+      if (isAtiva) {
+        licPayload.data_inicio = now.toISOString();
+        licPayload.data_fim = endDate.toISOString();
+        licPayload.data_validade = endDate.toISOString().split('T')[0];
+        licPayload.data_expiracao = endDate.toISOString();
       }
-      
-      res.json({ success: true });
+
+      let confirmedLic: any = null;
+      if (existingLics && existingLics.length > 0) {
+        const { data: licUpd, error: licErr } = await supabaseAdmin
+          .from('licencas_empresas')
+          .update(licPayload)
+          .eq('id', existingLics[0].id)
+          .select('*')
+          .single();
+        if (licErr) return res.status(500).json({ success: false, error: licErr.message });
+        confirmedLic = licUpd;
+      } else {
+        const { data: licIns, error: licErr } = await supabaseAdmin
+          .from('licencas_empresas')
+          .insert([{ empresa_id: id, ...licPayload, created_at: now.toISOString() }])
+          .select('*')
+          .single();
+        if (licErr) return res.status(500).json({ success: false, error: licErr.message });
+        confirmedLic = licIns;
+      }
+
+      res.json({ success: true, status: newStatus, licenca_ativa: isAtiva, empresa: confirmedEmp, licenca: confirmedLic });
     } catch (e: any) {
-      res.status(500).json({ error: e.message });
+      res.status(500).json({ success: false, error: e.message });
     }
   });
 
@@ -11197,46 +11300,122 @@ app.use((req, res, next) => {
       if (!supabaseAdmin) return res.status(500).json({ error: "Supabase Admin não disponível" });
 
       const { id } = req.params;
-      const { duracao_dias = 30, plano = 'Profissional', tipo_licenca = 'Profissional', observacoes = '' } = req.body;
+      const duracaoDias = Math.max(1, Number(req.body?.duracao_dias || 30));
+      const plano = req.body?.plano || 'Profissional';
+      const tipoLicenca = req.body?.tipo_licenca || plano;
+      const PLAN_PRICES: Record<string, number> = { 'Básico': 25000, 'Standard': 55000, 'Profissional': 65000, 'Enterprise': 150000 };
+      const valorLicenca = req.body?.valor_licenca !== undefined ? Number(req.body.valor_licenca) : (PLAN_PRICES[plano] || 65000);
+      const observacoes = req.body?.observacoes || `Ativado pelo SuperAdmin por ${duracaoDias} dias`;
 
       const authCtx = await getAuthUserContext(req);
+      const userEmail = authCtx?.email || 'SuperAdmin CRM';
       const now = new Date();
-      const endDate = new Date(now.getTime() + (Number(duracao_dias) || 30) * 24 * 60 * 60 * 1000);
+      const endDate = new Date(now.getTime() + duracaoDias * 24 * 60 * 60 * 1000);
+
+      const { data: confirmedEmp, error: empErr } = await supabaseAdmin
+        .from('empresas')
+        .update({
+          status_licenca: 'ATIVA',
+          licenca_ativa: true,
+          ativo: true,
+          plano,
+          data_expiracao_licenca: endDate.toISOString(),
+          updated_at: now.toISOString()
+        })
+        .eq('id', id)
+        .select('*')
+        .single();
+
+      if (empErr) {
+        return res.status(500).json({ success: false, error: empErr.message || 'Erro ao atualizar empresa no Supabase.' });
+      }
 
       const licensePayload = {
         empresa_id: id,
         status_licenca: 'ATIVA',
-        status: 'ATIVA',
+        estado: 'ativa',
+        licenca_ativa: true,
+        ativo: true,
         plano,
-        tipo_licenca,
-        duracao_dias: Number(duracao_dias) || 30,
+        tipo_plano: plano,
+        tipo_licenca: tipoLicenca,
+        dias_trial: duracaoDias,
+        valor_licenca: valorLicenca,
         data_inicio: now.toISOString(),
         data_fim: endDate.toISOString(),
-        data_ativacao: now.toISOString(),
-        ativada_por: authCtx?.email || 'SuperAdmin CRM',
-        ativado_por: authCtx?.email || 'SuperAdmin CRM',
-        observacoes,
+        data_validade: endDate.toISOString().split('T')[0],
+        data_expiracao: endDate.toISOString(),
+        data_aprovacao: now.toISOString(),
+        aprovado_por: userEmail,
+        observacoes_admin: observacoes,
         updated_at: now.toISOString()
       };
 
-      await supabaseAdmin.from('licencas_empresas').upsert(licensePayload, { onConflict: 'empresa_id' });
-      await supabaseAdmin.from('licencas_empresa').upsert(licensePayload, { onConflict: 'empresa_id' });
-      await supabaseAdmin.from('empresas').update({ status_licenca: 'ATIVA', updated_at: now.toISOString() }).eq('id', id);
+      const { data: existingLics } = await supabaseAdmin
+        .from('licencas_empresas')
+        .select('id')
+        .eq('empresa_id', id)
+        .order('created_at', { ascending: false })
+        .limit(1);
 
-      // Audit log
-      await supabaseAdmin.from('auditoria_crm').insert({
-        empresa_id: id,
-        utilizador_id: authCtx?.userId || 'system',
-        modulo: 'LICENCAS',
-        acao: 'ATIVAR_LICENCA',
-        descricao: `Licença ${plano} (${duracao_dias} dias) ativada. Início: ${now.toLocaleDateString()} -> Fim: ${endDate.toLocaleDateString()}`,
-        dados_novos: licensePayload,
-        created_at: now.toISOString()
+      let confirmedLic: any = null;
+      if (existingLics && existingLics.length > 0) {
+        const { data: licUpd, error: licErr } = await supabaseAdmin
+          .from('licencas_empresas')
+          .update(licensePayload)
+          .eq('id', existingLics[0].id)
+          .select('*')
+          .single();
+        if (licErr) return res.status(500).json({ success: false, error: licErr.message });
+        confirmedLic = licUpd;
+      } else {
+        const { data: licIns, error: licErr } = await supabaseAdmin
+          .from('licencas_empresas')
+          .insert([{ ...licensePayload, created_at: now.toISOString() }])
+          .select('*')
+          .single();
+        if (licErr) return res.status(500).json({ success: false, error: licErr.message });
+        confirmedLic = licIns;
+      }
+
+      try {
+        await Promise.all([
+          supabaseAdmin.from('historico_licencas').insert({
+            empresa_id: id,
+            acao: 'ATIVACAO_LICENCA',
+            plano,
+            data_inicio: now.toISOString().split('T')[0],
+            data_fim: endDate.toISOString().split('T')[0],
+            descricao: `Licença ${plano} (${duracaoDias} dias) ativada pelo SuperAdmin (${userEmail})`,
+            motivo: observacoes,
+            usuario: userEmail,
+            alterado_por: userEmail,
+            status: 'RESOLVIDO',
+            created_at: now.toISOString()
+          }),
+          supabaseAdmin.from('auditoria_crm').insert({
+            empresa_id: id,
+            utilizador_id: authCtx?.userId || 'system',
+            modulo: 'LICENCAS',
+            acao: 'ATIVAR_LICENCA',
+            descricao: `Licença ${plano} (${duracaoDias} dias) ativada. Início: ${now.toLocaleDateString()} -> Fim: ${endDate.toLocaleDateString()}`,
+            dados_novos: confirmedLic,
+            created_at: now.toISOString()
+          })
+        ]);
+      } catch {}
+
+      res.json({
+        success: true,
+        message: 'Licença ativada com sucesso',
+        status: 'ATIVA',
+        plano,
+        data_fim: endDate.toISOString(),
+        empresa: confirmedEmp,
+        licenca: confirmedLic
       });
-
-      res.json({ success: true, license: licensePayload });
     } catch (e: any) {
-      res.status(500).json({ error: e.message });
+      res.status(500).json({ success: false, error: e.message });
     }
   });
 
@@ -11247,37 +11426,93 @@ app.use((req, res, next) => {
       if (!supabaseAdmin) return res.status(500).json({ error: "Supabase Admin não disponível" });
 
       const { id } = req.params;
-      const { novo_plano, valor_adicional, motivo } = req.body;
+      const novoPlano = req.body?.plano || req.body?.novo_plano || 'Enterprise';
+      const duracaoDias = Math.max(1, Number(req.body?.duracao_dias || 30));
+      const motivo = req.body?.motivo || `Upgrade para o plano ${novoPlano} (${duracaoDias} dias) via CRM`;
+      const PLAN_PRICES: Record<string, number> = { 'Básico': 25000, 'Standard': 55000, 'Profissional': 65000, 'Enterprise': 150000 };
+      const valorLicenca = req.body?.valor_licenca !== undefined ? Number(req.body.valor_licenca) : (PLAN_PRICES[novoPlano] || 65000);
       const authCtx = await getAuthUserContext(req);
+      const userEmail = authCtx?.email || 'SuperAdmin';
+      const now = new Date();
+      const endDate = new Date(now.getTime() + duracaoDias * 24 * 60 * 60 * 1000);
 
-      const upgradePayload = {
-        empresa_id: id,
-        tipo: 'UPGRADE',
-        plano_solicitado: novo_plano,
-        motivo: motivo || 'Upgrade de plano realizado via CRM',
-        status: 'APROVADA',
-        solicitado_por: authCtx?.email || 'SuperAdmin',
-        analisado_por: authCtx?.email || 'SuperAdmin',
-        created_at: new Date().toISOString()
+      const { data: confirmedEmp, error: empErr } = await supabaseAdmin
+        .from('empresas')
+        .update({
+          plano: novoPlano,
+          status_licenca: 'ATIVA',
+          licenca_ativa: true,
+          ativo: true,
+          data_expiracao_licenca: endDate.toISOString(),
+          updated_at: now.toISOString()
+        })
+        .eq('id', id)
+        .select('*')
+        .single();
+
+      if (empErr) return res.status(500).json({ success: false, error: empErr.message });
+
+      const licPayload = {
+        plano: novoPlano,
+        tipo_plano: novoPlano,
+        tipo_licenca: novoPlano,
+        status_licenca: 'ATIVA',
+        estado: 'ativa',
+        licenca_ativa: true,
+        ativo: true,
+        dias_trial: duracaoDias,
+        valor_licenca: valorLicenca,
+        data_inicio: now.toISOString(),
+        data_fim: endDate.toISOString(),
+        data_validade: endDate.toISOString().split('T')[0],
+        data_expiracao: endDate.toISOString(),
+        data_aprovacao: now.toISOString(),
+        aprovado_por: userEmail,
+        observacoes_admin: motivo,
+        updated_at: now.toISOString()
       };
 
-      await supabaseAdmin.from('solicitacoes_licenca').insert([upgradePayload]);
-      await supabaseAdmin.from('licencas_empresas').update({ plano: novo_plano, tipo_licenca: novo_plano, updated_at: new Date().toISOString() }).eq('empresa_id', id);
+      const { data: existingLics } = await supabaseAdmin.from('licencas_empresas').select('id').eq('empresa_id', id).order('created_at', { ascending: false }).limit(1);
+      let confirmedLic: any = null;
+      if (existingLics && existingLics.length > 0) {
+        const { data: licUpd, error: licErr } = await supabaseAdmin.from('licencas_empresas').update(licPayload).eq('id', existingLics[0].id).select('*').single();
+        if (licErr) return res.status(500).json({ success: false, error: licErr.message });
+        confirmedLic = licUpd;
+      } else {
+        const { data: licIns, error: licErr } = await supabaseAdmin.from('licencas_empresas').insert([{ empresa_id: id, ...licPayload, created_at: now.toISOString() }]).select('*').single();
+        if (licErr) return res.status(500).json({ success: false, error: licErr.message });
+        confirmedLic = licIns;
+      }
 
-      // Audit
-      await supabaseAdmin.from('auditoria_crm').insert({
-        empresa_id: id,
-        utilizador_id: authCtx?.userId || 'system',
-        modulo: 'LICENCAS',
-        acao: 'UPGRADE_LICENCA',
-        descricao: `Upgrade de licença efetuado para o plano ${novo_plano}`,
-        dados_novos: upgradePayload,
-        created_at: new Date().toISOString()
-      });
+      try {
+        await Promise.all([
+          supabaseAdmin.from('historico_licencas').insert({
+            empresa_id: id,
+            acao: 'UPGRADE_PLANO',
+            plano: novoPlano,
+            data_inicio: now.toISOString().split('T')[0],
+            data_fim: endDate.toISOString().split('T')[0],
+            descricao: motivo,
+            usuario: userEmail,
+            alterado_por: userEmail,
+            status: 'RESOLVIDO',
+            created_at: now.toISOString()
+          }),
+          supabaseAdmin.from('auditoria_crm').insert({
+            empresa_id: id,
+            utilizador_id: authCtx?.userId || 'system',
+            modulo: 'LICENCAS',
+            acao: 'UPGRADE_LICENCA',
+            descricao: `Upgrade de licença efetuado para o plano ${novoPlano}`,
+            dados_novos: confirmedLic,
+            created_at: now.toISOString()
+          })
+        ]);
+      } catch {}
 
-      res.json({ success: true, upgrade: upgradePayload });
+      res.json({ success: true, plano: novoPlano, empresa: confirmedEmp, licenca: confirmedLic });
     } catch (e: any) {
-      res.status(500).json({ error: e.message });
+      res.status(500).json({ success: false, error: e.message });
     }
   });
 
@@ -11288,37 +11523,93 @@ app.use((req, res, next) => {
       if (!supabaseAdmin) return res.status(500).json({ error: "Supabase Admin não disponível" });
 
       const { id } = req.params;
-      const { novo_plano, motivo } = req.body;
+      const novoPlano = req.body?.plano || req.body?.novo_plano || 'Básico';
+      const duracaoDias = Math.max(1, Number(req.body?.duracao_dias || 30));
+      const motivo = req.body?.motivo || `Downgrade para o plano ${novoPlano} (${duracaoDias} dias) via CRM`;
+      const PLAN_PRICES: Record<string, number> = { 'Básico': 25000, 'Standard': 55000, 'Profissional': 65000, 'Enterprise': 150000 };
+      const valorLicenca = req.body?.valor_licenca !== undefined ? Number(req.body.valor_licenca) : (PLAN_PRICES[novoPlano] || 25000);
       const authCtx = await getAuthUserContext(req);
+      const userEmail = authCtx?.email || 'SuperAdmin';
+      const now = new Date();
+      const endDate = new Date(now.getTime() + duracaoDias * 24 * 60 * 60 * 1000);
 
-      const downgradePayload = {
-        empresa_id: id,
-        tipo: 'DOWNGRADE',
-        plano_solicitado: novo_plano,
-        motivo: motivo || 'Downgrade de plano realizado via CRM',
-        status: 'APROVADA',
-        solicitado_por: authCtx?.email || 'SuperAdmin',
-        analisado_por: authCtx?.email || 'SuperAdmin',
-        created_at: new Date().toISOString()
+      const { data: confirmedEmp, error: empErr } = await supabaseAdmin
+        .from('empresas')
+        .update({
+          plano: novoPlano,
+          status_licenca: 'ATIVA',
+          licenca_ativa: true,
+          ativo: true,
+          data_expiracao_licenca: endDate.toISOString(),
+          updated_at: now.toISOString()
+        })
+        .eq('id', id)
+        .select('*')
+        .single();
+
+      if (empErr) return res.status(500).json({ success: false, error: empErr.message });
+
+      const licPayload = {
+        plano: novoPlano,
+        tipo_plano: novoPlano,
+        tipo_licenca: novoPlano,
+        status_licenca: 'ATIVA',
+        estado: 'ativa',
+        licenca_ativa: true,
+        ativo: true,
+        dias_trial: duracaoDias,
+        valor_licenca: valorLicenca,
+        data_inicio: now.toISOString(),
+        data_fim: endDate.toISOString(),
+        data_validade: endDate.toISOString().split('T')[0],
+        data_expiracao: endDate.toISOString(),
+        data_aprovacao: now.toISOString(),
+        aprovado_por: userEmail,
+        observacoes_admin: motivo,
+        updated_at: now.toISOString()
       };
 
-      await supabaseAdmin.from('solicitacoes_licenca').insert([downgradePayload]);
-      await supabaseAdmin.from('licencas_empresas').update({ plano: novo_plano, tipo_licenca: novo_plano, updated_at: new Date().toISOString() }).eq('empresa_id', id);
+      const { data: existingLics } = await supabaseAdmin.from('licencas_empresas').select('id').eq('empresa_id', id).order('created_at', { ascending: false }).limit(1);
+      let confirmedLic: any = null;
+      if (existingLics && existingLics.length > 0) {
+        const { data: licUpd, error: licErr } = await supabaseAdmin.from('licencas_empresas').update(licPayload).eq('id', existingLics[0].id).select('*').single();
+        if (licErr) return res.status(500).json({ success: false, error: licErr.message });
+        confirmedLic = licUpd;
+      } else {
+        const { data: licIns, error: licErr } = await supabaseAdmin.from('licencas_empresas').insert([{ empresa_id: id, ...licPayload, created_at: now.toISOString() }]).select('*').single();
+        if (licErr) return res.status(500).json({ success: false, error: licErr.message });
+        confirmedLic = licIns;
+      }
 
-      // Audit
-      await supabaseAdmin.from('auditoria_crm').insert({
-        empresa_id: id,
-        utilizador_id: authCtx?.userId || 'system',
-        modulo: 'LICENCAS',
-        acao: 'DOWNGRADE_LICENCA',
-        descricao: `Downgrade de licença efetuado para o plano ${novo_plano}`,
-        dados_novos: downgradePayload,
-        created_at: new Date().toISOString()
-      });
+      try {
+        await Promise.all([
+          supabaseAdmin.from('historico_licencas').insert({
+            empresa_id: id,
+            acao: 'DOWNGRADE_PLANO',
+            plano: novoPlano,
+            data_inicio: now.toISOString().split('T')[0],
+            data_fim: endDate.toISOString().split('T')[0],
+            descricao: motivo,
+            usuario: userEmail,
+            alterado_por: userEmail,
+            status: 'RESOLVIDO',
+            created_at: now.toISOString()
+          }),
+          supabaseAdmin.from('auditoria_crm').insert({
+            empresa_id: id,
+            utilizador_id: authCtx?.userId || 'system',
+            modulo: 'LICENCAS',
+            acao: 'DOWNGRADE_LICENCA',
+            descricao: `Downgrade de licença efetuado para o plano ${novoPlano}`,
+            dados_novos: confirmedLic,
+            created_at: now.toISOString()
+          })
+        ]);
+      } catch {}
 
-      res.json({ success: true, downgrade: downgradePayload });
+      res.json({ success: true, plano: novoPlano, empresa: confirmedEmp, licenca: confirmedLic });
     } catch (e: any) {
-      res.status(500).json({ error: e.message });
+      res.status(500).json({ success: false, error: e.message });
     }
   });
 
@@ -11758,21 +12049,59 @@ app.use((req, res, next) => {
       if (!await isSuperAdmin(req)) return res.status(403).json({ error: "Acesso negado." });
       if (!supabaseAdmin) return res.status(500).json({ error: "Supabase not available" });
       const { id } = req.params;
-      const { motivo = 'Suspensão administrativa' } = req.body;
+      const { motivo = 'Suspensão administrativa' } = req.body || {};
       const authCtx = await getAuthUserContext(req);
-      await supabaseAdmin.from('empresas').update({ status_licenca: 'SUSPENSA', licenca_ativa: false, ativo: false, updated_at: new Date().toISOString() }).eq('id', id);
-      await supabaseAdmin.from('licencas_empresas').update({ status_licenca: 'SUSPENSA', licenca_ativa: false, ativo: false, updated_at: new Date().toISOString() }).eq('empresa_id', id);
+      const now = new Date().toISOString();
+      const userEmail = authCtx?.email || 'SuperAdmin';
+
+      const { data: confirmedEmp, error: empErr } = await supabaseAdmin
+        .from('empresas')
+        .update({ status_licenca: 'SUSPENSA', licenca_ativa: false, ativo: false, updated_at: now })
+        .eq('id', id)
+        .select('*')
+        .single();
+      if (empErr) return res.status(500).json({ success: false, error: empErr.message });
+
+      const { data: existingLics } = await supabaseAdmin
+        .from('licencas_empresas')
+        .select('id')
+        .eq('empresa_id', id)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      let confirmedLic: any = null;
+      const licSuspendPayload = {
+        status_licenca: 'SUSPENSA',
+        estado: 'suspensa',
+        licenca_ativa: false,
+        ativo: false,
+        motivo_rejeicao: motivo,
+        observacoes_admin: motivo,
+        aprovado_por: userEmail,
+        updated_at: now
+      };
+      if (existingLics && existingLics.length > 0) {
+        const { data: licUpd, error: licErr } = await supabaseAdmin.from('licencas_empresas').update(licSuspendPayload).eq('id', existingLics[0].id).select('*').single();
+        if (licErr) return res.status(500).json({ success: false, error: licErr.message });
+        confirmedLic = licUpd;
+      } else {
+        const { data: licIns, error: licErr } = await supabaseAdmin.from('licencas_empresas').insert([{ empresa_id: id, ...licSuspendPayload, created_at: now }]).select('*').single();
+        if (licErr) return res.status(500).json({ success: false, error: licErr.message });
+        confirmedLic = licIns;
+      }
+
       await supabaseAdmin.from('historico_licencas').insert({
         empresa_id: id,
         acao: 'LICENCA_SUSPENSA',
-        descricao: `Licença suspensa pelo SuperAdmin ${authCtx?.email || 'system'}. Motivo: ${motivo}`,
-        usuario: authCtx?.email || 'superadmin',
-        data_evento: new Date().toISOString(),
-        created_at: new Date().toISOString()
-      });
-      res.json({ success: true, message: "Licença suspensa com sucesso.", empresa: { status_licenca: 'SUSPENSA' }, licenca: { status_licenca: 'SUSPENSA' } });
+        descricao: `Licença suspensa pelo SuperAdmin ${userEmail}. Motivo: ${motivo}`,
+        usuario: userEmail,
+        alterado_por: userEmail,
+        created_at: now
+      }).catch(() => {});
+
+      res.json({ success: true, message: "Licença suspensa com sucesso.", status: 'SUSPENSA', empresa: confirmedEmp, licenca: confirmedLic });
     } catch (e: any) {
-      res.status(500).json({ error: e.message });
+      res.status(500).json({ success: false, error: e.message });
     }
   });
 
@@ -12226,28 +12555,33 @@ app.use((req, res, next) => {
         .maybeSingle();
 
       if (comp) {
-        const trialInicio = comp.trial_inicio || comp.data_inicio_licenca || comp.created_at || new Date().toISOString();
-        const trialFim = comp.trial_fim || comp.data_expiracao_licenca || new Date(new Date(trialInicio).getTime() + 14 * 24 * 60 * 60 * 1000).toISOString();
+        const isTrialComp = String(comp.status_licenca || '').toLowerCase().includes('trial') || String(comp.plano || '').toLowerCase().includes('trial');
+        const licInicio = isTrialComp
+          ? (comp.trial_inicio || comp.data_inicio_licenca || comp.created_at || null)
+          : (comp.data_inicio_licenca || comp.data_aprovacao || comp.created_at || comp.trial_inicio || null);
+        const licFim = isTrialComp
+          ? (comp.trial_fim || comp.data_expiracao_licenca || null)
+          : (comp.data_expiracao_licenca || comp.trial_fim || null);
         const fallbackLic = [{
           id: `lic-${comp.id}`,
           empresa_id: comp.id,
           nome_empresa: comp.nome_empresa || comp.nome,
-          tipo_licenca: comp.plano || 'Light',
-          tipo_plano: comp.plano || 'Light',
-          plano: comp.plano || 'Light',
-          status_licenca: comp.status_licenca || 'TRIAL',
-          estado: comp.status_licenca === 'TRIAL' ? 'Em Teste Gratuito' : (comp.status_licenca || 'Ativa'),
-          licenca_ativa: comp.licenca_ativa ?? true,
-          ativo: comp.ativo ?? true,
-          trial_inicio: trialInicio,
-          trial_fim: trialFim,
-          dias_trial: 14,
-          data_inicio: trialInicio,
-          data_fim: trialFim,
-          data_expiracao: trialFim,
+          tipo_licenca: comp.plano || '',
+          tipo_plano: comp.plano || '',
+          plano: comp.plano || '',
+          status_licenca: comp.status_licenca || 'PENDENTE',
+          estado: isTrialComp ? 'Em Teste Gratuito' : (comp.status_licenca || 'Pendente'),
+          licenca_ativa: comp.licenca_ativa ?? false,
+          ativo: comp.ativo ?? false,
+          trial_inicio: comp.trial_inicio || null,
+          trial_fim: comp.trial_fim || null,
+          dias_trial: comp.dias_trial ?? null,
+          data_inicio: licInicio,
+          data_fim: licFim,
+          data_expiracao: licFim,
           valor_licenca: comp.valor_licenca || 0,
-          ativado_por: 'Sistema IMATEC (14 Dias Grátis)',
-          created_at: comp.created_at || trialInicio,
+          ativado_por: comp.aprovado_por || 'Base de Dados',
+          created_at: comp.created_at || licInicio,
           historico_licencas: []
         }];
         return res.json(fallbackLic);

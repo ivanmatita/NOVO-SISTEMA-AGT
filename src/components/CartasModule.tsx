@@ -28,14 +28,16 @@ import {
   ShieldCheck,
   X,
   CheckCircle2,
+  FolderOpen,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { CartaForm } from './CartaForm';
+import ArchiveModule from './ArchiveModule';
 import { exportToPDF } from '../lib/exportUtils';
 
-export const CartasModule = () => {
+export const CartasModule = ({ fiscalYear }: { fiscalYear?: string } = {}) => {
   const { user } = useAuth();
   const empresaId =
     user?.empresa_id ||
@@ -53,7 +55,7 @@ export const CartasModule = () => {
   const [selectedCarta, setSelectedCarta] = useState<any | null>(null);
 
   // Navigation states
-  const [currentView, setCurrentView] = useState<'list' | 'create' | 'edit'>('list');
+  const [currentView, setCurrentView] = useState<'list' | 'create' | 'edit' | 'archive'>('list');
   const [editingCarta, setEditingCarta] = useState<any | null>(null);
 
   // Media states
@@ -555,7 +557,26 @@ export const CartasModule = () => {
         )}
       </AnimatePresence>
 
-      {currentView === 'list' ? (
+      {currentView === 'archive' ? (
+        <div className="space-y-4">
+          <div className="bg-white border border-zinc-200 px-4 py-3 flex items-center justify-between shadow-2xs">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setCurrentView('list')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-zinc-100 hover:bg-[#003366] hover:text-white text-zinc-700 text-xs font-bold uppercase tracking-wider border border-zinc-200 transition-colors cursor-pointer"
+              >
+                <ArrowLeft size={14} /> Voltar para Gestão de Cartas
+              </button>
+              <div>
+                <h2 className="text-sm font-black text-[#003366] uppercase tracking-tight">Arquivo Digital (Área de Cartas)</h2>
+                <p className="text-[11px] text-zinc-500">Consulta e arquivo digital centralizado de documentos e correspondência</p>
+              </div>
+            </div>
+          </div>
+          <ArchiveModule fiscalYear={fiscalYear} />
+        </div>
+      ) : currentView === 'list' ? (
         <>
           {/* Cabeçalho Ajustado da Página (Sem os blocos gigantes) */}
           <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-4 border border-zinc-200 shadow-xs">
@@ -573,6 +594,16 @@ export const CartasModule = () => {
               </p>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setCurrentView('archive')}
+                className="bg-amber-50 hover:bg-amber-100 text-amber-800 px-3.5 py-2 font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer border border-amber-200"
+                title="Abrir área de Arquivo Digital"
+              >
+                <FolderOpen size={14} className="text-amber-700" />
+                <span>Arquivo Digital</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setShowManageSignaturesModal(true)}

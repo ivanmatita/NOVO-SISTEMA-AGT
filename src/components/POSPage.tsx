@@ -1719,45 +1719,44 @@ const POSPage = ({
   return (
     <div className="flex flex-col h-screen bg-[#f8fafc] overflow-hidden font-sans select-none text-slate-800 relative">
 
-      {/* ===== OVERLAY DE AUTENTICAÇÃO DO PONTO DE VENDA (2 FASES) ===== */}
+      {/* ===== OVERLAY DE AUTENTICAÇÃO DO PONTO DE VENDA (LEVE E LIMPO) ===== */}
       {!isUnlocked && (
-        <div className="fixed inset-0 z-[500] bg-slate-900/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[500] bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4">
 
-          {/* ── FASE 1: SELECÇÃO DE UTILIZADOR (ESTILO TRANSPARENTE, CANTOS QUADRADOS, SEM EMAIL) ── */}
+          {/* ── FASE 1: SELECÇÃO DE OPERADOR (LEVE, LIMPO E AJUSTADO) ── */}
           {posAuthPhase === 'users' && (
-            <div className="bg-[#003366]/90 backdrop-blur-md border border-white/20 w-full max-w-2xl shadow-2xl rounded-none overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 text-white relative">
-              {/* Botão X para fechar e voltar ao menu principal */}
+            <div className="bg-white border border-slate-200 w-full max-w-xl shadow-xl rounded-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 text-slate-800 relative">
               <button
                 type="button"
                 onClick={() => {
                   window.location.hash = 'dashboard';
                   if (onNavigate) onNavigate('dashboard');
                 }}
-                className="absolute top-4 right-4 text-white/70 hover:text-white p-1 rounded-none transition-colors cursor-pointer z-10"
+                className="absolute top-3.5 right-3.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg transition-colors cursor-pointer z-10"
                 title="Fechar e Voltar ao Menu Principal"
               >
-                <X size={24} />
+                <X size={18} />
               </button>
 
-              {/* Cabeçalho */}
-              <div className="px-8 py-6 bg-black/20 text-white flex flex-col items-center text-center border-b border-white/10">
-                <div className="w-14 h-14 bg-white/10 backdrop-blur-md rounded-none flex items-center justify-center mb-3 border border-white/20">
-                  <Users size={28} className="text-white" />
+              <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-100 flex items-center gap-3.5">
+                <div className="w-10 h-10 bg-sky-100 text-[#003366] rounded-xl flex items-center justify-center shrink-0">
+                  <Users size={20} />
                 </div>
-                <h2 className="text-lg font-black tracking-widest uppercase">Ponto de Venda</h2>
-                <p className="text-xs text-blue-200 mt-1 font-medium">Selecione o operador para iniciar sessão</p>
+                <div>
+                  <h2 className="text-sm font-bold tracking-wide text-[#003366] uppercase">Ponto de Venda</h2>
+                  <p className="text-xs text-slate-500">Selecione o operador para iniciar sessão</p>
+                </div>
               </div>
 
-              {/* Grid de utilizadores */}
-              <div className="p-6">
+              <div className="p-5 max-h-[60vh] overflow-y-auto">
                 {systemUsersList.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-10 text-white/50 gap-3">
-                    <Users size={40} className="opacity-30" />
-                    <p className="text-sm font-bold">A carregar operadores...</p>
-                    <p className="text-xs">Se persistir, verifique a ligação ao sistema.</p>
+                  <div className="flex flex-col items-center justify-center py-8 text-slate-400 gap-2">
+                    <Users size={32} className="opacity-40" />
+                    <p className="text-xs font-semibold text-slate-600">A carregar operadores...</p>
+                    <p className="text-[11px]">Se persistir, verifique a ligação ao sistema.</p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {systemUsersList
                       .filter((u: any) => u.is_active !== false)
                       .map((u: any) => {
@@ -1775,22 +1774,20 @@ const POSPage = ({
                               setAuthPassword('');
                               setPosAuthPhase('password');
                             }}
-                            className="flex flex-col items-center gap-3 p-5 bg-white/10 border border-white/15 rounded-none hover:bg-white/20 hover:border-white/40 transition-all duration-200 group cursor-pointer"
+                            className="flex flex-col items-center gap-2.5 p-3.5 bg-white border border-slate-200/90 rounded-xl hover:border-sky-400 hover:bg-sky-50/40 hover:shadow-sm transition-all duration-150 group cursor-pointer"
                           >
-                            {/* Avatar com iniciais */}
-                            <div className={`w-14 h-14 rounded-none flex items-center justify-center text-lg font-black shadow-md border ${
-                              isAdmin ? 'bg-[#003366] text-white border-white/30' : 'bg-white/20 text-white border-white/20'
+                            <div className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold ${
+                              isAdmin ? 'bg-[#003366] text-white' : 'bg-sky-100 text-[#0284c7]'
                             }`}>
-                              {initials || <User size={24} />}
+                              {initials || <User size={18} />}
                             </div>
-                            {/* Nome APENAS (sem email) */}
-                            <div className="text-center">
-                              <p className="text-sm font-black text-white truncate max-w-[140px]">{displayName}</p>
-                              <p className="text-[10px] font-bold text-blue-200 uppercase tracking-wider mt-0.5 truncate max-w-[140px]">{displayRole}</p>
+                            <div className="text-center min-w-0 w-full">
+                              <p className="text-xs font-bold text-slate-800 truncate">{displayName}</p>
+                              <p className="text-[10px] font-medium text-slate-400 truncate mt-0.5">{displayRole}</p>
                             </div>
-                            <div className="w-full text-center text-[10px] font-black uppercase tracking-widest text-sky-300 group-hover:text-white transition-colors pt-1">
-                              ENTRAR →
-                            </div>
+                            <span className="text-[10px] font-semibold text-[#0284c7] opacity-80 group-hover:opacity-100 inline-flex items-center gap-1">
+                              Entrar <ArrowRight size={11} />
+                            </span>
                           </button>
                         );
                       })
@@ -1798,9 +1795,8 @@ const POSPage = ({
                   </div>
                 )}
 
-                {/* Fallback: se lista vazia, mostrar o utilizador actual */}
                 {systemUsersList.filter((u: any) => u.is_active !== false).length === 0 && systemUsersList.length === 0 && user && (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <button
                       onClick={() => {
                         setSelectedAuthUser(user);
@@ -1809,105 +1805,96 @@ const POSPage = ({
                         setAuthPassword('');
                         setPosAuthPhase('password');
                       }}
-                      className="flex flex-col items-center gap-3 p-5 bg-white/10 border border-white/15 rounded-none hover:bg-white/20 hover:border-white/40 transition-all duration-200 group cursor-pointer"
+                      className="flex flex-col items-center gap-2.5 p-3.5 bg-white border border-slate-200 rounded-xl hover:border-sky-400 hover:bg-sky-50/40 transition-all group cursor-pointer"
                     >
-                      <div className="w-14 h-14 rounded-none bg-white/20 text-white flex items-center justify-center text-lg font-black shadow-md border border-white/20">
+                      <div className="w-11 h-11 rounded-full bg-[#003366] text-white flex items-center justify-center text-sm font-bold">
                         {(user.nome || user.name || 'A').charAt(0).toUpperCase()}
                       </div>
                       <div className="text-center">
-                        <p className="text-sm font-black text-white">{user.nome || user.name || 'Utilizador'}</p>
-                        <p className="text-[10px] font-bold text-blue-200 uppercase tracking-wider mt-0.5">{user.role || 'Administrador'}</p>
+                        <p className="text-xs font-bold text-slate-800">{user.nome || user.name || 'Utilizador'}</p>
+                        <p className="text-[10px] font-medium text-slate-400 mt-0.5">{user.role || 'Administrador'}</p>
                       </div>
-                      <div className="text-[10px] font-black uppercase tracking-widest text-sky-300 group-hover:text-white">ENTRAR →</div>
+                      <span className="text-[10px] font-semibold text-[#0284c7]">Entrar →</span>
                     </button>
                   </div>
                 )}
               </div>
 
-              {/* Rodapé com botão Voltar */}
-              <div className="px-6 pb-5 border-t border-white/10 pt-4 flex justify-center bg-black/10">
+              <div className="px-6 py-3 border-t border-slate-100 flex justify-between items-center bg-slate-50/70">
+                <span className="text-[11px] text-slate-400">Acesso autenticado ao terminal</span>
                 <button
                   type="button"
                   onClick={() => {
                     window.location.hash = 'dashboard';
                     if (onNavigate) onNavigate('dashboard');
                   }}
-                  className="text-white/70 hover:text-white font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer uppercase tracking-wider"
+                  className="text-slate-600 hover:text-[#003366] font-semibold text-xs transition-colors flex items-center gap-1 cursor-pointer"
                 >
-                  <ChevronLeft size={16} /> Voltar ao Menu Principal
+                  <ChevronLeft size={14} /> Voltar ao Menu Principal
                 </button>
               </div>
             </div>
           )}
 
-          {/* ── FASE 2: PALAVRA-PASSE ── */}
+          {/* ── FASE 2: PALAVRA-PASSE (LEVE E LIMPO) ── */}
           {posAuthPhase === 'password' && (
-            <div className="bg-white w-full max-w-sm shadow-2xl rounded-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
-              {/* Cabeçalho azul com info do utilizador */}
-              <div className="px-6 py-6 bg-[#003366] text-white flex flex-col items-center text-center">
-                <div className="w-16 h-16 bg-white/15 backdrop-blur-md rounded-2xl flex items-center justify-center mb-3 shadow-inner text-2xl font-black">
+            <div className="bg-white border border-slate-200 w-full max-w-sm shadow-xl rounded-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+              <div className="px-6 py-5 bg-slate-50/80 border-b border-slate-100 flex flex-col items-center text-center">
+                <div className="w-12 h-12 bg-[#003366] text-white rounded-full flex items-center justify-center mb-2.5 text-base font-bold shadow-xs">
                   {selectedAuthUser
                     ? (selectedAuthUser.nome || selectedAuthUser.name || selectedAuthUser.email || 'U').split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase()
-                    : <Lock size={28} className="text-white" />
+                    : <Lock size={20} className="text-white" />
                   }
                 </div>
-                <h2 className="text-base font-black tracking-wide">
+                <h2 className="text-sm font-bold text-slate-900">
                   {selectedAuthUser?.nome || selectedAuthUser?.name || selectedAuthUser?.username || 'Utilizador'}
                 </h2>
-                <p className="text-xs text-blue-200 mt-0.5 font-medium uppercase tracking-widest">
+                <span className="text-[10px] text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-full mt-1 font-semibold uppercase tracking-wide">
                   {selectedAuthUser?.role || (selectedAuthUser?.is_admin ? 'Administrador' : 'Operador')}
-                </p>
+                </span>
               </div>
 
-              {/* Formulário de senha */}
-              <form onSubmit={handlePOSLogin} className="p-6 space-y-4">
-                <p className="text-center text-xs font-bold text-slate-500 uppercase tracking-widest">
-                  Acesso ao Ponto de Venda
-                </p>
-
+              <form onSubmit={handlePOSLogin} className="p-5 space-y-3.5">
                 {authError && (
-                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-bold flex items-center gap-2">
-                    <AlertCircle size={16} className="shrink-0" />
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-xs font-medium flex items-center gap-2">
+                    <AlertCircle size={15} className="shrink-0" />
                     <span>{authError}</span>
                   </div>
                 )}
 
-                {/* Palavra-passe */}
                 <div>
-                  <label className="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1.5">
-                    Palavra-Passe
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Palavra-Passe do Operador
                   </label>
                   <div className="relative">
-                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
                     <input
                       type={showAuthPassword ? 'text' : 'password'}
                       required
                       autoFocus
-                      placeholder="••••••••••••"
+                      placeholder="Introduza a senha"
                       value={authPassword}
                       onChange={e => setAuthPassword(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-10 pr-10 py-3.5 text-sm font-black text-slate-900 focus:outline-none focus:border-[#003366] focus:ring-2 focus:ring-blue-100 tracking-[0.3em]"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-9 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:border-[#0284c7] focus:bg-white focus:ring-2 focus:ring-sky-100"
                     />
                     <button
                       type="button"
                       onClick={() => setShowAuthPassword(!showAuthPassword)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                     >
-                      {showAuthPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {showAuthPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
                 </div>
 
-                {/* Botão entrar */}
                 <button
                   type="submit"
-                  className="w-full bg-[#003366] hover:bg-[#002244] text-white font-black py-3.5 rounded-xl uppercase tracking-widest text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full bg-[#003366] hover:bg-[#0284c7] text-white font-bold py-2.5 rounded-lg text-xs uppercase tracking-wider shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <LogIn size={16} />
-                  Entrar no Ponto de Venda
+                  <LogIn size={15} />
+                  Iniciar Sessão no POS
                 </button>
 
-                {/* Cancelar — volta à selecção de utilizadores */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1916,9 +1903,9 @@ const POSPage = ({
                     setShowAuthPassword(false);
                     setPosAuthPhase('users');
                   }}
-                  className="w-full text-slate-500 hover:text-slate-700 font-bold text-xs py-2 cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                  className="w-full text-slate-500 hover:text-slate-800 font-medium text-xs py-1.5 cursor-pointer transition-colors flex items-center justify-center gap-1"
                 >
-                  <ChevronLeft size={14} /> Cancelar — Trocar Utilizador
+                  <ChevronLeft size={14} /> Trocar Operador
                 </button>
               </form>
             </div>
@@ -2193,110 +2180,111 @@ const POSPage = ({
       </div>
       )}
 
-      {/* ===== HUB PRINCIPAL DO PONTO DE VENDA ===== */}
+      {/* ===== HUB PRINCIPAL DO PONTO DE VENDA (LEVE, LIMPO E MODERNO) ===== */}
       {activeTab === 'hub' && (
-        <div className="flex flex-col flex-1 overflow-hidden" style={{ background: 'linear-gradient(135deg, #0a1628 0%, #0f2a5e 40%, #1a3a7a 70%, #0d3380 100%)' }}>
-          {/* Top module nav — Faturação, Stock, Contabilidade, Relatórios, Ajuda */}
-          <div className="bg-[#0d2a5c] border-b border-white/10 flex items-center px-6 shrink-0">
+        <div className="flex flex-col flex-1 overflow-hidden bg-slate-50">
+          {/* Top module nav leve */}
+          <div className="bg-white border-b border-slate-200 flex items-center px-5 py-1.5 shrink-0 gap-1 overflow-x-auto">
             {[
-              { label: 'FATURAÇÃO', icon: FileText, action: () => setActiveTab('historico') },
-              { label: 'STOCK', icon: Package, action: () => setActiveTab('estoque') },
-              { label: 'CONTABILIDADE', icon: Landmark, action: () => { if (onNavigate) onNavigate('accounting'); } },
-              { label: 'RELATÓRIOS', icon: BarChart3, action: () => setActiveTab('relatorios') },
-              { label: 'AJUDA', icon: HelpCircle, action: () => setShowHelpModal(true) },
+              { label: 'Faturação', icon: FileText, action: () => setActiveTab('historico') },
+              { label: 'Stock', icon: Package, action: () => setActiveTab('estoque') },
+              { label: 'Contabilidade', icon: Landmark, action: () => { if (onNavigate) onNavigate('accounting'); } },
+              { label: 'Relatórios', icon: BarChart3, action: () => setActiveTab('relatorios') },
+              { label: 'Ajuda', icon: HelpCircle, action: () => setShowHelpModal(true) },
             ].map(item => (
               <button
                 key={item.label}
                 onClick={item.action}
-                className="flex flex-col items-center gap-0.5 px-5 py-3 text-white/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer text-[11px] font-bold tracking-wide"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-slate-600 hover:text-[#003366] hover:bg-slate-100 transition-all cursor-pointer text-xs font-semibold whitespace-nowrap"
               >
-                <item.icon size={18} />
+                <item.icon size={15} />
                 {item.label}
               </button>
             ))}
-            <div className="ml-auto flex items-center gap-3 text-white/60 text-xs font-bold">
+            <div className="ml-auto flex items-center gap-2.5 shrink-0">
               <div
-                className="flex items-center gap-2 bg-white/10 hover:bg-white/20 px-3 py-2 rounded-lg cursor-pointer transition-all"
+                className="flex items-center gap-1.5 bg-slate-100 hover:bg-sky-50 border border-slate-200 px-3 py-1.5 rounded-lg cursor-pointer transition-all text-xs"
                 onClick={() => activeSession ? setShowCloseSessionModal(true) : setShowSessionModal(true)}
               >
-                <Store size={15} className="text-sky-300" />
-                <span className="text-white font-bold">{posConfig.terminalName || 'Caixa 01'}</span>
+                <Store size={14} className="text-[#0284c7]" />
+                <span className="text-slate-800 font-semibold">{posConfig.terminalName || 'Caixa 01'}</span>
               </div>
               <button
                 onClick={() => { setShowOperatorDropdown(!showOperatorDropdown); setSwitchOperatorError(''); }}
-                className="flex items-center gap-2 bg-white/10 hover:bg-white/20 px-3 py-2 rounded-lg cursor-pointer transition-all"
+                className="flex items-center gap-2 bg-slate-100 hover:bg-sky-50 border border-slate-200 px-2.5 py-1 rounded-lg cursor-pointer transition-all"
               >
-                <div className="w-7 h-7 rounded-full bg-[#0284c7] flex items-center justify-center text-[10px] font-black text-white">
+                <div className="w-6 h-6 rounded-full bg-[#003366] flex items-center justify-center text-[10px] font-bold text-white">
                   {activeOperator.split(' ').map((n: string) => n[0]).slice(0,2).join('').toUpperCase()}
                 </div>
-                <div className="flex flex-col items-start">
-                  <span className="text-[9px] text-blue-300 leading-none">Operador</span>
-                  <span className="text-white font-black text-[11px] leading-tight">{activeOperator}</span>
-                </div>
-                <ChevronDown size={13} className="text-blue-300" />
+                <span className="text-slate-800 font-semibold text-xs">{activeOperator}</span>
+                <ChevronDown size={13} className="text-slate-400" />
               </button>
             </div>
           </div>
 
-          {/* Main body: hero left + cards right */}
-          <div className="flex flex-1 overflow-hidden">
-            {/* LEFT: Hero with Modern POS Hardware Illustration */}
-            <div className="w-[460px] shrink-0 flex flex-col justify-between p-8 relative overflow-hidden bg-gradient-to-b from-[#0284c7] via-[#0369a1] to-[#082f49] border-r border-sky-500/20">
-              <div className="flex-1 flex items-center justify-center py-1">
-                <POSTerminalIllustration />
-              </div>
-              <div className="mt-3">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-400/20 text-sky-200 text-[10px] font-bold tracking-wider uppercase mb-2 border border-sky-300/30">
-                  <Sparkles size={11} className="text-amber-300" /> Sistema Certificado AGT
+          {/* Main body leve e equilibrado */}
+          <div className="flex-1 overflow-y-auto p-5">
+            <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              {/* LEFT: Card lateral leve */}
+              <div className="lg:col-span-4 rounded-2xl bg-gradient-to-br from-[#003366] to-[#0284c7] text-white p-6 flex flex-col justify-between shadow-sm">
+                <div className="flex items-center justify-center py-2 max-h-[210px]">
+                  <div className="scale-[0.72] origin-center">
+                    <POSTerminalIllustration />
+                  </div>
                 </div>
-                <h1 className="text-5xl font-black leading-none mb-1">
-                  <span className="text-white">XP </span>
-                  <span style={{ color: '#00d4ff' }}>POS</span>
-                </h1>
-                <div className="h-0.5 w-16 bg-sky-400 mb-3 rounded-full" />
-                <h2 className="text-white font-black text-xl tracking-widest uppercase mb-2">PONTO DE VENDA</h2>
-                <p className="text-blue-100/90 text-xs leading-relaxed max-w-sm font-medium">
-                  Sistema completo e profissional para gestão de vendas a retalho e restauração, stock em tempo real, fecho de caixa, emissão de faturas e relatórios fiscais certificados.
-                </p>
-                <div className="flex items-center gap-4 mt-4 text-blue-200 text-xs font-bold">
-                  <span className="flex items-center gap-1.5"><ShieldCheck size={14} className="text-sky-300" /> Seguro</span>
-                  <span className="flex items-center gap-1.5"><RefreshCw size={14} className="text-sky-300" /> Rápido</span>
-                  <span className="flex items-center gap-1.5"><TrendingUp size={14} className="text-sky-300" /> Eficiente</span>
-                  <span className="flex items-center gap-1.5"><Receipt size={14} className="text-sky-300" /> P80 Térmico</span>
+                <div className="space-y-2.5 mt-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-sky-100 text-[10px] font-semibold tracking-wide uppercase">
+                    <Sparkles size={11} className="text-amber-300" /> Certificado AGT
+                  </span>
+                  <h1 className="text-2xl font-bold tracking-tight text-white">
+                    XP POS <span className="text-sky-200 font-normal text-base">• Ponto de Venda</span>
+                  </h1>
+                  <p className="text-sky-100/90 text-xs leading-relaxed">
+                    Vendas rápidas em balcão, gestão de mesas, controlo de stock e emissão imediata de faturas P80/A4.
+                  </p>
+                  <div className="flex flex-wrap gap-3 pt-1 text-[11px] text-sky-100 font-medium">
+                    <span className="flex items-center gap-1"><ShieldCheck size={13} /> Seguro</span>
+                    <span className="flex items-center gap-1"><RefreshCw size={13} /> Rápido</span>
+                    <span className="flex items-center gap-1"><Receipt size={13} /> P80</span>
+                  </div>
+                  <button
+                    onClick={() => { setActiveTab('pos'); playBeep('double'); }}
+                    className="mt-2 w-full py-2.5 bg-white text-[#003366] hover:bg-sky-50 font-bold text-xs uppercase tracking-wider rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <ShoppingCart size={15} /> Abrir Caixa (Nova Venda)
+                  </button>
                 </div>
               </div>
-            </div>
 
-            {/* RIGHT: 12-card grid */}
-            <div className="flex-1 p-5 overflow-y-auto">
-              <div className="grid grid-cols-3 gap-3">
+              {/* RIGHT: 12-card grid leve e organizado */}
+              <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 content-start">
                 {[
-                  { label: 'NOVA VENDA', sub: 'Abrir ponto de venda', icon: ShoppingCart, featured: true, action: () => { setActiveTab('pos'); playBeep('double'); } },
-                  { label: 'CAIXA', sub: 'Movimentos de caixa', icon: Banknote, action: () => activeSession ? setShowCloseSessionModal(true) : setShowSessionModal(true) },
-                  { label: 'CLIENTES', sub: 'Gestão de clientes', icon: Users, action: () => setShowClientModal(true) },
-                  { label: 'PRODUTOS', sub: 'Produtos e preços', icon: Package, action: () => setActiveTab('estoque') },
-                  { label: 'STOCK', sub: 'Inventário e armazém', icon: ClipboardList, action: () => setActiveTab('estoque') },
-                  { label: 'FATURAÇÃO', sub: 'Documentos fiscais', icon: FileText, action: () => setActiveTab('historico') },
-                  { label: 'RELATÓRIOS', sub: 'Vendas e resultados', icon: BarChart3, action: () => setActiveTab('relatorios') },
-                  { label: 'PAGAMENTOS', sub: 'TPA e pagamentos', icon: CreditCard, action: () => setShowPaymentsModal(true) },
-                  { label: 'DEVOLUÇÕES', sub: 'Devolução de vendas', icon: RotateCcw, action: () => setShowDevolucoesModal(true) },
-                  { label: 'DESPESAS', sub: 'Registo de despesas', icon: Receipt, action: () => setShowDespesasModal(true) },
-                  { label: 'UTILIZADORES', sub: 'Operadores do sistema', icon: UserCheck, action: () => setShowUserModal(true) },
-                  { label: 'CONFIGURAÇÕES', sub: 'Configuração do POS', icon: Settings, action: () => setShowConfigModal(true) },
+                  { label: 'Nova Venda', sub: 'Abrir terminal POS', icon: ShoppingCart, featured: true, iconCls: 'bg-white/20 text-white', action: () => { setActiveTab('pos'); playBeep('double'); } },
+                  { label: 'Caixa', sub: 'Sessões e movimentos', icon: Banknote, iconCls: 'bg-emerald-100 text-emerald-700', action: () => activeSession ? setShowCloseSessionModal(true) : setShowSessionModal(true) },
+                  { label: 'Clientes', sub: 'Cadastro e NIF', icon: Users, iconCls: 'bg-blue-100 text-blue-700', action: () => setShowClientModal(true) },
+                  { label: 'Produtos', sub: 'Catálogo e preços', icon: Package, iconCls: 'bg-indigo-100 text-indigo-700', action: () => setActiveTab('estoque') },
+                  { label: 'Stock', sub: 'Inventário e lotes', icon: ClipboardList, iconCls: 'bg-amber-100 text-amber-700', action: () => setActiveTab('estoque') },
+                  { label: 'Faturação', sub: 'Documentos emitidos', icon: FileText, iconCls: 'bg-cyan-100 text-cyan-700', action: () => setActiveTab('historico') },
+                  { label: 'Relatórios', sub: 'Vendas e análise IA', icon: BarChart3, iconCls: 'bg-violet-100 text-violet-700', action: () => setActiveTab('relatorios') },
+                  { label: 'Pagamentos', sub: 'TPA e numerário', icon: CreditCard, iconCls: 'bg-teal-100 text-teal-700', action: () => setShowPaymentsModal(true) },
+                  { label: 'Devoluções', sub: 'Notas e estornos', icon: RotateCcw, iconCls: 'bg-rose-100 text-rose-700', action: () => setShowDevolucoesModal(true) },
+                  { label: 'Despesas', sub: 'Saídas de balcão', icon: Receipt, iconCls: 'bg-orange-100 text-orange-700', action: () => setShowDespesasModal(true) },
+                  { label: 'Operadores', sub: 'Perfis e acessos', icon: UserCheck, iconCls: 'bg-purple-100 text-purple-700', action: () => setShowUserModal(true) },
+                  { label: 'Configurações', sub: 'Impressora e POS', icon: Settings, iconCls: 'bg-slate-100 text-slate-700', action: () => setShowConfigModal(true) },
                 ].map((card) => {
                   const Icon = card.icon;
                   return (
                     <button
                       key={card.label}
                       onClick={() => { playBeep('click'); card.action(); }}
-                      className={`${card.featured ? 'bg-[#0284c7] hover:bg-sky-500 shadow-lg shadow-sky-500/30 border-sky-400/40' : 'bg-[#0d2a5c]/80 hover:bg-[#0d2a5c] border-white/10'} border rounded-xl p-5 flex flex-col items-center justify-center gap-3 transition-all duration-200 cursor-pointer hover:scale-[1.02] hover:shadow-xl`}
+                      className={`${card.featured ? 'bg-[#0284c7] hover:bg-[#0369a1] text-white border-[#0284c7] shadow-sm' : 'bg-white hover:border-sky-300 hover:bg-sky-50/30 text-slate-800 border-slate-200/90 shadow-2xs'} border rounded-xl p-4 flex flex-col items-start justify-between gap-3 transition-all duration-150 cursor-pointer text-left`}
                     >
-                      <div className={`${card.featured ? 'w-14 h-14' : 'w-12 h-12'} rounded-xl flex items-center justify-center bg-white/15 hover:bg-white/25 transition-all`}>
-                        <Icon size={card.featured ? 28 : 23} className="text-white" />
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${card.iconCls}`}>
+                        <Icon size={20} />
                       </div>
-                      <div className="text-center">
-                        <p className={`text-white font-black ${card.featured ? 'text-sm' : 'text-xs'} tracking-wider uppercase`}>{card.label}</p>
-                        <p className="text-blue-300/80 text-[10px] mt-0.5 font-medium">{card.sub}</p>
+                      <div>
+                        <p className={`font-bold text-xs tracking-wide uppercase ${card.featured ? 'text-white' : 'text-slate-800'}`}>{card.label}</p>
+                        <p className={`text-[11px] mt-0.5 ${card.featured ? 'text-sky-100' : 'text-slate-500'}`}>{card.sub}</p>
                       </div>
                     </button>
                   );
@@ -2305,19 +2293,16 @@ const POSPage = ({
             </div>
           </div>
 
-          {/* Status bar */}
-          <div className="bg-[#060f1e] border-t border-white/10 flex items-center px-5 py-2 shrink-0 gap-4 text-[11px]">
-            <div className="flex items-center gap-1.5 text-blue-300"><Calendar size={13} /><span className="font-mono">{currentTime.toLocaleDateString('pt-AO')}</span></div>
-            <div className="flex items-center gap-1.5 text-blue-300"><Clock size={13} /><span className="font-mono font-bold">{currentTime.toLocaleTimeString('pt-AO')}</span></div>
-            <div className="flex items-center gap-1.5 text-blue-300"><Store size={13} /><span>Terminal: <span className="text-white font-bold">{posConfig.terminalName || 'POS-01'}</span></span></div>
-            <span className="text-blue-400/50">Versão 1.0.0</span>
-            <div className="flex items-center gap-1.5 ml-auto"><div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /><span className="text-emerald-400 font-bold">Sistema Online</span></div>
-            <div className="flex items-center gap-1.5 text-blue-300"><span>Caixa:</span><span className={`font-black ${activeSession ? 'text-emerald-400' : 'text-amber-400'}`}>{activeSession ? 'ABERTA' : 'FECHADA'}</span></div>
-            <TrendingUp size={14} className="text-blue-400/50" />
+          {/* Status bar leve */}
+          <div className="bg-white border-t border-slate-200 flex items-center px-5 py-2 shrink-0 gap-4 text-[11px] text-slate-500">
+            <div className="flex items-center gap-1.5"><Calendar size={13} className="text-slate-400" /><span className="font-mono">{currentTime.toLocaleDateString('pt-AO')}</span></div>
+            <div className="flex items-center gap-1.5"><Clock size={13} className="text-slate-400" /><span className="font-mono font-semibold text-slate-700">{currentTime.toLocaleTimeString('pt-AO')}</span></div>
+            <div className="flex items-center gap-1.5"><Store size={13} className="text-slate-400" /><span>Terminal: <strong className="text-slate-800">{posConfig.terminalName || 'POS-01'}</strong></span></div>
+            <div className="flex items-center gap-1.5 ml-auto"><div className="w-2 h-2 rounded-full bg-emerald-500" /><span className="text-emerald-700 font-semibold">Sistema Online</span></div>
+            <div className="flex items-center gap-1.5"><span>Caixa:</span><span className={`font-bold ${activeSession ? 'text-emerald-600' : 'text-amber-600'}`}>{activeSession ? 'ABERTA' : 'FECHADA'}</span></div>
           </div>
         </div>
       )}
-
       {/* ===== MAIN CONTENT TABS ===== */}
       {activeTab === 'pos' ? (
         <div className="flex flex-1 overflow-hidden bg-[#f8fafc]">

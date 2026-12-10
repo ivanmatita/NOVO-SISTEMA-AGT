@@ -10,10 +10,6 @@ import {
 } from 'lucide-react';
 import { SchoolExtendedModules, ExtendedSchoolTabId } from './SchoolExtendedModules';
 import { motion, AnimatePresence } from 'motion/react';
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend, LineChart, Line
-} from 'recharts';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -225,12 +221,33 @@ function sanitizeEscolaPayload(tableName: string, item: any, eid: string, alunos
 // ─────────────────────────────────────────────────────────────────────────────
 // TIPOS E HELPER DE MOEDA
 // ─────────────────────────────────────────────────────────────────────────────
+export interface SchoolInvoiceRequest {
+  alunoId?: string;
+  alunoNome: string;
+  matricula?: string;
+  encarregadoNome: string;
+  encarregadoNif: string;
+  encarregadoTel?: string;
+  propinaIds: string[];
+  items: Array<{
+    description: string;
+    quantity: number;
+    unit_price: number;
+    total: number;
+    propinaId?: string;
+  }>;
+  totalValor: number;
+}
+
 interface SchoolModuleProps {
   empresaId?: string;
   user?: any;
   companyData?: any;
   onNavigate?: (tab: string) => void;
-  onEmitirFatura?: () => void;
+  onEmitirFatura?: (payload?: SchoolInvoiceRequest) => void;
+  onPaymentRecorded?: () => void;
+  caixas?: any[];
+  issuedDocuments?: any[];
 }
 
 const fmtAOA = (v: number) => (v || 0).toLocaleString('pt-AO', { style: 'currency', currency: 'AOA', minimumFractionDigits: 0 });
@@ -255,25 +272,32 @@ type TabType =
   | 'relatorios'
   | ExtendedSchoolTabId;
 
-const TABS: { id: TabType; label: string; icon: any; description: string }[] = [
-  { id: 'dashboard', label: 'Resumo Geral', icon: LayoutDashboard, description: 'Visão geral e painéis da instituição' },
-  { id: 'candidaturas', label: 'Candidaturas & Admissões', icon: UserPlus, description: 'Seleção, testes e matrícula de candidatos' },
-  { id: 'alunos', label: 'Alunos / Matrículas', icon: Users, description: 'Gestão de alunos, turmas e cartões QR' },
-  { id: 'portal_encarregados', label: 'Portal Encarregados', icon: UserCheck, description: 'Notas, faltas, propinas e recibos' },
-  { id: 'gestao_documental', label: 'Gestão Documental', icon: FolderOpen, description: 'Arquivo digital, fotos e docs em falta' },
-  { id: 'pedagogica', label: 'Gestão Pedagógica', icon: BookCopy, description: 'Currículos, planos de aula, calendário e exames' },
-  { id: 'turmas', label: 'Turmas & Horários', icon: Calendar, description: 'Salas de aula, turnos e vagas' },
-  { id: 'professores', label: 'Professores', icon: BookOpen, description: 'Corpo docente, cargas e vencimentos' },
-  { id: 'notas', label: 'Pautas & Avaliações', icon: FileText, description: 'Lançamento de MAC, NPP, NPT e médias' },
-  { id: 'elearning', label: 'Ensino Digital (E-learning)', icon: Monitor, description: 'Salas virtuais, materiais e testes online' },
-  { id: 'disciplina', label: 'Assiduidade & Disciplina', icon: ShieldAlert, description: 'Faltas, ocorrências e medidas' },
-  { id: 'propinas', label: 'Tesouraria & Propinas', icon: Wallet, description: 'Cobrança de mensalidades e recibos' },
-  { id: 'cantina', label: 'Cantina & Alimentação', icon: Utensils, description: 'Refeições, planos e integração com Stock' },
-  { id: 'relatorios', label: 'Mapas & Relatórios', icon: Printer, description: 'Mapas fiscais, pautas e exportação A4' },
-  { id: 'secretaria', label: 'Secretaria Digital', icon: FileCheck, description: 'Declarações, certificados e transferências' },
-  { id: 'comunicacao', label: 'Comunicação & Notificações', icon: MessageSquare, description: 'Comunicados, avisos, SMS e WhatsApp' },
-  { id: 'biblioteca', label: 'Biblioteca', icon: Library, description: 'Acervo bibliográfico e empréstimos' },
-  { id: 'transporte', label: 'Transporte & Frota', icon: Truck, description: 'Rotas escolares, viaturas e mensalidades' },
+const TABS: {
+  id: TabType;
+  label: string;
+  icon: any;
+  description: string;
+  iconBoxClass: string;
+  cardClass: string;
+}[] = [
+  { id: 'dashboard', label: 'Resumo Geral', icon: LayoutDashboard, description: 'Visão geral e painéis da instituição', iconBoxClass: 'bg-blue-100 text-blue-700', cardClass: 'border-blue-100 hover:border-blue-400 hover:bg-blue-50/40' },
+  { id: 'candidaturas', label: 'Candidaturas & Admissões', icon: UserPlus, description: 'Seleção, testes e matrícula de candidatos', iconBoxClass: 'bg-indigo-100 text-indigo-700', cardClass: 'border-indigo-100 hover:border-indigo-400 hover:bg-indigo-50/40' },
+  { id: 'alunos', label: 'Alunos / Matrículas', icon: Users, description: 'Gestão de alunos, turmas e cartões QR', iconBoxClass: 'bg-blue-100 text-blue-700', cardClass: 'border-blue-100 hover:border-blue-400 hover:bg-blue-50/40' },
+  { id: 'portal_encarregados', label: 'Portal Encarregados', icon: UserCheck, description: 'Notas, faltas, propinas e recibos', iconBoxClass: 'bg-teal-100 text-teal-700', cardClass: 'border-teal-100 hover:border-teal-400 hover:bg-teal-50/40' },
+  { id: 'gestao_documental', label: 'Gestão Documental', icon: FolderOpen, description: 'Arquivo digital, fotos e docs em falta', iconBoxClass: 'bg-amber-100 text-amber-700', cardClass: 'border-amber-100 hover:border-amber-400 hover:bg-amber-50/40' },
+  { id: 'pedagogica', label: 'Gestão Pedagógica', icon: BookCopy, description: 'Currículos, planos de aula, calendário e exames', iconBoxClass: 'bg-violet-100 text-violet-700', cardClass: 'border-violet-100 hover:border-violet-400 hover:bg-violet-50/40' },
+  { id: 'turmas', label: 'Turmas & Horários', icon: Calendar, description: 'Salas de aula, turnos e vagas', iconBoxClass: 'bg-purple-100 text-purple-700', cardClass: 'border-purple-100 hover:border-purple-400 hover:bg-purple-50/40' },
+  { id: 'professores', label: 'Professores', icon: BookOpen, description: 'Corpo docente, cargas e vencimentos', iconBoxClass: 'bg-orange-100 text-orange-700', cardClass: 'border-orange-100 hover:border-orange-400 hover:bg-orange-50/40' },
+  { id: 'notas', label: 'Pautas & Avaliações', icon: FileText, description: 'Lançamento de MAC, NPP, NPT e médias', iconBoxClass: 'bg-cyan-100 text-cyan-700', cardClass: 'border-cyan-100 hover:border-cyan-400 hover:bg-cyan-50/40' },
+  { id: 'elearning', label: 'Ensino Digital (E-learning)', icon: Monitor, description: 'Salas virtuais, materiais e testes online', iconBoxClass: 'bg-sky-100 text-sky-700', cardClass: 'border-sky-100 hover:border-sky-400 hover:bg-sky-50/40' },
+  { id: 'disciplina', label: 'Assiduidade & Disciplina', icon: ShieldAlert, description: 'Faltas, ocorrências e medidas', iconBoxClass: 'bg-rose-100 text-rose-700', cardClass: 'border-rose-100 hover:border-rose-400 hover:bg-rose-50/40' },
+  { id: 'propinas', label: 'Tesouraria & Propinas', icon: Wallet, description: 'Cobrança de mensalidades e recibos', iconBoxClass: 'bg-emerald-100 text-emerald-700', cardClass: 'border-emerald-100 hover:border-emerald-400 hover:bg-emerald-50/40' },
+  { id: 'cantina', label: 'Cantina & Alimentação', icon: Utensils, description: 'Refeições, planos e integração com Stock', iconBoxClass: 'bg-lime-100 text-lime-700', cardClass: 'border-lime-100 hover:border-lime-400 hover:bg-lime-50/40' },
+  { id: 'relatorios', label: 'Mapas & Relatórios', icon: Printer, description: 'Mapas fiscais, pautas e exportação A4', iconBoxClass: 'bg-fuchsia-100 text-fuchsia-700', cardClass: 'border-fuchsia-100 hover:border-fuchsia-400 hover:bg-fuchsia-50/40' },
+  { id: 'secretaria', label: 'Secretaria Digital', icon: FileCheck, description: 'Declarações, certificados e transferências', iconBoxClass: 'bg-slate-100 text-slate-700', cardClass: 'border-slate-200 hover:border-slate-400 hover:bg-slate-50/60' },
+  { id: 'comunicacao', label: 'Comunicação & Notificações', icon: MessageSquare, description: 'Comunicados, avisos, SMS e WhatsApp', iconBoxClass: 'bg-pink-100 text-pink-700', cardClass: 'border-pink-100 hover:border-pink-400 hover:bg-pink-50/40' },
+  { id: 'biblioteca', label: 'Biblioteca', icon: Library, description: 'Acervo bibliográfico e empréstimos', iconBoxClass: 'bg-yellow-100 text-yellow-700', cardClass: 'border-yellow-100 hover:border-yellow-400 hover:bg-yellow-50/40' },
+  { id: 'transporte', label: 'Transporte & Frota', icon: Truck, description: 'Rotas escolares, viaturas e mensalidades', iconBoxClass: 'bg-red-100 text-red-700', cardClass: 'border-red-100 hover:border-red-400 hover:bg-red-50/40' },
 ];
 
 const Field = ({ label, children, half }: { label: string; children: React.ReactNode; half?: boolean }) => (
@@ -296,7 +320,7 @@ const Select = ({ children, ...props }: React.SelectHTMLAttributes<HTMLSelectEle
 // ─────────────────────────────────────────────────────────────────────────────
 // COMPONENTE PRINCIPAL
 // ─────────────────────────────────────────────────────────────────────────────
-export default function SchoolModule({ empresaId, user, companyData, onNavigate, onEmitirFatura }: SchoolModuleProps) {
+export default function SchoolModule({ empresaId, user, companyData, onNavigate, onEmitirFatura, onPaymentRecorded, caixas = [], issuedDocuments = [] }: SchoolModuleProps) {
   const { user: authUser } = useAuth();
   const activeUser = user || authUser;
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
@@ -317,6 +341,21 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
   const [showDisciplinaModal, setShowDisciplinaModal] = useState(false);
   const [showLivroModal, setShowLivroModal] = useState(false);
   const [showRotaModal, setShowRotaModal] = useState(false);
+
+  // FLUXO DE FATURAÇÃO ESCOLAR & FICHA FINANCEIRA + RECIBO
+  const [fichaFinanceira, setFichaFinanceira] = useState<any[]>([]);
+  const [showEmitirFaturaModal, setShowEmitirFaturaModal] = useState(false);
+  const [faturaTargetAlunoId, setFaturaTargetAlunoId] = useState<string>('');
+  const [faturaEncarregadoNome, setFaturaEncarregadoNome] = useState('');
+  const [faturaEncarregadoNif, setFaturaEncarregadoNif] = useState('');
+  const [faturaEncarregadoTel, setFaturaEncarregadoTel] = useState('');
+  const [faturaServices, setFaturaServices] = useState<Array<{ key: string; label: string; quantity: number; unit_price: number; selected: boolean; propinaId?: string }>>([]);
+  const [customServiceDesc, setCustomServiceDesc] = useState('');
+  const [customServicePrice, setCustomServicePrice] = useState('');
+  const [fichaFinanceiraAluno, setFichaFinanceiraAluno] = useState<any | null>(null);
+  const [reciboModalData, setReciboModalData] = useState<any | null>(null);
+  const [propinaSelectedAlunoNome, setPropinaSelectedAlunoNome] = useState<string>('');
+  const [propinaLinkedFaturaRef, setPropinaLinkedFaturaRef] = useState<string>('');
 
   // ITEM EM EDIÇÃO (NULO INDICA NOVO CADASTRO EM BRANCO)
   const [editingItem, setEditingItem] = useState<any>(null);
@@ -364,7 +403,8 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           { data: sbDocs, error: e6 },
           { data: sbDisc, error: e7 },
           { data: sbLivros, error: e8 },
-          { data: sbRotas, error: e9 }
+          { data: sbRotas, error: e9 },
+          { data: sbFichas, error: e10 }
         ] = await Promise.all([
           supabase.from('escola_alunos').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
           supabase.from('escola_professores').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
@@ -374,7 +414,8 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           supabase.from('escola_documentos_secretaria').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
           supabase.from('escola_disciplina').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
           supabase.from('escola_biblioteca').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
-          supabase.from('escola_transporte').select('*').eq('empresa_id', eid).order('created_at', { ascending: false })
+          supabase.from('escola_transporte').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
+          supabase.from('documentos_empresa').select('*').eq('empresa_id', eid).eq('tipo', 'escola_ficha_financeira').order('created_at', { ascending: false })
         ]);
 
         if (!e1 && sbAlunos) { setAlunos(sbAlunos.map(hydrateAluno)); sbSuccess = true; } else if (e1) errorsFound.push(`Alunos: ${e1.message}`);
@@ -386,6 +427,13 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
         if (!e7 && sbDisc) { setDisciplina(sbDisc); sbSuccess = true; } else if (e7) errorsFound.push(`Disciplina: ${e7.message}`);
         if (!e8 && sbLivros) { setLivros(sbLivros); sbSuccess = true; } else if (e8) errorsFound.push(`Biblioteca: ${e8.message}`);
         if (!e9 && sbRotas) { setRotas(sbRotas); sbSuccess = true; } else if (e9) errorsFound.push(`Transporte: ${e9.message}`);
+        if (!e10 && sbFichas) {
+          setFichaFinanceira(sbFichas.map((row: any) => {
+            let meta: any = {};
+            try { meta = typeof row.conteudo === 'string' ? JSON.parse(row.conteudo) : (row.conteudo || {}); } catch {}
+            return { ...row, ...meta, db_id: row.id };
+          }));
+        }
       }
     } catch (e: any) {
       errorsFound.push(e?.message || 'Erro de ligação Supabase');
@@ -546,6 +594,129 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
     setActiveTab('secretaria');
   };
 
+  // PASSO 1 & 2 DO FLUXO DE FATURAÇÃO ESCOLAR: LOCALIZAR ALUNO/ENCARREGADO E SELECIONAR SERVIÇOS
+  const populateServicesForAluno = (aluno: any, propinaFocus?: any) => {
+    const aName = (aluno?.nome || '').toLowerCase();
+    const pendingPropinas = propinas.filter(p => (p.aluno_nome || '').toLowerCase() === aName && p.status !== 'pago');
+    const itemsList: Array<{ key: string; label: string; quantity: number; unit_price: number; selected: boolean; propinaId?: string }> = [];
+
+    pendingPropinas.forEach((p) => {
+      const price = Number(p.valor_final ?? p.valor_base ?? aluno?.valor_propina ?? 0);
+      itemsList.push({
+        key: `propina-${p.id}`,
+        label: `Propina Escolar — ${p.mes}/${p.ano_lectivo} (${aluno?.nome || p.aluno_nome})`,
+        quantity: 1,
+        unit_price: price,
+        selected: propinaFocus ? propinaFocus.id === p.id : itemsList.length === 0,
+        propinaId: p.id,
+      });
+    });
+
+    if (propinaFocus && propinaFocus.status === 'pago') {
+      itemsList.push({
+        key: `propina-focus-${propinaFocus.id}`,
+        label: `Propina Escolar — ${propinaFocus.mes}/${propinaFocus.ano_lectivo} (${aluno?.nome || propinaFocus.aluno_nome})`,
+        quantity: 1,
+        unit_price: Number(propinaFocus.valor_final ?? propinaFocus.valor_base ?? 0),
+        selected: true,
+        propinaId: propinaFocus.id,
+      });
+    }
+
+    const basePropina = Number(aluno?.valor_propina || 35000);
+    const curMes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][new Date().getMonth()];
+    itemsList.push(
+      {
+        key: 'srv-propina-mensal',
+        label: `Propina Mensal (${curMes}/${new Date().getFullYear()}) — ${aluno?.classe || 'Ensino Geral'}`,
+        quantity: 1,
+        unit_price: basePropina,
+        selected: pendingPropinas.length === 0 && !propinaFocus,
+      },
+      {
+        key: 'srv-matricula',
+        label: `Matrícula / Confirmação de Inscrição — ${aluno?.nome || 'Aluno'}`,
+        quantity: 1,
+        unit_price: 15000,
+        selected: false,
+      },
+      {
+        key: 'srv-cartao',
+        label: `Emissão de Cartão Digital de Estudante (${aluno?.matricula || 'QR'})`,
+        quantity: 1,
+        unit_price: 5000,
+        selected: false,
+      },
+      {
+        key: 'srv-declaracao',
+        label: `Declaração Escolar / Certificado Académico`,
+        quantity: 1,
+        unit_price: 7500,
+        selected: false,
+      },
+      {
+        key: 'srv-transporte',
+        label: `Mensalidade de Transporte Escolar`,
+        quantity: 1,
+        unit_price: Number(rotas[0]?.valor_mensal || 25000),
+        selected: false,
+      }
+    );
+    setFaturaServices(itemsList);
+  };
+
+  const openEmitirFaturaModal = (alunoOpt?: any, propinaOpt?: any) => {
+    const targetAluno =
+      alunoOpt ||
+      (propinaOpt ? alunos.find(a => (a.nome || '').toLowerCase() === (propinaOpt.aluno_nome || '').toLowerCase()) : null) ||
+      alunos[0] ||
+      null;
+
+    if (!targetAluno) {
+      toast.error('Cadastre pelo menos um aluno antes de emitir uma fatura escolar.');
+      return;
+    }
+
+    setFaturaTargetAlunoId(targetAluno.id);
+    setFaturaEncarregadoNome(targetAluno.encarregado || targetAluno.nome || '');
+    setFaturaEncarregadoNif(targetAluno.encarregado_nif || targetAluno.nif || '999999999');
+    setFaturaEncarregadoTel(targetAluno.encarregado_tel || '');
+    setCustomServiceDesc('');
+    setCustomServicePrice('');
+    populateServicesForAluno(targetAluno, propinaOpt);
+    setShowEmitirFaturaModal(true);
+  };
+
+  const openPagamentoPropinaModal = (propinaRow?: any, alunoOpt?: any) => {
+    if (propinaRow) {
+      setEditingItem(propinaRow);
+      setPropinaSelectedAlunoNome(propinaRow.aluno_nome || '');
+      setPropinaLinkedFaturaRef(propinaRow.recibo_n && String(propinaRow.recibo_n).startsWith('FT') ? propinaRow.recibo_n : '');
+    } else {
+      const targetAlunoName = alunoOpt?.nome || alunos[0]?.nome || '';
+      setEditingItem(null);
+      setPropinaSelectedAlunoNome(targetAlunoName);
+      setPropinaLinkedFaturaRef('');
+    }
+    setShowPropinaModal(true);
+  };
+
+  // CÁLCULO DE SALDO EM DÍVIDA E FICHA FINANCEIRA POR ALUNO
+  const getAlunoFinancialSummary = useCallback((alunoNome: string) => {
+    const norm = (alunoNome || '').trim().toLowerCase();
+    const alunoProps = propinas.filter(p => (p.aluno_nome || '').trim().toLowerCase() === norm);
+    const alunoFichas = fichaFinanceira.filter(f => (f.aluno_nome || '').trim().toLowerCase() === norm);
+    const totalPagoPropinas = alunoProps.filter(p => p.status === 'pago').reduce((s, p) => s + Number(p.valor_final || 0), 0);
+    const totalDividaPropinas = alunoProps.filter(p => p.status !== 'pago').reduce((s, p) => s + Number(p.valor_final || 0), 0);
+    const totalDividaFichas = alunoFichas.filter(f => f.status !== 'pago').reduce((s, f) => s + Number(f.saldo_em_divida ?? f.total ?? 0), 0);
+    return {
+      propinas: alunoProps,
+      fichas: alunoFichas,
+      totalPago: totalPagoPropinas,
+      saldoDivida: totalDividaPropinas > 0 ? totalDividaPropinas : totalDividaFichas,
+    };
+  }, [propinas, fichaFinanceira]);
+
   // CÁLCULOS REAIS DO DASHBOARD
   const totalAlunos = alunos.length;
   const alunosAtivos = alunos.filter(a => (a.status || 'ativo') === 'ativo').length;
@@ -555,32 +726,6 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
   const totalTurmas = turmas.length;
   const propinasPagas = propinas.filter(p => p.status === 'pago').reduce((s, p) => s + (Number(p.valor_final) || 0), 0);
   const propinasPendentes = propinas.filter(p => p.status !== 'pago').reduce((s, p) => s + (Number(p.valor_final) || 0), 0);
-
-  const chartDataPropinas = useMemo(() => {
-    const mesesShort = [
-      { key: 'Janeiro', name: 'Jan' },
-      { key: 'Fevereiro', name: 'Fev' },
-      { key: 'Março', name: 'Mar' },
-      { key: 'Abril', name: 'Abr' },
-      { key: 'Maio', name: 'Mai' },
-      { key: 'Junho', name: 'Jun' }
-    ];
-    return mesesShort.map(m => {
-      const doMes = propinas.filter(p => (p.mes || '').toLowerCase() === m.key.toLowerCase());
-      return {
-        name: m.name,
-        Pagas: doMes.filter(p => p.status === 'pago').reduce((s, p) => s + Number(p.valor_final || 0), 0),
-        Pendentes: doMes.filter(p => p.status !== 'pago').reduce((s, p) => s + Number(p.valor_final || 0), 0),
-      };
-    });
-  }, [propinas]);
-
-  const chartDataAlunosStatus = [
-    { name: 'Ativos', value: alunosAtivos },
-    { name: 'Inativos', value: alunosInativos },
-    { name: 'Transferidos', value: alunosTransferidos }
-  ];
-  const PIE_COLORS = ['#10b981', '#f59e0b', '#ef4444'];
 
   return (
     <div className="space-y-0 min-h-screen bg-zinc-50/80 font-sans text-zinc-900">
@@ -629,10 +774,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             <button onClick={fetchAllData} className="p-2 border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100" title="Recarregar dados">
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             </button>
-            <button onClick={() => {
-              if (onEmitirFatura) onEmitirFatura();
-              else if (onNavigate) onNavigate('invoices');
-            }} className="bg-emerald-600 text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-emerald-700">
+            <button onClick={() => openEmitirFaturaModal()} className="bg-emerald-600 text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-emerald-700 cursor-pointer">
               <FileText size={13} /> Emitir Fatura
             </button>
             <button onClick={() => window.print()} className="bg-white border border-zinc-300 text-zinc-700 px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-zinc-50">
@@ -665,113 +807,155 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
         <AnimatePresence mode="wait">
           <motion.div key={activeTab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.15 }}>
             
-            {/* 1. RESUMO GERAL LEVE & MODERNO ORGANIZADO COMO PAINEL DE RH */}
+            {/* 1. RESUMO GERAL LEVE, COM ESTILO, SEM GRÁFICO E CORES DIFERENTES POR SECÇÃO/BOTÃO */}
             {activeTab === 'dashboard' && (() => {
-              const groups: { title: string; ids: TabType[] }[] = [
-                { title: 'Admissões, Alunos & Encarregados', ids: ['candidaturas', 'alunos', 'portal_encarregados', 'gestao_documental'] },
-                { title: 'Gestão Pedagógica & Ensino Digital', ids: ['pedagogica', 'turmas', 'professores', 'notas', 'elearning', 'disciplina'] },
-                { title: 'Tesouraria, Cantina & Mapas', ids: ['propinas', 'cantina', 'relatorios'] },
-                { title: 'Secretaria, Comunicação & Serviços', ids: ['secretaria', 'comunicacao', 'biblioteca', 'transporte'] },
+              const groups: {
+                title: string;
+                borderClass: string;
+                headerTextClass: string;
+                badgeClass: string;
+                badgeLabel: string;
+                ids: TabType[];
+              }[] = [
+                {
+                  title: 'Admissões, Alunos & Encarregados',
+                  borderClass: 'border-t-2 border-t-blue-600',
+                  headerTextClass: 'text-blue-900',
+                  badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+                  badgeLabel: 'Matrículas & Famílias',
+                  ids: ['candidaturas', 'alunos', 'portal_encarregados', 'gestao_documental']
+                },
+                {
+                  title: 'Gestão Pedagógica & Ensino Digital',
+                  borderClass: 'border-t-2 border-t-violet-600',
+                  headerTextClass: 'text-violet-900',
+                  badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+                  badgeLabel: 'Académico & Pautas',
+                  ids: ['pedagogica', 'turmas', 'professores', 'notas', 'elearning', 'disciplina']
+                },
+                {
+                  title: 'Tesouraria, Cantina & Mapas',
+                  borderClass: 'border-t-2 border-t-emerald-600',
+                  headerTextClass: 'text-emerald-900',
+                  badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                  badgeLabel: 'Financeiro & Stock',
+                  ids: ['propinas', 'cantina', 'relatorios']
+                },
+                {
+                  title: 'Secretaria, Comunicação & Serviços',
+                  borderClass: 'border-t-2 border-t-amber-500',
+                  headerTextClass: 'text-amber-900',
+                  badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+                  badgeLabel: 'Serviços Escolares',
+                  ids: ['secretaria', 'comunicacao', 'biblioteca', 'transporte']
+                },
               ];
+
+              const quickActions = [
+                { label: 'Nova Matrícula', desc: 'Registar aluno', icon: UserPlus, iconCls: 'bg-indigo-100 text-indigo-700', btnCls: 'border-indigo-200/80 hover:border-indigo-400 hover:bg-indigo-50/50', action: () => { setEditingItem(null); setShowAlunoModal(true); } },
+                { label: 'Emitir Fatura', desc: 'Faturar propina/serviço', icon: FileText, iconCls: 'bg-sky-100 text-sky-700', btnCls: 'border-sky-200/80 hover:border-sky-400 hover:bg-sky-50/50', action: () => openEmitirFaturaModal() },
+                { label: 'Liquidar Propina', desc: 'Registar pagamento', icon: Wallet, iconCls: 'bg-emerald-100 text-emerald-700', btnCls: 'border-emerald-200/80 hover:border-emerald-400 hover:bg-emerald-50/50', action: () => openPagamentoPropinaModal() },
+                { label: 'Emitir Documento', desc: 'Declaração / Certificado', icon: FileCheck, iconCls: 'bg-violet-100 text-violet-700', btnCls: 'border-violet-200/80 hover:border-violet-400 hover:bg-violet-50/50', action: () => { setEditingItem(null); setShowSecretariaModal(true); } },
+                { label: 'Registar Falta', desc: 'Controlo disciplinar', icon: ShieldAlert, iconCls: 'bg-rose-100 text-rose-700', btnCls: 'border-rose-200/80 hover:border-rose-400 hover:bg-rose-50/50', action: () => { setEditingItem(null); setShowDisciplinaModal(true); } },
+                { label: 'Recarregar Dados', desc: 'Sincronizar Supabase', icon: RefreshCw, iconCls: 'bg-amber-100 text-amber-700', btnCls: 'border-amber-200/80 hover:border-amber-400 hover:bg-amber-50/50', action: fetchAllData }
+              ];
+
               return (
                 <div className="space-y-4">
-                  {/* KPIs Compactos */}
+                  {/* KPIs Leves */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div className="bg-white border border-zinc-200 p-3.5 flex items-center justify-between">
+                    <div className="bg-white border border-slate-200/90 rounded-xl p-4 flex items-center justify-between shadow-2xs">
                       <div>
-                        <p className="text-[10px] font-bold text-zinc-500 uppercase">Alunos Inscritos</p>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Alunos Inscritos</p>
                         <h3 className="text-xl font-bold text-[#003366] mt-0.5">{totalAlunos}</h3>
-                        <p className="text-[10px] text-emerald-700 font-semibold">{alunosAtivos} ativos</p>
+                        <p className="text-[11px] text-blue-600 font-medium">{alunosAtivos} ativos</p>
                       </div>
-                      <Users size={20} className="text-[#003366]" />
+                      <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                        <Users size={20} />
+                      </div>
                     </div>
-                    <div className="bg-white border border-zinc-200 p-3.5 flex items-center justify-between">
+                    <div className="bg-white border border-slate-200/90 rounded-xl p-4 flex items-center justify-between shadow-2xs">
                       <div>
-                        <p className="text-[10px] font-bold text-zinc-500 uppercase">Propinas Arrecadadas</p>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Propinas Arrecadadas</p>
                         <h3 className="text-lg font-bold text-emerald-700 mt-0.5">{fmtAOA(propinasPagas)}</h3>
-                        <p className="text-[10px] text-zinc-500">Pendente: {fmtAOA(propinasPendentes)}</p>
+                        <p className="text-[11px] text-rose-600 font-medium">Dívida: {fmtAOA(propinasPendentes)}</p>
                       </div>
-                      <Wallet size={20} className="text-emerald-700" />
+                      <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                        <Wallet size={20} />
+                      </div>
                     </div>
-                    <div className="bg-white border border-zinc-200 p-3.5 flex items-center justify-between">
+                    <div className="bg-white border border-slate-200/90 rounded-xl p-4 flex items-center justify-between shadow-2xs">
                       <div>
-                        <p className="text-[10px] font-bold text-zinc-500 uppercase">Corpo Docente</p>
-                        <h3 className="text-xl font-bold text-[#003366] mt-0.5">{totalProfessores}</h3>
-                        <p className="text-[10px] text-zinc-500">Professores registados</p>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Corpo Docente</p>
+                        <h3 className="text-xl font-bold text-amber-700 mt-0.5">{totalProfessores}</h3>
+                        <p className="text-[11px] text-slate-500">Professores ativos</p>
                       </div>
-                      <BookOpen size={20} className="text-[#003366]" />
+                      <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                        <BookOpen size={20} />
+                      </div>
                     </div>
-                    <div className="bg-white border border-zinc-200 p-3.5 flex items-center justify-between">
+                    <div className="bg-white border border-slate-200/90 rounded-xl p-4 flex items-center justify-between shadow-2xs">
                       <div>
-                        <p className="text-[10px] font-bold text-zinc-500 uppercase">Turmas Ativas</p>
-                        <h3 className="text-xl font-bold text-[#003366] mt-0.5">{totalTurmas}</h3>
-                        <p className="text-[10px] text-zinc-500">Ano Lectivo {new Date().getFullYear()}</p>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Turmas & Faturas</p>
+                        <h3 className="text-xl font-bold text-violet-700 mt-0.5">{totalTurmas} <span className="text-xs font-medium text-slate-400">turmas</span></h3>
+                        <p className="text-[11px] text-violet-600 font-medium">{fichaFinanceira.length} faturas ligadas</p>
                       </div>
-                      <Calendar size={20} className="text-[#003366]" />
-                    </div>
-                  </div>
-
-                  {/* Ações Rápidas + Resumo Financeiro/Académico Leve */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                    <div className="lg:col-span-7 bg-white border border-zinc-200 p-4">
-                      <h3 className="text-xs font-bold text-[#003366] uppercase tracking-wider mb-3 flex items-center gap-2">
-                        <BarChart3 size={15} /> Arrecadação de Propinas (AOA)
-                      </h3>
-                      <ResponsiveContainer width="100%" height={185}>
-                        <BarChart data={chartDataPropinas}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                          <XAxis dataKey="name" fontSize={10} axisLine={false} tickLine={false} />
-                          <YAxis fontSize={10} axisLine={false} tickLine={false} />
-                          <Tooltip />
-                          <Legend iconType="circle" wrapperStyle={{ fontSize: '10px' }} />
-                          <Bar dataKey="Pagas" fill="#003366" radius={[2, 2, 0, 0]} />
-                          <Bar dataKey="Pendentes" fill="#ef4444" radius={[2, 2, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                    <div className="lg:col-span-5 bg-white border border-zinc-200 p-4 flex flex-col justify-between">
-                      <h3 className="text-xs font-bold text-[#003366] uppercase tracking-wider mb-2 flex items-center gap-2">
-                        <Activity size={15} /> Ações Rápidas da Instituição
-                      </h3>
-                      <div className="grid grid-cols-2 gap-2">
-                        {[
-                          { label: 'Nova Matrícula', icon: UserPlus, action: () => { setEditingItem(null); setShowAlunoModal(true); } },
-                          { label: 'Liquidar Propina', icon: Wallet, action: () => { setEditingItem(null); setShowPropinaModal(true); } },
-                          { label: 'Emitir Documento', icon: FileCheck, action: () => { setEditingItem(null); setShowSecretariaModal(true); } },
-                          { label: 'Registar Falta', icon: ShieldAlert, action: () => { setEditingItem(null); setShowDisciplinaModal(true); } },
-                          { label: 'Emitir Fatura', icon: FileText, action: () => { if (onEmitirFatura) onEmitirFatura(); else if (onNavigate) onNavigate('invoices'); } },
-                          { label: 'Recarregar BD', icon: RefreshCw, action: fetchAllData }
-                        ].map((a, i) => (
-                          <button
-                            key={i}
-                            onClick={a.action}
-                            className="p-2.5 border border-zinc-200 bg-zinc-50 hover:bg-[#003366] hover:text-white text-[#003366] flex items-center gap-2 text-[10px] font-bold uppercase transition-colors"
-                          >
-                            <a.icon size={14} /> {a.label}
-                          </button>
-                        ))}
+                      <div className="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+                        <Calendar size={20} />
                       </div>
                     </div>
                   </div>
 
-                  {/* SECÇÕES ORGANIZADAS IGUAL AO PAINEL DE RH */}
+                  {/* Barra Leve de Ações Rápidas (Sem Gráfico) */}
+                  <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs">
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
+                        <Activity size={15} className="text-[#003366]" /> Ações Rápidas da Secretaria & Tesouraria
+                      </h3>
+                      <span className="text-[10px] text-slate-400 font-medium">Acesso direto</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                      {quickActions.map((a, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={a.action}
+                          className={`p-2.5 rounded-xl border bg-white ${a.btnCls} flex items-center gap-2.5 text-left transition-all cursor-pointer shadow-2xs`}
+                        >
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${a.iconCls}`}>
+                            <a.icon size={15} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold text-slate-800 truncate">{a.label}</div>
+                            <div className="text-[10px] text-slate-400 truncate">{a.desc}</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* SECÇÕES COM CORES DISTINTAS POR SECÇÃO E BOTÃO COM ÍCONE */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {groups.map(grp => (
-                      <div key={grp.title} className="bg-white border border-zinc-200 p-3.5 space-y-2.5">
-                        <div className="text-xs font-bold text-[#003366] uppercase border-b border-zinc-100 pb-1.5">{grp.title}</div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div key={grp.title} className={`bg-white border border-slate-200/90 ${grp.borderClass} rounded-xl p-4 space-y-3 shadow-2xs`}>
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                          <span className={`text-xs font-bold uppercase tracking-wide ${grp.headerTextClass}`}>{grp.title}</span>
+                          <span className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-full border ${grp.badgeClass}`}>{grp.badgeLabel}</span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           {TABS.filter(t => grp.ids.includes(t.id)).map(tab => (
                             <button
                               key={tab.id}
+                              type="button"
                               onClick={() => setActiveTab(tab.id)}
-                              className="flex items-center gap-2.5 p-2.5 border border-zinc-200 bg-zinc-50/70 hover:bg-[#003366] hover:text-white hover:border-[#003366] transition-colors text-left group"
+                              className={`flex items-center gap-3 p-3 rounded-xl border bg-white ${tab.cardClass} transition-all text-left group cursor-pointer`}
                             >
-                              <div className="text-[#003366] group-hover:text-white shrink-0">
-                                <tab.icon size={15} />
+                              <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${tab.iconBoxClass}`}>
+                                <tab.icon size={17} />
                               </div>
                               <div className="min-w-0">
-                                <div className="text-[10px] font-bold uppercase truncate">{tab.label}</div>
-                                <div className="text-[9px] text-zinc-500 group-hover:text-white/80 truncate">{tab.description}</div>
+                                <div className="text-[11px] font-bold text-slate-800 truncate">{tab.label}</div>
+                                <div className="text-[10px] text-slate-500 truncate">{tab.description}</div>
                               </div>
                             </button>
                           ))}
@@ -832,12 +1016,16 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                             </button>
                           </td>
                           <td className="px-4 py-3 text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              <button onClick={() => handleRedirectToPropinas(a.nome)} className="text-[9px] font-black text-emerald-700 hover:underline">Propinas</button>
+                            <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                              <button onClick={() => setFichaFinanceiraAluno(a)} className="text-[9px] font-black text-violet-700 hover:underline cursor-pointer">Ficha Fin.</button>
                               <span className="text-zinc-300">|</span>
-                              <button onClick={() => handleRedirectToNotas(a.nome)} className="text-[9px] font-black text-blue-900 hover:underline">Pauta</button>
+                              <button onClick={() => openEmitirFaturaModal(a)} className="text-[9px] font-black text-sky-700 hover:underline cursor-pointer">Faturar</button>
                               <span className="text-zinc-300">|</span>
-                              <button onClick={() => handleRedirectToSecretaria(a.nome)} className="text-[9px] font-black text-indigo-900 hover:underline">Docs</button>
+                              <button onClick={() => handleRedirectToPropinas(a.nome)} className="text-[9px] font-black text-emerald-700 hover:underline cursor-pointer">Propinas</button>
+                              <span className="text-zinc-300">|</span>
+                              <button onClick={() => handleRedirectToNotas(a.nome)} className="text-[9px] font-black text-blue-900 hover:underline cursor-pointer">Pauta</button>
+                              <span className="text-zinc-300">|</span>
+                              <button onClick={() => handleRedirectToSecretaria(a.nome)} className="text-[9px] font-black text-indigo-900 hover:underline cursor-pointer">Docs</button>
                             </div>
                           </td>
                           <td className="px-4 py-3 text-right flex justify-end gap-1">
@@ -920,31 +1108,62 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               </div>
             )}
 
-            {/* 5. PROPINAS */}
+            {/* 5. PROPINAS & TESOURARIA ESCOLAR */}
             {activeTab === 'propinas' && (
               <div className="space-y-4">
-                <div className="bg-white border border-zinc-200 p-4 flex flex-wrap justify-between items-center gap-3 rounded-xs shadow-xs">
+                <div className="bg-white border border-slate-200 p-4 flex flex-wrap justify-between items-center gap-3 rounded-xl shadow-2xs">
                   <div className="relative">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
                     <input
                       type="text"
-                      placeholder="Filtrar por nome do aluno..."
+                      placeholder="Filtrar por nome do aluno ou nº fatura..."
                       value={searchTerm}
                       onChange={e => setSearchTerm(e.target.value)}
-                      className="pl-9 pr-4 py-2 border border-zinc-300 text-xs font-medium focus:outline-none focus:border-blue-900 w-64 rounded-xs"
+                      className="pl-9 pr-4 py-2 border border-slate-200 text-xs font-medium focus:outline-none focus:border-blue-900 w-72 rounded-lg"
                     />
                   </div>
-                  <button onClick={() => { setEditingItem(null); setShowPropinaModal(true); }} className="bg-emerald-700 text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-2 shadow hover:bg-emerald-800 transition-all rounded-xs">
-                    <Plus size={14} /> Registar Pagamento
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button onClick={() => openEmitirFaturaModal()} className="bg-[#003366] text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-1.5 shadow-xs hover:bg-[#002244] transition-all rounded-lg cursor-pointer">
+                      <FileText size={14} /> Emitir Fatura
+                    </button>
+                    <button onClick={() => openPagamentoPropinaModal()} className="bg-emerald-700 text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-1.5 shadow-xs hover:bg-emerald-800 transition-all rounded-lg cursor-pointer">
+                      <Plus size={14} /> Registar Pagamento
+                    </button>
+                  </div>
                 </div>
 
-                <div className="bg-white border border-zinc-200 shadow-xs rounded-xs overflow-x-auto">
+                {/* RESUMO DE SALDOS E FATURAS LIGADAS */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400">Total Recebido</span>
+                      <div className="text-base font-black text-emerald-700 mt-0.5">{fmtAOA(propinasPagas)}</div>
+                    </div>
+                    <CheckCircle2 size={18} className="text-emerald-600" />
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400">Saldo em Dívida</span>
+                      <div className="text-base font-black text-rose-700 mt-0.5">{fmtAOA(propinasPendentes)}</div>
+                    </div>
+                    <AlertCircle size={18} className="text-rose-600" />
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400">Faturas na Ficha Financeira</span>
+                      <div className="text-base font-black text-[#003366] mt-0.5">{fichaFinanceira.length} registos</div>
+                    </div>
+                    <FileCheck size={18} className="text-[#003366]" />
+                  </div>
+                </div>
+
+                <div className="bg-white border border-slate-200 shadow-2xs rounded-xl overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="bg-zinc-100 text-[10px] font-black text-zinc-500 uppercase border-b border-zinc-200 tracking-wider">
+                      <tr className="bg-slate-50 text-[10px] font-bold text-slate-500 uppercase border-b border-slate-200 tracking-wider">
                         <th className="px-4 py-3">Mês Ref.</th>
                         <th className="px-4 py-3">Aluno</th>
+                        <th className="px-4 py-3">Fatura / Recibo Ref.</th>
                         <th className="px-4 py-3">Valor Base</th>
                         <th className="px-4 py-3">Multa</th>
                         <th className="px-4 py-3 font-black">Valor Final</th>
@@ -954,25 +1173,48 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100">
-                      {propinas.filter(p => (p.aluno_nome || '').toLowerCase().includes(searchTerm.toLowerCase())).map(p => (
+                      {propinas.filter(p =>
+                        (p.aluno_nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                        (p.recibo_n || '').toLowerCase().includes(searchTerm.toLowerCase())
+                      ).map(p => {
+                        const matchedAluno = alunos.find(a => (a.nome || '').toLowerCase() === (p.aluno_nome || '').toLowerCase());
+                        return (
                         <tr key={p.id} className="hover:bg-emerald-50/20 transition-colors">
                           <td className="px-4 py-3 font-bold text-zinc-900">{p.mes} / {p.ano_lectivo}</td>
-                          <td className="px-4 py-3 font-semibold text-zinc-800">{p.aluno_nome}</td>
+                          <td className="px-4 py-3 font-semibold text-zinc-800">
+                            <button type="button" onClick={() => matchedAluno && setFichaFinanceiraAluno(matchedAluno)} className="hover:underline text-left font-semibold text-[#003366] cursor-pointer">
+                              {p.aluno_nome}
+                            </button>
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[11px] font-bold text-[#003366]">{p.recibo_n || '—'}</td>
                           <td className="px-4 py-3 text-zinc-600">{fmtAOA(p.valor_base)}</td>
                           <td className="px-4 py-3 text-red-600 font-mono">{p.multa ? `+${fmtAOA(p.multa)}` : '—'}</td>
                           <td className="px-4 py-3 font-black text-emerald-800 text-sm">{fmtAOA(p.valor_final)}</td>
                           <td className="px-4 py-3 text-zinc-500">{p.status === 'pago' ? `${p.data_pagamento} (${p.metodo})` : '—'}</td>
                           <td className="px-4 py-3 text-center">
-                            <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${p.status === 'pago' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
+                            <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded ${p.status === 'pago' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
                               {p.status}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-right flex justify-end gap-1">
-                            <button onClick={() => { setEditingItem(p); setShowPropinaModal(true); }} className="p-1.5 text-zinc-400 hover:text-emerald-700"><Edit2 size={13} /></button>
-                            <button onClick={() => handleDelete('escola_propinas', 'tuitions', p.id, `Propina ${p.mes}`, setPropinas)} className="p-1.5 text-zinc-400 hover:text-red-600"><Trash2 size={13} /></button>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex justify-end items-center gap-1">
+                              {p.status !== 'pago' && (
+                                <>
+                                  <button onClick={() => openPagamentoPropinaModal(p)} className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[9px] font-bold uppercase rounded cursor-pointer" title="Registar Pagamento">Pagar</button>
+                                  <button onClick={() => openEmitirFaturaModal(matchedAluno, p)} className="px-2 py-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[9px] font-bold uppercase rounded cursor-pointer" title="Emitir Fatura">Fatura</button>
+                                </>
+                              )}
+                              {p.status === 'pago' && (
+                                <button onClick={() => setReciboModalData(p)} className="px-2 py-1 bg-slate-100 hover:bg-[#003366] hover:text-white text-slate-700 text-[9px] font-bold uppercase rounded cursor-pointer flex items-center gap-1" title="Ver/Imprimir Recibo">
+                                  <Printer size={11} /> Recibo
+                                </button>
+                              )}
+                              <button onClick={() => openPagamentoPropinaModal(p)} className="p-1.5 text-zinc-400 hover:text-emerald-700 cursor-pointer" title="Editar"><Edit2 size={13} /></button>
+                              <button onClick={() => handleDelete('escola_propinas', 'tuitions', p.id, `Propina ${p.mes}`, setPropinas)} className="p-1.5 text-zinc-400 hover:text-red-600 cursor-pointer" title="Eliminar"><Trash2 size={13} /></button>
+                            </div>
                           </td>
                         </tr>
-                      ))}
+                      );})}
                     </tbody>
                   </table>
                 </div>
@@ -2277,59 +2519,162 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
         </ModalBase>
       )}
 
-      {/* MODAL PROPINA (FORMULÁRIO EM BRANCO) */}
-      {showPropinaModal && (
-        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Propina' : 'Registar Pagamento de Propina'} icon={Wallet} onClose={() => { setShowPropinaModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
+      {/* MODAL PROPINA — PASSO 4 PAGAMENTO COMPLETO */}
+      {showPropinaModal && (() => {
+        const activeAlunoName = editingItem?.aluno_nome || propinaSelectedAlunoNome || alunos[0]?.nome || '';
+        const alunoInfo = alunos.find(a => (a.nome || '').toLowerCase() === activeAlunoName.toLowerCase());
+        const summary = getAlunoFinancialSummary(activeAlunoName);
+        const faturasDoAluno = [
+          ...fichaFinanceira.filter(f => (f.aluno_nome || '').toLowerCase() === activeAlunoName.toLowerCase()),
+          ...(issuedDocuments || []).filter((d: any) =>
+            (d.client_name || d.cliente_nome || '').toLowerCase() === (alunoInfo?.encarregado || activeAlunoName).toLowerCase()
+          ).map((d: any) => ({ numero_fatura: d.numero_documento || d.invoice_number, fatura_id: d.id, total: d.total || d.counter_value }))
+        ];
+
+        return (
+        <ModalBase key={editingItem?.id || activeAlunoName || 'new'} saving={saving} title={editingItem?.id ? 'Liquidar / Atualizar Propina' : 'Passo 4 — Registar Pagamento de Propina'} icon={Wallet} onClose={() => { setShowPropinaModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const vBase = Number(form.valor_base.value || 0);
           const vMulta = Number(form.multa.value || 0);
           const vDesc = Number(form.desconto.value || 0);
+          const valorFinal = Math.max(0, vBase + vMulta - vDesc);
+          const statusVal = form.status.value;
+          const dataPag = form.data_pagamento.value || new Date().toISOString().split('T')[0];
+          const metodoPag = form.metodo.value;
+          const faturaRef = (form.fatura_ref?.value || propinaLinkedFaturaRef || '').trim();
+          const reciboNum = editingItem?.recibo_n && String(editingItem.recibo_n).startsWith('REC')
+            ? editingItem.recibo_n
+            : `REC-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
           const newPropina = {
             id: editingItem?.id || crypto.randomUUID(),
             empresa_id: eid,
             aluno_nome: form.aluno_nome.value,
             mes: form.mes.value,
-            ano_lectivo: editingItem?.ano_lectivo || '2026',
+            ano_lectivo: editingItem?.ano_lectivo || String(new Date().getFullYear()),
             valor_base: vBase,
             multa: vMulta,
             desconto: vDesc,
-            valor_final: Math.max(0, vBase + vMulta - vDesc),
-            status: form.status.value,
-            data_pagamento: form.data_pagamento.value || new Date().toISOString().split('T')[0],
-            metodo: form.metodo.value,
-            recibo_n: editingItem?.recibo_n || `REC-2026-${Math.floor(1000 + Math.random() * 9000)}`
+            valor_final: valorFinal,
+            status: statusVal,
+            data_pagamento: statusVal === 'pago' ? dataPag : null,
+            metodo: metodoPag,
+            recibo_n: faturaRef ? `${reciboNum} (${faturaRef})` : reciboNum
           };
+
           if (await handleSave('escola_propinas', 'tuitions', newPropina, setPropinas)) {
+            // 1 & 2 & 3 & 4: Atualizar saldo em dívida + Ficha Financeira + associar pagamento à fatura emitida
+            if (statusVal === 'pago') {
+              try {
+                // Associar à fatura na ficha financeira (documentos_empresa)
+                const matchingFicha = fichaFinanceira.find(f =>
+                  (faturaRef && (f.numero_fatura === faturaRef || f.fatura_id === faturaRef)) ||
+                  (f.aluno_nome || '').toLowerCase() === String(form.aluno_nome.value || '').toLowerCase() && f.status !== 'pago'
+                );
+                if (matchingFicha) {
+                  const totalDoc = Number(matchingFicha.total || valorFinal);
+                  const novoValorPago = Math.min(totalDoc, Number(matchingFicha.valor_pago || 0) + valorFinal);
+                  const novoSaldo = Math.max(0, totalDoc - novoValorPago);
+                  const updatedMeta = {
+                    ...matchingFicha,
+                    valor_pago: novoValorPago,
+                    saldo_em_divida: novoSaldo,
+                    status: novoSaldo <= 0 ? 'pago' : 'parcial',
+                    data_pagamento: dataPag,
+                    metodo_pagamento: metodoPag,
+                    recibo_n: reciboNum,
+                  };
+                  await supabase.from('documentos_empresa').update({
+                    conteudo: JSON.stringify(updatedMeta),
+                  }).eq('id', matchingFicha.db_id || matchingFicha.id).eq('empresa_id', eid);
+                  setFichaFinanceira(prev => prev.map(x => (x.db_id || x.id) === (matchingFicha.db_id || matchingFicha.id) ? updatedMeta : x));
+                }
+
+                // Associar pagamento à fatura fiscal (documentos_emitidos) se existir referência FT/FR
+                const faturaNoTarget = faturaRef || matchingFicha?.numero_fatura || '';
+                if (faturaNoTarget) {
+                  await supabase
+                    .from('documentos_emitidos')
+                    .update({
+                      estado_pagamento: 'pago',
+                      status_pagamento: 'pago',
+                      payment_status: 'paid',
+                      recibo_emitido: true,
+                      valor_pago: valorFinal,
+                      paid_amount: valorFinal,
+                    })
+                    .eq('empresa_id', eid)
+                    .eq('numero_documento', faturaNoTarget);
+                }
+              } catch (syncErr) {
+                console.warn('[SchoolModule] Aviso ao associar pagamento à fatura:', syncErr);
+              }
+              onPaymentRecorded?.();
+              setReciboModalData({
+                ...newPropina,
+                fatura_ref: faturaRef || 'Direto na Tesouraria',
+                saldo_restante: Math.max(0, summary.saldoDivida - valorFinal),
+                encarregado: alunoInfo?.encarregado || '—',
+                matricula: alunoInfo?.matricula || '—',
+              });
+            }
             setShowPropinaModal(false);
           }
         }}>
+          <div className="col-span-2 bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">Saldo em Dívida do Aluno</span>
+              <span className="font-black text-rose-700 text-sm">{fmtAOA(summary.saldoDivida)}</span>
+            </div>
+            <div className="text-right">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Já Pago</span>
+              <span className="font-black text-emerald-700 text-sm">{fmtAOA(summary.totalPago)}</span>
+            </div>
+          </div>
+
           <Field label="Nome do Aluno">
             {alunos.length > 0 ? (
-              <Select name="aluno_nome" defaultValue={editingItem ? editingItem.aluno_nome : (alunos[0]?.nome || '')}>
+              <Select
+                name="aluno_nome"
+                value={activeAlunoName}
+                onChange={(e) => setPropinaSelectedAlunoNome(e.target.value)}
+              >
                 {alunos.map(a => <option key={a.id} value={a.nome}>{a.nome} ({a.classe})</option>)}
               </Select>
             ) : (
               <Input name="aluno_nome" required defaultValue={editingItem ? editingItem.aluno_nome : ''} placeholder="Nome do aluno" />
             )}
           </Field>
+          <Field label="Fatura Associada (Opcional)" half>
+            {faturasDoAluno.length > 0 ? (
+              <Select name="fatura_ref" value={propinaLinkedFaturaRef} onChange={(e) => setPropinaLinkedFaturaRef(e.target.value)}>
+                <option value="">Sem fatura vinculada</option>
+                {faturasDoAluno.map((f: any, idx: number) => (
+                  <option key={idx} value={f.numero_fatura}>{f.numero_fatura} — {fmtAOA(Number(f.total || 0))}</option>
+                ))}
+              </Select>
+            ) : (
+              <Input name="fatura_ref" value={propinaLinkedFaturaRef} onChange={(e) => setPropinaLinkedFaturaRef(e.target.value)} placeholder="Ex: FT 2026/001" />
+            )}
+          </Field>
           <Field label="Mês de Referência" half>
-            <Select name="mes" defaultValue={editingItem ? editingItem.mes : 'Março'}>
+            <Select name="mes" defaultValue={editingItem ? editingItem.mes : ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][new Date().getMonth()]}>
               {['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map(m => <option key={m} value={m}>{m}</option>)}
             </Select>
           </Field>
           <Field label="Estado" half>
-            <Select name="status" defaultValue={editingItem ? editingItem.status : 'pago'}>
-              <option value="pago">Pago</option>
+            <Select name="status" defaultValue="pago">
+              <option value="pago">Pago (Liquidar)</option>
               <option value="pendente">Pendente</option>
               <option value="atrasado">Em Atraso</option>
             </Select>
           </Field>
-          <Field label="Valor Base (AOA)" half><Input name="valor_base" type="number" required defaultValue={editingItem ? editingItem.valor_base : ''} placeholder="Ex: 35000" /></Field>
+          <Field label="Valor Base (AOA)" half><Input name="valor_base" type="number" required defaultValue={editingItem ? editingItem.valor_base : (alunoInfo?.valor_propina || '')} placeholder="Ex: 35000" /></Field>
           <Field label="Multa por Atraso (AOA)" half><Input name="multa" type="number" defaultValue={editingItem ? editingItem.multa : '0'} placeholder="Ex: 0" /></Field>
           <Field label="Desconto (AOA)" half><Input name="desconto" type="number" defaultValue={editingItem ? editingItem.desconto : '0'} placeholder="Ex: 0" /></Field>
-          <Field label="Data Pagamento" half><Input name="data_pagamento" type="date" defaultValue={editingItem ? (editingItem.data_pagamento || '') : new Date().toISOString().split('T')[0]} /></Field>
-          <Field label="Método de Pagamento">
+          <Field label="Data Pagamento" half><Input name="data_pagamento" type="date" defaultValue={editingItem?.data_pagamento || new Date().toISOString().split('T')[0]} /></Field>
+          <Field label="Método de Pagamento" half>
             <Select name="metodo" defaultValue={editingItem ? editingItem.metodo : 'TPA / Multicaixa'}>
               <option value="TPA / Multicaixa">TPA / Multicaixa</option>
               <option value="Transferência IBAN">Transferência IBAN</option>
@@ -2338,6 +2683,349 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             </Select>
           </Field>
         </ModalBase>
+        );
+      })()}
+
+      {/* MODAL EMITIR FATURA ESCOLAR (PASSOS 1 A 3 — ENVIA PARA FORMULÁRIO DE FATURAÇÃO) */}
+      {showEmitirFaturaModal && (() => {
+        const alunoSel = alunos.find(a => a.id === faturaTargetAlunoId) || alunos[0];
+        const selectedLines = faturaServices.filter(s => s.selected && s.quantity > 0 && s.unit_price >= 0);
+        const totalSelecionado = selectedLines.reduce((sum, s) => sum + (s.quantity * s.unit_price), 0);
+
+        return (
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+            <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="bg-white w-full max-w-2xl shadow-2xl border border-slate-200 rounded-2xl overflow-hidden my-6">
+              <div className="flex justify-between items-center px-6 py-4 bg-[#003366] text-white">
+                <div className="flex items-center gap-2.5">
+                  <FileText size={18} />
+                  <div>
+                    <h3 className="text-sm font-bold uppercase tracking-wider">Emitir Fatura Escolar</h3>
+                    <p className="text-[11px] text-blue-200">1. Localizar aluno/encarregado • 2. Selecionar serviços • 3. Enviar p/ Faturação</p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setShowEmitirFaturaModal(false)} className="p-1.5 hover:bg-white/15 rounded-lg cursor-pointer"><X size={16} /></button>
+              </div>
+
+              <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+                {/* 1. Localizar Aluno e Encarregado */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                  <div className="text-[11px] font-bold uppercase text-[#003366] tracking-wider">1. Aluno & Encarregado (Cliente da Fatura)</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Selecionar Aluno</label>
+                      <select
+                        value={faturaTargetAlunoId}
+                        onChange={(e) => {
+                          const found = alunos.find(a => a.id === e.target.value);
+                          setFaturaTargetAlunoId(e.target.value);
+                          if (found) {
+                            setFaturaEncarregadoNome(found.encarregado || found.nome || '');
+                            setFaturaEncarregadoNif(found.encarregado_nif || found.nif || '999999999');
+                            setFaturaEncarregadoTel(found.encarregado_tel || '');
+                            populateServicesForAluno(found);
+                          }
+                        }}
+                        className="w-full border border-slate-200 bg-white px-3 py-2 text-xs font-bold rounded-lg focus:outline-none focus:border-[#003366]"
+                      >
+                        {alunos.map(a => (
+                          <option key={a.id} value={a.id}>{a.nome} ({a.matricula || a.classe})</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Encarregado / Cliente na Fatura</label>
+                      <input
+                        type="text"
+                        value={faturaEncarregadoNome}
+                        onChange={(e) => setFaturaEncarregadoNome(e.target.value)}
+                        className="w-full border border-slate-200 bg-white px-3 py-2 text-xs font-bold rounded-lg focus:outline-none focus:border-[#003366]"
+                        placeholder="Nome do Encarregado ou Aluno"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">NIF do Adquirente</label>
+                      <input
+                        type="text"
+                        value={faturaEncarregadoNif}
+                        onChange={(e) => setFaturaEncarregadoNif(e.target.value)}
+                        className="w-full border border-slate-200 bg-white px-3 py-2 text-xs font-mono font-bold rounded-lg focus:outline-none focus:border-[#003366]"
+                        placeholder="999999999"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Telefone</label>
+                      <input
+                        type="text"
+                        value={faturaEncarregadoTel}
+                        onChange={(e) => setFaturaEncarregadoTel(e.target.value)}
+                        className="w-full border border-slate-200 bg-white px-3 py-2 text-xs font-medium rounded-lg focus:outline-none focus:border-[#003366]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Identificar Serviços e Valores */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase text-[#003366] tracking-wider">2. Serviços & Propinas a Faturar</span>
+                    <span className="text-xs font-black text-emerald-700">Total: {fmtAOA(totalSelecionado)}</span>
+                  </div>
+                  <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
+                    {faturaServices.map((srv, idx) => (
+                      <div key={srv.key} className={`flex flex-wrap sm:flex-nowrap items-center gap-2.5 p-2.5 text-xs ${srv.selected ? 'bg-sky-50/50' : 'bg-white'}`}>
+                        <input
+                          type="checkbox"
+                          checked={srv.selected}
+                          onChange={(e) => setFaturaServices(prev => prev.map((it, i) => i === idx ? { ...it, selected: e.target.checked } : it))}
+                          className="w-4 h-4 accent-[#003366] cursor-pointer shrink-0"
+                        />
+                        <input
+                          type="text"
+                          value={srv.label}
+                          onChange={(e) => setFaturaServices(prev => prev.map((it, i) => i === idx ? { ...it, label: e.target.value } : it))}
+                          className="flex-1 min-w-[180px] border border-slate-200 bg-white px-2.5 py-1.5 rounded-lg text-xs font-medium"
+                        />
+                        <input
+                          type="number"
+                          min="1"
+                          value={srv.quantity}
+                          onChange={(e) => setFaturaServices(prev => prev.map((it, i) => i === idx ? { ...it, quantity: Math.max(1, Number(e.target.value || 1)) } : it))}
+                          className="w-16 border border-slate-200 bg-white px-2 py-1.5 rounded-lg text-xs font-mono text-center"
+                          title="Qtd"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          value={srv.unit_price}
+                          onChange={(e) => setFaturaServices(prev => prev.map((it, i) => i === idx ? { ...it, unit_price: Math.max(0, Number(e.target.value || 0)) } : it))}
+                          className="w-28 border border-slate-200 bg-white px-2.5 py-1.5 rounded-lg text-xs font-mono text-right font-bold"
+                          title="Preço Unitário (AOA)"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Adicionar serviço extra */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={customServiceDesc}
+                      onChange={(e) => setCustomServiceDesc(e.target.value)}
+                      placeholder="Outro serviço / taxa escolar..."
+                      className="flex-1 border border-slate-200 px-3 py-1.5 rounded-lg text-xs"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      value={customServicePrice}
+                      onChange={(e) => setCustomServicePrice(e.target.value)}
+                      placeholder="Preço AOA"
+                      className="w-28 border border-slate-200 px-3 py-1.5 rounded-lg text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!customServiceDesc.trim()) return;
+                        setFaturaServices(prev => [...prev, {
+                          key: `custom-${Date.now()}`,
+                          label: customServiceDesc.trim(),
+                          quantity: 1,
+                          unit_price: Number(customServicePrice || 0),
+                          selected: true,
+                        }]);
+                        setCustomServiceDesc('');
+                        setCustomServicePrice('');
+                      }}
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg cursor-pointer"
+                    >
+                      + Adicionar
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+                <button type="button" onClick={() => setShowEmitirFaturaModal(false)} className="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer">
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedLines.length === 0) {
+                      toast.error('Selecione pelo menos um serviço ou propina para faturar.');
+                      return;
+                    }
+                    const payload: SchoolInvoiceRequest = {
+                      alunoId: alunoSel?.id,
+                      alunoNome: alunoSel?.nome || 'Aluno',
+                      matricula: alunoSel?.matricula || '',
+                      encarregadoNome: faturaEncarregadoNome.trim() || alunoSel?.nome || 'Consumidor Final',
+                      encarregadoNif: faturaEncarregadoNif.trim() || '999999999',
+                      encarregadoTel: faturaEncarregadoTel.trim() || '',
+                      propinaIds: selectedLines.map(s => s.propinaId).filter(Boolean) as string[],
+                      items: selectedLines.map(s => ({
+                        description: s.label,
+                        quantity: s.quantity,
+                        unit_price: s.unit_price,
+                        total: s.quantity * s.unit_price,
+                        propinaId: s.propinaId,
+                      })),
+                      totalValor: totalSelecionado,
+                    };
+                    setShowEmitirFaturaModal(false);
+                    if (onEmitirFatura) {
+                      onEmitirFatura(payload);
+                    } else if (onNavigate) {
+                      onNavigate('electronic_invoices');
+                    }
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg shadow-xs flex items-center gap-2 cursor-pointer"
+                >
+                  <FileText size={14} /> Enviar para Formulário de Faturação ({fmtAOA(totalSelecionado)})
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL FICHA FINANCEIRA DO ALUNO (PASSOS 6 & 4) */}
+      {fichaFinanceiraAluno && (() => {
+        const summary = getAlunoFinancialSummary(fichaFinanceiraAluno.nome);
+        return (
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+            <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="bg-white w-full max-w-3xl shadow-2xl border border-slate-200 rounded-2xl overflow-hidden my-6">
+              <div className="flex justify-between items-center px-6 py-4 bg-[#003366] text-white">
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-wider">Ficha Financeira do Aluno</h3>
+                  <p className="text-xs text-blue-200">{fichaFinanceiraAluno.nome} • Matrícula {fichaFinanceiraAluno.matricula} • Encarregado: {fichaFinanceiraAluno.encarregado || '—'}</p>
+                </div>
+                <button type="button" onClick={() => setFichaFinanceiraAluno(null)} className="p-1.5 hover:bg-white/15 rounded-lg cursor-pointer"><X size={16} /></button>
+              </div>
+              <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                    <span className="text-[10px] font-bold uppercase text-emerald-700 block">Total Pago</span>
+                    <span className="text-lg font-black text-emerald-800">{fmtAOA(summary.totalPago)}</span>
+                  </div>
+                  <div className="bg-rose-50 border border-rose-200 rounded-xl p-3">
+                    <span className="text-[10px] font-bold uppercase text-rose-700 block">Saldo em Dívida</span>
+                    <span className="text-lg font-black text-rose-800">{fmtAOA(summary.saldoDivida)}</span>
+                  </div>
+                  <div className="bg-sky-50 border border-sky-200 rounded-xl p-3">
+                    <span className="text-[10px] font-bold uppercase text-sky-700 block">Faturas Emitidas</span>
+                    <span className="text-lg font-black text-sky-900">{summary.fichas.length}</span>
+                  </div>
+                </div>
+
+                {summary.fichas.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-bold uppercase text-slate-700">Faturas Fiscais Associadas</h4>
+                    <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 text-xs">
+                      {summary.fichas.map((f: any, idx: number) => (
+                        <div key={idx} className="p-3 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="font-mono font-bold text-[#003366]">{f.numero_fatura}</span>
+                            <span className="ml-2 text-slate-500">({f.data_emissao || '—'})</span>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              Total: <strong>{fmtAOA(Number(f.total || 0))}</strong> • Em dívida: <strong className="text-rose-600">{fmtAOA(Number(f.saldo_em_divida ?? 0))}</strong>
+                            </div>
+                          </div>
+                          <span className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded ${f.status === 'pago' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                            {f.status || 'pendente'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold uppercase text-slate-700">Extrato de Propinas & Serviços</h4>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => { const al = fichaFinanceiraAluno; setFichaFinanceiraAluno(null); openEmitirFaturaModal(al); }} className="px-3 py-1 bg-[#003366] text-white text-[10px] font-bold uppercase rounded-lg cursor-pointer">
+                        + Emitir Fatura
+                      </button>
+                      <button type="button" onClick={() => { const al = fichaFinanceiraAluno; setFichaFinanceiraAluno(null); openPagamentoPropinaModal(null, al); }} className="px-3 py-1 bg-emerald-600 text-white text-[10px] font-bold uppercase rounded-lg cursor-pointer">
+                        + Registar Pagamento
+                      </button>
+                    </div>
+                  </div>
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-[10px] uppercase text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2">Período</th>
+                          <th className="px-3 py-2">Ref. Fatura / Recibo</th>
+                          <th className="px-3 py-2">Valor</th>
+                          <th className="px-3 py-2">Estado</th>
+                          <th className="px-3 py-2 text-right">Ação</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {summary.propinas.length === 0 ? (
+                          <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-400">Sem lançamentos na ficha financeira ainda.</td></tr>
+                        ) : summary.propinas.map((p: any) => (
+                          <tr key={p.id}>
+                            <td className="px-3 py-2 font-semibold">{p.mes}/{p.ano_lectivo}</td>
+                            <td className="px-3 py-2 font-mono">{p.recibo_n || '—'}</td>
+                            <td className="px-3 py-2 font-bold">{fmtAOA(p.valor_final)}</td>
+                            <td className="px-3 py-2">
+                              <span className={`px-2 py-0.5 text-[9px] font-bold uppercase rounded ${p.status === 'pago' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>{p.status}</span>
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              {p.status === 'pago' ? (
+                                <button type="button" onClick={() => setReciboModalData(p)} className="text-[10px] font-bold text-[#003366] hover:underline cursor-pointer">Recibo</button>
+                              ) : (
+                                <button type="button" onClick={() => { setFichaFinanceiraAluno(null); openPagamentoPropinaModal(p); }} className="text-[10px] font-bold text-emerald-700 hover:underline cursor-pointer">Pagar</button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL RECIBO OFICIAL DE PAGAMENTO ESCOLAR */}
+      {reciboModalData && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+          <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="bg-white max-w-md w-full border border-slate-200 shadow-2xl rounded-2xl overflow-hidden">
+            <div className="px-5 py-3.5 bg-emerald-700 text-white flex justify-between items-center no-print">
+              <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-2"><CheckCircle2 size={16} /> Recibo Disponibilizado</span>
+              <button type="button" onClick={() => setReciboModalData(null)} className="p-1 hover:bg-white/20 rounded cursor-pointer"><X size={16} /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div className="text-center border-b border-slate-200 pb-3">
+                <h4 className="font-black text-[#003366] text-sm uppercase">{companyData?.nome_empresa || companyData?.name || 'Instituição de Ensino'}</h4>
+                <p className="text-[10px] text-slate-500">NIF: {companyData?.nif || '—'} • Comprovativo de Tesouraria Escolar</p>
+                <div className="mt-2 inline-block px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono font-bold rounded">
+                  RECIBO: {reciboModalData.recibo_n}
+                </div>
+              </div>
+              <div className="space-y-1.5 text-slate-700">
+                <div className="flex justify-between"><span className="text-slate-400">Aluno:</span><strong>{reciboModalData.aluno_nome}</strong></div>
+                <div className="flex justify-between"><span className="text-slate-400">Mês / Ano Lectivo:</span><strong>{reciboModalData.mes} / {reciboModalData.ano_lectivo}</strong></div>
+                <div className="flex justify-between"><span className="text-slate-400">Fatura Associada:</span><strong className="font-mono">{reciboModalData.fatura_ref || 'Tesouraria Escolar'}</strong></div>
+                <div className="flex justify-between"><span className="text-slate-400">Data de Pagamento:</span><strong>{reciboModalData.data_pagamento}</strong></div>
+                <div className="flex justify-between"><span className="text-slate-400">Método:</span><strong>{reciboModalData.metodo}</strong></div>
+                <div className="flex justify-between pt-2 border-t border-slate-200 text-sm"><span className="font-bold text-slate-800">Total Liquidado:</span><strong className="text-emerald-700 font-black">{fmtAOA(reciboModalData.valor_final)}</strong></div>
+              </div>
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 no-print">
+              <button type="button" onClick={() => setReciboModalData(null)} className="px-3 py-1.5 text-xs font-bold text-slate-500 cursor-pointer">Fechar</button>
+              <button type="button" onClick={() => window.print()} className="px-4 py-1.5 bg-[#003366] text-white text-xs font-bold uppercase rounded-lg flex items-center gap-1.5 cursor-pointer">
+                <Printer size={13} /> Imprimir Recibo
+              </button>
+            </div>
+          </motion.div>
+        </div>
       )}
 
       {/* MODAL NOTAS (FORMULÁRIO EM BRANCO) */}

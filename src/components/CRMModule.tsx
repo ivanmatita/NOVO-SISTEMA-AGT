@@ -242,25 +242,6 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
       }
     });
 
-    // 3. Se ainda não houver utilizador, mas a empresa tiver administrador registado, criar perfil administrativo
-    if (map.size === 0 && (selectedCompany.email || selectedCompany.email_responsavel || selectedCompany.nome_administrador)) {
-      const email = selectedCompany.email_responsavel || selectedCompany.email;
-      if (email) {
-        map.set(email, {
-          id: `admin_${selectedCompany.id}`,
-          user_id: `admin_${selectedCompany.id}`,
-          empresa_id: selectedCompany.id,
-          full_name: selectedCompany.nome_administrador || selectedCompany.responsavel || 'Administrador Principal',
-          nome: selectedCompany.nome_administrador || selectedCompany.responsavel || 'Administrador Principal',
-          email: email,
-          role: 'Admin',
-          ativo: true,
-          is_active: true,
-          created_at: selectedCompany.created_at || new Date().toISOString()
-        });
-      }
-    }
-
     return Array.from(map.values());
   }, [companyUsers, safeUsers, selectedCompany]);
 
@@ -288,28 +269,15 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
   const loadData = async () => {
     setLoading(true);
     try {
-      let companiesData: any = [];
-      let statsData: any = null;
-
-      try {
-        if (typeof fetchJson === 'function') {
-          companiesData = await fetchJson('/api/crm/companies');
-        } else {
-          const { data: supaEmpresas } = await supabase.from('empresas').select('*');
-          companiesData = supaEmpresas || [];
-        }
-      } catch (e) {
-        const { data: supaEmpresas } = await supabase.from('empresas').select('*');
-        companiesData = supaEmpresas || [];
+      if (typeof fetchJson !== 'function') {
+        throw new Error('Cliente HTTP não configurado para consultar o banco de dados.');
       }
 
-      try {
-        if (typeof fetchJson === 'function') {
-          statsData = await fetchJson('/api/crm/stats');
-        }
-      } catch (e) {
-        statsData = null;
-      }
+      const [companiesData, statsData, usersData] = await Promise.all([
+        fetchJson('/api/crm/companies'),
+        fetchJson('/api/crm/stats').catch(() => null),
+        fetchJson('/api/crm/users').catch(() => [])
+      ]);
 
       const listCompanies = Array.isArray(companiesData) ? companiesData : (companiesData?.data && Array.isArray(companiesData.data) ? companiesData.data : []);
       setCompanies(listCompanies);
@@ -321,34 +289,18 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         return fresh ? { ...prev, ...fresh } : prev;
       });
 
-      // Load Users
-      let usersData: any = [];
-      try {
-        if (typeof fetchJson === 'function') {
-          usersData = await fetchJson('/api/crm/users');
-        } else {
-          const { data: supaPerfis } = await supabase.from('perfis').select('*');
-          usersData = supaPerfis || [];
-        }
-      } catch (e) {
-        const { data: supaPerfis } = await supabase.from('perfis').select('*');
-        usersData = supaPerfis || [];
-      }
       const listUsers = Array.isArray(usersData) ? usersData : (usersData?.data && Array.isArray(usersData.data) ? usersData.data : []);
       setUsers(listUsers);
 
       // Sincronizar utilizadores específicos da empresa selecionada se ativa
       if (selectedCompany?.id) {
         try {
-          if (typeof fetchJson === 'function') {
-            const compUsersRes = await fetchJson(`/api/crm/users?empresa_id=${selectedCompany.id}`);
-            const listCUsers = Array.isArray(compUsersRes) ? compUsersRes : (compUsersRes?.data && Array.isArray(compUsersRes.data) ? compUsersRes.data : []);
-            setCompanyUsers(listCUsers);
-          } else {
-            const { data: supaPerfis } = await supabase.from('perfis').select('*').eq('empresa_id', selectedCompany.id);
-            setCompanyUsers(supaPerfis || []);
-          }
-        } catch {}
+          const compUsersRes = await fetchJson(`/api/crm/users?empresa_id=${selectedCompany.id}`);
+          const listCUsers = Array.isArray(compUsersRes) ? compUsersRes : (compUsersRes?.data && Array.isArray(compUsersRes.data) ? compUsersRes.data : []);
+          setCompanyUsers(listCUsers);
+        } catch {
+          setCompanyUsers([]);
+        }
       }
 
       // Load Logs / Audit
@@ -488,25 +440,35 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         statusNormalizado: 'PENDENTE',
         isAtiva: false,
         isPendente: true,
-        diasTotais: 30,
+        diasTotais: 0,
         diasDecorridos: 0,
         diasRestantes: 0,
         percentualUtilizado: 0,
-        dataInicioStr: 'Pendente',
-        dataFimStr: 'Pendente',
+        dataInicioStr: 'Não definida',
+        dataFimStr: 'Não definida',
         alertaNivel: 'aviso',
-        alertaMensagem: 'Sem dados de licença disponíveis.'
+        alertaMensagem: 'Sem dados de licença no banco de dados.'
       };
     }
 
-    const duracaoTotais = Number(comp.duracao_dias || (comp as any).dias_trial) || 14;
-    const rawDataInicio = comp.data_inicio || (comp as any).trial_inicio || (comp as any).data_inicio_licenca || (comp as any).created_at;
-    const rawDataFim = comp.data_fim || (comp as any).trial_fim || (comp as any).data_expiracao_licenca || (comp as any).data_expiracao;
+    const statusUpper = String(comp.status_licenca || '').toUpperCase();
+    const isTrial = statusUpper === 'TRIAL' || statusUpper === 'EM_TESTE' || statusUpper === 'TESTE GRATUITO' || String(comp.plano || '').toLowerCase().includes('trial');
+    const rawDataInicio = isTrial
+      ? ((comp as any).trial_inicio || comp.data_inicio || (comp as any).data_inicio_licenca || comp.created_at || null)
+      : (comp.data_inicio || (comp as any).data_inicio_licenca || (comp as any).data_aprovacao || (comp as any).trial_inicio || comp.created_at || null);
+    const rawDataFim = isTrial
+      ? ((comp as any).trial_fim || comp.data_fim || (comp as any).data_validade || (comp as any).data_expiracao_licenca || (comp as any).data_expiracao || null)
+      : (comp.data_fim || (comp as any).data_validade || (comp as any).data_expiracao_licenca || (comp as any).data_expiracao || (comp as any).trial_fim || null);
+
     const dataInicio = rawDataInicio ? new Date(rawDataInicio) : null;
     const dataFim = rawDataFim ? new Date(rawDataFim) : null;
     const agora = new Date();
 
-    const statusUpper = String(comp.status_licenca || '').toUpperCase();
+    let duracaoTotais = Number(comp.duracao_dias || (comp as any).dias_trial || 0);
+    if (!duracaoTotais && dataInicio && dataFim && !isNaN(dataInicio.getTime()) && !isNaN(dataFim.getTime()) && dataFim.getTime() >= dataInicio.getTime()) {
+      duracaoTotais = Math.max(1, Math.round((dataFim.getTime() - dataInicio.getTime()) / (1000 * 60 * 60 * 24)));
+    }
+
     const isAtiva = ['ACTIVE', 'ACTIVA', 'ATIVA', 'ATIVO', 'TRIAL', 'EM_TESTE', 'TESTE GRATUITO'].includes(statusUpper);
     const isPendente = statusUpper === 'PENDENTE' || statusUpper === 'AGUARDANDO ATIVAÇÃO' || (!dataInicio && !isAtiva);
 
@@ -517,33 +479,33 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
     if (dataInicio && dataFim && !isNaN(dataInicio.getTime()) && !isNaN(dataFim.getTime())) {
       diasDecorridos = Math.max(0, Math.ceil((agora.getTime() - dataInicio.getTime()) / (1000 * 60 * 60 * 24)));
       diasRestantes = Math.max(0, Math.ceil((dataFim.getTime() - agora.getTime()) / (1000 * 60 * 60 * 24)));
-      percentualUtilizado = Math.min(100, Math.max(0, (diasDecorridos / duracaoTotais) * 100));
-    } else {
-      // Se não houver datas cadastradas, conceder o padrão de 14 dias de Trial
-      diasRestantes = 14;
-      percentualUtilizado = 0;
+      percentualUtilizado = duracaoTotais > 0 ? Math.min(100, Math.max(0, (diasDecorridos / duracaoTotais) * 100)) : 0;
     }
 
-    let statusNormalizado = statusUpper || 'TRIAL';
-    // Só expira se a data de expiração foi efetivamente ultrapassada no tempo real (após 14 dias)
-    if (isAtiva && diasRestantes === 0 && dataFim && agora.getTime() > dataFim.getTime()) {
+    let statusNormalizado = statusUpper || 'PENDENTE';
+    if (isAtiva && diasRestantes === 0 && dataFim && !isNaN(dataFim.getTime()) && agora.getTime() > dataFim.getTime()) {
       statusNormalizado = 'EXPIRADA';
     }
 
-    // Alertas de Vencimento
+    // Alertas de Vencimento baseados apenas em datas reais do banco
     let alertaNivel = 'normal';
-    let alertaMensagem = `Licença válida. Restam ${diasRestantes} dias.`;
+    let alertaMensagem = !dataFim || isNaN(dataFim.getTime())
+      ? 'Sem data de término definida na base de dados.'
+      : `Licença válida. Restam ${diasRestantes} dias.`;
 
-    if (statusNormalizado === 'EXPIRADA' || (isAtiva && diasRestantes === 0)) {
+    if (statusNormalizado === 'SUSPENSA' || statusNormalizado === 'BLOQUEADA' || statusNormalizado === 'CANCELADA') {
       alertaNivel = 'critico';
-      alertaMensagem = 'Licença expirada. Efetue a renovação no CRM.';
-    } else if (diasRestantes <= 3) {
+      alertaMensagem = `Licença ${statusNormalizado.toLowerCase()} na base de dados.`;
+    } else if (statusNormalizado === 'EXPIRADA' || (isAtiva && dataFim && diasRestantes === 0)) {
+      alertaNivel = 'critico';
+      alertaMensagem = 'Licença expirada. Efetue a ativação/renovação no CRM.';
+    } else if (dataFim && diasRestantes <= 3) {
       alertaNivel = 'urgente';
       alertaMensagem = `Urgente: a licença termina em ${diasRestantes} dia(s).`;
-    } else if (diasRestantes <= 7) {
+    } else if (dataFim && diasRestantes <= 7) {
       alertaNivel = 'alerta';
       alertaMensagem = `Alerta: a licença termina em ${diasRestantes} dias.`;
-    } else if (diasRestantes <= 15) {
+    } else if (dataFim && diasRestantes <= 15) {
       alertaNivel = 'aviso';
       alertaMensagem = `Aviso: a licença termina em ${diasRestantes} dias.`;
     }
@@ -556,39 +518,70 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
       diasDecorridos,
       diasRestantes,
       percentualUtilizado,
-      dataInicioStr: dataInicio && !isNaN(dataInicio.getTime()) ? dataInicio.toLocaleDateString('pt-AO') : 'Pendente de Ativação',
-      dataFimStr: dataFim && !isNaN(dataFim.getTime()) ? dataFim.toLocaleDateString('pt-AO') : 'Pendente de Ativação',
+      dataInicioStr: dataInicio && !isNaN(dataInicio.getTime()) ? dataInicio.toLocaleDateString('pt-AO') : 'Não definida',
+      dataFimStr: dataFim && !isNaN(dataFim.getTime()) ? dataFim.toLocaleDateString('pt-AO') : 'Não definida',
       alertaNivel,
       alertaMensagem
     };
   };
 
   const toggleCompanyStatus = async (empresaId: string, currentStatus: string) => {
-    const isCurrentlyActive = String(currentStatus || '').toUpperCase() === 'ACTIVE' || String(currentStatus || '').toUpperCase() === 'ACTIVA' || String(currentStatus || '').toUpperCase() === 'ATIVA';
+    const isCurrentlyActive = ['ACTIVE', 'ACTIVA', 'ATIVA', 'ATIVO'].includes(String(currentStatus || '').toUpperCase());
     const newStatus = isCurrentlyActive ? 'SUSPENSA' : 'ATIVA';
     try {
-      if (typeof fetchJson === 'function') {
-        const res = await fetchJson(`/api/crm/companies/${empresaId}/toggle-status`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: newStatus })
-        });
-        if (res && res.success) {
-          toast.success(`Estado da empresa atualizado para: ${newStatus}`);
-          await loadData();
-          return;
-        }
+      if (typeof fetchJson !== 'function') {
+        toast.error('Cliente HTTP não configurado para atualizar o banco de dados.');
+        return;
       }
-
-      toast.success(`Estado da empresa atualizado para: ${newStatus}`);
+      const res = await fetchJson(`/api/crm/companies/${empresaId}/toggle-status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (!res || res.success !== true) {
+        toast.error(res?.error || res?.message || 'Falha ao confirmar alteração de estado no banco de dados.');
+        return;
+      }
+      toast.success(`Estado da empresa atualizado para: ${res.status || newStatus}`);
       await loadData();
-    } catch (err) {
+    } catch (err: any) {
       console.error("Erro ao alterar estado:", err);
-      toast.error("Falha ao alterar estado da empresa.");
+      toast.error(err?.message || "Falha ao alterar estado da empresa.");
     }
   };
 
   const COLORS = ['#003366', '#10b981', '#f59e0b', '#ef4444', '#6b7280'];
+
+  const monthlyRevenueData = React.useMemo(() => {
+    const monthsMap = new Map<string, { month: string; sortKey: string; value: number }>();
+    const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    for (const c of safeCompanies) {
+      if (!c) continue;
+      const rawDate = c.data_inicio || c.created_at;
+      if (!rawDate) continue;
+      const d = new Date(rawDate);
+      if (isNaN(d.getTime())) continue;
+      const sortKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const label = `${monthNames[d.getMonth()]}/${String(d.getFullYear()).slice(-2)}`;
+      const existing = monthsMap.get(sortKey) || { month: label, sortKey, value: 0 };
+      existing.value += Number((c as any).valor_licenca ?? (c as any).preco_contratado ?? 0) || 0;
+      monthsMap.set(sortKey, existing);
+    }
+    return Array.from(monthsMap.values())
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+      .slice(-6);
+  }, [safeCompanies]);
+
+  const planDistributionData = React.useMemo(() => {
+    const counts = [
+      { name: 'Trial / Teste', value: safeCompanies.filter(c => String(c?.plano || '').toLowerCase().includes('trial') || String(c?.status_licenca || '').toUpperCase() === 'TRIAL').length },
+      { name: 'Básico', value: safeCompanies.filter(c => c?.plano === 'Básico').length },
+      { name: 'Standard', value: safeCompanies.filter(c => c?.plano === 'Standard').length },
+      { name: 'Profissional', value: safeCompanies.filter(c => c?.plano === 'Profissional').length },
+      { name: 'Enterprise', value: safeCompanies.filter(c => c?.plano === 'Enterprise').length },
+    ];
+    return counts.filter(d => d.value > 0);
+  }, [safeCompanies]);
 
   const renderDashboard = () => (
     <div className="space-y-8 animate-in fade-in duration-500">
@@ -596,8 +589,8 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         {[
           { label: 'Total Empresas ERP', value: stats?.total ?? safeCompanies.length, icon: Building2, color: 'text-[#003366]' },
           { label: 'Licenças Ativas / Trial', value: stats?.active ?? safeCompanies.filter(c => c && ['ACTIVA', 'ACTIVE', 'ATIVA', 'ATIVO', 'TRIAL', 'EM_TESTE'].includes(String(c.status_licenca || '').toUpperCase())).length, icon: ShieldCheck, color: 'text-emerald-600' },
-          { label: 'Receita Total Licenciamento', value: safeFormatCurrency(stats?.receitaTotal || (safeCompanies.length * 65000) || 1500000), icon: Wallet, color: 'text-blue-600' },
-          { label: 'Alertas Críticos / Expiração', value: stats?.vencidas ?? safeCompanies.filter(c => c && ['VENCIDA', 'EXPIRADA'].includes(String(c.status_licenca || '').toUpperCase())).length, icon: AlertTriangle, color: 'text-red-500' },
+          { label: 'Receita Total Licenciamento', value: safeFormatCurrency(stats?.receitaTotal ?? safeCompanies.reduce((acc, c) => acc + (Number((c as any)?.valor_licenca ?? (c as any)?.preco_contratado ?? 0) || 0), 0)), icon: Wallet, color: 'text-blue-600' },
+          { label: 'Alertas Críticos / Expiração', value: stats?.vencidas ?? safeCompanies.filter(c => c && ['VENCIDA', 'EXPIRADA', 'SUSPENSA', 'BLOQUEADA'].includes(String(c.status_licenca || '').toUpperCase())).length, icon: AlertTriangle, color: 'text-red-500' },
         ].map((card, i) => (
           <div key={i} className="bg-white border border-zinc-200 p-6 shadow-xs flex items-center justify-between hover:shadow-md transition-shadow">
             <div>
@@ -615,35 +608,34 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         <div className="lg:col-span-2 bg-white border border-zinc-200 p-6 shadow-xs h-full min-h-[350px]">
           <div className="flex justify-between items-center mb-8">
             <h3 className="font-black text-[#003366] uppercase tracking-[0.2em] text-xs flex items-center gap-2">
-              <TrendingUp size={16} /> Fluxo de Facturação CRM &amp; Subscrições
+              <TrendingUp size={16} /> Fluxo de Facturação CRM &amp; Subscrições (Base de Dados)
             </h3>
           </div>
           <div className="h-[300px] w-full min-h-[300px]" style={{ minHeight: 300, width: '100%' }}>
-            <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={250}>
-              <AreaChart data={[
-                { month: 'Jan', value: (safeCompanies.length * 25000) },
-                { month: 'Fev', value: (safeCompanies.length * 35000) },
-                { month: 'Mar', value: (safeCompanies.length * 45000) },
-                { month: 'Abr', value: (safeCompanies.length * 55000) },
-                { month: 'Mai', value: (safeCompanies.length * 60000) },
-                { month: 'Jun', value: (safeCompanies.length * 65000) },
-              ]}>
-                <defs>
-                  <linearGradient id="colorVal" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#003366" stopOpacity={0.15}/>
-                    <stop offset="95%" stopColor="#003366" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f4f4f5" />
-                <XAxis dataKey="month" fontSize={10} axisLine={false} tickLine={false} />
-                <YAxis fontSize={10} axisLine={false} tickLine={false} />
-                <Tooltip 
-                  contentStyle={{ border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', borderRadius: '0' }}
-                  labelStyle={{ fontWeight: '900', color: '#003366', textTransform: 'uppercase' }}
-                />
-                <Area type="monotone" dataKey="value" stroke="#003366" fillOpacity={1} fill="url(#colorVal)" strokeWidth={3} dot={{ r: 4, fill: '#003366' }} />
-              </AreaChart>
-            </ResponsiveContainer>
+            {monthlyRevenueData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={250}>
+                <AreaChart data={monthlyRevenueData}>
+                  <defs>
+                    <linearGradient id="colorVal" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#003366" stopOpacity={0.15}/>
+                      <stop offset="95%" stopColor="#003366" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f4f4f5" />
+                  <XAxis dataKey="month" fontSize={10} axisLine={false} tickLine={false} />
+                  <YAxis fontSize={10} axisLine={false} tickLine={false} />
+                  <Tooltip 
+                    contentStyle={{ border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', borderRadius: '0' }}
+                    labelStyle={{ fontWeight: '900', color: '#003366', textTransform: 'uppercase' }}
+                  />
+                  <Area type="monotone" dataKey="value" stroke="#003366" fillOpacity={1} fill="url(#colorVal)" strokeWidth={3} dot={{ r: 4, fill: '#003366' }} />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-zinc-400 text-xs font-bold uppercase tracking-widest">
+                Sem registos de subscrição na base de dados
+              </div>
+            )}
           </div>
         </div>
 
@@ -652,27 +644,27 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
             <PieChartIcon size={16} /> Distribuição de Planos Ativos
           </h3>
           <div className="h-[230px] flex-1 w-full min-h-[230px]" style={{ minHeight: 230, width: '100%' }}>
-            <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={200}>
-              <PieChart>
-                <Pie 
-                  data={[
-                    { name: 'Trial / Teste', value: safeCompanies.filter(c => (c?.plano || '').toLowerCase().includes('trial') || !c?.plano).length || 1 },
-                    { name: 'Básico', value: safeCompanies.filter(c => c?.plano === 'Básico').length || 0 },
-                    { name: 'Standard', value: safeCompanies.filter(c => c?.plano === 'Standard').length || 0 },
-                    { name: 'Profissional', value: safeCompanies.filter(c => c?.plano === 'Profissional').length || 1 },
-                    { name: 'Enterprise', value: safeCompanies.filter(c => c?.plano === 'Enterprise').length || 0 },
-                  ].filter(d => d.value > 0)} 
-                  dataKey="value" 
-                  nameKey="name" 
-                  cx="50%" cy="50%" 
-                  innerRadius={55} outerRadius={75} 
-                  paddingAngle={5}
-                >
-                  {COLORS.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+            {planDistributionData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={200}>
+                <PieChart>
+                  <Pie 
+                    data={planDistributionData} 
+                    dataKey="value" 
+                    nameKey="name" 
+                    cx="50%" cy="50%" 
+                    innerRadius={55} outerRadius={75} 
+                    paddingAngle={5}
+                  >
+                    {planDistributionData.map((_, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-zinc-400 text-xs font-bold uppercase tracking-widest">
+                Sem planos atribuídos no banco de dados
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -2977,33 +2969,37 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
               e.preventDefault();
               const form = e.target as any;
               try {
-                if (typeof fetchJson === 'function') {
-                  const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/activate-license`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      duracao_dias: Number(form.duracao_dias.value),
-                      plano: form.plano.value
-                    })
-                  });
-                  if (res && (res.error || res.success === false)) {
-                    toast.error(res.error || res.message || 'Erro ao ativar licença');
-                    return;
-                  }
-                  if (res && (res.licenca || res.empresa)) {
-                    setSelectedCompany(prev => prev ? ({
-                      ...prev,
-                      plano: res.licenca?.plano || res.empresa?.plano || form.plano.value || prev.plano,
-                      status_licenca: res.licenca?.status_licenca || res.licenca?.estado || res.empresa?.status_licenca || 'ATIVA',
-                      data_fim: res.licenca?.data_fim || res.empresa?.data_expiracao_licenca || prev.data_fim
-                    }) : null);
-                  }
+                if (typeof fetchJson !== 'function') {
+                  toast.error('Cliente HTTP não configurado para gravar licença no banco de dados.');
+                  return;
                 }
-                toast.success('Licença ativada com sucesso!');
+                const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/activate-license`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    duracao_dias: Number(form.duracao_dias.value),
+                    plano: form.plano.value
+                  })
+                });
+                if (!res || res.success !== true) {
+                  toast.error(res?.error || res?.message || 'Erro ao confirmar ativação de licença no banco de dados.');
+                  return;
+                }
+                if (res.licenca || res.empresa) {
+                  setSelectedCompany(prev => prev ? ({
+                    ...prev,
+                    plano: res.licenca?.plano || res.empresa?.plano || form.plano.value || prev.plano,
+                    status_licenca: res.licenca?.status_licenca || res.empresa?.status_licenca || 'ATIVA',
+                    data_inicio: res.licenca?.data_inicio || prev.data_inicio,
+                    data_fim: res.licenca?.data_fim || res.empresa?.data_expiracao_licenca || prev.data_fim,
+                    duracao_dias: res.licenca?.dias_trial ?? Number(form.duracao_dias.value) ?? prev.duracao_dias
+                  }) : null);
+                }
+                toast.success('Licença ativada no banco de dados com sucesso!');
                 setShowActivateModal(false);
                 await loadData();
               } catch (err: any) {
-                toast.error(err.message || 'Erro ao ativar licença.');
+                toast.error(err?.message || 'Erro ao ativar licença.');
               }
             }} className="space-y-3">
               <div>
@@ -3038,28 +3034,30 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
               e.preventDefault();
               const form = e.target as any;
               try {
-                if (typeof fetchJson === 'function') {
-                  const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/deactivate-license`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ motivo: form.motivo.value })
-                  });
-                  if (res && (res.error || res.success === false)) {
-                    toast.error(res.error || res.message || 'Erro ao desativar licença');
-                    return;
-                  }
-                  if (res && (res.licenca || res.empresa)) {
-                    setSelectedCompany(prev => prev ? ({
-                      ...prev,
-                      status_licenca: res.licenca?.status_licenca || res.licenca?.estado || res.empresa?.status_licenca || 'SUSPENSA'
-                    }) : null);
-                  }
+                if (typeof fetchJson !== 'function') {
+                  toast.error('Cliente HTTP não configurado para suspender licença no banco de dados.');
+                  return;
+                }
+                const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/deactivate-license`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ motivo: form.motivo.value })
+                });
+                if (!res || res.success !== true) {
+                  toast.error(res?.error || res?.message || 'Erro ao desativar licença no banco de dados.');
+                  return;
+                }
+                if (res.licenca || res.empresa) {
+                  setSelectedCompany(prev => prev ? ({
+                    ...prev,
+                    status_licenca: res.licenca?.status_licenca || res.empresa?.status_licenca || 'SUSPENSA'
+                  }) : null);
                 }
                 toast.success('Licença desativada com sucesso!');
                 setShowDeactivateModal(false);
                 await loadData();
               } catch (err: any) {
-                toast.error(err.message || 'Erro ao desativar licença.');
+                toast.error(err?.message || 'Erro ao desativar licença.');
               }
             }} className="space-y-3">
               <div>
@@ -3087,34 +3085,39 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
               const form = e.target as any;
               const targetEndpoint = showUpgradeModal ? 'upgrade' : 'downgrade';
               try {
-                if (typeof fetchJson === 'function') {
-                  const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/${targetEndpoint}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      plano: form.plano.value,
-                      duracao_dias: Number(form.duracao_dias.value)
-                    })
-                  });
-                  if (res && (res.error || res.success === false)) {
-                    toast.error(res.error || res.message || 'Erro ao alterar plano');
-                    return;
-                  }
-                  if (res && (res.licenca || res.empresa)) {
-                    setSelectedCompany(prev => prev ? ({
-                      ...prev,
-                      plano: res.licenca?.plano || res.empresa?.plano || form.plano.value || prev.plano,
-                      status_licenca: res.licenca?.status_licenca || res.licenca?.estado || res.empresa?.status_licenca || prev.status_licenca,
-                      data_fim: res.licenca?.data_fim || res.empresa?.data_expiracao_licenca || prev.data_fim
-                    }) : null);
-                  }
+                if (typeof fetchJson !== 'function') {
+                  toast.error('Cliente HTTP não configurado para alterar o plano no banco de dados.');
+                  return;
                 }
-                toast.success(`Plano atualizado para ${form.plano.value}!`);
+                const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/${targetEndpoint}`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    plano: form.plano.value,
+                    novo_plano: form.plano.value,
+                    duracao_dias: Number(form.duracao_dias.value)
+                  })
+                });
+                if (!res || res.success !== true) {
+                  toast.error(res?.error || res?.message || 'Erro ao alterar plano no banco de dados.');
+                  return;
+                }
+                if (res.licenca || res.empresa) {
+                  setSelectedCompany(prev => prev ? ({
+                    ...prev,
+                    plano: res.licenca?.plano || res.empresa?.plano || form.plano.value || prev.plano,
+                    status_licenca: res.licenca?.status_licenca || res.empresa?.status_licenca || prev.status_licenca,
+                    data_inicio: res.licenca?.data_inicio || prev.data_inicio,
+                    data_fim: res.licenca?.data_fim || res.empresa?.data_expiracao_licenca || prev.data_fim,
+                    duracao_dias: res.licenca?.dias_trial ?? Number(form.duracao_dias.value) ?? prev.duracao_dias
+                  }) : null);
+                }
+                toast.success(`Plano atualizado para ${form.plano.value} no banco de dados!`);
                 setShowUpgradeModal(false);
                 setShowDowngradeModal(false);
                 await loadData();
               } catch (err: any) {
-                toast.error(err.message || 'Erro ao alterar plano.');
+                toast.error(err?.message || 'Erro ao alterar plano.');
               }
             }} className="space-y-3">
               <div>

@@ -3421,7 +3421,7 @@ const PERMISSION_EQUIVALENTS: Record<string, string[]> = {
   church: ['church', 'igreja', 'gestao_de_igreja', 'gestão de igreja'],
   stand_automovel: ['stand_automovel', 'stand', 'stand automÃ³vel', 'stand automovel', 'veiculos'],
   farmacia: ['farmacia', 'farmácia', 'gestao_farmacia', 'gestão de farmácia', 'medicamentos'],
-  settings: ['settings', 'definicoes', 'definiÃ§Ãµes']
+  settings: ['settings', 'definicoes', 'definiÃ§Ãµes', 'configuracao', 'configuração']
 };
 
 const mapPermissionAreasFromDB = (dbAreas: any): string[] => {
@@ -3545,7 +3545,6 @@ const SIDEBAR_MENU_ITEMS = [
   { id: 'electronic_invoices', label: 'Faturação Electrónica', icon: FileCheck },
   { id: 'security', label: 'Segurança & Gestão Privada', icon: ShieldCheck },
   { id: 'specialized', label: 'Gestão Especializada', icon: Briefcase, hasChevron: true },
-  { id: 'archive', label: 'Arquivo', icon: Archive },
   { id: 'cartas', label: 'Gestão de Cartas', icon: Mail },
   { id: 'invoices', label: 'Vendas', icon: FileText, hasChevron: true },
   { id: 'drafts', label: 'Rascunhos', icon: FileSignature },
@@ -3563,7 +3562,7 @@ const SIDEBAR_MENU_ITEMS = [
   { id: 'stand_automovel', label: 'Stand Automóvel', icon: Car, badge: 'NOVO' },
   { id: 'farmacia', label: 'Farmácia', icon: Pill, badge: 'NOVO' },
   { id: 'mini_site', label: 'Mini Site Oficial', icon: Globe, badge: 'NOVO' },
-  { id: 'settings', label: 'Definições', icon: Settings },
+  { id: 'settings', label: 'Configuração', icon: Settings },
 ];
 
 const SIDEBAR_SUBMENUS: Record<string, Array<{ id: string; label: string; description: string; icon: any }>> = {
@@ -15299,54 +15298,52 @@ const IssuedDocumentsList = ({ documents, onAction, onCertify, onViewDetail, isD
   const [showAnularModalList, setShowAnularModalList] = useState<IssuedDocument | null>(null);
 
   return (
-    <div className="bg-white border border-zinc-200 rounded-none overflow-x-auto shadow-sm">
+    <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-2xs">
       <table className="w-full text-left border-collapse min-w-[900px]">
         <thead>
-          <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-widest font-black border-b border-zinc-200">
-            <th className="px-6 py-4">Data Emissão</th>
-            <th className="px-6 py-4">Status Fiscal</th>
-            <th className="px-6 py-4">Tipo</th>
-            <th className="px-6 py-4">Número / Hash</th>
-            <th className="px-6 py-4">Cliente</th>
-            <th className="px-6 py-4 text-right">Valor</th>
-            <th className="px-6 py-4 text-center">Ações</th>
+          <tr className="bg-slate-50 text-slate-500 text-[10px] uppercase tracking-wider font-bold border-b border-slate-200">
+            <th className="px-4 py-3">Data Emissão</th>
+            <th className="px-4 py-3 text-center">Estado Fiscal</th>
+            <th className="px-4 py-3">Documento</th>
+            <th className="px-4 py-3">Número / Hash</th>
+            <th className="px-4 py-3">Cliente</th>
+            <th className="px-4 py-3 text-right">Valor</th>
+            <th className="px-4 py-3 text-center">Ações</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-zinc-100">
+        <tbody className="divide-y divide-slate-100">
           {documents?.map((doc) => (
             <tr 
               key={doc.id} 
               onClick={() => onViewDetail?.(doc)}
-              className={`hover:bg-zinc-50 text-xs border-b border-zinc-50 group transition-colors cursor-pointer ${doc.status === 'anulado' ? 'bg-red-50/30' : ''}`}
+              className={`hover:bg-sky-50/40 text-xs group transition-colors cursor-pointer ${doc.status === 'anulado' ? 'bg-rose-50/40' : ''}`}
             >
-              <td className="px-6 py-4 text-zinc-900 font-bold whitespace-nowrap">
+              <td className="px-4 py-3 text-slate-700 font-semibold whitespace-nowrap">
                 {formatDate(doc.date || doc.data_emissao)}
               </td>
-              <td className="px-6 py-4 whitespace-nowrap text-center">
+              <td className="px-4 py-3 whitespace-nowrap text-center">
                 {doc.is_certified ? (
-                  <div className="flex flex-col items-center">
-                    <BadgeCheck size={16} className="text-emerald-500 mb-1" />
-                    <span className="text-[8px] font-black text-emerald-600 bg-emerald-50 px-1 border border-emerald-100 uppercase">Certificado</span>
-                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <BadgeCheck size={12} /> Certificado
+                  </span>
                 ) : (
-                  <div className="flex flex-col items-center opacity-40">
-                    <Clock size={16} className="text-amber-500 mb-1" />
-                    <span className="text-[8px] font-black text-amber-600 bg-amber-50 px-1 border border-amber-100 uppercase">Pendente</span>
-                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                    <Clock size={12} /> Pendente
+                  </span>
                 )}
               </td>
-                <td className="px-3 py-2 font-black text-[#003366] whitespace-nowrap">
-                  <div className={`uppercase tracking-tighter ${doc.status === 'anulado' ? 'line-through text-red-400' : ''}`}>
+                <td className="px-4 py-3 font-bold text-[#003366] whitespace-nowrap">
+                  <div className={`tracking-tight ${doc.status === 'anulado' ? 'line-through text-rose-400' : ''}`}>
                     {/* Colour-coded type badge */}
                     {(() => {
                       const tp = (doc.tipo_documento || doc.document_type || '').toUpperCase();
                       let badge = null;
                       if (tp === 'RC' || tp.includes('RECIBO')) {
-                        badge = <span className="inline-block text-[8px] font-black bg-emerald-100 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 mr-1 rounded-none uppercase">RC</span>;
+                        badge = <span className="inline-block text-[9px] font-bold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 mr-1.5 rounded uppercase">RC</span>;
                       } else if (tp === 'NC' || tp.includes('CRÃ‰DITO') || tp.includes('CREDITO')) {
-                        badge = <span className="inline-block text-[8px] font-black bg-orange-100 text-orange-700 border border-orange-200 px-1.5 py-0.5 mr-1 rounded-none uppercase">NC</span>;
+                        badge = <span className="inline-block text-[9px] font-bold bg-orange-100 text-orange-700 px-1.5 py-0.5 mr-1.5 rounded uppercase">NC</span>;
                       } else if (tp === 'ND' || tp.includes('DÃ‰BITO') || tp.includes('DEBITO')) {
-                        badge = <span className="inline-block text-[8px] font-black bg-blue-100 text-blue-700 border border-blue-200 px-1.5 py-0.5 mr-1 rounded-none uppercase">ND</span>;
+                        badge = <span className="inline-block text-[9px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 mr-1.5 rounded uppercase">ND</span>;
                       }
                       return badge;
                     })()}
@@ -15354,9 +15351,7 @@ const IssuedDocumentsList = ({ documents, onAction, onCertify, onViewDetail, isD
                     {/* PAGO badge: shown on Fatura Recibo type, or Faturas with payment_status=paid */}
                     {(() => {
                       const tp = (doc.tipo_documento || doc.document_type || '').toLowerCase();
-                      // "Fatura Recibo" (FR) docs are always paid upon issuance
                       const isFaturaRecibo = tp === 'fr' || tp === 'fatura recibo' || tp === 'fatura-recibo';
-                      // Standalone Recibo (RC) is itself a receipt â€” always PAGO
                       const isRecibo = tp === 'rc' || tp === 'recibo' || tp === 'recibo de venda';
                       const isPaid =
                         doc.payment_status === 'paid' ||
@@ -15367,45 +15362,45 @@ const IssuedDocumentsList = ({ documents, onAction, onCertify, onViewDetail, isD
                         ((doc as any).valor_pago > 0 && (doc as any).valor_pago >= Number((doc as any).total || 0));
                       const isPago = isFaturaRecibo || isRecibo || isPaid;
                       return isPago ? (
-                        <span className="ml-1.5 inline-block text-[8px] font-black bg-green-600 text-white px-1.5 py-0.5 rounded-none uppercase tracking-widest align-middle">
+                        <span className="ml-1.5 inline-block text-[9px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded uppercase align-middle">
                           PAGO
                         </span>
                       ) : null;
                     })()}
                   </div>
                   {(doc.reference_document || doc.numero_documento_origem || doc.associated_document) && (
-                    <div className="text-[8px] text-zinc-600 bg-zinc-100 border border-zinc-200 font-black px-1.5 py-0.5 mt-1 rounded-none w-fit uppercase tracking-tight flex items-center gap-1">
+                    <div className="text-[9px] text-slate-600 bg-slate-100 font-semibold px-1.5 py-0.5 mt-1 rounded w-fit flex items-center gap-1">
                       <span>Ref:</span>
                       <span className="font-mono">{(doc.reference_document || doc.numero_documento_origem || doc.associated_document)}</span>
                     </div>
                   )}
-                  {doc.series_name && <div className="text-[9px] text-zinc-400 font-black uppercase tracking-widest">{doc.series_name}</div>}
+                  {doc.series_name && <div className="text-[10px] text-slate-400 font-medium">{doc.series_name}</div>}
                 </td>
-                <td className={`px-3 py-2 font-mono text-[10px] font-black whitespace-nowrap transition-colors ${doc.status === 'anulado' ? 'bg-red-50 text-red-600' : 'text-zinc-600 bg-zinc-50/50'}`}>
+                <td className={`px-4 py-3 font-mono text-[11px] font-semibold whitespace-nowrap ${doc.status === 'anulado' ? 'text-rose-600' : 'text-slate-700'}`}>
                   <div className="flex flex-col">
-                    <span className="text-zinc-900 font-black">{doc.invoice_number || doc.numero_documento}</span>
-                    <span className="text-zinc-400 text-[9px] mt-1">
-                      Hash: <span className="text-[#003366] font-bold">{doc.codigo_validacao || (doc.hash ? doc.hash.slice(0, 4).toUpperCase() : 'PENDENTE')}</span>
+                    <span className="text-slate-900 font-bold">{doc.invoice_number || doc.numero_documento}</span>
+                    <span className="text-slate-400 text-[10px] mt-0.5">
+                      Hash: <span className="text-[#003366] font-semibold">{doc.codigo_validacao || (doc.hash ? doc.hash.slice(0, 4).toUpperCase() : 'PENDENTE')}</span>
                     </span>
-                    {doc.status === 'anulado' && <span className="mt-1 bg-red-600 text-white px-1.5 py-0.5 rounded-full text-[8px] animate-pulse w-fit text-center">ANULADO</span>}
+                    {doc.status === 'anulado' && <span className="mt-0.5 bg-rose-600 text-white px-1.5 py-0.5 rounded-full text-[9px] w-fit">ANULADO</span>}
                   </div>
                 </td>
-                <td className="px-3 py-2 text-zinc-900 font-black min-w-[120px] uppercase">
-                  <div>{doc.client_name || doc.cliente_id || doc.client_id}</div>
-                  <div className="text-[9px] text-zinc-400 font-bold tracking-tight">{doc.work_site_title || doc.local_trabalho || 'Sede/BalcÃ£o'}</div>
+                <td className="px-4 py-3 text-slate-800 font-semibold min-w-[140px]">
+                  <div className="truncate max-w-[220px]">{doc.client_name || doc.cliente_id || doc.client_id}</div>
+                  <div className="text-[10px] text-slate-400 font-normal">{doc.work_site_title || doc.local_trabalho || 'Sede / Balcão'}</div>
                 </td>
-                <td className="px-6 py-4 text-right font-black text-[#003366] text-sm whitespace-nowrap">
+                <td className="px-4 py-3 text-right font-bold text-[#003366] text-xs font-mono whitespace-nowrap">
                   {formatCurrency(doc.counter_value || doc.total || doc.contravalor || 0)}
                 </td>
-                <td className="px-6 py-4">
-                  <div className="flex items-center justify-center gap-3">
+                <td className="px-4 py-3">
+                  <div className="flex items-center justify-center gap-1.5">
                   <button 
                     onClick={(e) => {
                       e.stopPropagation();
                       onAction('print_a4', doc);
                     }} 
                     title="Pré-visualizar e Imprimir (A4)"
-                    className="transition-all p-1.5 hover:bg-zinc-100 text-[#003366] rounded-sm"
+                    className="transition-all p-1.5 hover:bg-slate-100 text-[#003366] rounded-lg cursor-pointer"
                   >
                     <Printer size={14} />
                   </button>
@@ -15415,7 +15410,7 @@ const IssuedDocumentsList = ({ documents, onAction, onCertify, onViewDetail, isD
                       onAction('export_pdf', doc);
                     }} 
                     title="Baixar PDF"
-                    className="text-[#003366] hover:text-red-600 transition-all p-1.5 hover:bg-red-50 border border-transparent hover:border-red-100 rounded-sm"
+                    className="text-slate-500 hover:text-rose-600 transition-all p-1.5 hover:bg-rose-50 rounded-lg cursor-pointer"
                   >
                     <FileDown size={14} />
                   </button>
@@ -15426,9 +15421,9 @@ const IssuedDocumentsList = ({ documents, onAction, onCertify, onViewDetail, isD
                     }}
                     disabled={doc.is_certified}
                     title={doc.is_certified ? "Documento Certificado" : "Certificar Documento"}
-                    className={`transition-all p-1.5 ${doc.is_certified ? 'text-emerald-500 cursor-default' : 'text-zinc-300 hover:text-emerald-500 hover:bg-emerald-50'}`}
+                    className={`transition-all p-1.5 rounded-lg ${doc.is_certified ? 'text-emerald-500 cursor-default' : 'text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 cursor-pointer'}`}
                   >
-                    <BadgeCheck size={16} />
+                    <BadgeCheck size={15} />
                   </button>
                   <UserIssuerButton doc={doc} globalUsers={globalUsers} />
                   <button 
@@ -15436,10 +15431,10 @@ const IssuedDocumentsList = ({ documents, onAction, onCertify, onViewDetail, isD
                       e.stopPropagation();
                       setShowActionsModal(doc);
                     }} 
-                    title="Mais Ações"
-                    className="text-zinc-300 hover:text-[#003366] transition-all p-1.5 hover:bg-zinc-100"
+                    title="Opções do Documento"
+                    className="inline-flex items-center justify-center w-7 h-7 bg-[#003366] text-white hover:bg-[#002244] rounded-lg shadow-2xs transition-all cursor-pointer"
                   >
-                    <MoreHorizontal size={14} />
+                    <MoreVertical size={14} />
                   </button>
                 </div>
               </td>
@@ -15448,378 +15443,307 @@ const IssuedDocumentsList = ({ documents, onAction, onCertify, onViewDetail, isD
         </tbody>
       </table>
       {documents.length === 0 && (
-        <div className="p-20 text-center">
-          <FileText size={48} className="mx-auto text-zinc-100 mb-4" />
-          <p className="text-zinc-400 text-sm font-bold uppercase tracking-widest">Nenhum documento emitido até ao momento.</p>
+        <div className="p-16 text-center">
+          <FileText size={40} className="mx-auto text-slate-200 mb-3" />
+          <p className="text-slate-400 text-xs font-bold uppercase tracking-wider">Nenhum documento emitido até ao momento.</p>
         </div>
       )}
 
-      {/* Actions Modal */}
-      <AnimatePresence>
-        {showActionsModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-zinc-950/70 backdrop-blur-sm" 
-              onClick={() => setShowActionsModal(null)} 
-            />
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.96, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 15 }}
-              className="relative w-full max-w-2xl bg-white rounded-none shadow-2xl border-t-4 border-[#003366] overflow-hidden flex flex-col max-h-[90vh]"
-            >
-              {/* Header */}
-              <div className="p-6 bg-zinc-50 border-b border-zinc-200 flex justify-between items-start">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-[#003366] bg-blue-100/60 px-2 py-0.5 border border-blue-200">
-                      {showActionsModal.document_type || showActionsModal.tipo_documento || 'Documento'}
-                    </span>
-                    {showActionsModal.is_certified ? (
-                      <span className="text-[9px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 px-2 py-0.5 border border-emerald-200">
-                        Certificado
-                      </span>
-                    ) : (
-                      <span className="text-[9px] font-black uppercase tracking-widest text-amber-700 bg-amber-50 px-2 py-0.5 border border-amber-200">
-                        Rascunho
-                      </span>
-                    )}
-                    {(showActionsModal.status === 'anulado' || showActionsModal.estado_documento === 'anulado' || showActionsModal.documento_anulado) && (
-                      <span className="text-[9px] font-black uppercase tracking-widest text-red-700 bg-red-50 px-2 py-0.5 border border-red-200">
-                        Anulado
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="text-xl font-black text-zinc-900 uppercase tracking-tight mt-1">
-                    {showActionsModal.invoice_number || showActionsModal.numero_documento}
-                  </h3>
-                  <p className="text-xs text-zinc-500 font-bold uppercase tracking-wider mt-0.5">
-                    Cliente: <span className="text-zinc-800">{showActionsModal.client_name || showActionsModal.cliente_id || 'Consumidor Final'}</span> • Total: <span className="text-[#003366] font-black">{formatCurrency(showActionsModal.counter_value || showActionsModal.total || showActionsModal.contravalor || 0)}</span>
-                  </p>
-                </div>
-                <button 
-                  onClick={() => setShowActionsModal(null)} 
-                  className="p-1.5 text-zinc-400 hover:text-zinc-800 hover:bg-zinc-200 transition-colors"
+      {/* Opções do Documento (Painel Lateral Direito igual à Gestão Financeira de Caixa) */}
+      {showActionsModal && (
+        <>
+          <div
+            className="fixed inset-0 z-[140] bg-black/30 backdrop-blur-[1px] animate-in fade-in duration-150"
+            onClick={() => setShowActionsModal(null)}
+          />
+          <div className="fixed right-0 top-0 bottom-0 z-[150] w-80 sm:w-96 bg-white border-l border-zinc-200 shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
+            {/* Cabeçalho */}
+            <div className="flex items-center justify-between px-4 py-3 bg-[#003366] text-white shrink-0">
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-widest text-blue-200 block">
+                  Opções do Documento
+                </span>
+                <span className="text-xs font-black truncate block mt-0.5">
+                  {showActionsModal.invoice_number || showActionsModal.numero_documento}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowActionsModal(null)}
+                className="p-1 hover:bg-white/20 rounded transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Resumo */}
+            <div className="p-4 bg-zinc-50 border-b border-zinc-200 shrink-0">
+              <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
+                <span className="text-[9px] font-black uppercase tracking-widest text-[#003366] bg-blue-100/70 px-2 py-0.5 border border-blue-200">
+                  {showActionsModal.document_type || showActionsModal.tipo_documento || 'Documento'}
+                </span>
+                {showActionsModal.is_certified ? (
+                  <span className="text-[9px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 px-2 py-0.5 border border-emerald-200">
+                    Certificado
+                  </span>
+                ) : (
+                  <span className="text-[9px] font-black uppercase tracking-widest text-amber-700 bg-amber-50 px-2 py-0.5 border border-amber-200">
+                    Rascunho
+                  </span>
+                )}
+                {(showActionsModal.status === 'anulado' || showActionsModal.estado_documento === 'anulado' || showActionsModal.documento_anulado) && (
+                  <span className="text-[9px] font-black uppercase tracking-widest text-red-700 bg-red-50 px-2 py-0.5 border border-red-200">
+                    Anulado
+                  </span>
+                )}
+              </div>
+              <span className="text-base font-black text-[#003366] font-mono block">
+                {formatCurrency(showActionsModal.counter_value || showActionsModal.total || showActionsModal.contravalor || 0)}
+              </span>
+              <span className="text-[10px] text-zinc-500 font-bold block mt-0.5 truncate">
+                Cliente: {showActionsModal.client_name || showActionsModal.cliente_id || 'Consumidor Final'}
+              </span>
+            </div>
+
+            {/* Lista Vertical de Opções no Lado Direito */}
+            <div className="flex-1 overflow-y-auto py-1 divide-y divide-zinc-100">
+              {/* Visualização & Exportação */}
+              {[
+                { label: 'Pré-visualizar A4', desc: 'Ver documento antes de imprimir', icon: Eye, color: 'text-blue-600', action: () => onAction('print_a4', showActionsModal) },
+                { label: 'Baixar PDF (A4)', desc: 'Download do ficheiro fiscal em PDF', icon: FileDown, color: 'text-red-600', action: () => onAction('export_pdf', showActionsModal) },
+                { label: 'Análise do Documento', desc: 'Cálculos, base tributável e impostos', icon: FileBarChart, color: 'text-slate-700', action: () => onAction('reports', showActionsModal) },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => { opt.action(); setShowActionsModal(null); }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left group cursor-pointer"
                 >
-                  <X size={20} />
+                  <div className={`w-8 h-8 flex items-center justify-center ${opt.color} bg-zinc-100 group-hover:bg-white border border-zinc-200 shrink-0`}>
+                    <opt.icon size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">{opt.label}</div>
+                    <div className="text-[9px] text-zinc-400 uppercase tracking-wide truncate">{opt.desc}</div>
+                  </div>
                 </button>
-              </div>
+              ))}
 
-              {/* Body with structured sections */}
-              <div className="p-6 space-y-5 overflow-y-auto custom-scrollbar">
-                {/* 1. Visualização e Exportação */}
-                <div>
-                  <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Visualização e Exportação</h4>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <button 
-                      onClick={() => { onAction('print_a4', showActionsModal); setShowActionsModal(null); }}
-                      className="flex items-center gap-3 p-3 bg-white border border-zinc-200 hover:border-[#003366] hover:bg-blue-50/50 transition-all text-left group shadow-xs"
+              {/* Impressão / Vias */}
+              <div className="px-4 py-2.5 bg-zinc-50/60">
+                <div className="text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-2">Vias & Formatos Térmicos</div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[
+                    { code: 'Original', sub: 'A4', act: 'print_a4_orig' },
+                    { code: 'Duplic.', sub: 'A4', act: 'print_a4_dup' },
+                    { code: 'Triplic.', sub: 'A4', act: 'print_a4_tri' },
+                    { code: 'Geral', sub: 'A4', act: 'print_a4' },
+                    { code: 'P24', sub: 'Térm.', act: 'print_p24' },
+                    { code: 'P24-XL', sub: 'Térm.', act: 'print_p24xl' },
+                    { code: 'P80', sub: '80mm', act: 'print_p80' },
+                  ].map((v) => (
+                    <button
+                      key={v.act + v.code}
+                      type="button"
+                      onClick={() => { onAction(v.act, showActionsModal); setShowActionsModal(null); }}
+                      className="flex flex-col items-center justify-center p-1.5 bg-white border border-zinc-200 hover:border-[#003366] hover:bg-[#003366] hover:text-white transition-all text-center cursor-pointer"
                     >
-                      <div className="w-8 h-8 rounded-none bg-blue-100/60 text-[#003366] flex items-center justify-center shrink-0 group-hover:bg-[#003366] group-hover:text-white transition-colors">
-                        <Eye size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900 group-hover:text-[#003366]">Pré-visualizar A4</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Ver antes de imprimir</div>
-                      </div>
+                      <span className="text-[9px] font-black uppercase">{v.code}</span>
+                      <span className="text-[8px] opacity-70">{v.sub}</span>
                     </button>
-
-                    <button 
-                      onClick={() => { onAction('export_pdf', showActionsModal); setShowActionsModal(null); }}
-                      className="flex items-center gap-3 p-3 bg-white border border-zinc-200 hover:border-red-500 hover:bg-red-50/50 transition-all text-left group shadow-xs"
-                    >
-                      <div className="w-8 h-8 rounded-none bg-red-100/60 text-red-600 flex items-center justify-center shrink-0 group-hover:bg-red-600 group-hover:text-white transition-colors">
-                        <FileDown size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900 group-hover:text-red-700">Baixar PDF</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Download do ficheiro A4</div>
-                      </div>
-                    </button>
-
-                    <button 
-                      onClick={() => { onAction('reports', showActionsModal); setShowActionsModal(null); }}
-                      className="flex items-center gap-3 p-3 bg-white border border-zinc-200 hover:border-[#003366] hover:bg-zinc-50 transition-all text-left group shadow-xs"
-                    >
-                      <div className="w-8 h-8 rounded-none bg-zinc-100 text-zinc-700 flex items-center justify-center shrink-0 group-hover:bg-zinc-800 group-hover:text-white transition-colors">
-                        <FileBarChart size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900">Análise do Documento</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Cálculos e impostos</div>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 2. Vias e Formatos de Impressão */}
-                <div>
-                  <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Vias & Formatos de Impressão</h4>
-                  <div className="grid grid-cols-7 gap-2">
-                    <button 
-                      onClick={() => { onAction('print_a4_orig', showActionsModal); setShowActionsModal(null); }}
-                      className="flex flex-col items-center justify-center p-2.5 bg-zinc-50 border border-zinc-200 hover:border-[#003366] hover:bg-[#003366] hover:text-white transition-all text-center group"
-                    >
-                      <Printer size={15} className="mb-1 text-[#003366] group-hover:text-white" />
-                      <span className="text-[9px] font-black uppercase">Original</span>
-                      <span className="text-[8px] text-zinc-400 group-hover:text-blue-100 font-semibold">A4</span>
-                    </button>
-                    <button 
-                      onClick={() => { onAction('print_a4_dup', showActionsModal); setShowActionsModal(null); }}
-                      className="flex flex-col items-center justify-center p-2.5 bg-zinc-50 border border-zinc-200 hover:border-[#003366] hover:bg-[#003366] hover:text-white transition-all text-center group"
-                    >
-                      <Printer size={15} className="mb-1 text-[#003366] group-hover:text-white" />
-                      <span className="text-[9px] font-black uppercase">Duplicado</span>
-                      <span className="text-[8px] text-zinc-400 group-hover:text-blue-100 font-semibold">A4</span>
-                    </button>
-                    <button 
-                      onClick={() => { onAction('print_a4_tri', showActionsModal); setShowActionsModal(null); }}
-                      className="flex flex-col items-center justify-center p-2.5 bg-zinc-50 border border-zinc-200 hover:border-[#003366] hover:bg-[#003366] hover:text-white transition-all text-center group"
-                    >
-                      <Printer size={15} className="mb-1 text-[#003366] group-hover:text-white" />
-                      <span className="text-[9px] font-black uppercase">Triplicado</span>
-                      <span className="text-[8px] text-zinc-400 group-hover:text-blue-100 font-semibold">A4</span>
-                    </button>
-                    <button 
-                      onClick={() => { onAction('print_a4', showActionsModal); setShowActionsModal(null); }}
-                      className="flex flex-col items-center justify-center p-2.5 bg-zinc-50 border border-zinc-200 hover:border-zinc-400 hover:bg-white transition-all text-center group"
-                    >
-                      <Printer size={15} className="mb-1 text-zinc-500" />
-                      <span className="text-[9px] font-black uppercase">Geral</span>
-                      <span className="text-[8px] text-zinc-400 font-semibold">A4</span>
-                    </button>
-                    <button 
-                      onClick={() => { onAction('print_p24', showActionsModal); setShowActionsModal(null); }}
-                      className="flex flex-col items-center justify-center p-2.5 bg-zinc-50 border border-zinc-200 hover:border-zinc-400 hover:bg-white transition-all text-center group"
-                    >
-                      <Printer size={15} className="mb-1 text-zinc-500" />
-                      <span className="text-[9px] font-black uppercase">P24</span>
-                      <span className="text-[8px] text-zinc-400 font-semibold">Térmico</span>
-                    </button>
-                    <button 
-                      onClick={() => { onAction('print_p24xl', showActionsModal); setShowActionsModal(null); }}
-                      className="flex flex-col items-center justify-center p-2.5 bg-zinc-50 border border-zinc-200 hover:border-zinc-400 hover:bg-white transition-all text-center group"
-                    >
-                      <Printer size={15} className="mb-1 text-zinc-500" />
-                      <span className="text-[9px] font-black uppercase">P24-XL</span>
-                      <span className="text-[8px] text-zinc-400 font-semibold">Térmico</span>
-                    </button>
-                    <button 
-                      onClick={() => { onAction('print_p80', showActionsModal); setShowActionsModal(null); }}
-                      className="flex flex-col items-center justify-center p-2.5 bg-zinc-50 border border-zinc-200 hover:border-zinc-400 hover:bg-white transition-all text-center group"
-                    >
-                      <Printer size={15} className="mb-1 text-zinc-500" />
-                      <span className="text-[9px] font-black uppercase">P80</span>
-                      <span className="text-[8px] text-zinc-400 font-semibold">POS 80mm</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3. Operações Comerciais e Fiscais */}
-                <div>
-                  <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Operações Comerciais & Fiscais</h4>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {/* Editar (Apenas Rascunhos) */}
-                    {!showActionsModal.is_certified && (
-                      <button 
-                        onClick={() => { onAction('edit', showActionsModal); setShowActionsModal(null); }}
-                        className="flex items-center gap-3 p-3 bg-white border border-blue-200 hover:border-[#003366] hover:bg-blue-50/50 transition-all text-left group shadow-xs"
-                      >
-                        <div className="w-8 h-8 rounded-none bg-blue-100 text-[#003366] flex items-center justify-center shrink-0 group-hover:bg-[#003366] group-hover:text-white transition-colors">
-                          <Edit size={16} />
-                        </div>
-                        <div>
-                          <div className="text-[11px] font-black uppercase text-zinc-900">Editar Documento</div>
-                          <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Permitido para rascunhos</div>
-                        </div>
-                      </button>
-                    )}
-
-                    {/* Clonar Documento */}
-                    <button 
-                      onClick={() => { onAction('clone', showActionsModal); setShowActionsModal(null); }}
-                      className="flex items-center gap-3 p-3 bg-white border border-zinc-200 hover:border-[#003366] hover:bg-zinc-50 transition-all text-left group shadow-xs"
-                    >
-                      <div className="w-8 h-8 rounded-none bg-zinc-100 text-zinc-700 flex items-center justify-center shrink-0 group-hover:bg-[#003366] group-hover:text-white transition-colors">
-                        <Copy size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900">Clonar Documento</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Duplicar c/ nova numeração</div>
-                      </div>
-                    </button>
-
-                    {/* Faturar / Converter */}
-                    <button 
-                      onClick={() => { onAction('convert', showActionsModal); setShowActionsModal(null); }}
-                      className="flex items-center gap-3 p-3 bg-white border border-zinc-200 hover:border-[#003366] hover:bg-zinc-50 transition-all text-left group shadow-xs"
-                    >
-                      <div className="w-8 h-8 rounded-none bg-zinc-100 text-[#003366] flex items-center justify-center shrink-0 group-hover:bg-[#003366] group-hover:text-white transition-colors">
-                        <RefreshCw size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900">Faturar / Converter</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Transformar noutro documento</div>
-                      </div>
-                    </button>
-
-                    {/* Liquidar / Recibo */}
-                    <button 
-                      disabled={!(showActionsModal.document_type === 'Fatura' || showActionsModal.tipo_documento === 'FT') || showActionsModal.status === 'pago' || !showActionsModal.is_certified || (Number(showActionsModal.paid_amount || 0) >= Number(showActionsModal.total || showActionsModal.counter_value || showActionsModal.contravalor || 0))}
-                      onClick={() => { onAction('receipt', showActionsModal); setShowActionsModal(null); }}
-                      className={`flex items-center gap-3 p-3 border transition-all text-left shadow-xs ${(!(showActionsModal.document_type === 'Fatura' || showActionsModal.tipo_documento === 'FT') || showActionsModal.status === 'pago' || !showActionsModal.is_certified || (Number(showActionsModal.paid_amount || 0) >= Number(showActionsModal.total || showActionsModal.counter_value || showActionsModal.contravalor || 0))) ? 'bg-zinc-50 border-zinc-100 opacity-40 cursor-not-allowed' : 'bg-white border-emerald-200 hover:border-emerald-500 hover:bg-emerald-50/50 group'}`}
-                    >
-                      <div className="w-8 h-8 rounded-none bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                        <Receipt size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900">Liquidar / Recibo</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Registar pagamento total/parcial</div>
-                      </div>
-                    </button>
-
-                    {/* Guia de Entrega */}
-                    <button 
-                      disabled={!showActionsModal.is_certified}
-                      onClick={() => { onAction('delivery_guide', showActionsModal); setShowActionsModal(null); }}
-                      className={`flex items-center gap-3 p-3 border transition-all text-left shadow-xs ${!showActionsModal.is_certified ? 'bg-zinc-50 border-zinc-100 opacity-40 cursor-not-allowed' : 'bg-white border-zinc-200 hover:border-blue-500 hover:bg-blue-50/50 group'}`}
-                    >
-                      <div className="w-8 h-8 rounded-none bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                        <Truck size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900">Guia de Entrega</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Transporte e remessa</div>
-                      </div>
-                    </button>
-
-                    {/* Nota de Crédito */}
-                    <button 
-                      disabled={!showActionsModal.is_certified}
-                      onClick={() => { onAction('credit_note', showActionsModal); setShowActionsModal(null); }}
-                      className={`flex items-center gap-3 p-3 border transition-all text-left shadow-xs ${!showActionsModal.is_certified ? 'bg-zinc-50 border-zinc-100 opacity-40 cursor-not-allowed' : 'bg-white border-zinc-200 hover:border-red-500 hover:bg-red-50/50 group'}`}
-                    >
-                      <div className="w-8 h-8 rounded-none bg-red-50 text-red-600 flex items-center justify-center shrink-0 group-hover:bg-red-600 group-hover:text-white transition-colors">
-                        <FileMinus2 size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900">Nota de Crédito</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Retificação fiscal</div>
-                      </div>
-                    </button>
-                  </div>
-
-                  {/* Documento de Suporte / Draft - Foreign Currencies */}
-                  {((showActionsModal.moeda || showActionsModal.currency) && !['Kwanza', 'AOA', 'Akz', 'Aoa', 'kwanza'].includes(showActionsModal.moeda || showActionsModal.currency)) && (
-                    <button 
-                      onClick={() => { 
-                        onAction('foreign_draft', showActionsModal);
-                        setShowActionsModal(null); 
-                      }}
-                      className="mt-2.5 w-full flex items-center gap-3 p-3 bg-purple-50/50 border border-purple-200 hover:border-purple-400 hover:bg-purple-100/50 transition-all text-left group shadow-xs"
-                    >
-                      <div className="w-8 h-8 rounded-none bg-purple-100 text-purple-700 flex items-center justify-center shrink-0 group-hover:bg-purple-700 group-hover:text-white transition-colors">
-                        <FileSignature size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-purple-900">Draft Moeda Estrangeira ({showActionsModal.moeda || showActionsModal.currency})</div>
-                        <div className="text-[9px] text-purple-600 font-semibold uppercase tracking-tight">Documento de suporte em moeda estrangeira</div>
-                      </div>
-                    </button>
-                  )}
-                </div>
-
-                {/* 4. Envio & Comunicação */}
-                <div>
-                  <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Comunicação</h4>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button 
-                      onClick={() => { onAction('send_email', showActionsModal); setShowActionsModal(null); }}
-                      className="flex items-center gap-3 p-3 bg-white border border-zinc-200 hover:border-[#003366] hover:bg-zinc-50 transition-all text-left group shadow-xs"
-                    >
-                      <div className="w-8 h-8 rounded-none bg-zinc-100 text-[#003366] flex items-center justify-center shrink-0 group-hover:bg-[#003366] group-hover:text-white transition-colors">
-                        <Mail size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900">Enviar por Email</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Disparar PDF por email</div>
-                      </div>
-                    </button>
-
-                    <button 
-                      onClick={() => { onAction('share_whatsapp', showActionsModal); setShowActionsModal(null); }}
-                      className="flex items-center gap-3 p-3 bg-white border border-zinc-200 hover:border-emerald-500 hover:bg-emerald-50/50 transition-all text-left group shadow-xs"
-                    >
-                      <div className="w-8 h-8 rounded-none bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                        <MessageCircle size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900">Partilhar WhatsApp</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Mensagem com resumo e link</div>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 5. Zona CrÃ­tica (Anulação / Eliminação) */}
-                <div>
-                  <h4 className="text-[10px] font-black uppercase tracking-widest text-red-500 mb-2">Zona CrÃ­tica</h4>
-                  {(showActionsModal.is_certified && showActionsModal.status !== 'anulado' && showActionsModal.estado_documento !== 'anulado' && !showActionsModal.documento_anulado) ? (
-                    <button 
-                      onClick={() => { 
-                        onAction('void', showActionsModal); 
-                        setShowActionsModal(null); 
-                      }}
-                      className="w-full flex items-center gap-3 p-3 bg-red-50/60 border border-red-200 hover:bg-red-100/80 transition-all text-left group shadow-xs"
-                    >
-                      <div className="w-8 h-8 rounded-none bg-red-200 text-red-800 flex items-center justify-center shrink-0 group-hover:bg-red-700 group-hover:text-white transition-colors">
-                        <Trash2 size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-red-800">Anular Documento Fiscal</div>
-                        <div className="text-[9px] text-red-600 font-semibold uppercase tracking-tight">Operação irreversível comunicada Ã  AGT</div>
-                      </div>
-                    </button>
-                  ) : (showActionsModal.status === 'anulado' || showActionsModal.estado_documento === 'anulado' || showActionsModal.documento_anulado) ? (
-                    <div className="p-3 bg-red-100/50 border border-red-200 text-center">
-                      <span className="text-red-700 font-black uppercase tracking-widest text-xs">Documento jÃ¡ se encontra Anulado</span>
-                    </div>
-                  ) : null}
-
-                  {!showActionsModal.is_certified && (
-                    <button 
-                      onClick={() => { onAction('delete', showActionsModal); setShowActionsModal(null); }}
-                      className="w-full flex items-center gap-3 p-3 bg-zinc-50 border border-zinc-200 hover:bg-red-50 hover:border-red-200 transition-all text-left group shadow-xs"
-                    >
-                      <div className="w-8 h-8 rounded-none bg-zinc-200 text-zinc-700 flex items-center justify-center shrink-0 group-hover:bg-red-600 group-hover:text-white transition-colors">
-                        <Trash size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-black uppercase text-zinc-900 group-hover:text-red-700">Apagar Documento (Rascunho)</div>
-                        <div className="text-[9px] text-zinc-400 font-semibold uppercase tracking-tight">Eliminar permanentemente do sistema</div>
-                      </div>
-                    </button>
-                  )}
+                  ))}
                 </div>
               </div>
 
-              {/* Footer */}
-              <div className="p-4 bg-zinc-100 border-t border-zinc-200 flex justify-end">
+              {/* Operações Comerciais */}
+              {!showActionsModal.is_certified && (
                 <button
                   type="button"
-                  onClick={() => setShowActionsModal(null)}
-                  className="px-5 py-2 text-xs font-black uppercase tracking-wider text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200 transition-all"
+                  onClick={() => { onAction('edit', showActionsModal); setShowActionsModal(null); }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left group cursor-pointer"
                 >
-                  Fechar
+                  <div className="w-8 h-8 flex items-center justify-center text-blue-600 bg-blue-50 border border-blue-200 shrink-0">
+                    <Edit size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Editar Rascunho</div>
+                    <div className="text-[9px] text-zinc-400 uppercase tracking-wide truncate">Alterar itens e dados antes de certificar</div>
+                  </div>
                 </button>
-              </div>
-            </motion.div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => { onAction('clone', showActionsModal); setShowActionsModal(null); }}
+                className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left group cursor-pointer"
+              >
+                <div className="w-8 h-8 flex items-center justify-center text-zinc-700 bg-zinc-100 border border-zinc-200 shrink-0">
+                  <Copy size={15} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Clonar Documento</div>
+                  <div className="text-[9px] text-zinc-400 uppercase tracking-wide truncate">Duplicar com nova numeração</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { onAction('convert', showActionsModal); setShowActionsModal(null); }}
+                className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left group cursor-pointer"
+              >
+                <div className="w-8 h-8 flex items-center justify-center text-[#003366] bg-zinc-100 border border-zinc-200 shrink-0">
+                  <RefreshCw size={15} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Faturar / Converter</div>
+                  <div className="text-[9px] text-zinc-400 uppercase tracking-wide truncate">Transformar noutro documento</div>
+                </div>
+              </button>
+
+              {(() => {
+                const disableReceipt = !(showActionsModal.document_type === 'Fatura' || showActionsModal.tipo_documento === 'FT') ||
+                  showActionsModal.status === 'pago' ||
+                  !showActionsModal.is_certified ||
+                  (Number(showActionsModal.paid_amount || 0) >= Number(showActionsModal.total || showActionsModal.counter_value || showActionsModal.contravalor || 0));
+                return (
+                  <button
+                    type="button"
+                    disabled={disableReceipt}
+                    onClick={() => { onAction('receipt', showActionsModal); setShowActionsModal(null); }}
+                    className={`w-full flex items-center gap-3 px-4 py-2.5 transition-colors text-left group ${disableReceipt ? 'opacity-40 cursor-not-allowed bg-zinc-50' : 'hover:bg-emerald-50/60 cursor-pointer'}`}
+                  >
+                    <div className="w-8 h-8 flex items-center justify-center text-emerald-700 bg-emerald-100 border border-emerald-200 shrink-0">
+                      <Receipt size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-black text-zinc-800">Liquidar / Emitir Recibo</div>
+                      <div className="text-[9px] text-zinc-400 uppercase tracking-wide truncate">Registar pagamento total ou parcial</div>
+                    </div>
+                  </button>
+                );
+              })()}
+
+              <button
+                type="button"
+                disabled={!showActionsModal.is_certified}
+                onClick={() => { onAction('delivery_guide', showActionsModal); setShowActionsModal(null); }}
+                className={`w-full flex items-center gap-3 px-4 py-2.5 transition-colors text-left ${!showActionsModal.is_certified ? 'opacity-40 cursor-not-allowed bg-zinc-50' : 'hover:bg-blue-50/50 cursor-pointer'}`}
+              >
+                <div className="w-8 h-8 flex items-center justify-center text-blue-600 bg-blue-50 border border-blue-200 shrink-0">
+                  <Truck size={15} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-zinc-800">Guia de Entrega</div>
+                  <div className="text-[9px] text-zinc-400 uppercase tracking-wide truncate">Transporte e remessa de artigos</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={!showActionsModal.is_certified}
+                onClick={() => { onAction('credit_note', showActionsModal); setShowActionsModal(null); }}
+                className={`w-full flex items-center gap-3 px-4 py-2.5 transition-colors text-left ${!showActionsModal.is_certified ? 'opacity-40 cursor-not-allowed bg-zinc-50' : 'hover:bg-red-50/50 cursor-pointer'}`}
+              >
+                <div className="w-8 h-8 flex items-center justify-center text-red-600 bg-red-50 border border-red-200 shrink-0">
+                  <FileMinus2 size={15} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-zinc-800">Nota de Crédito</div>
+                  <div className="text-[9px] text-zinc-400 uppercase tracking-wide truncate">Retificação fiscal do documento</div>
+                </div>
+              </button>
+
+              {((showActionsModal.moeda || showActionsModal.currency) && !['Kwanza', 'AOA', 'Akz', 'Aoa', 'kwanza'].includes(showActionsModal.moeda || showActionsModal.currency)) && (
+                <button
+                  type="button"
+                  onClick={() => { onAction('foreign_draft', showActionsModal); setShowActionsModal(null); }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 bg-purple-50/40 hover:bg-purple-50 transition-colors text-left cursor-pointer"
+                >
+                  <div className="w-8 h-8 flex items-center justify-center text-purple-700 bg-purple-100 border border-purple-200 shrink-0">
+                    <FileSignature size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-black text-purple-900">Draft ({showActionsModal.moeda || showActionsModal.currency})</div>
+                    <div className="text-[9px] text-purple-600 uppercase tracking-wide truncate">Suporte em moeda estrangeira</div>
+                  </div>
+                </button>
+              )}
+
+              {/* Comunicação */}
+              <button
+                type="button"
+                onClick={() => { onAction('send_email', showActionsModal); setShowActionsModal(null); }}
+                className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left cursor-pointer"
+              >
+                <div className="w-8 h-8 flex items-center justify-center text-[#003366] bg-zinc-100 border border-zinc-200 shrink-0">
+                  <Mail size={15} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-zinc-800">Enviar por Email</div>
+                  <div className="text-[9px] text-zinc-400 uppercase tracking-wide truncate">Disparar PDF para o cliente</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { onAction('share_whatsapp', showActionsModal); setShowActionsModal(null); }}
+                className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-emerald-50/50 transition-colors text-left cursor-pointer"
+              >
+                <div className="w-8 h-8 flex items-center justify-center text-emerald-700 bg-emerald-100 border border-emerald-200 shrink-0">
+                  <MessageCircle size={15} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-zinc-800">Partilhar WhatsApp</div>
+                  <div className="text-[9px] text-zinc-400 uppercase tracking-wide truncate">Mensagem rápida com resumo</div>
+                </div>
+              </button>
+
+              {/* Zona Crítica */}
+              {(showActionsModal.is_certified && showActionsModal.status !== 'anulado' && showActionsModal.estado_documento !== 'anulado' && !showActionsModal.documento_anulado) ? (
+                <button
+                  type="button"
+                  onClick={() => { onAction('void', showActionsModal); setShowActionsModal(null); }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 bg-red-50/40 hover:bg-red-50 transition-colors text-left cursor-pointer"
+                >
+                  <div className="w-8 h-8 flex items-center justify-center text-red-700 bg-red-100 border border-red-200 shrink-0">
+                    <Trash2 size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-black text-red-800">Anular Documento Fiscal</div>
+                    <div className="text-[9px] text-red-600 uppercase tracking-wide truncate">Operação comunicada à AGT</div>
+                  </div>
+                </button>
+              ) : (showActionsModal.status === 'anulado' || showActionsModal.estado_documento === 'anulado' || showActionsModal.documento_anulado) ? (
+                <div className="px-4 py-2.5 bg-red-50 text-center">
+                  <span className="text-red-700 font-black uppercase text-[10px]">Documento Anulado</span>
+                </div>
+              ) : null}
+
+              {!showActionsModal.is_certified && (
+                <button
+                  type="button"
+                  onClick={() => { onAction('delete', showActionsModal); setShowActionsModal(null); }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-red-50 transition-colors text-left cursor-pointer"
+                >
+                  <div className="w-8 h-8 flex items-center justify-center text-zinc-700 bg-zinc-100 border border-zinc-200 shrink-0">
+                    <Trash size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-black text-red-700">Apagar Rascunho</div>
+                    <div className="text-[9px] text-zinc-400 uppercase tracking-wide truncate">Eliminar permanentemente</div>
+                  </div>
+                </button>
+              )}
+            </div>
+
+            <div className="p-3 bg-zinc-50 border-t border-zinc-100 text-center shrink-0">
+              <span className="text-[9px] text-zinc-400 font-bold uppercase tracking-widest">
+                IMATEC SOFTWARE • DOCUMENTOS DE VENDA
+              </span>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </>
+      )}
      </div>
    );
  };
@@ -16017,7 +15941,16 @@ const POSModule = ({ products, onRefresh, caixas, onSaveDocument, sessions, fisc
   />;
 };
 
-const SpecializedManagementModule = ({ activeTab, setActiveTab, companyData, user }: { activeTab?: string, setActiveTab?: (x: string) => void, companyData?: any, user?: any }) => {
+const SpecializedManagementModule = ({ activeTab, setActiveTab, companyData, user, onEmitirFaturaSchool, onPaymentRecorded, caixas, issuedDocuments }: {
+  activeTab?: string,
+  setActiveTab?: (x: string) => void,
+  companyData?: any,
+  user?: any,
+  onEmitirFaturaSchool?: (payload?: any) => void,
+  onPaymentRecorded?: () => void,
+  caixas?: any[],
+  issuedDocuments?: any[]
+}) => {
   const [activeModule, setActiveModule] = useState<string | null>(() => getPendingSidebarSubTab('specialized'));
 
   useEffect(() => {
@@ -16041,7 +15974,16 @@ const SpecializedManagementModule = ({ activeTab, setActiveTab, companyData, use
   if (activeModule === 'school') return (
     <div>
       <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">â† Voltar para Gestão Especializada</button>
-      <SchoolModule empresaId={companyData?.id || user?.empresa_id} user={user} companyData={companyData} onNavigate={setActiveTab} onEmitirFatura={() => setActiveTab && setActiveTab('invoices')} />
+      <SchoolModule
+        empresaId={companyData?.id || user?.empresa_id}
+        user={user}
+        companyData={companyData}
+        onNavigate={setActiveTab}
+        onEmitirFatura={onEmitirFaturaSchool || (() => setActiveTab && setActiveTab('invoices'))}
+        onPaymentRecorded={onPaymentRecorded}
+        caixas={caixas}
+        issuedDocuments={issuedDocuments}
+      />
     </div>
   );
   
@@ -27802,28 +27744,28 @@ const InvoiceList = ({
   };
 
   return (
-    <div className="space-y-0 -mt-12 -mx-12">
-      {/* Tabs Header */}
-      <div className="bg-[#f5f5f7] border-b border-zinc-200 px-12 pt-8">
-        <div className="flex gap-12">
+    <div className="space-y-4">
+      {/* Tabs Header leve */}
+      <div className="bg-white border border-slate-200 rounded-xl px-5 pt-3 shadow-2xs overflow-x-auto">
+        <div className="flex gap-6">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => tab.id === 'clientes' ? setActiveTab('clients') : setActiveSubTab(tab.id)}
-              className={`flex items-center gap-3 pb-4 px-1 text-sm transition-all relative ${
+              className={`flex items-center gap-2 pb-3 px-1 text-xs whitespace-nowrap transition-all cursor-pointer relative ${
                 activeSubTab === tab.id 
                   ? 'text-[#003366] font-bold border-b-2 border-[#003366]' 
-                  : 'text-zinc-500 hover:text-zinc-700 font-medium'
+                  : 'text-slate-500 hover:text-slate-800 font-medium'
               }`}
             >
-              <tab.icon size={20} className={activeSubTab === tab.id ? 'text-[#003366]' : 'text-zinc-400'} />
+              <tab.icon size={16} className={activeSubTab === tab.id ? 'text-[#003366]' : 'text-slate-400'} />
               {tab.label}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="p-8 space-y-6">
+      <div className="space-y-4">
         {activeSubTab === 'fiscal-series' && (
           <FiscalSeriesModule 
             series={fiscalSeries} 
@@ -27844,21 +27786,21 @@ const InvoiceList = ({
         )}
         {(activeSubTab === 'emitidos' || activeSubTab === 'recebidos' || activeSubTab === 'recibos') && (
           <>
-            {/* Top Header Section */}
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-2xl font-bold text-zinc-800">
+            {/* Top Header Section leve */}
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-lg font-bold text-[#003366]">
                     {activeSubTab === 'emitidos' ? 'Documentos de Venda' : activeSubTab === 'recibos' ? 'Recibos Emitidos (RC)' : 'Documentos Recebidos'}
                   </h2>
-                  <span className="bg-blue-50 text-blue-600 text-[10px] font-bold px-2 py-1 rounded-full flex items-center gap-1">
-                    <Cloud size={12} />
+                  <span className="bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                    <Cloud size={11} />
                     Cloud Sync
                   </span>
                 </div>
-                <p className="text-zinc-400 text-xs">
+                <p className="text-slate-400 text-xs">
                   {activeSubTab === 'emitidos' 
-                    ? 'Gestão de documentos certificados e faturas (Sincronizado com Supabase)'
+                    ? 'Gestão de faturas electrónicas, faturas-recibo, proformas e notas'
                     : activeSubTab === 'recibos'
                       ? 'Processamento e emissão de Recibos para liquidação de faturas'
                       : 'Lista de faturas recibos e recibos recebidos'}
@@ -27877,67 +27819,67 @@ const InvoiceList = ({
                     }}
                     disabled={!canAccessSeries(user, serieFilter, fiscalSeries)}
                     title={!canAccessSeries(user, serieFilter, fiscalSeries) ? "Não tem permissão nesta série. Contacte o administrador." : ""}
-                    className={`font-bold px-6 py-2.5 rounded-none flex items-center gap-2 transition-all shadow-sm text-sm ${canAccessSeries(user, serieFilter, fiscalSeries) ? 'bg-[#2563eb] hover:bg-blue-700 text-white' : 'bg-zinc-200 text-zinc-500 cursor-not-allowed'}`}
+                    className={`font-bold px-4 py-2 rounded-lg flex items-center gap-1.5 transition-all shadow-2xs text-xs cursor-pointer ${canAccessSeries(user, serieFilter, fiscalSeries) ? 'bg-[#003366] hover:bg-[#0284c7] text-white' : 'bg-slate-200 text-slate-500 cursor-not-allowed'}`}
                   >
-                    <Plus size={20} className="bg-white/20 rounded-none p-0.5" />
-                    {activeSubTab === 'recibos' ? 'Emitir Recibo (RC)' : mode === 'electronic' ? 'Emitir Fatura ElectrÃ³nica' : 'Nova Fatura'}
+                    <Plus size={15} />
+                    {activeSubTab === 'recibos' ? 'Emitir Recibo (RC)' : mode === 'electronic' ? 'Emitir Fatura Electrónica' : 'Nova Fatura'}
                   </button>
                 )}
                 <button 
                   onClick={() => setActiveTab('financial')}
-                  className="bg-white border border-zinc-200 text-zinc-600 font-bold px-6 py-2.5 rounded-none flex items-center gap-2 hover:bg-zinc-50 transition-all shadow-sm text-sm"
+                  className="bg-white border border-slate-200 text-slate-600 font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 hover:bg-slate-50 transition-all text-xs cursor-pointer"
                 >
-                  <History size={18} className="text-zinc-400" />
+                  <History size={14} className="text-slate-400" />
                   Relatórios
                 </button>
                 <button 
                   onClick={onViewBusinessOverview}
-                  className="bg-[#4f46e5] hover:bg-indigo-700 text-white font-bold px-6 py-2.5 rounded-none flex items-center gap-2 transition-all shadow-sm text-sm"
+                  className="bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 transition-all text-xs cursor-pointer"
                 >
-                  <BarChart3 size={18} />
-                  Visão Geral do Negócio
+                  <BarChart3 size={14} />
+                  Visão Geral
                 </button>
                 <button 
                   onClick={handleExportExcel}
-                  className="bg-[#16a34a] hover:bg-green-700 text-white font-bold px-6 py-2.5 rounded-none flex items-center gap-2 transition-all shadow-sm text-sm cursor-pointer"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 transition-all text-xs cursor-pointer"
                 >
-                  <FileSpreadsheet size={18} />
+                  <FileSpreadsheet size={14} />
                   Excel
                 </button>
                 <button 
                   onClick={handleExportPDF}
-                  className="bg-[#dc2626] hover:bg-red-700 text-white font-bold px-6 py-2.5 rounded-none flex items-center gap-2 transition-all shadow-sm text-sm cursor-pointer"
+                  className="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 transition-all text-xs cursor-pointer"
                 >
-                  <FileText size={18} />
+                  <FileText size={14} />
                   PDF
                 </button>
                 {(activeSubTab === 'emitidos' || activeSubTab === 'recibos') && (
                   <button 
                     onClick={onRegisterClient}
-                    className="bg-white border border-zinc-200 text-zinc-600 font-bold px-6 py-2.5 rounded-none flex items-center gap-2 hover:bg-zinc-50 transition-all shadow-sm text-sm"
+                    className="bg-white border border-slate-200 text-slate-600 font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 hover:bg-slate-50 transition-all text-xs cursor-pointer"
                   >
-                    <UserPlus size={18} className="text-zinc-400" />
+                    <UserPlus size={14} className="text-slate-400" />
                     Registar cliente
                   </button>
                 )}
                 <button 
                   onClick={() => window.print()}
-                  className="bg-white border border-zinc-200 text-zinc-600 font-bold px-6 py-2.5 rounded-none flex items-center gap-2 hover:bg-zinc-50 transition-all shadow-sm text-sm"
+                  className="bg-white border border-slate-200 text-slate-600 font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 hover:bg-slate-50 transition-all text-xs cursor-pointer"
                 >
-                  <Printer size={18} className="text-zinc-400" />
+                  <Printer size={14} className="text-slate-400" />
                   Imprimir
                 </button>
               </div>
             </div>
 
-            {/* Professional Fiscal Filter Section */}
-            <div className="flex flex-wrap items-end gap-3 mb-6 bg-white p-4 border border-zinc-200 shadow-sm">
-              <div className="w-48 space-y-1.5 flex-1 min-w-[150px]">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">ExercÃ­cio Fiscal (Ano)</label>
+            {/* Fiscal Filter Section leve */}
+            <div className="flex flex-wrap items-end gap-2.5 bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+              <div className="w-36 space-y-1 flex-1 min-w-[130px]">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Exercício</label>
                 <select 
                   value={fiscalYear}
                   onChange={(e) => setFiscalYear && setFiscalYear(e.target.value)}
-                  className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-3 py-2 text-xs font-black focus:outline-none focus:border-[#003366] text-[#003366]"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-[#003366] text-[#003366]"
                 >
                   <option value="2024">2024</option>
                   <option value="2025">2025</option>
@@ -27946,12 +27888,12 @@ const InvoiceList = ({
                 </select>
               </div>
 
-              <div className="w-48 space-y-1.5 flex-1 min-w-[150px]">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Série Fiscal</label>
+              <div className="w-40 space-y-1 flex-1 min-w-[140px]">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Série Fiscal</label>
                 <select 
                   value={filterSerieFiscal}
                   onChange={(e) => setFilterSerieFiscal(e.target.value)}
-                  className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#003366]"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#003366]"
                 >
                   <option value="all">Série: Todas</option>
                   {[...new Set(issuedDocuments.map(d => d.serie).filter(Boolean))].map(s => (
@@ -27963,12 +27905,12 @@ const InvoiceList = ({
                 </select>
               </div>
 
-              <div className="w-48 space-y-1.5 flex-1 min-w-[150px]">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Tipo Documento</label>
+              <div className="w-44 space-y-1 flex-1 min-w-[140px]">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tipo Documento</label>
                 <select 
                   value={selectedTipoDocFiscal}
                   onChange={(e) => setSelectedTipoDocFiscal(e.target.value)}
-                  className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#003366]"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#003366]"
                 >
                   <option value="all">Tipo: Todos</option>
                   <option value="Factura">Factura (FT)</option>
@@ -27983,41 +27925,41 @@ const InvoiceList = ({
                 </select>
               </div>
 
-              <div className="w-48 space-y-1.5 flex-1 min-w-[150px]">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Certificação</label>
+              <div className="w-36 space-y-1 flex-1 min-w-[130px]">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Certificação</label>
                 <select 
                   value={selectedStatusCertFiscal}
                   onChange={(e) => setSelectedStatusCertFiscal(e.target.value)}
-                  className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#003366]"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#003366]"
                 >
-                  <option value="all">Certf.: Qualquer</option>
-                  <option value="certificado">Certificado âœ”</option>
-                  <option value="pendente">Pendente âŒ›</option>
+                  <option value="all">Qualquer</option>
+                  <option value="certificado">Certificado ✔</option>
+                  <option value="pendente">Pendente ⏳</option>
                 </select>
               </div>
 
-              <div className="w-48 space-y-1.5 flex-1 min-w-[150px]">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Anulado</label>
+              <div className="w-36 space-y-1 flex-1 min-w-[130px]">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Estado</label>
                 <select 
                   value={selectedStatusAnuladoFiscal}
                   onChange={(e) => setSelectedStatusAnuladoFiscal(e.target.value)}
-                  className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#003366]"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:border-[#003366]"
                 >
-                  <option value="all">Anulação: Qualquer</option>
-                  <option value="activo">Activo / VÃ¡lido</option>
-                  <option value="anulado">Anulado / Rectif.</option>
+                  <option value="all">Qualquer</option>
+                  <option value="activo">Activo / Válido</option>
+                  <option value="anulado">Anulado</option>
                 </select>
               </div>
 
-              <div className="w-48 space-y-1.5 flex-1 min-w-[200px]">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Pesquisar Cliente / NÂº</label>
+              <div className="w-48 space-y-1 flex-1 min-w-[180px]">
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pesquisar Cliente / Nº</label>
                 <div className="relative">
-                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input 
                     placeholder="Pesquisar..." 
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full bg-zinc-50 border border-zinc-200 rounded-none pl-10 pr-3 py-2 text-xs font-bold focus:outline-none focus:border-[#003366]"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-3 py-1.5 text-xs font-medium focus:outline-none focus:border-[#003366]"
                   />
                 </div>
               </div>
@@ -28036,9 +27978,9 @@ const InvoiceList = ({
                   setStatusFilter('Todos');
                   setTypeFilter('Todos');
                 }}
-                className="bg-[#003366] text-white font-bold px-6 py-2 rounded-none flex items-center gap-2 hover:bg-[#002244] transition-all text-xs uppercase tracking-widest shadow-md"
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-4 py-1.5 rounded-lg flex items-center gap-1.5 transition-all text-xs cursor-pointer border border-slate-200"
               >
-                <Filter size={16} />
+                <Filter size={13} />
                 Limpar
               </button>
             </div>
@@ -28370,7 +28312,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
   fiscalSeries: FiscalSeries[],
   activeTaxes: any[],
   onBack: () => void, 
-  onSuccess: () => void,
+  onSuccess: (savedDoc?: any) => void,
   caixas: Caixa[],
   onSaveDocument?: (doc: any) => Promise<void>,
   initialData?: IssuedDocument | null,
@@ -28379,9 +28321,9 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
 }) => {
   const { user } = useAuth();
   const { exerciseYear: invoiceExerciseYear } = useExercise();
-  const [clientId, setClientId] = useState<number | ''>(
-    (initialData?.cliente_id && !isNaN(Number(initialData.cliente_id))) ? Number(initialData.cliente_id) : 
-    (initialData?.client_id && !isNaN(Number(initialData.client_id))) ? Number(initialData.client_id) : ''
+  const [clientId, setClientId] = useState<string | number | ''>(
+    initialData?.cliente_id ? (isNaN(Number(initialData.cliente_id)) ? String(initialData.cliente_id) : Number(initialData.cliente_id)) :
+    initialData?.client_id ? (isNaN(Number(initialData.client_id)) ? String(initialData.client_id) : Number(initialData.client_id)) : ''
   );
   const [documentType, setDocumentType] = useState(fixedDocumentType || initialData?.document_type || 'Fatura');
   const [documentTypesList, setDocumentTypesList] = useState<{codigo: string, descricao: string}[]>([
@@ -28939,7 +28881,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
       if (savedDoc && onSaveDocument) {
         await onSaveDocument(savedDoc);
       }
-      onSuccess();
+      onSuccess(savedDoc);
     } else {
       const errorData = await res.json().catch(() => ({ error: 'Erro desconhecido ao emitir documento' }));
       alert('Erro ao emitir documento: ' + (errorData.error || 'Erro desconhecido'));
@@ -37850,6 +37792,132 @@ export default function App() {
     setIsCreatingInvoice(true);
   };
 
+  // Handler para converter serviços/propinas da Gestão Escolar em Fatura existente preenchida
+  const handleEmitirFaturaFromSchool = async (payload?: any) => {
+    if (!payload) {
+      setSelectedDocument(null);
+      setFixedDocumentType('Fatura');
+      setActiveTab('electronic_invoices');
+      setIsCreatingInvoice(true);
+      return;
+    }
+
+    const encNome = String(payload.encarregadoNome || payload.alunoNome || 'Consumidor Final').trim();
+    const encNif = String(payload.encarregadoNif || '999999999').trim();
+    const encTel = String(payload.encarregadoTel || '').trim();
+    const empresaId = companyData?.id || user?.empresa_id || user?.company_id || '';
+
+    // 1. Localizar cliente correspondente por NIF ou Nome do Encarregado
+    let matchedClient: any = (clients || []).find((c: any) => {
+      const cNif = String(c.nif || c.contribuinte || '').trim();
+      const cName = String(c.name || c.nome || '').trim().toLowerCase();
+      if (encNif && encNif !== '999999999' && cNif === encNif) return true;
+      if (encNome && cName === encNome.toLowerCase()) return true;
+      return false;
+    });
+
+    // Se o encarregado ainda não existir em Clientes, registar automaticamente via clienteService
+    if (!matchedClient && empresaId && encNome.toLowerCase() !== 'consumidor final') {
+      try {
+        const created = await clienteService.createCliente({
+          empresa_id: empresaId,
+          nome: encNome,
+          nif: encNif || '999999999',
+          contribuinte: encNif || '999999999',
+          telefone: encTel,
+          morada: 'Luanda, Angola',
+          endereco: 'Luanda, Angola',
+        });
+        if (created && (created as any).id) {
+          matchedClient = {
+            ...created,
+            name: (created as any).nome || encNome,
+            contribuinte: (created as any).contribuinte || encNif || '999999999',
+            nif: (created as any).nif || encNif || '999999999',
+          };
+          setClients(prev => [matchedClient, ...prev]);
+        }
+      } catch (clientErr) {
+        console.warn('[School->Invoice] Aviso ao registar encarregado como cliente:', clientErr);
+      }
+    }
+
+    if (!matchedClient) {
+      matchedClient = (clients || []).find((c: any) => (c.name || c.nome || '').toLowerCase().includes('consumidor final'));
+    }
+
+    // 2. Identificar serviços e valores selecionados (preferir taxa isenta/0% para ensino se configurada)
+    const zeroTax = (activeTaxes || []).find((t: any) => Number(t.taxa) === 0) || (activeTaxes && activeTaxes[0]) || null;
+    const rawItems = Array.isArray(payload.items) ? payload.items : [];
+    const mappedItems = rawItems.map((it: any) => {
+      const q = Number(it.quantity || 1);
+      const p = Number(it.unit_price || 0);
+      const rate = zeroTax ? Number(zeroTax.taxa || 0) : 0;
+      return {
+        product_id: null,
+        description: it.description || 'Serviço Escolar',
+        referencia: payload.matricula || '',
+        quantity: q,
+        unit_price: p,
+        desconto: 0,
+        tax_rate: rate,
+        tax: zeroTax ? `${zeroTax.nome} (${zeroTax.taxa}%)` : 'IVA - 0%',
+        tax_id: zeroTax ? zeroTax.id : null,
+        tax_type: zeroTax?.tipo || 'IVA',
+        total: q * p,
+        tipo_artigo: 'serviço',
+        tipologia: 'Serviço',
+        unidade_medida: 'QUANTIDADE (Qtd)',
+        comprimento: 0,
+        largura: 0,
+        altura: 0,
+        retencao_fonte: 0,
+      };
+    });
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const resolvedNif = matchedClient?.nif || matchedClient?.contribuinte || encNif || '999999999';
+    const invoiceDraft: any = {
+      id: undefined,
+      cliente_id: matchedClient ? matchedClient.id : undefined,
+      client_id: matchedClient ? matchedClient.id : undefined,
+      cliente_nome: matchedClient ? (matchedClient.name || matchedClient.nome) : encNome,
+      client_name: matchedClient ? (matchedClient.name || matchedClient.nome) : encNome,
+      cliente_nif: resolvedNif,
+      client_nif: resolvedNif,
+      customer_tax_id: resolvedNif,
+      customer_phone: encTel || matchedClient?.telefone || '',
+      customer_address: matchedClient?.morada || 'Luanda, Angola',
+      service_location: companyData?.municipio || companyData?.provincia || 'Luanda, Angola',
+      service_date: todayStr,
+      date: todayStr,
+      data_emissao: todayStr,
+      document_type: 'Fatura',
+      tipo_documento: 'FT',
+      payment_method: 'Pronto Pagamento',
+      global_discount: 0,
+      items: mappedItems,
+      detalhes: { items: mappedItems },
+      notes: `Faturação Escolar — Aluno: ${payload.alunoNome || ''} (${payload.matricula || 'S/Matrícula'}) | Encarregado: ${encNome}`,
+      __schoolContext: {
+        alunoId: payload.alunoId,
+        alunoNome: payload.alunoNome,
+        matricula: payload.matricula,
+        encarregadoNome: encNome,
+        encarregadoNif: resolvedNif,
+        propinaIds: payload.propinaIds || [],
+        items: mappedItems,
+        totalValor: Number(payload.totalValor || 0),
+        nonce: Date.now(),
+      },
+    };
+
+    setSelectedDocument(invoiceDraft);
+    setFixedDocumentType('Fatura');
+    setActiveTab('electronic_invoices');
+    setIsCreatingInvoice(true);
+  };
+
   const throttledFetchData = throttle(fetchData, 2000);
 
   useEffect(() => {
@@ -38031,7 +38099,7 @@ export default function App() {
                       </div>
                     </div>
                   ) : (
-                    <div key={(selectedDocument?.id || 'new') + (fixedDocumentType || 'none')}>
+                    <div key={(selectedDocument?.id || 'new') + (fixedDocumentType || 'none') + ((selectedDocument as any)?.__schoolContext?.nonce || '')}>
                       <CreateInvoice 
                         clients={clients} 
                         products={products} 
@@ -38045,7 +38113,79 @@ export default function App() {
                           setSelectedDocument(null);
                           setFixedDocumentType(undefined);
                         }} 
-                        onSuccess={() => {
+                        onSuccess={async (savedDoc) => {
+                          const schoolCtx = (selectedDocument as any)?.__schoolContext;
+                          if (schoolCtx && savedDoc) {
+                            try {
+                              const eid = companyData?.id || user?.empresa_id || user?.company_id || '';
+                              const invoiceNo = savedDoc.numero_documento || savedDoc.invoice_number || '';
+                              const invoiceId = savedDoc.id || null;
+                              const totalVal = Number(savedDoc.total || savedDoc.counter_value || schoolCtx.totalValor || 0);
+                              const docType = String(savedDoc.document_type || savedDoc.tipo_documento || 'Fatura');
+                              const isPaid = ['fr', 'fatura recibo', 'rc', 'recibo'].some(k => docType.toLowerCase().includes(k));
+                              const todayIso = new Date().toISOString().split('T')[0];
+
+                              if (eid) {
+                                // Passo 6: Guardar referência da fatura na Ficha Financeira do aluno (escola_propinas + documentos_empresa)
+                                const linkedIds: string[] = Array.isArray(schoolCtx.propinaIds) ? schoolCtx.propinaIds : [];
+                                if (linkedIds.length > 0) {
+                                  await supabase
+                                    .from('escola_propinas')
+                                    .update({
+                                      recibo_n: invoiceNo || null,
+                                      ...(isPaid ? { status: 'pago', pago: true, data_pagamento: todayIso, metodo: savedDoc.payment_method || 'Pronto Pagamento' } : {}),
+                                    })
+                                    .in('id', linkedIds)
+                                    .eq('empresa_id', eid);
+                                } else {
+                                  const mesesList = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+                                  await supabase.from('escola_propinas').insert([{
+                                    id: crypto.randomUUID(),
+                                    empresa_id: eid,
+                                    aluno_id: schoolCtx.alunoId || null,
+                                    aluno_nome: schoolCtx.alunoNome,
+                                    mes: mesesList[new Date().getMonth()],
+                                    ano_lectivo: String(new Date().getFullYear()),
+                                    valor_base: totalVal,
+                                    multa: 0,
+                                    desconto: 0,
+                                    valor_final: totalVal,
+                                    valor: totalVal,
+                                    pago: isPaid,
+                                    status: isPaid ? 'pago' : 'pendente',
+                                    data_pagamento: isPaid ? todayIso : null,
+                                    metodo: isPaid ? (savedDoc.payment_method || 'Pronto Pagamento') : null,
+                                    recibo_n: invoiceNo || null,
+                                  }]);
+                                }
+
+                                await supabase.from('documentos_empresa').insert([{
+                                  id: crypto.randomUUID(),
+                                  empresa_id: eid,
+                                  tipo: 'escola_ficha_financeira',
+                                  nome: `${schoolCtx.alunoNome} — ${invoiceNo}`,
+                                  conteudo: JSON.stringify({
+                                    aluno_id: schoolCtx.alunoId,
+                                    aluno_nome: schoolCtx.alunoNome,
+                                    matricula: schoolCtx.matricula,
+                                    encarregado: schoolCtx.encarregadoNome,
+                                    fatura_id: invoiceId,
+                                    numero_fatura: invoiceNo,
+                                    tipo_documento: docType,
+                                    total: totalVal,
+                                    valor_pago: isPaid ? totalVal : 0,
+                                    saldo_em_divida: isPaid ? 0 : totalVal,
+                                    status: isPaid ? 'pago' : 'pendente',
+                                    propina_ids: linkedIds,
+                                    servicos: schoolCtx.items,
+                                    data_emissao: todayIso,
+                                  }),
+                                }]);
+                              }
+                            } catch (schoolLinkErr) {
+                              console.warn('[App] Aviso ao associar fatura à ficha financeira escolar:', schoolLinkErr);
+                            }
+                          }
                           setIsCreatingInvoice(false);
                           setSelectedDocument(null);
                           setFixedDocumentType(undefined);
@@ -38643,11 +38783,22 @@ export default function App() {
                                 </div>
                               );
                             case 'specialized':
-                              return <SpecializedManagementModule activeTab={activeTab} setActiveTab={setActiveTab} companyData={companyData} user={user} />;
+                              return (
+                                <SpecializedManagementModule
+                                  activeTab={activeTab}
+                                  setActiveTab={setActiveTab}
+                                  companyData={companyData}
+                                  user={user}
+                                  onEmitirFaturaSchool={handleEmitirFaturaFromSchool}
+                                  onPaymentRecorded={fetchData}
+                                  caixas={caixas}
+                                  issuedDocuments={issuedDocuments}
+                                />
+                              );
                             case 'archive':
                               return <ArchiveModule fiscalYear={fiscalYear} />;
                             case 'cartas':
-                              return <CartasModule />;
+                              return <CartasModule fiscalYear={fiscalYear} />;
                             case 'church':
                               return <ChurchModule user={user} companyData={companyData} onNavigate={setActiveTab} onEmitirFatura={() => { setSelectedDocument(null); setFixedDocumentType(undefined); setActiveTab('electronic_invoices'); setIsCreatingInvoice(true); }} fiscalYear={fiscalYear} />;
                             case 'agrobusiness':

@@ -10437,93 +10437,200 @@ app.use((req, res, next) => {
   // ==============================================================================
   // GESTÃO ESCOLAR (ERP ESCOLAR - SUPABASE CRUD & MULTI-TENANT ISOLATION)
   // ==============================================================================
-  const schoolStudents: any[] = [];
-  const schoolTeachers: any[] = [];
-  const schoolClasses: any[] = [];
-  const schoolTuitions: any[] = [];
-  const schoolGrades: any[] = [];
-  const schoolLibrary: any[] = [];
-  const schoolTransport: any[] = [];
+  const SCHOOL_ALLOWED_COLUMNS: Record<string, Set<string>> = {
+    escola_alunos: new Set(['id', 'empresa_id', 'matricula', 'nome', 'nif', 'bi_numero', 'data_nascimento', 'classe', 'turma', 'turno', 'curso', 'valor_propina', 'encarregado', 'encarregado_tel', 'encarregado_email', 'morada', 'status', 'data_matricula', 'observacoes', 'created_at', 'updated_at', 'estado', 'genero', 'numero', 'telefone', 'turma_id']),
+    escola_professores: new Set(['id', 'empresa_id', 'nome', 'nif', 'bi_numero', 'disciplina', 'grau_academico', 'contrato', 'salario', 'telefone', 'email', 'status', 'created_at', 'updated_at', 'bi', 'disciplinas']),
+    escola_turmas: new Set(['id', 'empresa_id', 'nome', 'classe', 'sala', 'turno', 'diretor_nome', 'diretor_id', 'vagas', 'inscritos', 'ano_lectivo', 'created_at', 'updated_at', 'nivel']),
+    escola_propinas: new Set(['id', 'empresa_id', 'aluno_id', 'aluno_nome', 'mes', 'ano_lectivo', 'valor_base', 'multa', 'desconto', 'valor_final', 'status', 'data_pagamento', 'metodo', 'recibo_n', 'observacoes', 'created_at', 'updated_at', 'pago', 'valor']),
+    escola_notas: new Set(['id', 'empresa_id', 'aluno_id', 'aluno_nome', 'disciplina', 'trimestre', 'mac', 'npp', 'npt', 'mt', 'status', 'created_at', 'updated_at', 'ano_lectivo', 'nota']),
+    escola_documentos_secretaria: new Set(['id', 'empresa_id', 'aluno_id', 'aluno_nome', 'tipo_documento', 'numero_documento', 'data_emissao', 'finalidade', 'observacoes', 'created_at', 'updated_at', 'tipo', 'url']),
+    escola_disciplina: new Set(['id', 'empresa_id', 'aluno_id', 'aluno_nome', 'turma', 'tipo_registo', 'data_ocorrencia', 'justificada', 'descricao', 'medidas_tomadas', 'created_at', 'updated_at', 'codigo', 'nome', 'professor_id']),
+    escola_biblioteca: new Set(['id', 'empresa_id', 'titulo', 'autor', 'isbn', 'categoria', 'quantidade', 'emprestados', 'status', 'created_at', 'updated_at']),
+    escola_transporte: new Set(['id', 'empresa_id', 'nome', 'motorista', 'telefone', 'viatura', 'capacidade', 'alunos_inscritos', 'valor_mensal', 'status', 'created_at', 'updated_at', 'aluno_id', 'rota', 'veiculo']),
+    documentos_empresa: new Set(['id', 'empresa_id', 'titulo_documento', 'descricao', 'data_emissao', 'prioridade', 'observacoes', 'arquivo_id', 'arquivo_url', 'nome_arquivo', 'tipo_arquivo', 'tamanho_arquivo', 'criado_por', 'updated_by', 'ativo', 'created_at', 'updated_at', 'ano_exercicio', 'exercicio_fiscal_id', 'nome', 'tipo', 'url', 'validade']),
+  };
 
-  // Helper genérico para rotas de escola
-  const createSchoolRoutes = (resourceName: string, tableName: string, memoryArr: any[]) => {
-    app.get(`/api/school/${resourceName}`, async (req, res) => {
-      const { empresa_id } = req.query;
-      if (!empresa_id) return res.json([]);
-      if (supabaseAdmin) {
-        try {
-          const { data, error } = await supabaseAdmin.from(tableName).select('*').eq('empresa_id', empresa_id).order('created_at', { ascending: false });
-          if (error) return res.status(400).json({ error: error.message });
-          return res.json(data || []);
-        } catch (e: any) {
-          return res.status(500).json({ error: e.message });
+  const resolveSchoolEmpresaId = async (req: any): Promise<string | null> => {
+    const authCtx = await getAuthUserContext(req);
+    if (!authCtx) return null;
+    const explicit = req.query?.empresa_id || req.headers?.['x-target-empresa-id'] || req.body?.empresa_id;
+    const master = await isSuperAdmin(req);
+    if (master && explicit) return String(explicit);
+    if (authCtx.empresaId) return String(authCtx.empresaId);
+    if (explicit) return String(explicit);
+    return null;
+  };
+
+  const sanitizeSchoolRow = (tableName: string, body: any, empresaId: string, isUpdate = false) => {
+    const allowed = SCHOOL_ALLOWED_COLUMNS[tableName];
+    const clean: Record<string, any> = {};
+    for (const [k, v] of Object.entries(body || {})) {
+      if ((!allowed || allowed.has(k)) && v !== undefined) {
+        clean[k] = v;
+      }
+    }
+    clean.empresa_id = empresaId;
+    if (!isUpdate && !clean.id) clean.id = crypto.randomUUID();
+    if (!isUpdate && !clean.created_at) clean.created_at = new Date().toISOString();
+    if (isUpdate) {
+      delete clean.id;
+      clean.updated_at = new Date().toISOString();
+    }
+    return clean;
+  };
+
+  app.get('/api/school/all', async (req, res) => {
+    try {
+      const empresaId = await resolveSchoolEmpresaId(req);
+      if (!empresaId) return res.status(401).json({ error: 'Sessão inválida ou empresa não identificada.' });
+      if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+
+      const [
+        { data: alunos }, { data: professores }, { data: turmas }, { data: propinas }, { data: notas },
+        { data: secretaria }, { data: disciplina }, { data: biblioteca }, { data: transporte },
+        { data: extDocs }, { data: produtos }, { data: inst }
+      ] = await Promise.all([
+        supabaseAdmin.from('escola_alunos').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('escola_professores').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('escola_turmas').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('escola_propinas').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('escola_notas').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('escola_documentos_secretaria').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('escola_disciplina').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('escola_biblioteca').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('escola_transporte').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('documentos_empresa').select('*').eq('empresa_id', empresaId).like('tipo', 'escola_%').order('created_at', { ascending: false }),
+        supabaseAdmin.from('produtos').select('*').eq('empresa_id', empresaId).order('nome', { ascending: true }),
+        supabaseAdmin.from('empresas').select('id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape').eq('id', empresaId).maybeSingle()
+      ]);
+
+      res.json({
+        alunos: alunos || [], professores: professores || [], turmas: turmas || [], propinas: propinas || [],
+        notas: notas || [], secretaria: secretaria || [], disciplina: disciplina || [], biblioteca: biblioteca || [],
+        transporte: transporte || [], extDocs: extDocs || [], produtos: produtos || [], institution: inst || null
+      });
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get('/api/school/institution', async (req, res) => {
+    try {
+      const empresaId = await resolveSchoolEmpresaId(req);
+      if (!empresaId) return res.status(401).json({ error: 'Sessão inválida.' });
+      if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+      const { data, error } = await supabaseAdmin.from('empresas').select('id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape').eq('id', empresaId).maybeSingle();
+      if (error) return res.status(400).json({ error: error.message });
+      res.json(data || {});
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.post('/api/school/institution', async (req, res) => {
+    try {
+      const empresaId = await resolveSchoolEmpresaId(req);
+      if (!empresaId) return res.status(401).json({ error: 'Sessão inválida.' });
+      if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+
+      const b = req.body || {};
+      const now = new Date().toISOString();
+      const empPatch: Record<string, any> = { updated_at: now };
+      const cfgPatch: Record<string, any> = { updated_at: now };
+      const fields = ['nome_empresa', 'nif', 'email', 'telefone', 'endereco', 'morada', 'municipio', 'provincia', 'pais', 'logo_url', 'header_image_url', 'footer_image_url', 'cor_primaria', 'cor_secundaria', 'texto_rodape'];
+      for (const f of fields) {
+        if (b[f] !== undefined) {
+          empPatch[f] = b[f];
+          if (f !== 'cor_secundaria') cfgPatch[f] = b[f];
         }
       }
-      return res.json(memoryArr.filter(x => String(x.empresa_id) === String(empresa_id)));
+      if (b.nome_empresa !== undefined) empPatch.nome = b.nome_empresa;
+
+      const { data, error } = await supabaseAdmin.from('empresas').update(empPatch).eq('id', empresaId).select('*').single();
+      if (error) return res.status(400).json({ error: error.message });
+      await supabaseAdmin.from('config_empresa').update(cfgPatch).eq('empresa_id', empresaId);
+      res.json(data);
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  // Helper genérico para rotas de escola conectado diretamente ao Supabase
+  const createSchoolRoutes = (resourceName: string, tableName: string) => {
+    app.get(`/api/school/${resourceName}`, async (req, res) => {
+      try {
+        const empresaId = await resolveSchoolEmpresaId(req);
+        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+        let query = supabaseAdmin.from(tableName).select('*').eq('empresa_id', empresaId);
+        if (resourceName === 'ext') {
+          const tipoParam = req.query?.tipo ? String(req.query.tipo) : '';
+          query = tipoParam ? query.eq('tipo', tipoParam) : query.like('tipo', 'escola_%');
+        }
+        const { data, error } = await query.order('created_at', { ascending: false });
+        if (error) return res.status(400).json({ error: error.message });
+        return res.json(data || []);
+      } catch (e: any) {
+        return res.status(500).json({ error: e.message });
+      }
     });
 
     app.post(`/api/school/${resourceName}`, async (req, res) => {
-      const item = { ...req.body, id: req.body.id || crypto.randomUUID(), created_at: new Date().toISOString() };
-      if (supabaseAdmin) {
-        if (!item.empresa_id) return res.status(400).json({ error: 'empresa_id obrigatório' });
-        try {
-          const { data, error } = await supabaseAdmin.from(tableName).insert(item).select().single();
-          if (error) return res.status(400).json({ error: error.message });
-          return res.json(data);
-        } catch (e: any) {
-          return res.status(500).json({ error: e.message });
-        }
+      try {
+        const empresaId = await resolveSchoolEmpresaId(req);
+        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+        const body = { ...(req.body || {}) };
+        if (resourceName === 'ext' && (!body.tipo || !String(body.tipo).startsWith('escola_'))) body.tipo = 'escola_geral';
+        const item = sanitizeSchoolRow(tableName, body, empresaId, false);
+        const { data, error } = await supabaseAdmin.from(tableName).insert(item).select().single();
+        if (error) return res.status(400).json({ error: error.message });
+        return res.json(data);
+      } catch (e: any) {
+        return res.status(500).json({ error: e.message });
       }
-      memoryArr.unshift(item);
-      return res.json(item);
     });
 
     app.put(`/api/school/${resourceName}/:id`, async (req, res) => {
-      const { id } = req.params;
-      const updates = { ...req.body, updated_at: new Date().toISOString() };
-      if (supabaseAdmin) {
-        try {
-          const { data, error } = await supabaseAdmin.from(tableName).update(updates).eq('id', id).select().single();
-          if (error) return res.status(400).json({ error: error.message });
-          return res.json(data);
-        } catch (e: any) {
-          return res.status(500).json({ error: e.message });
-        }
+      try {
+        const empresaId = await resolveSchoolEmpresaId(req);
+        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+        const { id } = req.params;
+        const updates = sanitizeSchoolRow(tableName, req.body || {}, empresaId, true);
+        const { data, error } = await supabaseAdmin.from(tableName).update(updates).eq('id', id).eq('empresa_id', empresaId).select().single();
+        if (error) return res.status(400).json({ error: error.message });
+        return res.json(data);
+      } catch (e: any) {
+        return res.status(500).json({ error: e.message });
       }
-      const idx = memoryArr.findIndex(x => String(x.id) === String(id));
-      if (idx !== -1) { memoryArr[idx] = { ...memoryArr[idx], ...updates }; return res.json(memoryArr[idx]); }
-      return res.status(404).json({ error: 'Not found' });
     });
 
     app.delete(`/api/school/${resourceName}/:id`, async (req, res) => {
-      const { id } = req.params;
-      if (supabaseAdmin) {
-        try {
-          const { error } = await supabaseAdmin.from(tableName).delete().eq('id', id);
-          if (error) return res.status(400).json({ error: error.message });
-          return res.json({ success: true });
-        } catch (e: any) {
-          return res.status(500).json({ error: e.message });
-        }
+      try {
+        const empresaId = await resolveSchoolEmpresaId(req);
+        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+        const { id } = req.params;
+        const { error } = await supabaseAdmin.from(tableName).delete().eq('id', id).eq('empresa_id', empresaId);
+        if (error) return res.status(400).json({ error: error.message });
+        return res.json({ success: true });
+      } catch (e: any) {
+        return res.status(500).json({ error: e.message });
       }
-      const idx = memoryArr.findIndex(x => String(x.id) === String(id));
-      if (idx !== -1) memoryArr.splice(idx, 1);
-      return res.json({ success: true });
     });
   };
 
-  const schoolSecretaria: any[] = [];
-  const schoolDiscipline: any[] = [];
-
-  createSchoolRoutes('students', 'escola_alunos', schoolStudents);
-  createSchoolRoutes('teachers', 'escola_professores', schoolTeachers);
-  createSchoolRoutes('classes', 'escola_turmas', schoolClasses);
-  createSchoolRoutes('tuitions', 'escola_propinas', schoolTuitions);
-  createSchoolRoutes('grades', 'escola_notas', schoolGrades);
-  createSchoolRoutes('secretaria', 'escola_documentos_secretaria', schoolSecretaria);
-  createSchoolRoutes('discipline', 'escola_disciplina', schoolDiscipline);
-  createSchoolRoutes('library', 'escola_biblioteca', schoolLibrary);
-  createSchoolRoutes('transport', 'escola_transporte', schoolTransport);
+  createSchoolRoutes('students', 'escola_alunos');
+  createSchoolRoutes('teachers', 'escola_professores');
+  createSchoolRoutes('classes', 'escola_turmas');
+  createSchoolRoutes('tuitions', 'escola_propinas');
+  createSchoolRoutes('grades', 'escola_notas');
+  createSchoolRoutes('secretaria', 'escola_documentos_secretaria');
+  createSchoolRoutes('discipline', 'escola_disciplina');
+  createSchoolRoutes('library', 'escola_biblioteca');
+  createSchoolRoutes('transport', 'escola_transporte');
+  createSchoolRoutes('ext', 'documentos_empresa');
 
   app.post("/api/receipts/:id/void", (req, res) => {
     const receiptId = Number(req.params.id);

@@ -7,7 +7,9 @@ import {
   Users, GraduationCap, RefreshCw
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { fetchJson } from '../lib/fetchWithAuth';
 import { toast } from 'react-hot-toast';
+import { compressImageToDataUrl } from '../utils/schoolExport';
 
 export type ExtendedSchoolTabId =
   | 'candidaturas'
@@ -175,7 +177,7 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
     if (!eid) return;
     setLoadingExt(true);
     try {
-      const [{ data: docsData }, { data: prodsData }] = await Promise.all([
+      const [{ data: docsData, error: dErr }, { data: prodsData }] = await Promise.all([
         supabase
           .from('documentos_empresa')
           .select('*')
@@ -188,14 +190,22 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
           .eq('empresa_id', eid)
           .order('nome', { ascending: true })
       ]);
-      if (Array.isArray(docsData)) {
+      if (!dErr && Array.isArray(docsData)) {
         setExtRows(docsData.map(parseExtDoc));
+      } else {
+        const apiDocs = await fetchJson(`/api/school/ext?empresa_id=${encodeURIComponent(eid)}`).catch(() => []);
+        if (Array.isArray(apiDocs)) setExtRows(apiDocs.map(parseExtDoc));
       }
       if (Array.isArray(prodsData)) {
         setStockProducts(prodsData);
+      } else {
+        const allRes = await fetchJson(`/api/school/all?empresa_id=${encodeURIComponent(eid)}`).catch(() => null);
+        if (Array.isArray(allRes?.produtos)) setStockProducts(allRes.produtos);
       }
     } catch (err) {
       console.error('[SchoolExtendedModules] Erro ao carregar dados:', err);
+      const apiDocs = await fetchJson(`/api/school/ext?empresa_id=${encodeURIComponent(eid)}`).catch(() => []);
+      if (Array.isArray(apiDocs)) setExtRows(apiDocs.map(parseExtDoc));
     } finally {
       setLoadingExt(false);
     }
@@ -219,6 +229,7 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
     setSavingExt(true);
     try {
       const rowToInsert = {
+        id: crypto.randomUUID(),
         empresa_id: eid,
         tipo,
         titulo_documento: titulo || nome,
@@ -234,8 +245,15 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
         .insert([rowToInsert])
         .select()
         .single();
-      if (error) throw error;
-      const hydrated = parseExtDoc(data);
+      let savedRow = data;
+      if (error || !savedRow) {
+        savedRow = await fetchJson('/api/school/ext', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(rowToInsert)
+        });
+      }
+      const hydrated = parseExtDoc(savedRow);
       setExtRows(prev => [hydrated, ...prev]);
       toast.success('Guardado no banco de dados Supabase!');
       return hydrated;
@@ -251,20 +269,28 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
     if (!eid) return false;
     setSavingExt(true);
     try {
+      const updatePayload = {
+        titulo_documento: titulo || nome,
+        nome: nome || titulo,
+        descricao: JSON.stringify(payload),
+        updated_at: new Date().toISOString()
+      };
       const { data, error } = await supabase
         .from('documentos_empresa')
-        .update({
-          titulo_documento: titulo || nome,
-          nome: nome || titulo,
-          descricao: JSON.stringify(payload),
-          updated_at: new Date().toISOString()
-        })
+        .update(updatePayload)
         .eq('id', id)
         .eq('empresa_id', eid)
         .select()
         .single();
-      if (error) throw error;
-      const hydrated = parseExtDoc(data);
+      let savedRow = data;
+      if (error || !savedRow) {
+        savedRow = await fetchJson(`/api/school/ext/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatePayload)
+        });
+      }
+      const hydrated = parseExtDoc(savedRow);
       setExtRows(prev => prev.map(x => x.id === id ? hydrated : x));
       toast.success('Registo atualizado no Supabase!');
       return true;
@@ -285,7 +311,9 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
         .delete()
         .eq('id', id)
         .eq('empresa_id', eid);
-      if (error) throw error;
+      if (error) {
+        await fetchJson(`/api/school/ext/${id}`, { method: 'DELETE' });
+      }
       setExtRows(prev => prev.filter(x => x.id !== id));
       toast.success('Registo removido.');
     } catch (err: any) {
@@ -366,8 +394,15 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
           data_matricula: new Date().toISOString().split('T')[0],
           valor_propina: 0
         };
-        const { data: createdAluno, error } = await supabase.from('escola_alunos').insert(alunoPayload).select().single();
-        if (error) throw error;
+        const { data: sbCreated, error } = await supabase.from('escola_alunos').insert(alunoPayload).select().single();
+        let createdAluno = sbCreated;
+        if (error || !createdAluno) {
+          createdAluno = await fetchJson('/api/school/students', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(alunoPayload)
+          });
+        }
         setAlunos(prev => [createdAluno, ...prev]);
         await updateExtRecord(cand.id, { ...cand, fase: 'Matriculado', aluno_id: createdAluno.id, matricula_gerada: matCode }, cand.classe_pretendida, cand.nome);
         toast.success(`Candidato matriculado com sucesso (${matCode})!`);
@@ -1181,6 +1216,13 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
           if (!upErr) {
             const { data: uData } = supabase.storage.from('media').getPublicUrl(path);
             fileUrl = uData?.publicUrl || '';
+          }
+          if (!fileUrl) {
+            if (docForm.file.type.startsWith('image/')) {
+              fileUrl = await compressImageToDataUrl(docForm.file, 420);
+            } else if (docForm.file.size <= 1200000) {
+              fileUrl = await compressImageToDataUrl(docForm.file, 800);
+            }
           }
         }
       } catch {}

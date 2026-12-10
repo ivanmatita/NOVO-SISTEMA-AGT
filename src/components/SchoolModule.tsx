@@ -6,14 +6,25 @@ import {
   Edit2, Trash2, X, Eye, Phone, Mail, Award, AlertCircle, ChevronDown, CheckCircle2,
   TrendingUp, Activity, ShieldCheck, ShieldAlert, FileCheck, QrCode, AlertTriangle,
   FileSpreadsheet, Filter, ArrowRight, ArrowLeft, ExternalLink, UserPlus, FilePlus,
-  Utensils, Monitor, FolderOpen, MessageSquare, UserCheck
+  Utensils, Monitor, FolderOpen, MessageSquare, UserCheck, Shield, FolderKanban,
+  Building2, Camera, Upload, Star
 } from 'lucide-react';
 import { SchoolExtendedModules, ExtendedSchoolTabId } from './SchoolExtendedModules';
+import { SchoolExtraTabs, ExtraSchoolTabId } from './SchoolExtraTabs';
 import { motion, AnimatePresence } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../lib/supabase';
+import { fetchJson } from '../lib/fetchWithAuth';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'react-hot-toast';
+import {
+  compressImageToDataUrl,
+  exportSchoolExcel,
+  exportSchoolPDF,
+  printSchoolReportList,
+  printSchoolCardFromElement,
+  SchoolInstitutionInfo
+} from '../utils/schoolExport';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HELPERS DE SERIALIZAÇÃO / HIDRATAÇÃO SUPABASE (GARANTE COMPATIBILIDADE DE SCHEMA)
@@ -25,9 +36,18 @@ function hydrateAluno(row: any) {
   }
   return {
     ...row,
+    foto_url: row?.foto_url || extras.foto_url || '',
+    genero: row?.genero || extras.genero || 'M',
+    naturalidade: row?.naturalidade || extras.naturalidade || '',
+    nacionalidade: row?.nacionalidade || extras.nacionalidade || 'Angolana',
+    morada: row?.morada || extras.morada || '',
     grupo_sanguineo: row?.grupo_sanguineo || extras.grupo_sanguineo || 'O+',
     encarregado_nif: row?.encarregado_nif || extras.encarregado_nif || '',
+    encarregado_email: row?.encarregado_email || extras.encarregado_email || '',
+    encarregado_parentesco: row?.encarregado_parentesco || extras.encarregado_parentesco || 'Pai / Mãe',
     encarregado_profissao: row?.encarregado_profissao || extras.encarregado_profissao || '',
+    doc_bi_url: extras.doc_bi_url || '',
+    doc_certificado_url: extras.doc_certificado_url || '',
     historico_medico: row?.historico_medico ?? extras.historico_medico ?? (typeof row?.observacoes === 'string' && !row.observacoes.trim().startsWith('{') ? row.observacoes : ''),
     status: row?.status || row?.estado || 'ativo',
     valor_propina: Number(row?.valor_propina || 0)
@@ -38,11 +58,13 @@ function hydrateProfessor(row: any) {
   const arr: string[] = Array.isArray(row?.disciplinas) ? row.disciplinas : [];
   const ibanTag = arr.find(x => typeof x === 'string' && x.startsWith('IBAN:'));
   const chTag = arr.find(x => typeof x === 'string' && x.startsWith('CH:'));
+  const fotoTag = arr.find(x => typeof x === 'string' && x.startsWith('FOTO:'));
   return {
     ...row,
     bi_numero: row?.bi_numero || row?.bi || '',
     iban: row?.iban || (ibanTag ? ibanTag.slice(5) : ''),
     carga_horaria: row?.carga_horaria !== undefined ? Number(row.carga_horaria) : (chTag ? Number(chTag.slice(3)) : 0),
+    foto_url: row?.foto_url || (fotoTag ? fotoTag.slice(5) : ''),
     salario: Number(row?.salario || 0)
   };
 }
@@ -51,8 +73,9 @@ function hydrateNota(row: any) {
   const mac = Number(row?.mac || 0);
   const npp = Number(row?.npp || 0);
   const npt = Number(row?.npt || 0);
-  const mt = row?.mt !== undefined && row?.mt !== null ? Number(row.mt) : (row?.nota !== undefined && row?.nota !== null ? Number(row.nota) : Math.round((mac + npp + npt) / 3));
-  return { ...row, mac, npp, npt, mt, status: row?.status || (mt >= 10 ? 'Aprovado' : 'Recurso') };
+  const mt = row?.mt !== undefined && row?.mt !== null ? Number(row.mt) : (row?.nota !== undefined && row?.nota !== null ? Number(row.nota) : Math.round(((mac + npp + npt) / 3) * 10) / 10);
+  const autoStatus = mt >= 10 ? 'Aprovado' : mt >= 7 ? 'Recurso' : 'Reprovado';
+  return { ...row, mac, npp, npt, mt, status: row?.status || autoStatus };
 }
 
 function hydratePropina(row: any) {
@@ -86,15 +109,25 @@ function sanitizeEscolaPayload(tableName: string, item: any, eid: string, alunos
         valor_propina: Number(item.valor_propina || 0),
         encarregado: item.encarregado || null,
         encarregado_tel: item.encarregado_tel || null,
+        encarregado_email: item.encarregado_email || null,
+        morada: item.morada || null,
+        genero: item.genero || 'M',
         telefone: item.encarregado_tel || null,
         status: item.status || 'ativo',
         estado: item.status || 'ativo',
         data_matricula: item.data_matricula || null,
         observacoes: JSON.stringify({
+          foto_url: item.foto_url || '',
+          naturalidade: item.naturalidade || '',
+          nacionalidade: item.nacionalidade || 'Angolana',
           historico_medico: item.historico_medico || '',
           grupo_sanguineo: item.grupo_sanguineo || 'O+',
           encarregado_nif: item.encarregado_nif || '',
-          encarregado_profissao: item.encarregado_profissao || ''
+          encarregado_email: item.encarregado_email || '',
+          encarregado_parentesco: item.encarregado_parentesco || 'Pai / Mãe',
+          encarregado_profissao: item.encarregado_profissao || '',
+          doc_bi_url: item.doc_bi_url || '',
+          doc_certificado_url: item.doc_certificado_url || ''
         })
       };
     }
@@ -109,7 +142,8 @@ function sanitizeEscolaPayload(tableName: string, item: any, eid: string, alunos
         disciplinas: [
           item.disciplina,
           item.iban ? `IBAN:${item.iban}` : '',
-          item.carga_horaria ? `CH:${item.carga_horaria}` : ''
+          item.carga_horaria ? `CH:${item.carga_horaria}` : '',
+          item.foto_url ? `FOTO:${item.foto_url}` : ''
         ].filter(Boolean),
         grau_academico: item.grau_academico || 'Licenciado',
         contrato: item.contrato || 'Efetivo',
@@ -252,11 +286,17 @@ interface SchoolModuleProps {
 
 const fmtAOA = (v: number) => (v || 0).toLocaleString('pt-AO', { style: 'currency', currency: 'AOA', minimumFractionDigits: 0 });
 
-// Helper de requisições REST API Fallback
-async function apiFetch(url: string) { const res = await fetch(url); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
-async function apiPost(url: string, body: any) { const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
-async function apiPut(url: string, body: any) { const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
-async function apiDelete(url: string) { const res = await fetch(url, { method: 'DELETE' }); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
+// Helper de requisições REST API Autenticadas (Fallback multi-tenant com Service Role)
+async function apiFetch(url: string) { return fetchJson(url); }
+async function apiPost(url: string, body: any) {
+  return fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+async function apiPut(url: string, body: any) {
+  return fetchJson(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+async function apiDelete(url: string) {
+  return fetchJson(url, { method: 'DELETE' });
+}
 
 type TabType =
   | 'dashboard'
@@ -270,7 +310,8 @@ type TabType =
   | 'biblioteca'
   | 'transporte'
   | 'relatorios'
-  | ExtendedSchoolTabId;
+  | ExtendedSchoolTabId
+  | ExtraSchoolTabId;
 
 const TABS: {
   id: TabType;
@@ -282,20 +323,23 @@ const TABS: {
 }[] = [
   { id: 'dashboard', label: 'Resumo Geral', icon: LayoutDashboard, description: 'Visão geral e painéis da instituição', iconBoxClass: 'bg-blue-100 text-blue-700', cardClass: 'border-blue-100 hover:border-blue-400 hover:bg-blue-50/40' },
   { id: 'candidaturas', label: 'Candidaturas & Admissões', icon: UserPlus, description: 'Seleção, testes e matrícula de candidatos', iconBoxClass: 'bg-indigo-100 text-indigo-700', cardClass: 'border-indigo-100 hover:border-indigo-400 hover:bg-indigo-50/40' },
-  { id: 'alunos', label: 'Alunos / Matrículas', icon: Users, description: 'Gestão de alunos, turmas e cartões QR', iconBoxClass: 'bg-blue-100 text-blue-700', cardClass: 'border-blue-100 hover:border-blue-400 hover:bg-blue-50/40' },
+  { id: 'alunos', label: 'Alunos / Matrículas', icon: Users, description: 'Ficha completa, fotos e cartões escolares', iconBoxClass: 'bg-blue-100 text-blue-700', cardClass: 'border-blue-100 hover:border-blue-400 hover:bg-blue-50/40' },
   { id: 'portal_encarregados', label: 'Portal Encarregados', icon: UserCheck, description: 'Notas, faltas, propinas e recibos', iconBoxClass: 'bg-teal-100 text-teal-700', cardClass: 'border-teal-100 hover:border-teal-400 hover:bg-teal-50/40' },
   { id: 'gestao_documental', label: 'Gestão Documental', icon: FolderOpen, description: 'Arquivo digital, fotos e docs em falta', iconBoxClass: 'bg-amber-100 text-amber-700', cardClass: 'border-amber-100 hover:border-amber-400 hover:bg-amber-50/40' },
-  { id: 'pedagogica', label: 'Gestão Pedagógica', icon: BookCopy, description: 'Currículos, planos de aula, calendário e exames', iconBoxClass: 'bg-violet-100 text-violet-700', cardClass: 'border-violet-100 hover:border-violet-400 hover:bg-violet-50/40' },
+  { id: 'pedagogica', label: 'Gestão Pedagógica', icon: BookCopy, description: 'Currículos, planos de aula, datas e exames', iconBoxClass: 'bg-violet-100 text-violet-700', cardClass: 'border-violet-100 hover:border-violet-400 hover:bg-violet-50/40' },
   { id: 'turmas', label: 'Turmas & Horários', icon: Calendar, description: 'Salas de aula, turnos e vagas', iconBoxClass: 'bg-purple-100 text-purple-700', cardClass: 'border-purple-100 hover:border-purple-400 hover:bg-purple-50/40' },
-  { id: 'professores', label: 'Professores', icon: BookOpen, description: 'Corpo docente, cargas e vencimentos', iconBoxClass: 'bg-orange-100 text-orange-700', cardClass: 'border-orange-100 hover:border-orange-400 hover:bg-orange-50/40' },
-  { id: 'notas', label: 'Pautas & Avaliações', icon: FileText, description: 'Lançamento de MAC, NPP, NPT e médias', iconBoxClass: 'bg-cyan-100 text-cyan-700', cardClass: 'border-cyan-100 hover:border-cyan-400 hover:bg-cyan-50/40' },
+  { id: 'professores', label: 'Professores & Desempenho', icon: BookOpen, description: 'Corpo docente, avaliações e desempenho', iconBoxClass: 'bg-orange-100 text-orange-700', cardClass: 'border-orange-100 hover:border-orange-400 hover:bg-orange-50/40' },
+  { id: 'notas', label: 'Pautas, Provas & Avaliações', icon: FileText, description: 'Aprovados, reprovados, recurso e datas', iconBoxClass: 'bg-cyan-100 text-cyan-700', cardClass: 'border-cyan-100 hover:border-cyan-400 hover:bg-cyan-50/40' },
   { id: 'elearning', label: 'Ensino Digital (E-learning)', icon: Monitor, description: 'Salas virtuais, materiais e testes online', iconBoxClass: 'bg-sky-100 text-sky-700', cardClass: 'border-sky-100 hover:border-sky-400 hover:bg-sky-50/40' },
-  { id: 'disciplina', label: 'Assiduidade & Disciplina', icon: ShieldAlert, description: 'Faltas, ocorrências e medidas', iconBoxClass: 'bg-rose-100 text-rose-700', cardClass: 'border-rose-100 hover:border-rose-400 hover:bg-rose-50/40' },
+  { id: 'projetos', label: 'Projetos & Atividades', icon: FolderKanban, description: 'Projetos escolares, feiras e eventos', iconBoxClass: 'bg-fuchsia-100 text-fuchsia-700', cardClass: 'border-fuchsia-100 hover:border-fuchsia-400 hover:bg-fuchsia-50/40' },
+  { id: 'disciplina', label: 'Comportamento & Faltas', icon: ShieldAlert, description: 'Faltas justificadas/injustificadas e conduta', iconBoxClass: 'bg-rose-100 text-rose-700', cardClass: 'border-rose-100 hover:border-rose-400 hover:bg-rose-50/40' },
   { id: 'propinas', label: 'Tesouraria & Propinas', icon: Wallet, description: 'Cobrança de mensalidades e recibos', iconBoxClass: 'bg-emerald-100 text-emerald-700', cardClass: 'border-emerald-100 hover:border-emerald-400 hover:bg-emerald-50/40' },
   { id: 'cantina', label: 'Cantina & Alimentação', icon: Utensils, description: 'Refeições, planos e integração com Stock', iconBoxClass: 'bg-lime-100 text-lime-700', cardClass: 'border-lime-100 hover:border-lime-400 hover:bg-lime-50/40' },
-  { id: 'relatorios', label: 'Mapas & Relatórios', icon: Printer, description: 'Mapas fiscais, pautas e exportação A4', iconBoxClass: 'bg-fuchsia-100 text-fuchsia-700', cardClass: 'border-fuchsia-100 hover:border-fuchsia-400 hover:bg-fuchsia-50/40' },
+  { id: 'relatorios', label: 'Mapas & Relatórios (Excel/PDF)', icon: Printer, description: 'Aprovados, professores, faltas e impressão A4', iconBoxClass: 'bg-indigo-100 text-indigo-700', cardClass: 'border-indigo-100 hover:border-indigo-400 hover:bg-indigo-50/40' },
   { id: 'secretaria', label: 'Secretaria Digital', icon: FileCheck, description: 'Declarações, certificados e transferências', iconBoxClass: 'bg-slate-100 text-slate-700', cardClass: 'border-slate-200 hover:border-slate-400 hover:bg-slate-50/60' },
-  { id: 'comunicacao', label: 'Comunicação & Notificações', icon: MessageSquare, description: 'Comunicados, avisos, SMS e WhatsApp', iconBoxClass: 'bg-pink-100 text-pink-700', cardClass: 'border-pink-100 hover:border-pink-400 hover:bg-pink-50/40' },
+  { id: 'comunicacao', label: 'Anúncios & Notificações', icon: MessageSquare, description: 'Anúncios, comunicados e notificações', iconBoxClass: 'bg-pink-100 text-pink-700', cardClass: 'border-pink-100 hover:border-pink-400 hover:bg-pink-50/40' },
+  { id: 'seguranca', label: 'Seguranças & Portaria', icon: Shield, description: 'Registo de seguranças, turnos e rondas', iconBoxClass: 'bg-slate-200 text-slate-800', cardClass: 'border-slate-200 hover:border-slate-400 hover:bg-slate-50/60' },
+  { id: 'administracao', label: 'Administração & Logotipo', icon: Building2, description: 'Área administrativa, logotipo e património', iconBoxClass: 'bg-sky-100 text-sky-800', cardClass: 'border-sky-200 hover:border-sky-400 hover:bg-sky-50/40' },
   { id: 'biblioteca', label: 'Biblioteca', icon: Library, description: 'Acervo bibliográfico e empréstimos', iconBoxClass: 'bg-yellow-100 text-yellow-700', cardClass: 'border-yellow-100 hover:border-yellow-400 hover:bg-yellow-50/40' },
   { id: 'transporte', label: 'Transporte & Frota', icon: Truck, description: 'Rotas escolares, viaturas e mensalidades', iconBoxClass: 'bg-red-100 text-red-700', cardClass: 'border-red-100 hover:border-red-400 hover:bg-red-50/40' },
 ];
@@ -365,8 +409,26 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
   const [reportTurmaFilter, setReportTurmaFilter] = useState<string>('Todas');
   const [reportMesFilter, setReportMesFilter] = useState<string>('Todos');
   const [reportTrimestreFilter, setReportTrimestreFilter] = useState<string>('Todos');
+  const [reportSituacaoFilter, setReportSituacaoFilter] = useState<string>('Todos');
+  const [reportDisciplinaFilter, setReportDisciplinaFilter] = useState<string>('Todas');
   const [selectedReportAlunoNome, setSelectedReportAlunoNome] = useState<string>('');
   const [cartaoEstudanteAluno, setCartaoEstudanteAluno] = useState<any>(null);
+
+  // ESTADOS EXTRAS (REGISTOS ESTENDIDOS, IDENTIDADE INSTITUCIONAL, FOTOS & DESEMPENHO DOCENTE)
+  const [extRows, setExtRows] = useState<any[]>([]);
+  const [institutionOverride, setInstitutionOverride] = useState<SchoolInstitutionInfo | null>(null);
+  const [alunoPhotoPreview, setAlunoPhotoPreview] = useState<string>('');
+  const [alunoDocBiFile, setAlunoDocBiFile] = useState<File | null>(null);
+  const [alunoDocCertFile, setAlunoDocCertFile] = useState<File | null>(null);
+  const [showProfEvalModal, setShowProfEvalModal] = useState<any | null>(null);
+  const [profEvalForm, setProfEvalForm] = useState({
+    periodo: '2026 - 1º Trimestre',
+    pontualidade: '16',
+    dominio_pedagogico: '16',
+    cumprimento_planos: '16',
+    relacionamento: '17',
+    observacoes: ''
+  });
 
   // ESTADOS REAIS CARREGADOS DO SUPABASE (SEM REGISTOS FICTÍCIOS)
   const [alunos, setAlunos] = useState<any[]>([]);
@@ -379,8 +441,40 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
   const [livros, setLivros] = useState<any[]>([]);
   const [rotas, setRotas] = useState<any[]>([]);
 
+  const parseSchoolExtRow = (row: any) => {
+    let parsed: any = {};
+    if (typeof row?.descricao === 'string' && row.descricao.trim().startsWith('{')) {
+      try { parsed = JSON.parse(row.descricao); } catch { parsed = {}; }
+    }
+    return {
+      ...parsed,
+      id: row.id,
+      empresa_id: row.empresa_id,
+      _tipo: row.tipo,
+      _titulo: row.titulo_documento || '',
+      _nome: row.nome || '',
+      _url: row.arquivo_url || row.url || parsed.foto_url || parsed.imagem_url || parsed.url || '',
+      created_at: row.created_at
+    };
+  };
+
+  const institutionInfo: SchoolInstitutionInfo = useMemo(() => {
+    const fallbackLogo = (() => {
+      try { return localStorage.getItem('companyLogo') || ''; } catch { return ''; }
+    })();
+    return {
+      nome: institutionOverride?.nome || companyData?.nome_empresa || companyData?.name || activeUser?.empresa_nome || 'COMPLEXO ESCOLAR ERP',
+      nif: institutionOverride?.nif || companyData?.nif || activeUser?.empresa_nif || '—',
+      endereco: institutionOverride?.endereco || (companyData?.endereco || companyData?.morada) || (companyData?.municipio ? `${companyData.municipio}, ${companyData?.provincia || 'Angola'}` : (companyData?.provincia || 'Luanda, Angola')),
+      telefone: institutionOverride?.telefone || companyData?.telefone || '',
+      email: institutionOverride?.email || companyData?.email || '',
+      logo_url: institutionOverride?.logo_url || companyData?.logo_url || companyData?.logotipo || companyData?.logo || fallbackLogo,
+      cor_primaria: institutionOverride?.cor_primaria || companyData?.cor_primaria || '#003366'
+    };
+  }, [institutionOverride, companyData, activeUser]);
+
   // ─────────────────────────────────────────────────────────────────────────
-  // FETCH DE SUPABASE E REST API BACKEND
+  // FETCH DE SUPABASE E REST API BACKEND (/api/school/all)
   // ─────────────────────────────────────────────────────────────────────────
   const fetchAllData = useCallback(async () => {
     if (!eid) {
@@ -404,7 +498,9 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           { data: sbDisc, error: e7 },
           { data: sbLivros, error: e8 },
           { data: sbRotas, error: e9 },
-          { data: sbFichas, error: e10 }
+          { data: sbFichas, error: e10 },
+          { data: sbExt, error: e11 },
+          { data: sbInst }
         ] = await Promise.all([
           supabase.from('escola_alunos').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
           supabase.from('escola_professores').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
@@ -415,7 +511,9 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           supabase.from('escola_disciplina').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
           supabase.from('escola_biblioteca').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
           supabase.from('escola_transporte').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
-          supabase.from('documentos_empresa').select('*').eq('empresa_id', eid).eq('tipo', 'escola_ficha_financeira').order('created_at', { ascending: false })
+          supabase.from('documentos_empresa').select('*').eq('empresa_id', eid).eq('tipo', 'escola_ficha_financeira').order('created_at', { ascending: false }),
+          supabase.from('documentos_empresa').select('*').eq('empresa_id', eid).like('tipo', 'escola_%').order('created_at', { ascending: false }),
+          supabase.from('empresas').select('id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,cor_primaria').eq('id', eid).maybeSingle()
         ]);
 
         if (!e1 && sbAlunos) { setAlunos(sbAlunos.map(hydrateAluno)); sbSuccess = true; } else if (e1) errorsFound.push(`Alunos: ${e1.message}`);
@@ -434,9 +532,63 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             return { ...row, ...meta, db_id: row.id };
           }));
         }
+        if (!e11 && sbExt) setExtRows(sbExt.map(parseSchoolExtRow));
+        if (sbInst) {
+          setInstitutionOverride({
+            nome: sbInst.nome_empresa || sbInst.nome || undefined,
+            nif: sbInst.nif || undefined,
+            email: sbInst.email || undefined,
+            telefone: sbInst.telefone || undefined,
+            endereco: sbInst.endereco || sbInst.morada || undefined,
+            logo_url: sbInst.logo_url || undefined,
+            cor_primaria: sbInst.cor_primaria || undefined
+          });
+        }
       }
     } catch (e: any) {
       errorsFound.push(e?.message || 'Erro de ligação Supabase');
+    }
+
+    // Se qualquer tabela falhou via RLS no cliente, buscar via /api/school/all (Service Role Autenticado)
+    if (!sbSuccess || errorsFound.length > 0) {
+      try {
+        const batch = await apiFetch(`/api/school/all?empresa_id=${encodeURIComponent(eid)}`);
+        if (batch && typeof batch === 'object' && !batch.error) {
+          if (Array.isArray(batch.alunos)) setAlunos(batch.alunos.map(hydrateAluno));
+          if (Array.isArray(batch.professores)) setProfessores(batch.professores.map(hydrateProfessor));
+          if (Array.isArray(batch.turmas)) setTurmas(batch.turmas);
+          if (Array.isArray(batch.propinas)) setPropinas(batch.propinas.map(hydratePropina));
+          if (Array.isArray(batch.notas)) setNotas(batch.notas.map(hydrateNota));
+          if (Array.isArray(batch.secretaria)) setDocumentos(batch.secretaria);
+          if (Array.isArray(batch.disciplina)) setDisciplina(batch.disciplina);
+          if (Array.isArray(batch.biblioteca)) setLivros(batch.biblioteca);
+          if (Array.isArray(batch.transporte)) setRotas(batch.transporte);
+          if (Array.isArray(batch.extDocs)) {
+            setExtRows(batch.extDocs.map(parseSchoolExtRow));
+            const fichasOnly = batch.extDocs.filter((d: any) => d.tipo === 'escola_ficha_financeira');
+            setFichaFinanceira(fichasOnly.map((row: any) => {
+              let meta: any = {};
+              try { meta = typeof row.descricao === 'string' ? JSON.parse(row.descricao) : (row.conteudo || {}); } catch {}
+              return { ...row, ...meta, db_id: row.id };
+            }));
+          }
+          if (batch.institution) {
+            setInstitutionOverride({
+              nome: batch.institution.nome_empresa || batch.institution.nome || undefined,
+              nif: batch.institution.nif || undefined,
+              email: batch.institution.email || undefined,
+              telefone: batch.institution.telefone || undefined,
+              endereco: batch.institution.endereco || batch.institution.morada || undefined,
+              logo_url: batch.institution.logo_url || undefined,
+              cor_primaria: batch.institution.cor_primaria || undefined
+            });
+          }
+          sbSuccess = true;
+          errorsFound.length = 0;
+        }
+      } catch (apiErr: any) {
+        if (errorsFound.length === 0) errorsFound.push(apiErr?.message || 'Falha API Escolar');
+      }
     }
 
     if (errorsFound.length > 0) {
@@ -444,32 +596,6 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
       setDbError(errorsFound[0]);
     }
     setSupabaseConnected(sbSuccess && errorsFound.length === 0);
-
-    if (!sbSuccess) {
-      try {
-        const [resAlunos, resProfs, resTurmas, resPropinas, resNotas, resDocs, resDisc, resLivros, resRotas] = await Promise.allSettled([
-          apiFetch(`/api/school/students?empresa_id=${eid}`),
-          apiFetch(`/api/school/teachers?empresa_id=${eid}`),
-          apiFetch(`/api/school/classes?empresa_id=${eid}`),
-          apiFetch(`/api/school/tuitions?empresa_id=${eid}`),
-          apiFetch(`/api/school/grades?empresa_id=${eid}`),
-          apiFetch(`/api/school/secretaria?empresa_id=${eid}`),
-          apiFetch(`/api/school/discipline?empresa_id=${eid}`),
-          apiFetch(`/api/school/library?empresa_id=${eid}`),
-          apiFetch(`/api/school/transport?empresa_id=${eid}`),
-        ]);
-
-        if (resAlunos.status === 'fulfilled' && Array.isArray(resAlunos.value)) setAlunos(resAlunos.value.map(hydrateAluno));
-        if (resProfs.status === 'fulfilled' && Array.isArray(resProfs.value)) setProfessores(resProfs.value.map(hydrateProfessor));
-        if (resTurmas.status === 'fulfilled' && Array.isArray(resTurmas.value)) setTurmas(resTurmas.value);
-        if (resPropinas.status === 'fulfilled' && Array.isArray(resPropinas.value)) setPropinas(resPropinas.value.map(hydratePropina));
-        if (resNotas.status === 'fulfilled' && Array.isArray(resNotas.value)) setNotas(resNotas.value.map(hydrateNota));
-        if (resDocs.status === 'fulfilled' && Array.isArray(resDocs.value)) setDocumentos(resDocs.value);
-        if (resDisc.status === 'fulfilled' && Array.isArray(resDisc.value)) setDisciplina(resDisc.value);
-        if (resLivros.status === 'fulfilled' && Array.isArray(resLivros.value)) setLivros(resLivros.value);
-        if (resRotas.status === 'fulfilled' && Array.isArray(resRotas.value)) setRotas(resRotas.value);
-      } catch (e) {}
-    }
     setLoading(false);
   }, [eid]);
 
@@ -486,10 +612,10 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
   };
 
   // SAVE E DELETE UNIFICADOS COM SUPABASE + VERIFICAÇÃO ESTRITA DE ERROS
-  const handleSave = async (tableName: string, endpoint: string, item: any, setFn: React.Dispatch<React.SetStateAction<any[]>>): Promise<boolean> => {
+  const handleSave = async (tableName: string, endpoint: string, item: any, setFn: React.Dispatch<React.SetStateAction<any[]>>): Promise<any | null> => {
     if (!eid) {
       toast.error('Empresa não identificada na sessão. Faça login novamente.');
-      return false;
+      return null;
     }
 
     const isEdit = Boolean(editingItem?.id);
@@ -518,7 +644,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           const msg = sbErr?.message || apiErr?.message || 'Falha ao guardar registo na base de dados';
           console.error(`[SchoolModule] Erro ao guardar em ${tableName}:`, sbErr || apiErr);
           toast.error(`Erro ao guardar: ${msg}`);
-          return false;
+          return null;
         }
       }
 
@@ -527,11 +653,11 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
       setEditingItem(null);
       setSupabaseConnected(true);
       toast.success(isEdit ? 'Registo actualizado no Supabase!' : 'Guardado com sucesso no Supabase!');
-      return true;
+      return finalRow;
     } catch (err: any) {
       console.error(`[SchoolModule] Excepção ao guardar em ${tableName}:`, err);
       toast.error(err?.message || 'Erro inesperado ao guardar no Supabase.');
-      return false;
+      return null;
     } finally {
       setSaving(false);
     }
@@ -738,9 +864,9 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
       {/* CABEÇALHO LEVE & BANNER ILUSTRATIVO */}
       <header className="bg-white px-6 py-4 border-b border-zinc-200 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4 no-print">
         <div className="flex items-center gap-3 shrink-0">
-          {companyData?.logo_url || companyData?.logotipo || companyData?.logo ? (
+          {institutionInfo.logo_url ? (
             <img
-              src={companyData?.logo_url || companyData?.logotipo || companyData?.logo}
+              src={institutionInfo.logo_url}
               alt="Logo"
               className="h-10 w-auto object-contain border border-zinc-200 p-0.5 bg-white"
             />
@@ -757,7 +883,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                 {supabaseConnected ? 'Supabase Conectado' : 'Modo API'}
               </span>
             </div>
-            <p className="text-[11px] text-zinc-500">{companyData?.nome_empresa || companyData?.name || 'Instituição de Ensino'} • Plataforma Académica Integrada</p>
+            <p className="text-[11px] text-zinc-500">{institutionInfo.nome} • NIF: {institutionInfo.nif} • Plataforma Académica Integrada</p>
           </div>
         </div>
 
@@ -771,16 +897,16 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={fetchAllData} className="p-2 border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100" title="Recarregar dados">
+            <button onClick={fetchAllData} className="p-2 border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 cursor-pointer" title="Recarregar dados">
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             </button>
             <button onClick={() => openEmitirFaturaModal()} className="bg-emerald-600 text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-emerald-700 cursor-pointer">
               <FileText size={13} /> Emitir Fatura
             </button>
-            <button onClick={() => window.print()} className="bg-white border border-zinc-300 text-zinc-700 px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-zinc-50">
-              <Printer size={13} /> Imprimir
+            <button onClick={() => { setActiveTab('relatorios'); }} className="bg-white border border-zinc-300 text-zinc-700 px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-zinc-50 cursor-pointer">
+              <Printer size={13} /> Relatórios
             </button>
-            <button onClick={() => { setEditingItem(null); setShowAlunoModal(true); }} className="bg-[#003366] text-white px-3.5 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-[#002244]">
+            <button onClick={() => { setEditingItem(null); setAlunoPhotoPreview(''); setAlunoDocBiFile(null); setAlunoDocCertFile(null); setShowAlunoModal(true); }} className="bg-[#003366] text-white px-3.5 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-[#002244] cursor-pointer">
               <UserPlus size={13} /> Nova Matrícula
             </button>
           </div>
@@ -830,24 +956,24 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                   borderClass: 'border-t-2 border-t-violet-600',
                   headerTextClass: 'text-violet-900',
                   badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
-                  badgeLabel: 'Académico & Pautas',
-                  ids: ['pedagogica', 'turmas', 'professores', 'notas', 'elearning', 'disciplina']
+                  badgeLabel: 'Académico & Projetos',
+                  ids: ['pedagogica', 'turmas', 'professores', 'notas', 'elearning', 'projetos', 'disciplina']
                 },
                 {
                   title: 'Tesouraria, Cantina & Mapas',
                   borderClass: 'border-t-2 border-t-emerald-600',
                   headerTextClass: 'text-emerald-900',
                   badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                  badgeLabel: 'Financeiro & Stock',
+                  badgeLabel: 'Financeiro & Relatórios',
                   ids: ['propinas', 'cantina', 'relatorios']
                 },
                 {
-                  title: 'Secretaria, Comunicação & Serviços',
+                  title: 'Secretaria, Administração & Segurança',
                   borderClass: 'border-t-2 border-t-amber-500',
                   headerTextClass: 'text-amber-900',
                   badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
-                  badgeLabel: 'Serviços Escolares',
-                  ids: ['secretaria', 'comunicacao', 'biblioteca', 'transporte']
+                  badgeLabel: 'Institucional & Serviços',
+                  ids: ['administracao', 'secretaria', 'comunicacao', 'seguranca', 'biblioteca', 'transporte']
                 },
               ];
 
@@ -968,7 +1094,16 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             })()}
 
             {/* 2. ALUNOS */}
-            {activeTab === 'alunos' && (
+            {activeTab === 'alunos' && (() => {
+              const filteredAlunos = alunos.filter(a =>
+                (a.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (a.matricula || '').toLowerCase().includes(searchTerm.toLowerCase())
+              );
+              const alCols = ['Matrícula', 'Nome Completo', 'BI / NIF', 'Classe & Turma', 'Turno', 'Curso', 'Encarregado', 'Telefone', 'Propina Base (AOA)', 'Estado'];
+              const alRows = filteredAlunos.map(a => [
+                a.matricula, a.nome, a.bi_numero || a.nif || '—', `${a.classe || ''} - ${a.turma || ''}`, a.turno || 'Manhã', a.curso || 'Ensino Geral', a.encarregado || '—', a.encarregado_tel || '—', Number(a.valor_propina || 0).toLocaleString('pt-AO'), (a.status || 'ativo').toUpperCase()
+              ]);
+              return (
               <div className="space-y-4">
                 <div className="bg-white border border-zinc-200 p-4 flex flex-wrap justify-between items-center gap-3 rounded-xs shadow-xs">
                   <div className="relative">
@@ -981,9 +1116,14 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                       className="pl-9 pr-4 py-2 border border-zinc-300 text-xs font-medium focus:outline-none focus:border-blue-900 w-72 rounded-xs"
                     />
                   </div>
-                  <button onClick={() => { setEditingItem(null); setShowAlunoModal(true); }} className="bg-blue-900 text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-2 shadow hover:bg-blue-950 transition-all rounded-xs">
-                    <UserPlus size={14} /> Nova Matrícula
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => exportSchoolExcel('lista_alunos', 'Alunos', alCols, alRows)} className="px-3 py-2 bg-emerald-600 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><FileSpreadsheet size={13} /> Excel</button>
+                    <button type="button" onClick={() => exportSchoolPDF({ filename: 'lista_alunos', title: 'Lista Oficial de Alunos Matriculados', institution: institutionInfo, columns: alCols, rows: alRows })} className="px-3 py-2 bg-rose-600 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><FileText size={13} /> PDF</button>
+                    <button type="button" onClick={() => printSchoolReportList({ filename: 'lista_alunos', title: 'Lista de Alunos Matriculados', institution: institutionInfo, columns: alCols, rows: alRows })} className="px-3 py-2 bg-zinc-800 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><Printer size={13} /> Imprimir Lista</button>
+                    <button onClick={() => { setEditingItem(null); setAlunoPhotoPreview(''); setAlunoDocBiFile(null); setAlunoDocCertFile(null); setShowAlunoModal(true); }} className="bg-blue-900 text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-2 shadow hover:bg-blue-950 transition-all rounded-xs cursor-pointer">
+                      <UserPlus size={14} /> Nova Matrícula
+                    </button>
+                  </div>
                 </div>
 
                 <div className="bg-white border border-zinc-200 shadow-xs rounded-xs overflow-x-auto">
@@ -1002,16 +1142,30 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100">
-                      {alunos.filter(a => (a.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) || (a.matricula || '').toLowerCase().includes(searchTerm.toLowerCase())).map(a => (
+                      {filteredAlunos.map(a => (
                         <tr key={a.id} className="hover:bg-blue-50/30 transition-colors">
                           <td className="px-4 py-3 font-mono font-bold text-blue-900">{a.matricula}</td>
-                          <td className="px-4 py-3 font-bold text-zinc-900">{a.nome}</td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2.5">
+                              {a.foto_url ? (
+                                <img src={a.foto_url} alt={a.nome} className="w-8 h-8 rounded-full object-cover border border-blue-200 shrink-0" />
+                              ) : (
+                                <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-900 font-black text-[10px] flex items-center justify-center border border-blue-200 shrink-0">
+                                  {(a.nome || 'AL').slice(0, 2).toUpperCase()}
+                                </div>
+                              )}
+                              <div>
+                                <div className="font-bold text-zinc-900">{a.nome}</div>
+                                <div className="text-[10px] text-zinc-400 font-mono">{a.bi_numero || a.nif || ''}</div>
+                              </div>
+                            </div>
+                          </td>
                           <td className="px-4 py-3 text-zinc-600">{a.classe} - {a.turma} ({a.turno})</td>
                           <td className="px-4 py-3 text-zinc-600">{a.curso || 'Ensino Geral'}</td>
                           <td className="px-4 py-3 font-bold text-emerald-700">{fmtAOA(a.valor_propina || 0)}</td>
                           <td className="px-4 py-3 text-zinc-500">{a.encarregado || '—'} ({a.encarregado_tel || '—'})</td>
                           <td className="px-4 py-3 text-center">
-                            <button onClick={() => setCartaoEstudanteAluno(a)} className="bg-zinc-100 hover:bg-zinc-200 text-zinc-700 px-2.5 py-1 text-[9px] font-black uppercase inline-flex items-center gap-1 rounded-xs border border-zinc-200">
+                            <button onClick={() => setCartaoEstudanteAluno(a)} className="bg-blue-50 hover:bg-blue-900 hover:text-white text-blue-900 px-2.5 py-1 text-[9px] font-black uppercase inline-flex items-center gap-1 rounded-xs border border-blue-200 cursor-pointer transition-colors">
                               <QrCode size={12} /> Cartão
                             </button>
                           </td>
@@ -1025,12 +1179,12 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                               <span className="text-zinc-300">|</span>
                               <button onClick={() => handleRedirectToNotas(a.nome)} className="text-[9px] font-black text-blue-900 hover:underline cursor-pointer">Pauta</button>
                               <span className="text-zinc-300">|</span>
-                              <button onClick={() => handleRedirectToSecretaria(a.nome)} className="text-[9px] font-black text-indigo-900 hover:underline cursor-pointer">Docs</button>
+                              <button onClick={() => { setSelectedReportAlunoNome(a.nome); setActiveReportModal('ficha_aluno'); setActiveTab('relatorios'); }} className="text-[9px] font-black text-indigo-900 hover:underline cursor-pointer">Ficha Completa</button>
                             </div>
                           </td>
                           <td className="px-4 py-3 text-right flex justify-end gap-1">
-                            <button onClick={() => { setEditingItem(a); setShowAlunoModal(true); }} className="p-1.5 text-zinc-400 hover:text-blue-900 hover:bg-blue-50 transition-all rounded-xs"><Edit2 size={13} /></button>
-                            <button onClick={() => handleDelete('escola_alunos', 'students', a.id, a.nome, setAlunos)} className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-all rounded-xs"><Trash2 size={13} /></button>
+                            <button onClick={() => { setEditingItem(a); setAlunoPhotoPreview(a.foto_url || ''); setAlunoDocBiFile(null); setAlunoDocCertFile(null); setShowAlunoModal(true); }} className="p-1.5 text-zinc-400 hover:text-blue-900 hover:bg-blue-50 transition-all rounded-xs cursor-pointer"><Edit2 size={13} /></button>
+                            <button onClick={() => handleDelete('escola_alunos', 'students', a.id, a.nome, setAlunos)} className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-all rounded-xs cursor-pointer"><Trash2 size={13} /></button>
                           </td>
                         </tr>
                       ))}
@@ -1038,43 +1192,76 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                   </table>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
-            {/* 3. PROFESSORES */}
-            {activeTab === 'professores' && (
+            {/* 3. PROFESSORES & DESEMPENHO DOCENTE */}
+            {activeTab === 'professores' && (() => {
+              const evals = extRows.filter(r => r._tipo === 'escola_prof_avaliacao');
+              const profMetrics = professores.map(p => {
+                const discLower = (p.disciplina || '').toLowerCase().trim();
+                const notasDisc = discLower ? notas.filter(n => (n.disciplina || '').toLowerCase().includes(discLower)) : [];
+                const aprov = notasDisc.filter(n => Number(n.mt || 0) >= 10).length;
+                const taxaAprov = notasDisc.length > 0 ? Math.round((aprov / notasDisc.length) * 100) : 0;
+                const mediaAlunos = notasDisc.length > 0 ? (notasDisc.reduce((s, n) => s + Number(n.mt || 0), 0) / notasDisc.length).toFixed(1) : '—';
+                const latestEval = evals.find(ev => String(ev.professor_id) === String(p.id) || (ev.professor_nome || '').toLowerCase() === (p.nome || '').toLowerCase());
+                return { ...p, totalAvaliacoes: notasDisc.length, taxaAprov, mediaAlunos, latestEval };
+              });
+              const profCols = ['Docente', 'Disciplina', 'Grau', 'Contrato', 'Carga (h)', 'Avaliações Alunos', 'Média Alunos', '% Aprovação', 'Nota Desempenho', 'Salário (AOA)'];
+              const profRows = profMetrics.map(p => [
+                p.nome, p.disciplina, p.grau_academico, p.contrato || 'Efetivo', p.carga_horaria || 0, p.totalAvaliacoes, p.mediaAlunos, `${p.taxaAprov}%`, p.latestEval ? `${p.latestEval.nota_global}/20` : 'Sem avaliação', Number(p.salario || 0).toLocaleString('pt-AO')
+              ]);
+              return (
               <div className="space-y-4">
-                <div className="bg-white border border-zinc-200 p-4 flex justify-between items-center rounded-xs shadow-xs">
-                  <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider">Corpo Docente & Professores</h3>
-                  <button onClick={() => { setEditingItem(null); setShowProfessorModal(true); }} className="bg-amber-800 text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-2 shadow hover:bg-amber-900 transition-all rounded-xs">
-                    <Plus size={14} /> Novo Professor
-                  </button>
+                <div className="bg-white border border-zinc-200 p-4 flex flex-wrap justify-between items-center gap-3 rounded-xs shadow-xs">
+                  <div>
+                    <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider">Corpo Docente, Professores & Desempenho</h3>
+                    <p className="text-[10px] text-zinc-500">Avaliação pedagógica de professores, aproveitamento das turmas e folha docente no Supabase</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => exportSchoolExcel('desempenho_professores', 'Professores', profCols, profRows)} className="px-3 py-1.5 bg-emerald-600 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><FileSpreadsheet size={12} /> Excel</button>
+                    <button type="button" onClick={() => exportSchoolPDF({ filename: 'desempenho_professores', title: 'Relatório de Desempenho dos Professores', institution: institutionInfo, columns: profCols, rows: profRows })} className="px-3 py-1.5 bg-rose-600 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><FileText size={12} /> PDF</button>
+                    <button type="button" onClick={() => printSchoolReportList({ filename: 'desempenho_professores', title: 'Relatório de Corpo Docente & Desempenho', institution: institutionInfo, columns: profCols, rows: profRows })} className="px-3 py-1.5 bg-zinc-800 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><Printer size={12} /> Imprimir Lista</button>
+                    <button type="button" onClick={() => { setActiveReportModal('corpo_docente'); setActiveTab('relatorios'); }} className="px-3 py-1.5 bg-[#003366] text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><BarChart3 size={12} /> Relatório Completo</button>
+                    <button onClick={() => { setEditingItem(null); setShowProfessorModal(true); }} className="bg-amber-800 text-white px-4 py-1.5 text-[10px] font-black uppercase flex items-center gap-1.5 shadow hover:bg-amber-900 transition-all rounded-xs cursor-pointer">
+                      <Plus size={13} /> Novo Professor
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {professores.map(p => (
-                    <div key={p.id} className="bg-white border border-zinc-200 p-5 hover:border-amber-800 transition-all shadow-xs rounded-xs">
-                      <div className="flex justify-between items-start mb-2">
+                  {profMetrics.map(p => (
+                    <div key={p.id} className="bg-white border border-zinc-200 p-5 hover:border-amber-800 transition-all shadow-xs rounded-xs space-y-2.5">
+                      <div className="flex justify-between items-start gap-2">
                         <div>
                           <h4 className="font-black text-zinc-900 uppercase text-sm">{p.nome}</h4>
                           <p className="text-[10px] text-amber-800 font-bold uppercase mt-0.5">{p.disciplina} • {p.grau_academico}</p>
                         </div>
-                        <span className="px-2 py-0.5 text-[9px] font-black uppercase bg-emerald-100 text-emerald-800 rounded-xs">Efetivo</span>
+                        <span className="px-2 py-0.5 text-[9px] font-black uppercase bg-emerald-100 text-emerald-800 rounded-xs">{p.contrato || 'Efetivo'}</span>
                       </div>
-                      <p className="text-xs text-zinc-500 mb-1 flex items-center gap-1"><Phone size={12} /> {p.telefone || '—'}</p>
-                      <p className="text-xs text-zinc-500 mb-1 flex items-center gap-1"><Mail size={12} /> {p.email || '—'}</p>
-                      <p className="text-xs text-zinc-500 mb-3 font-mono text-[10px]">IBAN: {p.iban || 'Não Registado'}</p>
+                      <div className="grid grid-cols-3 gap-2 bg-zinc-50 border border-zinc-100 p-2 text-center">
+                        <div><div className="text-[9px] text-zinc-400 uppercase font-bold">Média Alunos</div><div className="text-xs font-black text-blue-900">{p.mediaAlunos}</div></div>
+                        <div><div className="text-[9px] text-zinc-400 uppercase font-bold">Aprovação</div><div className="text-xs font-black text-emerald-700">{p.taxaAprov}%</div></div>
+                        <div><div className="text-[9px] text-zinc-400 uppercase font-bold">Desempenho</div><div className="text-xs font-black text-amber-700">{p.latestEval ? `${p.latestEval.nota_global}/20` : 'N/A'}</div></div>
+                      </div>
+                      <p className="text-xs text-zinc-500 flex items-center gap-1"><Phone size={12} /> {p.telefone || '—'} • <Mail size={12} /> {p.email || '—'}</p>
+                      <p className="text-zinc-500 font-mono text-[10px]">IBAN: {p.iban || 'Não Registado'} • Carga: {p.carga_horaria || 0}h/sem</p>
                       <div className="border-t border-zinc-100 pt-3 flex justify-between items-center">
                         <span className="text-xs font-bold text-zinc-800">{fmtAOA(p.salario || 0)}/mês</span>
-                        <div className="flex gap-1">
-                          <button onClick={() => { setEditingItem(p); setShowProfessorModal(true); }} className="p-1 text-zinc-400 hover:text-blue-900"><Edit2 size={13} /></button>
-                          <button onClick={() => handleDelete('escola_professores', 'teachers', p.id, p.nome, setProfessores)} className="p-1 text-zinc-400 hover:text-red-600"><Trash2 size={13} /></button>
+                        <div className="flex items-center gap-1">
+                          <button type="button" onClick={() => { setShowProfEvalModal(p); }} className="px-2 py-1 bg-amber-50 border border-amber-200 text-amber-900 text-[9px] font-black uppercase flex items-center gap-1 hover:bg-amber-800 hover:text-white cursor-pointer transition-colors" title="Avaliar Desempenho do Professor">
+                            <Star size={11} /> Avaliar
+                          </button>
+                          <button onClick={() => { setEditingItem(p); setShowProfessorModal(true); }} className="p-1 text-zinc-400 hover:text-blue-900 cursor-pointer"><Edit2 size={13} /></button>
+                          <button onClick={() => handleDelete('escola_professores', 'teachers', p.id, p.nome, setProfessores)} className="p-1 text-zinc-400 hover:text-red-600 cursor-pointer"><Trash2 size={13} /></button>
                         </div>
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* 4. TURMAS */}
             {activeTab === 'turmas' && (
@@ -1221,23 +1408,58 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               </div>
             )}
 
-            {/* 6. NOTAS & PAUTAS */}
-            {activeTab === 'notas' && (
+            {/* 6. NOTAS, PROVAS & AVALIAÇÕES (APROVADOS / REPROVADOS / RECURSO) */}
+            {activeTab === 'notas' && (() => {
+              const notaMetaMap = new Map<string, any>();
+              extRows.filter(r => r._tipo === 'escola_nota_meta').forEach(r => {
+                if (r.nota_id) notaMetaMap.set(String(r.nota_id), r);
+              });
+              const enrichedNotas = notas.map(n => {
+                const meta = notaMetaMap.get(String(n.id));
+                const sit = n.status || (Number(n.mt || 0) >= 10 ? 'Aprovado' : Number(n.mt || 0) >= 7 ? 'Recurso' : 'Reprovado');
+                return {
+                  ...n,
+                  situacao: sit,
+                  tipo_avaliacao: meta?.tipo_avaliacao || 'Prova Trimestral',
+                  data_avaliacao: meta?.data_avaliacao || String(n.created_at || '').split('T')[0] || '—',
+                };
+              });
+              const filteredNotas = enrichedNotas.filter(n => {
+                const qOk = (n.aluno_nome || '').toLowerCase().includes(searchTerm.toLowerCase()) || (n.disciplina || '').toLowerCase().includes(searchTerm.toLowerCase());
+                const sitOk = reportSituacaoFilter === 'Todos' || n.situacao.toLowerCase() === reportSituacaoFilter.toLowerCase();
+                return qOk && sitOk;
+              });
+              const nCols = ['Aluno', 'Disciplina', 'Tipo / Prova', 'Data', 'Trimestre', 'MAC', 'NPP', 'NPT', 'Média (MT)', 'Situação'];
+              const nRows = filteredNotas.map(n => [n.aluno_nome, n.disciplina, n.tipo_avaliacao, n.data_avaliacao, n.trimestre, n.mac, n.npp, n.npt, n.mt, n.situacao.toUpperCase()]);
+              return (
               <div className="space-y-4">
                 <div className="bg-white border border-zinc-200 p-4 flex flex-wrap justify-between items-center gap-3 rounded-xs shadow-xs">
-                  <div className="relative">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                    <input
-                      type="text"
-                      placeholder="Filtrar pauta por aluno..."
-                      value={searchTerm}
-                      onChange={e => setSearchTerm(e.target.value)}
-                      className="pl-9 pr-4 py-2 border border-zinc-300 text-xs font-medium focus:outline-none focus:border-blue-900 w-64 rounded-xs"
-                    />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                      <input
+                        type="text"
+                        placeholder="Filtrar pauta por aluno ou disciplina..."
+                        value={searchTerm}
+                        onChange={e => setSearchTerm(e.target.value)}
+                        className="pl-9 pr-4 py-2 border border-zinc-300 text-xs font-medium focus:outline-none focus:border-blue-900 w-64 rounded-xs"
+                      />
+                    </div>
+                    <select value={reportSituacaoFilter} onChange={e => setReportSituacaoFilter(e.target.value)} className="border border-zinc-300 px-3 py-2 text-xs font-bold rounded-xs">
+                      <option value="Todos">Todos Estados</option>
+                      <option value="Aprovado">Aprovados</option>
+                      <option value="Recurso">Em Recurso</option>
+                      <option value="Reprovado">Reprovados</option>
+                    </select>
                   </div>
-                  <button onClick={() => { setEditingItem(null); setShowNotaModal(true); }} className="bg-blue-900 text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-2 shadow hover:bg-blue-950 transition-all rounded-xs">
-                    <Plus size={14} /> Lançar Nota
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => exportSchoolExcel('pauta_avaliacoes', 'Notas', nCols, nRows)} className="px-3 py-2 bg-emerald-600 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><FileSpreadsheet size={12} /> Excel</button>
+                    <button type="button" onClick={() => exportSchoolPDF({ filename: 'pauta_avaliacoes', title: 'Pauta de Provas, Avaliações e Notas', institution: institutionInfo, columns: nCols, rows: nRows })} className="px-3 py-2 bg-rose-600 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><FileText size={12} /> PDF</button>
+                    <button type="button" onClick={() => printSchoolReportList({ filename: 'pauta_avaliacoes', title: 'Pauta de Provas & Avaliações', institution: institutionInfo, columns: nCols, rows: nRows })} className="px-3 py-2 bg-zinc-800 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><Printer size={12} /> Imprimir Lista</button>
+                    <button onClick={() => { setEditingItem(null); setShowNotaModal(true); }} className="bg-blue-900 text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-2 shadow hover:bg-blue-950 transition-all rounded-xs cursor-pointer">
+                      <Plus size={14} /> Lançar Prova / Nota
+                    </button>
+                  </div>
                 </div>
 
                 <div className="bg-white border border-zinc-200 shadow-xs rounded-xs overflow-x-auto">
@@ -1246,34 +1468,40 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                       <tr className="bg-zinc-100 text-[10px] font-black text-zinc-500 uppercase border-b border-zinc-200 tracking-wider">
                         <th className="px-4 py-3">Aluno</th>
                         <th className="px-4 py-3">Disciplina</th>
+                        <th className="px-4 py-3">Tipo & Data</th>
                         <th className="px-4 py-3">Trimestre</th>
                         <th className="px-4 py-3 text-center">MAC</th>
                         <th className="px-4 py-3 text-center">NPP</th>
                         <th className="px-4 py-3 text-center">NPT</th>
                         <th className="px-4 py-3 text-center font-black">Média Trim. (MT)</th>
-                        <th className="px-4 py-3 text-center">Conceito</th>
+                        <th className="px-4 py-3 text-center">Situação</th>
                         <th className="px-4 py-3 text-right">Ações</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100 font-mono">
-                      {notas.filter(n => (n.aluno_nome || '').toLowerCase().includes(searchTerm.toLowerCase())).map(n => (
+                      {filteredNotas.map(n => (
                         <tr key={n.id} className="hover:bg-blue-50/20">
                           <td className="px-4 py-3 font-sans font-bold text-zinc-900">{n.aluno_nome}</td>
                           <td className="px-4 py-3 font-sans text-zinc-700">{n.disciplina}</td>
+                          <td className="px-4 py-3 font-sans text-zinc-500 text-[11px]">{n.tipo_avaliacao} • <span className="font-mono">{n.data_avaliacao}</span></td>
                           <td className="px-4 py-3 font-sans text-zinc-500">{n.trimestre}</td>
                           <td className="px-4 py-3 text-center text-zinc-700">{n.mac}</td>
                           <td className="px-4 py-3 text-center text-zinc-700">{n.npp}</td>
                           <td className="px-4 py-3 text-center text-zinc-700">{n.npt}</td>
                           <td className="px-4 py-3 text-center font-black text-blue-900 text-sm">{n.mt}</td>
                           <td className="px-4 py-3 text-center font-sans">
-                            <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${n.mt >= 10 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
-                              {n.mt >= 10 ? 'Aprovado' : 'Recurso'}
+                            <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${
+                              n.situacao === 'Aprovado' ? 'bg-emerald-100 text-emerald-800' :
+                              n.situacao === 'Recurso' ? 'bg-amber-100 text-amber-800' :
+                              'bg-red-100 text-red-800'
+                            }`}>
+                              {n.situacao}
                             </span>
                           </td>
                           <td className="px-4 py-3 text-right font-sans">
                             <div className="flex justify-end gap-1">
-                              <button onClick={() => { setEditingItem(n); setShowNotaModal(true); }} className="p-1 text-zinc-400 hover:text-blue-900"><Edit2 size={13} /></button>
-                              <button onClick={() => handleDelete('escola_notas', 'grades', n.id, `${n.aluno_nome} - ${n.disciplina}`, setNotas)} className="p-1 text-zinc-400 hover:text-red-600"><Trash2 size={13} /></button>
+                              <button onClick={() => { setEditingItem(n); setShowNotaModal(true); }} className="p-1 text-zinc-400 hover:text-blue-900 cursor-pointer"><Edit2 size={13} /></button>
+                              <button onClick={() => handleDelete('escola_notas', 'grades', n.id, `${n.aluno_nome} - ${n.disciplina}`, setNotas)} className="p-1 text-zinc-400 hover:text-red-600 cursor-pointer"><Trash2 size={13} /></button>
                             </div>
                           </td>
                         </tr>
@@ -1282,7 +1510,8 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                   </table>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* 7. SECRETARIA DIGITAL */}
             {activeTab === 'secretaria' && (
@@ -1333,17 +1562,36 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               </div>
             )}
 
-            {/* 8. DISCIPLINA & ASSIDUIDADE */}
-            {activeTab === 'disciplina' && (
+            {/* 8. COMPORTAMENTO, DISCIPLINA & FALTAS (JUSTIFICADAS / INJUSTIFICADAS) */}
+            {activeTab === 'disciplina' && (() => {
+              const faltasJust = disciplina.filter(d => (d.tipo_registo || '').toLowerCase().includes('falta') && d.justificada).length;
+              const faltasInjust = disciplina.filter(d => (d.tipo_registo || '').toLowerCase().includes('falta') && !d.justificada).length;
+              const elogiosCount = disciplina.filter(d => d.tipo_registo === 'Elogio').length;
+              const sancoesCount = disciplina.filter(d => d.tipo_registo !== 'Falta' && d.tipo_registo !== 'Elogio').length;
+              const dCols = ['Data', 'Aluno', 'Turma', 'Tipo', 'Descrição / Comportamento', 'Justificação', 'Medidas Tomadas'];
+              const dRows = disciplina.map(dc => [dc.data_ocorrencia, dc.aluno_nome, dc.turma, dc.tipo_registo, dc.descricao, (dc.tipo_registo || '').toLowerCase().includes('falta') ? (dc.justificada ? 'Falta Justificada' : 'Falta Injustificada') : (dc.justificada ? 'Sim' : 'N/A'), dc.medidas_tomadas || '—']);
+              return (
               <div className="space-y-4">
-                <div className="bg-white border border-zinc-200 p-4 flex justify-between items-center rounded-xs shadow-xs">
+                <div className="bg-white border border-zinc-200 p-4 flex flex-wrap justify-between items-center gap-3 rounded-xs shadow-xs">
                   <div>
-                    <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider">Assiduidade & Controlo Disciplinar</h3>
-                    <p className="text-[10px] text-zinc-500">Registo de Faltas, Advertências e Elogios Académicos</p>
+                    <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider">Comportamento, Disciplina & Faltas</h3>
+                    <p className="text-[10px] text-zinc-500">Controlo completo de Faltas Justificadas, Faltas Injustificadas, Advertências e Elogios</p>
                   </div>
-                  <button onClick={() => { setEditingItem(null); setShowDisciplinaModal(true); }} className="bg-amber-800 text-white px-4 py-2 text-[10px] font-black uppercase flex items-center gap-2 shadow hover:bg-amber-900 transition-all rounded-xs">
-                    <Plus size={14} /> Novo Registo Disciplinar
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => exportSchoolExcel('comportamento_faltas', 'Disciplina', dCols, dRows)} className="px-3 py-1.5 bg-emerald-600 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><FileSpreadsheet size={12} /> Excel</button>
+                    <button type="button" onClick={() => exportSchoolPDF({ filename: 'comportamento_faltas', title: 'Mapa de Comportamento, Disciplina & Faltas', institution: institutionInfo, columns: dCols, rows: dRows })} className="px-3 py-1.5 bg-rose-600 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><FileText size={12} /> PDF</button>
+                    <button type="button" onClick={() => printSchoolReportList({ filename: 'comportamento_faltas', title: 'Mapa de Comportamento, Disciplina & Faltas', institution: institutionInfo, columns: dCols, rows: dRows })} className="px-3 py-1.5 bg-zinc-800 text-white text-[10px] font-black uppercase flex items-center gap-1 rounded-xs cursor-pointer"><Printer size={12} /> Imprimir Lista</button>
+                    <button onClick={() => { setEditingItem(null); setShowDisciplinaModal(true); }} className="bg-amber-800 text-white px-4 py-1.5 text-[10px] font-black uppercase flex items-center gap-1.5 shadow hover:bg-amber-900 transition-all rounded-xs cursor-pointer">
+                      <Plus size={13} /> Novo Registo
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div className="bg-white border border-zinc-200 p-3 rounded-xs"><div className="text-[10px] font-bold uppercase text-zinc-500">Faltas Justificadas</div><div className="text-xl font-black text-emerald-700">{faltasJust}</div></div>
+                  <div className="bg-white border border-zinc-200 p-3 rounded-xs"><div className="text-[10px] font-bold uppercase text-zinc-500">Faltas Injustificadas</div><div className="text-xl font-black text-rose-700">{faltasInjust}</div></div>
+                  <div className="bg-white border border-zinc-200 p-3 rounded-xs"><div className="text-[10px] font-bold uppercase text-zinc-500">Advertências / Sanções</div><div className="text-xl font-black text-amber-800">{sancoesCount}</div></div>
+                  <div className="bg-white border border-zinc-200 p-3 rounded-xs"><div className="text-[10px] font-bold uppercase text-zinc-500">Elogios / Mérito</div><div className="text-xl font-black text-blue-900">{elogiosCount}</div></div>
                 </div>
 
                 <div className="bg-white border border-zinc-200 shadow-xs rounded-xs overflow-x-auto">
@@ -1354,8 +1602,9 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                         <th className="px-4 py-3">Turma</th>
                         <th className="px-4 py-3">Tipo Registo</th>
                         <th className="px-4 py-3">Data</th>
-                        <th className="px-4 py-3">Descrição / Ocorrência</th>
-                        <th className="px-4 py-3 text-center">Justificada</th>
+                        <th className="px-4 py-3">Descrição / Comportamento</th>
+                        <th className="px-4 py-3 text-center">Justificada / Estado</th>
+                        <th className="px-4 py-3">Medidas Tomadas</th>
                         <th className="px-4 py-3 text-right">Ações</th>
                       </tr>
                     </thead>
@@ -1373,15 +1622,16 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                               {dc.tipo_registo}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-zinc-500">{dc.data_ocorrencia}</td>
+                          <td className="px-4 py-3 text-zinc-500 font-mono">{dc.data_ocorrencia}</td>
                           <td className="px-4 py-3 text-zinc-700">{dc.descricao}</td>
                           <td className="px-4 py-3 text-center">
-                            <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${dc.justificada ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-500'}`}>
-                              {dc.justificada ? 'Sim' : 'Não'}
+                            <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${dc.justificada ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'}`}>
+                              {dc.justificada ? 'Justificada' : 'Injustificada'}
                             </span>
                           </td>
+                          <td className="px-4 py-3 text-zinc-600">{dc.medidas_tomadas || '—'}</td>
                           <td className="px-4 py-3 text-right flex justify-end gap-1">
-                            <button onClick={() => handleDelete('escola_disciplina', 'discipline', dc.id, `Registo ${dc.tipo_registo}`, setDisciplina)} className="p-1 text-zinc-400 hover:text-red-600"><Trash2 size={13} /></button>
+                            <button onClick={() => handleDelete('escola_disciplina', 'discipline', dc.id, `Registo ${dc.tipo_registo}`, setDisciplina)} className="p-1 text-zinc-400 hover:text-red-600 cursor-pointer"><Trash2 size={13} /></button>
                           </td>
                         </tr>
                       ))}
@@ -1389,7 +1639,8 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                   </table>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* 9. BIBLIOTECA */}
             {activeTab === 'biblioteca' && (
@@ -1499,37 +1750,76 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               };
 
               const REPORT_CATALOG = [
-                { id: 'pauta_geral', title: 'Pauta Geral Trimestral', desc: 'Resumo completo das médias (MAC, NPP, NPT, MT) e taxa de aprovação por turma', icon: FileText, color: 'border-blue-900 text-blue-900' },
+                { id: 'pauta_geral', title: 'Aprovados, Reprovados & Recurso', desc: 'Pauta completa com MAC, NPP, NPT, MT, provas, datas e situação (Aprovado / Recurso / Reprovado)', icon: FileText, color: 'border-blue-900 text-blue-900' },
+                { id: 'provas_anuncios', title: 'Provas, Avaliações, Datas & Anúncios', desc: 'Agenda de provas/exames, avaliações lançadas, datas académicas e anúncios escolares', icon: Calendar, color: 'border-cyan-800 text-cyan-800' },
+                { id: 'assiduidade', title: 'Comportamento, Disciplina & Faltas', desc: 'Faltas justificadas, faltas injustificadas, comportamento, advertências e elogios', icon: ShieldAlert, color: 'border-red-700 text-red-700' },
+                { id: 'ficha_aluno', title: 'Ficha de Cadastro do Estudante', desc: 'Ficha completa com foto, documentos, encarregado, notas, faltas, finanças e cartão escolar', icon: Users, color: 'border-indigo-900 text-indigo-900' },
+                { id: 'corpo_docente', title: 'Desempenho dos Professores', desc: 'Relatório de desempenho docente, médias das turmas, % aprovação, carga horária e folha', icon: BookOpen, color: 'border-amber-800 text-amber-800' },
                 { id: 'inadimplencia', title: 'Relatório de Inadimplência', desc: 'Alunos devedores, valor base, multas acumuladas e saldo total por mês', icon: Wallet, color: 'border-emerald-700 text-emerald-700' },
-                { id: 'ficha_aluno', title: 'Ficha Biográfica do Aluno', desc: 'Dados biográficos, encarregado, desempenho académico, propinas e disciplina', icon: Users, color: 'border-indigo-900 text-indigo-900' },
-                { id: 'corpo_docente', title: 'Mapa de Corpo Docente', desc: 'Relação de professores, carga horária semanal, vínculos e folha salarial', icon: BookOpen, color: 'border-amber-800 text-amber-800' },
-                { id: 'assiduidade', title: 'Mapa de Assiduidade & Disciplina', desc: 'Registo mensal de faltas justificadas/injustificadas, elogios e medidas', icon: ShieldAlert, color: 'border-red-700 text-red-700' },
+                { id: 'seguranca_projetos', title: 'Seguranças, Projetos & Atividades', desc: 'Mapa de vigilantes/portaria, projetos escolares, eventos e atividades extracurriculares', icon: Shield, color: 'border-slate-800 text-slate-800' },
                 { id: 'transporte', title: 'Mapa de Transporte Escolar', desc: 'Lotação de viaturas, taxa de ocupação, mensalidades e receita por rota', icon: Truck, color: 'border-purple-800 text-purple-800' },
               ];
 
-              // 1. Dados computados: Pauta Geral
+              const notaMetaMap = new Map<string, any>();
+              extRows.filter(r => r._tipo === 'escola_nota_meta').forEach(r => {
+                if (r.nota_id) notaMetaMap.set(String(r.nota_id), r);
+              });
+
+              // 1. Dados computados: Aprovados, Reprovados & Recurso (Pauta Geral)
               const pautaRows = notas
                 .map(n => {
                   const alunoMatch = findAlunoByNome(n.aluno_nome);
+                  const meta = notaMetaMap.get(String(n.id));
                   const mac = Number(n.mac || 0);
                   const npp = Number(n.npp || 0);
                   const npt = Number(n.npt || 0);
                   const mt = n.mt !== undefined && n.mt !== null && n.mt !== '' ? Number(n.mt) : Math.round(((mac + npp + npt) / 3) * 10) / 10;
+                  const sitRaw = n.status || (mt >= 10 ? 'Aprovado' : mt >= 7 ? 'Recurso' : 'Reprovado');
                   return {
                     ...n,
                     matricula: alunoMatch?.matricula || '—',
                     turma: n.turma || alunoMatch?.turma || '—',
                     classe: alunoMatch?.classe || '',
+                    encarregado: alunoMatch?.encarregado || '—',
+                    encarregado_tel: alunoMatch?.encarregado_tel || '—',
+                    tipo_avaliacao: meta?.tipo_avaliacao || 'Prova Trimestral',
+                    data_avaliacao: meta?.data_avaliacao || String(n.created_at || '').split('T')[0] || '—',
                     mac, npp, npt, mt,
-                    situacao: mt >= 10 ? 'APROVADO' : 'RECURSO'
+                    situacao: String(sitRaw).toUpperCase()
                   };
                 })
-                .filter(r => matchesTurmaFilter({ turma: r.turma, classe: r.classe }) && (reportTrimestreFilter === 'Todos' || r.trimestre === reportTrimestreFilter));
+                .filter(r =>
+                  matchesTurmaFilter({ turma: r.turma, classe: r.classe }) &&
+                  (reportTrimestreFilter === 'Todos' || r.trimestre === reportTrimestreFilter) &&
+                  (reportSituacaoFilter === 'Todos' || r.situacao === reportSituacaoFilter.toUpperCase()) &&
+                  (reportDisciplinaFilter === 'Todas' || (r.disciplina || '').toLowerCase() === reportDisciplinaFilter.toLowerCase())
+                );
 
-              const pautaAprovados = pautaRows.filter(r => r.mt >= 10).length;
-              const pautaRecurso = pautaRows.length - pautaAprovados;
+              const pautaAprovados = pautaRows.filter(r => r.situacao === 'APROVADO').length;
+              const pautaRecurso = pautaRows.filter(r => r.situacao === 'RECURSO').length;
+              const pautaReprovados = pautaRows.filter(r => r.situacao === 'REPROVADO').length;
               const pautaTaxaAprov = pautaRows.length > 0 ? Math.round((pautaAprovados / pautaRows.length) * 100) : 0;
               const pautaMediaGeral = pautaRows.length > 0 ? (pautaRows.reduce((s, r) => s + r.mt, 0) / pautaRows.length).toFixed(1) : '0.0';
+
+              // 1B. Provas, Avaliações, Datas & Anúncios
+              const pedagsExamesCalendario = extRows.filter(r => r._tipo === 'escola_pedagogia' && (r.categoria === 'exames' || r.categoria === 'calendario'));
+              const anunciosList = extRows.filter(r => r._tipo === 'escola_comunicacao');
+              const provasAnunciosRows = [
+                ...pedagsExamesCalendario.map(p => ({
+                  origem: p.categoria === 'exames' ? 'Exame / Prova' : 'Calendário Académico',
+                  titulo: p.titulo || p.disciplina || 'Evento Académico',
+                  detalhe: `${p.disciplina || 'Geral'} • ${p.classe || ''} ${p.professor ? `• Prof: ${p.professor}` : ''} ${p.conteudos ? `— ${p.conteudos}` : ''}`,
+                  data: p.data_inicio || p.data_fim || String(p.created_at || '').split('T')[0],
+                  estado: p.estado || 'Agendado'
+                })),
+                ...anunciosList.map(cm => ({
+                  origem: 'Anúncio / Comunicado',
+                  titulo: cm.titulo || 'Comunicado',
+                  detalhe: `${cm.destinatario || 'Geral'}: ${cm.mensagem || ''}`,
+                  data: cm.data_evento || String(cm.created_at || '').split('T')[0],
+                  estado: 'Publicado'
+                }))
+              ].filter(r => matchesMesFilter(r.data));
 
               // 2. Dados computados: Inadimplência
               const inadimplenciaRows = propinas
@@ -1556,7 +1846,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               const inadTotalDesconto = inadimplenciaRows.reduce((s, r) => s + r.desconto, 0);
               const inadTotalFinal = inadimplenciaRows.reduce((s, r) => s + r.valorFinal, 0);
 
-              // 3. Dados computados: Ficha Biográfica do Aluno
+              // 3. Dados computados: Ficha Biográfica Completa do Aluno
               const alunosFiltradosFicha = alunos.filter(a => matchesTurmaFilter({ turma: a.turma, classe: a.classe }));
               const fichaAlunoAtual = alunosFiltradosFicha.find(a => a.nome === selectedReportAlunoNome) || alunosFiltradosFicha[0] || null;
               const fichaNotas = fichaAlunoAtual ? notas.filter(n => (n.aluno_nome || '').toLowerCase() === (fichaAlunoAtual.nome || '').toLowerCase()) : [];
@@ -1565,35 +1855,57 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               const fichaTotalPago = fichaPropinas.filter(p => p.status === 'pago').reduce((s, p) => s + Number(p.valor_final || p.valor_base || 0), 0);
               const fichaTotalDivida = fichaPropinas.filter(p => p.status !== 'pago').reduce((s, p) => s + Number(p.valor_final || p.valor_base || 0), 0);
               const fichaDisciplina = fichaAlunoAtual ? disciplina.filter(d => (d.aluno_nome || '').toLowerCase() === (fichaAlunoAtual.nome || '').toLowerCase()) : [];
+              const fichaDocsAluno = fichaAlunoAtual ? extRows.filter(d => d._tipo === 'escola_documento_aluno' && String(d.aluno_id) === String(fichaAlunoAtual.id)) : [];
+              const fichaFaltasJust = fichaDisciplina.filter(d => (d.tipo_registo || '').toLowerCase().includes('falta') && d.justificada).length;
+              const fichaFaltasInjust = fichaDisciplina.filter(d => (d.tipo_registo || '').toLowerCase().includes('falta') && !d.justificada).length;
 
-              // 4. Dados computados: Corpo Docente
-              const docentesRows = professores.map(p => ({
-                ...p,
-                salarioNum: Number(p.salario || 0),
-                cargaNum: Number(p.carga_horaria || 0)
-              }));
+              // 4. Dados computados: Corpo Docente & Desempenho dos Professores
+              const profEvalsList = extRows.filter(r => r._tipo === 'escola_prof_avaliacao');
+              const docentesRows = professores.map(p => {
+                const discLower = (p.disciplina || '').toLowerCase().trim();
+                const notasDisc = discLower ? notas.filter(n => (n.disciplina || '').toLowerCase().includes(discLower)) : [];
+                const aprov = notasDisc.filter(n => Number(n.mt || 0) >= 10).length;
+                const taxaAprov = notasDisc.length > 0 ? Math.round((aprov / notasDisc.length) * 100) : 0;
+                const mediaTurmas = notasDisc.length > 0 ? (notasDisc.reduce((s, n) => s + Number(n.mt || 0), 0) / notasDisc.length).toFixed(1) : '—';
+                const ev = profEvalsList.find(x => String(x.professor_id) === String(p.id) || (x.professor_nome || '').toLowerCase() === (p.nome || '').toLowerCase());
+                return {
+                  ...p,
+                  salarioNum: Number(p.salario || 0),
+                  cargaNum: Number(p.carga_horaria || 0),
+                  totalAvaliacoes: notasDisc.length,
+                  taxaAprov,
+                  mediaTurmas,
+                  notaDesempenho: ev ? `${ev.nota_global}/20` : 'Sem avaliação',
+                  obsDesempenho: ev?.observacoes || '—'
+                };
+              });
               const docenteTotalSalario = docentesRows.reduce((s, p) => s + p.salarioNum, 0);
               const docenteTotalCarga = docentesRows.reduce((s, p) => s + p.cargaNum, 0);
               const docenteMediaSalario = docentesRows.length > 0 ? docenteTotalSalario / docentesRows.length : 0;
 
-              // 5. Dados computados: Assiduidade & Disciplina
+              // 5. Dados computados: Comportamento, Disciplina & Faltas (Justificadas vs Injustificadas)
               const assiduidadeRows = disciplina
                 .map(dc => {
                   const alunoMatch = findAlunoByNome(dc.aluno_nome);
                   return {
                     ...dc,
                     turmaReal: dc.turma || alunoMatch?.turma || '—',
-                    classe: alunoMatch?.classe || ''
+                    classe: alunoMatch?.classe || '',
+                    encarregado: alunoMatch?.encarregado || '—'
                   };
                 })
                 .filter(r => matchesTurmaFilter({ turma: r.turmaReal, classe: r.classe }) && matchesMesFilter(r.data_ocorrencia));
 
-              const totalFaltas = assiduidadeRows.filter(d => (d.tipo_registo || '').toLowerCase().includes('falta')).length;
               const faltasJustificadas = assiduidadeRows.filter(d => (d.tipo_registo || '').toLowerCase().includes('falta') && d.justificada).length;
+              const faltasInjustificadas = assiduidadeRows.filter(d => (d.tipo_registo || '').toLowerCase().includes('falta') && !d.justificada).length;
               const totalElogios = assiduidadeRows.filter(d => (d.tipo_registo || '').toLowerCase().includes('elogio')).length;
-              const totalAdvertencias = assiduidadeRows.length - totalFaltas - totalElogios;
+              const totalAdvertencias = assiduidadeRows.filter(d => !(d.tipo_registo || '').toLowerCase().includes('falta') && !(d.tipo_registo || '').toLowerCase().includes('elogio')).length;
 
-              // 6. Dados computados: Transporte Escolar
+              // 6. Seguranças, Projetos & Atividades
+              const segurancasList = extRows.filter(r => r._tipo === 'escola_seguranca');
+              const projetosList = extRows.filter(r => r._tipo === 'escola_projeto');
+
+              // 7. Dados computados: Transporte Escolar
               const transporteRows = rotas.map(r => {
                 const cap = Number(r.capacidade || 0);
                 const ins = Number(r.alunos_inscritos || 0);
@@ -1607,56 +1919,163 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               const transpOcupMedia = transpCapTotal > 0 ? Math.round((transpInsTotal / transpCapTotal) * 100) : 0;
               const transpReceitaTotal = transporteRows.reduce((s, r) => s + r.receitaMensal, 0);
 
-              const escolaNome = companyData?.nome_empresa || companyData?.name || activeUser?.empresa_nome || 'COMPLEXO ESCOLAR ERP';
-              const escolaNif = companyData?.nif || activeUser?.empresa_nif || '—';
-              const escolaLocal = companyData?.municipio ? `${companyData.municipio}, ${companyData?.provincia || 'Angola'}` : (companyData?.provincia || 'Luanda, Angola');
-
-              const exportCurrentReport = () => {
-                if (!activeReportModal) return;
+              const buildActiveReportSpec = () => {
+                const filtersText = `Turma: ${reportTurmaFilter} • Mês: ${reportMesFilter} • Trimestre: ${reportTrimestreFilter}`;
                 if (activeReportModal === 'pauta_geral') {
-                  handleExportCSV('mapa_pauta_geral', pautaRows.map((r, i) => ({
-                    No: i + 1, Matricula: r.matricula, Aluno: r.aluno_nome, Turma: r.turma,
-                    Disciplina: r.disciplina, Trimestre: r.trimestre || '1º Trimestre',
-                    MAC: r.mac, NPP: r.npp, NPT: r.npt, Media_MT: r.mt, Situacao: r.situacao
-                  })));
-                } else if (activeReportModal === 'inadimplencia') {
-                  handleExportCSV('mapa_inadimplencia', inadimplenciaRows.map((r, i) => ({
-                    No: i + 1, Aluno: r.aluno_nome, Turma: r.turma, Encarregado: r.encarregado,
-                    Telefone: r.encarregado_tel, Mes: `${r.mes}/${r.ano_lectivo}`,
-                    Valor_Base: r.valorBase, Multa: r.multa, Desconto: r.desconto, Total_Divida: r.valorFinal
-                  })));
-                } else if (activeReportModal === 'ficha_aluno') {
-                  if (!fichaAlunoAtual) return alert('Nenhum aluno selecionado para exportar.');
-                  handleExportCSV(`ficha_${fichaAlunoAtual.matricula || fichaAlunoAtual.nome}`, [{
-                    Matricula: fichaAlunoAtual.matricula, Nome: fichaAlunoAtual.nome,
-                    BI_NIF: fichaAlunoAtual.bi_numero || fichaAlunoAtual.nif,
-                    Classe: fichaAlunoAtual.classe, Turma: fichaAlunoAtual.turma, Turno: fichaAlunoAtual.turno,
-                    Curso: fichaAlunoAtual.curso, Encarregado: fichaAlunoAtual.encarregado,
-                    Telefone_Encarregado: fichaAlunoAtual.encarregado_tel,
-                    Media_Academica: fichaMedia, Total_Propinas_Pagas: fichaTotalPago, Total_Divida: fichaTotalDivida,
-                    Ocorrencias_Disciplinares: fichaDisciplina.length
-                  }]);
-                } else if (activeReportModal === 'corpo_docente') {
-                  handleExportCSV('mapa_corpo_docente', docentesRows.map((p, i) => ({
-                    No: i + 1, Docente: p.nome, NIF: p.nif || '—', Disciplina: p.disciplina,
-                    Grau: p.grau_academico, Contrato: p.contrato || 'Efetivo',
-                    Carga_Horaria_Semanal: p.cargaNum, Telefone: p.telefone || '—',
-                    Email: p.email || '—', Salario_Base: p.salarioNum
-                  })));
-                } else if (activeReportModal === 'assiduidade') {
-                  handleExportCSV('mapa_assiduidade_disciplina', assiduidadeRows.map((d, i) => ({
-                    No: i + 1, Data: d.data_ocorrencia, Aluno: d.aluno_nome, Turma: d.turmaReal,
-                    Tipo: d.tipo_registo, Descricao: d.descricao,
-                    Justificada: d.justificada ? 'Sim' : 'Não', Medidas: d.medidas_tomadas || '—'
-                  })));
-                } else if (activeReportModal === 'transporte') {
-                  handleExportCSV('mapa_transporte_escolar', transporteRows.map((r, i) => ({
-                    No: i + 1, Rota: r.nome, Motorista: r.motorista, Telefone: r.telefone,
-                    Viatura: r.viatura, Inscritos: r.ins, Capacidade: r.cap,
-                    Ocupacao_Pct: `${r.ocupacaoPct}%`, Mensalidade: r.mensal,
-                    Receita_Mensal_Estimada: r.receitaMensal, Status: r.status
-                  })));
+                  return {
+                    filename: 'mapa_aprovados_reprovados_recurso',
+                    title: 'Relatório de Alunos Aprovados, Reprovados & Recurso',
+                    subtitle: 'Avaliações, Provas, Médias e Situação Académica',
+                    filtersText,
+                    institution: institutionInfo,
+                    summaryCards: [
+                      { label: 'Total Avaliações', value: String(pautaRows.length) },
+                      { label: 'Aprovados', value: `${pautaAprovados} (${pautaTaxaAprov}%)` },
+                      { label: 'Em Recurso', value: String(pautaRecurso) },
+                      { label: 'Reprovados', value: String(pautaReprovados) }
+                    ],
+                    columns: ['Nº', 'Matrícula', 'Aluno', 'Turma', 'Disciplina', 'Prova / Data', 'Trim.', 'MAC', 'NPP', 'NPT', 'MT', 'Situação'],
+                    rows: pautaRows.map((r, i) => [i + 1, r.matricula, r.aluno_nome, r.turma, r.disciplina, `${r.tipo_avaliacao} (${r.data_avaliacao})`, r.trimestre || '1º Trim.', r.mac, r.npp, r.npt, r.mt, r.situacao]),
+                    orientation: 'landscape' as const
+                  };
                 }
+                if (activeReportModal === 'provas_anuncios') {
+                  return {
+                    filename: 'mapa_provas_datas_anuncios',
+                    title: 'Provas, Avaliações, Datas & Anúncios Escolares',
+                    subtitle: 'Calendário de Provas, Exames e Comunicados',
+                    filtersText,
+                    institution: institutionInfo,
+                    summaryCards: [
+                      { label: 'Provas / Datas', value: String(pedagsExamesCalendario.length) },
+                      { label: 'Anúncios', value: String(anunciosList.length) },
+                      { label: 'Avaliações Lançadas', value: String(notas.length) }
+                    ],
+                    columns: ['Nº', 'Tipo / Origem', 'Título / Assunto', 'Detalhes / Turma', 'Data', 'Estado'],
+                    rows: provasAnunciosRows.map((x, i) => [i + 1, x.origem, x.titulo, x.detalhe, x.data, x.estado]),
+                    orientation: 'landscape' as const
+                  };
+                }
+                if (activeReportModal === 'inadimplencia') {
+                  return {
+                    filename: 'mapa_inadimplencia',
+                    title: 'Relatório de Inadimplência Escolar',
+                    filtersText,
+                    institution: institutionInfo,
+                    summaryCards: [
+                      { label: 'Pendentes', value: String(inadimplenciaRows.length) },
+                      { label: 'Total em Dívida', value: fmtAOA(inadTotalFinal) }
+                    ],
+                    columns: ['Nº', 'Aluno', 'Turma', 'Encarregado', 'Telefone', 'Mês Ref.', 'Valor Base', 'Multa', 'Desconto', 'Total Dívida'],
+                    rows: inadimplenciaRows.map((r, i) => [i + 1, r.aluno_nome, r.turma, r.encarregado, r.encarregado_tel, `${r.mes}/${r.ano_lectivo}`, fmtAOA(r.valorBase), fmtAOA(r.multa), fmtAOA(r.desconto), fmtAOA(r.valorFinal)]),
+                    orientation: 'landscape' as const
+                  };
+                }
+                if (activeReportModal === 'ficha_aluno' && fichaAlunoAtual) {
+                  return {
+                    filename: `ficha_cadastro_${fichaAlunoAtual.matricula || fichaAlunoAtual.nome}`,
+                    title: `Ficha Completa de Cadastro — ${fichaAlunoAtual.nome}`,
+                    subtitle: `Matrícula: ${fichaAlunoAtual.matricula} • ${fichaAlunoAtual.classe} (${fichaAlunoAtual.turma})`,
+                    institution: institutionInfo,
+                    summaryCards: [
+                      { label: 'Média Geral', value: `${fichaMedia} val.` },
+                      { label: 'Faltas Just./Injust.', value: `${fichaFaltasJust} / ${fichaFaltasInjust}` },
+                      { label: 'Pago', value: fmtAOA(fichaTotalPago) },
+                      { label: 'Dívida', value: fmtAOA(fichaTotalDivida) }
+                    ],
+                    columns: ['Campo / Secção', 'Informação Registada'],
+                    rows: [
+                      ['Nome Completo', fichaAlunoAtual.nome],
+                      ['Matrícula / B.I. / NIF', `${fichaAlunoAtual.matricula} | BI: ${fichaAlunoAtual.bi_numero || '—'} | NIF: ${fichaAlunoAtual.nif || '—'}`],
+                      ['Nascimento / Género / G. Sanguíneo', `${fichaAlunoAtual.data_nascimento || '—'} | ${fichaAlunoAtual.genero || 'M'} | ${fichaAlunoAtual.grupo_sanguineo || 'O+'}`],
+                      ['Morada / Naturalidade', `${fichaAlunoAtual.morada || '—'} | ${fichaAlunoAtual.naturalidade || '—'} (${fichaAlunoAtual.nacionalidade || 'Angolana'})`],
+                      ['Classe / Turma / Turno / Curso', `${fichaAlunoAtual.classe} • ${fichaAlunoAtual.turma} • ${fichaAlunoAtual.turno} • ${fichaAlunoAtual.curso}`],
+                      ['Encarregado / Parentesco / Contacto', `${fichaAlunoAtual.encarregado || '—'} (${fichaAlunoAtual.encarregado_parentesco || '—'}) • Tel: ${fichaAlunoAtual.encarregado_tel || '—'} • Email: ${fichaAlunoAtual.encarregado_email || '—'}`],
+                      ['Histórico Médico', fichaAlunoAtual.historico_medico || 'Sem observações'],
+                      ['Avaliações Académicas', `${fichaNotas.length} disciplinas lançadas • Média: ${fichaMedia}`],
+                      ['Assiduidade & Disciplina', `${fichaFaltasJust} Faltas Justificadas, ${fichaFaltasInjust} Faltas Injustificadas, ${fichaDisciplina.length} ocorrências totais`],
+                      ['Situação Financeira', `Pago: ${fmtAOA(fichaTotalPago)} | Em Dívida: ${fmtAOA(fichaTotalDivida)}`]
+                    ],
+                    orientation: 'portrait' as const
+                  };
+                }
+                if (activeReportModal === 'corpo_docente') {
+                  return {
+                    filename: 'relatorio_desempenho_professores',
+                    title: 'Relatório de Desempenho dos Professores & Corpo Docente',
+                    filtersText,
+                    institution: institutionInfo,
+                    summaryCards: [
+                      { label: 'Total Docentes', value: String(docentesRows.length) },
+                      { label: 'Carga Semanal', value: `${docenteTotalCarga}h` },
+                      { label: 'Folha Mensal', value: fmtAOA(docenteTotalSalario) }
+                    ],
+                    columns: ['Nº', 'Docente', 'Disciplina', 'Grau', 'Contrato', 'Carga (h)', 'Avaliações', 'Média Alunos', '% Aprovação', 'Desempenho', 'Observações', 'Salário'],
+                    rows: docentesRows.map((p, i) => [i + 1, p.nome, p.disciplina, p.grau_academico, p.contrato || 'Efetivo', `${p.cargaNum}h`, p.totalAvaliacoes, p.mediaTurmas, `${p.taxaAprov}%`, p.notaDesempenho, p.obsDesempenho, fmtAOA(p.salarioNum)]),
+                    orientation: 'landscape' as const
+                  };
+                }
+                if (activeReportModal === 'assiduidade') {
+                  return {
+                    filename: 'mapa_comportamento_disciplina_faltas',
+                    title: 'Relatório de Comportamento, Disciplina & Faltas',
+                    subtitle: 'Faltas Justificadas, Faltas Injustificadas e Registos Disciplinares',
+                    filtersText,
+                    institution: institutionInfo,
+                    summaryCards: [
+                      { label: 'Faltas Justificadas', value: String(faltasJustificadas) },
+                      { label: 'Faltas Injustificadas', value: String(faltasInjustificadas) },
+                      { label: 'Advertências / Sanções', value: String(totalAdvertencias) },
+                      { label: 'Elogios', value: String(totalElogios) }
+                    ],
+                    columns: ['Nº', 'Data', 'Aluno', 'Turma', 'Encarregado', 'Tipo', 'Descrição', 'Situação Falta / Justificada', 'Medidas Tomadas'],
+                    rows: assiduidadeRows.map((d, i) => [i + 1, d.data_ocorrencia, d.aluno_nome, d.turmaReal, d.encarregado, d.tipo_registo, d.descricao, d.justificada ? 'JUSTIFICADA' : 'INJUSTIFICADA', d.medidas_tomadas || '—']),
+                    orientation: 'landscape' as const
+                  };
+                }
+                if (activeReportModal === 'seguranca_projetos') {
+                  return {
+                    filename: 'mapa_seguranca_projetos_escola',
+                    title: 'Relatório de Seguranças, Projetos Escolares & Atividades',
+                    institution: institutionInfo,
+                    summaryCards: [
+                      { label: 'Seguranças Ativos', value: String(segurancasList.length) },
+                      { label: 'Projetos / Atividades', value: String(projetosList.length) }
+                    ],
+                    columns: ['Área', 'Nome / Título', 'Função / Categoria', 'Turno / Responsável', 'Data / Posto', 'Estado'],
+                    rows: [
+                      ...segurancasList.map(s => ['Segurança', s.nome, s.posto || 'Portaria', s.turno || 'Diurno', s.telefone || '—', s.estado || 'Ativo']),
+                      ...projetosList.map(p => ['Projeto / Atividade', p.titulo, p.categoria, p.responsavel || '—', `${p.data_inicio || '—'}`, p.estado || 'Em Curso'])
+                    ],
+                    orientation: 'landscape' as const
+                  };
+                }
+                return {
+                  filename: 'mapa_transporte_escolar',
+                  title: 'Mapa de Transporte & Frota Escolar',
+                  institution: institutionInfo,
+                  summaryCards: [
+                    { label: 'Rotas Activas', value: String(transporteRows.length) },
+                    { label: 'Ocupação', value: `${transpOcupMedia}%` },
+                    { label: 'Receita Estimada', value: fmtAOA(transpReceitaTotal) }
+                  ],
+                  columns: ['Nº', 'Rota', 'Motorista', 'Telefone', 'Viatura', 'Inscritos', 'Capacidade', 'Ocupação', 'Mensalidade', 'Receita Mensal', 'Status'],
+                  rows: transporteRows.map((r, i) => [i + 1, r.nome, r.motorista, r.telefone || '—', r.viatura, r.ins, r.cap, `${r.ocupacaoPct}%`, fmtAOA(r.mensal), fmtAOA(r.receitaMensal), r.status]),
+                  orientation: 'landscape' as const
+                };
+              };
+
+              const exportCurrentExcel = () => {
+                const spec = buildActiveReportSpec();
+                exportSchoolExcel(spec.filename, spec.title, spec.columns, spec.rows);
+              };
+              const exportCurrentPDF = () => {
+                const spec = buildActiveReportSpec();
+                exportSchoolPDF(spec);
+              };
+              const printCurrentListOnly = () => {
+                const spec = buildActiveReportSpec();
+                printSchoolReportList(spec);
               };
 
               // SE UM MAPA FOI SELECIONADO: ABRE NA PRÓPRIA PÁGINA DEDICADA (NUNCA MODAL EM FRENTE À PÁGINA)
@@ -1665,7 +2084,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                 return (
                   <div className="space-y-5">
                     {/* BARRA DE NAVEGAÇÃO DA PÁGINA DO MAPA */}
-                    <div className="bg-white border border-zinc-200 p-4 shadow-xs rounded-xs flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                    <div className="bg-white border border-zinc-200 p-4 shadow-xs rounded-xs flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 no-print">
                       <div className="flex flex-wrap items-center gap-3">
                         <button
                           type="button"
@@ -1692,17 +2111,27 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                         )}
 
                         {activeReportModal === 'pauta_geral' && (
-                          <div className="flex items-center gap-1.5 bg-zinc-50 px-2.5 py-1.5 border border-zinc-200 rounded-xs">
-                            <select value={reportTrimestreFilter} onChange={e => setReportTrimestreFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-800 focus:outline-none">
-                              <option value="Todos">Todos Trimestres</option>
-                              <option value="1º Trimestre">1º Trimestre</option>
-                              <option value="2º Trimestre">2º Trimestre</option>
-                              <option value="3º Trimestre">3º Trimestre</option>
-                            </select>
-                          </div>
+                          <>
+                            <div className="flex items-center gap-1.5 bg-zinc-50 px-2.5 py-1.5 border border-zinc-200 rounded-xs">
+                              <select value={reportTrimestreFilter} onChange={e => setReportTrimestreFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-800 focus:outline-none">
+                                <option value="Todos">Todos Trimestres</option>
+                                <option value="1º Trimestre">1º Trimestre</option>
+                                <option value="2º Trimestre">2º Trimestre</option>
+                                <option value="3º Trimestre">3º Trimestre</option>
+                              </select>
+                            </div>
+                            <div className="flex items-center gap-1.5 bg-zinc-50 px-2.5 py-1.5 border border-zinc-200 rounded-xs">
+                              <select value={reportSituacaoFilter} onChange={e => setReportSituacaoFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-800 focus:outline-none">
+                                <option value="Todos">Aprov. / Rec. / Reprov.</option>
+                                <option value="Aprovado">Somente Aprovados</option>
+                                <option value="Recurso">Somente Recurso</option>
+                                <option value="Reprovado">Somente Reprovados</option>
+                              </select>
+                            </div>
+                          </>
                         )}
 
-                        {(activeReportModal === 'inadimplencia' || activeReportModal === 'assiduidade') && (
+                        {(activeReportModal === 'inadimplencia' || activeReportModal === 'assiduidade' || activeReportModal === 'provas_anuncios') && (
                           <div className="flex items-center gap-1.5 bg-zinc-50 px-2.5 py-1.5 border border-zinc-200 rounded-xs">
                             <select value={reportMesFilter} onChange={e => setReportMesFilter(e.target.value)} className="bg-transparent text-xs font-bold text-zinc-800 focus:outline-none">
                               <option value="Todos">Todos os Meses</option>
@@ -1726,17 +2155,20 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                           </div>
                         )}
 
-                        <button type="button" onClick={() => window.print()} className="bg-blue-900 hover:bg-blue-950 text-white px-3.5 py-2 text-xs font-black uppercase flex items-center gap-1.5 rounded-xs cursor-pointer">
-                          <Printer size={14} /> Imprimir A4
+                        <button type="button" onClick={printCurrentListOnly} className="bg-blue-900 hover:bg-blue-950 text-white px-3.5 py-2 text-xs font-black uppercase flex items-center gap-1.5 rounded-xs cursor-pointer" title="Imprimir somente a lista do relatório">
+                          <Printer size={14} /> Imprimir Lista
                         </button>
-                        <button type="button" onClick={exportCurrentReport} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-black uppercase flex items-center gap-1.5 rounded-xs cursor-pointer">
-                          <FileSpreadsheet size={14} /> Exportar Excel
+                        <button type="button" onClick={exportCurrentPDF} className="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 text-xs font-black uppercase flex items-center gap-1.5 rounded-xs cursor-pointer">
+                          <FileText size={14} /> Baixar PDF
+                        </button>
+                        <button type="button" onClick={exportCurrentExcel} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-black uppercase flex items-center gap-1.5 rounded-xs cursor-pointer">
+                          <FileSpreadsheet size={14} /> Baixar Excel
                         </button>
                       </div>
                     </div>
 
                     {/* ATALHOS RÁPIDOS PARA ALTERNAR ENTRE MAPAS NA PRÓPRIA PÁGINA */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-print">
                       {REPORT_CATALOG.map(cat => (
                         <button
                           key={cat.id}
@@ -1756,12 +2188,17 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
 
                     {/* CORPO DA PÁGINA DEDICADA DO MAPA */}
                     <div className="bg-white border border-zinc-200 p-6 md:p-8 shadow-xs rounded-xs space-y-6 font-sans text-xs">
-                      {/* TIMBRE ESCOLAR */}
+                      {/* TIMBRE ESCOLAR COM LOGOTIPO CONFIGURADO */}
                       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b-2 border-blue-900 pb-4">
-                        <div>
-                          <h2 className="text-base font-black text-blue-950 uppercase">{escolaNome}</h2>
-                          <h3 className="text-xs font-bold text-zinc-600 uppercase">MINISTÉRIO DA EDUCAÇÃO • GESTÃO ESCOLAR</h3>
-                          <p className="text-[10px] text-zinc-500 font-mono mt-0.5">NIF: {escolaNif} • {escolaLocal}</p>
+                        <div className="flex items-center gap-3">
+                          {institutionInfo.logo_url && (
+                            <img src={institutionInfo.logo_url} alt="Logo" className="h-12 w-auto object-contain border border-zinc-200 p-0.5 bg-white" />
+                          )}
+                          <div>
+                            <h2 className="text-base font-black text-blue-950 uppercase">{institutionInfo.nome}</h2>
+                            <h3 className="text-xs font-bold text-zinc-600 uppercase">MINISTÉRIO DA EDUCAÇÃO • GESTÃO ESCOLAR</h3>
+                            <p className="text-[10px] text-zinc-500 font-mono mt-0.5">NIF: {institutionInfo.nif} • {institutionInfo.endereco}</p>
+                          </div>
                         </div>
                         <div className="sm:text-right">
                           <span className="text-[10px] font-black text-blue-900 uppercase block">{currentMeta?.title}</span>
@@ -1772,10 +2209,10 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                         </div>
                       </div>
 
-                      {/* 1. PAUTA GERAL TRIMESTRAL */}
+                      {/* 1. PAUTA GERAL — APROVADOS, REPROVADOS & RECURSO */}
                       {activeReportModal === 'pauta_geral' && (
                         <div className="space-y-5">
-                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                             <div className="bg-blue-50/60 border border-blue-200 p-3 rounded-xs">
                               <span className="text-[10px] font-black text-blue-900 uppercase">Total Avaliações</span>
                               <p className="text-xl font-black text-blue-950 mt-1">{pautaRows.length}</p>
@@ -1784,12 +2221,16 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                               <span className="text-[10px] font-black text-emerald-800 uppercase">Aprovados (MT ≥ 10)</span>
                               <p className="text-xl font-black text-emerald-700 mt-1">{pautaAprovados} <span className="text-xs font-bold">({pautaTaxaAprov}%)</span></p>
                             </div>
+                            <div className="bg-amber-50/70 border border-amber-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-amber-800 uppercase">Em Recurso</span>
+                              <p className="text-xl font-black text-amber-700 mt-1">{pautaRecurso}</p>
+                            </div>
                             <div className="bg-rose-50/70 border border-rose-200 p-3 rounded-xs">
-                              <span className="text-[10px] font-black text-rose-800 uppercase">Em Recurso</span>
-                              <p className="text-xl font-black text-rose-700 mt-1">{pautaRecurso}</p>
+                              <span className="text-[10px] font-black text-rose-800 uppercase">Reprovados</span>
+                              <p className="text-xl font-black text-rose-700 mt-1">{pautaReprovados}</p>
                             </div>
                             <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xs">
-                              <span className="text-[10px] font-black text-zinc-600 uppercase">Média Geral da Pauta</span>
+                              <span className="text-[10px] font-black text-zinc-600 uppercase">Média Geral</span>
                               <p className="text-xl font-black text-blue-900 mt-1">{pautaMediaGeral} val.</p>
                             </div>
                           </div>
@@ -1803,6 +2244,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                                   <th className="p-2.5">Aluno</th>
                                   <th className="p-2.5">Turma</th>
                                   <th className="p-2.5">Disciplina</th>
+                                  <th className="p-2.5">Prova / Data</th>
                                   <th className="p-2.5">Trimestre</th>
                                   <th className="p-2.5 text-center">MAC</th>
                                   <th className="p-2.5 text-center">NPP</th>
@@ -1813,7 +2255,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                               </thead>
                               <tbody className="divide-y divide-zinc-200 font-mono">
                                 {pautaRows.length === 0 ? (
-                                  <tr><td colSpan={11} className="p-8 text-center font-sans text-zinc-400 italic">Sem avaliações encontradas para os filtros seleccionados.</td></tr>
+                                  <tr><td colSpan={12} className="p-8 text-center font-sans text-zinc-400 italic">Sem avaliações encontradas para os filtros seleccionados.</td></tr>
                                 ) : pautaRows.map((n, idx) => (
                                   <tr key={n.id || idx} className="hover:bg-blue-50/30">
                                     <td className="p-2.5 text-center text-zinc-500">{idx + 1}</td>
@@ -1821,16 +2263,70 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                                     <td className="p-2.5 font-sans font-bold text-zinc-900">{n.aluno_nome}</td>
                                     <td className="p-2.5 font-sans text-zinc-700">{n.turma}</td>
                                     <td className="p-2.5 font-sans text-zinc-700">{n.disciplina}</td>
+                                    <td className="p-2.5 font-sans text-zinc-500 text-[11px]">{n.tipo_avaliacao} • <span className="font-mono">{n.data_avaliacao}</span></td>
                                     <td className="p-2.5 font-sans text-zinc-500">{n.trimestre || '1º Trimestre'}</td>
                                     <td className="p-2.5 text-center">{n.mac}</td>
                                     <td className="p-2.5 text-center">{n.npp}</td>
                                     <td className="p-2.5 text-center">{n.npt}</td>
                                     <td className="p-2.5 text-center font-black text-blue-900">{n.mt}</td>
                                     <td className="p-2.5 text-center font-sans font-bold">
-                                      <span className={`px-2 py-0.5 text-[10px] font-black rounded-xs ${n.mt >= 10 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}`}>
+                                      <span className={`px-2 py-0.5 text-[10px] font-black rounded-xs ${
+                                        n.situacao === 'APROVADO' ? 'bg-emerald-100 text-emerald-800' :
+                                        n.situacao === 'RECURSO' ? 'bg-amber-100 text-amber-800' :
+                                        'bg-red-100 text-red-700'
+                                      }`}>
                                         {n.situacao}
                                       </span>
                                     </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 1B. PROVAS, AVALIAÇÕES, DATAS & ANÚNCIOS */}
+                      {activeReportModal === 'provas_anuncios' && (
+                        <div className="space-y-5">
+                          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                            <div className="bg-cyan-50/70 border border-cyan-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-cyan-900 uppercase">Provas & Calendário</span>
+                              <p className="text-xl font-black text-cyan-950 mt-1">{pedagsExamesCalendario.length}</p>
+                            </div>
+                            <div className="bg-pink-50/70 border border-pink-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-pink-900 uppercase">Anúncios Publicados</span>
+                              <p className="text-xl font-black text-pink-800 mt-1">{anunciosList.length}</p>
+                            </div>
+                            <div className="bg-blue-50/70 border border-blue-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-blue-900 uppercase">Avaliações Registadas</span>
+                              <p className="text-xl font-black text-blue-950 mt-1">{notas.length}</p>
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs border-collapse">
+                              <thead>
+                                <tr className="bg-blue-900 text-white text-[10px] font-black uppercase tracking-wider">
+                                  <th className="p-2.5 text-center w-10">Nº</th>
+                                  <th className="p-2.5">Categoria</th>
+                                  <th className="p-2.5">Título / Assunto</th>
+                                  <th className="p-2.5">Detalhes / Turma / Destinatário</th>
+                                  <th className="p-2.5">Data</th>
+                                  <th className="p-2.5 text-center">Estado</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-200">
+                                {provasAnunciosRows.length === 0 ? (
+                                  <tr><td colSpan={6} className="p-8 text-center text-zinc-400 italic">Nenhuma prova, exame, data académica ou anúncio registado.</td></tr>
+                                ) : provasAnunciosRows.map((it, idx) => (
+                                  <tr key={idx} className="hover:bg-cyan-50/20">
+                                    <td className="p-2.5 text-center font-mono text-zinc-500">{idx + 1}</td>
+                                    <td className="p-2.5"><span className="px-2 py-0.5 text-[10px] font-black uppercase bg-cyan-50 text-cyan-900">{it.origem}</span></td>
+                                    <td className="p-2.5 font-bold text-zinc-900">{it.titulo}</td>
+                                    <td className="p-2.5 text-zinc-700">{it.detalhe}</td>
+                                    <td className="p-2.5 font-mono text-zinc-600">{it.data}</td>
+                                    <td className="p-2.5 text-center"><span className="px-2 py-0.5 text-[10px] font-black uppercase bg-emerald-100 text-emerald-800">{it.estado}</span></td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -1921,11 +2417,21 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                             <>
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-blue-50/40 border border-blue-200 p-5 rounded-xs">
                                 <div className="space-y-1.5">
-                                  <span className="text-[10px] font-black text-blue-900 uppercase tracking-wider">Identificação do Aluno</span>
-                                  <h4 className="text-base font-black text-blue-950 uppercase">{fichaAlunoAtual.nome}</h4>
-                                  <p className="text-xs text-zinc-700"><strong>Matrícula:</strong> <span className="font-mono text-blue-900">{fichaAlunoAtual.matricula}</span></p>
-                                  <p className="text-xs text-zinc-700"><strong>B.I. / NIF:</strong> <span className="font-mono">{fichaAlunoAtual.bi_numero || fichaAlunoAtual.nif || '—'}</span></p>
-                                  <p className="text-xs text-zinc-700"><strong>Nascimento:</strong> {fichaAlunoAtual.data_nascimento || '—'} • <strong>Grupo Sang.:</strong> {fichaAlunoAtual.grupo_sanguineo || '—'}</p>
+                                  <span className="text-[10px] font-black text-blue-900 uppercase tracking-wider">Identificação & Foto do Aluno</span>
+                                  <div className="flex items-center gap-3 pt-1">
+                                    {fichaAlunoAtual.foto_url ? (
+                                      <img src={fichaAlunoAtual.foto_url} alt={fichaAlunoAtual.nome} className="w-16 h-16 rounded-md object-cover border-2 border-blue-900 shrink-0" />
+                                    ) : (
+                                      <div className="w-16 h-16 rounded-md bg-blue-100 text-blue-900 flex items-center justify-center font-black text-lg border-2 border-blue-900 shrink-0">{(fichaAlunoAtual.nome || 'AL').slice(0, 2).toUpperCase()}</div>
+                                    )}
+                                    <div>
+                                      <h4 className="text-base font-black text-blue-950 uppercase">{fichaAlunoAtual.nome}</h4>
+                                      <p className="text-xs text-zinc-700"><strong>Matrícula:</strong> <span className="font-mono text-blue-900">{fichaAlunoAtual.matricula}</span></p>
+                                      <p className="text-xs text-zinc-700"><strong>B.I. / NIF:</strong> <span className="font-mono">{fichaAlunoAtual.bi_numero || fichaAlunoAtual.nif || '—'}</span></p>
+                                    </div>
+                                  </div>
+                                  <p className="text-xs text-zinc-700"><strong>Nascimento / Género:</strong> {fichaAlunoAtual.data_nascimento || '—'} ({fichaAlunoAtual.genero || 'M'}) • <strong>G. Sang.:</strong> {fichaAlunoAtual.grupo_sanguineo || '—'}</p>
+                                  <p className="text-xs text-zinc-700"><strong>Morada:</strong> {fichaAlunoAtual.morada || '—'}</p>
                                 </div>
                                 <div className="space-y-1.5">
                                   <span className="text-[10px] font-black text-blue-900 uppercase tracking-wider">Enquadramento Académico</span>
@@ -1933,13 +2439,17 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                                   <p className="text-xs text-zinc-700"><strong>Curso:</strong> {fichaAlunoAtual.curso || 'Ensino Geral'}</p>
                                   <p className="text-xs text-zinc-700"><strong>Turno:</strong> {fichaAlunoAtual.turno || 'Manhã'} • <strong>Data Matrícula:</strong> {fichaAlunoAtual.data_matricula || '—'}</p>
                                   <p className="text-xs text-zinc-700"><strong>Propina Mensal Base:</strong> <span className="font-bold text-blue-950">{fmtAOA(fichaAlunoAtual.valor_propina || 0)}</span></p>
+                                  <button type="button" onClick={() => setCartaoEstudanteAluno(fichaAlunoAtual)} className="mt-2 px-3 py-1.5 bg-[#003366] text-white text-[10px] font-black uppercase inline-flex items-center gap-1.5 cursor-pointer rounded-xs">
+                                    <QrCode size={12} /> Gerar Cartão Escolar
+                                  </button>
                                 </div>
                                 <div className="space-y-1.5">
-                                  <span className="text-[10px] font-black text-blue-900 uppercase tracking-wider">Encarregado de Educação & Saúde</span>
-                                  <p className="text-xs text-zinc-700"><strong>Encarregado:</strong> {fichaAlunoAtual.encarregado || '—'}</p>
-                                  <p className="text-xs text-zinc-700"><strong>Telefone:</strong> <span className="font-mono">{fichaAlunoAtual.encarregado_tel || '—'}</span> • <strong>NIF:</strong> <span className="font-mono">{fichaAlunoAtual.encarregado_nif || '—'}</span></p>
-                                  <p className="text-xs text-zinc-700"><strong>Profissão:</strong> {fichaAlunoAtual.encarregado_profissao || '—'}</p>
+                                  <span className="text-[10px] font-black text-blue-900 uppercase tracking-wider">Encarregado, Saúde & Docs</span>
+                                  <p className="text-xs text-zinc-700"><strong>Encarregado:</strong> {fichaAlunoAtual.encarregado || '—'} ({fichaAlunoAtual.encarregado_parentesco || 'Responsável'})</p>
+                                  <p className="text-xs text-zinc-700"><strong>Telefone / Email:</strong> <span className="font-mono">{fichaAlunoAtual.encarregado_tel || '—'}</span> • {fichaAlunoAtual.encarregado_email || '—'}</p>
+                                  <p className="text-xs text-zinc-700"><strong>NIF / Profissão:</strong> <span className="font-mono">{fichaAlunoAtual.encarregado_nif || '—'}</span> • {fichaAlunoAtual.encarregado_profissao || '—'}</p>
                                   <p className="text-xs text-zinc-700"><strong>Registo Médico:</strong> {fichaAlunoAtual.historico_medico || 'Sem observações'}</p>
+                                  <p className="text-xs text-zinc-700"><strong>Documentos Anexos:</strong> {fichaDocsAluno.length} registo(s) digitais</p>
                                 </div>
                               </div>
 
@@ -2039,7 +2549,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                         </div>
                       )}
 
-                      {/* 4. CORPO DOCENTE */}
+                      {/* 4. CORPO DOCENTE & DESEMPENHO DOS PROFESSORES */}
                       {activeReportModal === 'corpo_docente' && (
                         <div className="space-y-5">
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -2067,37 +2577,41 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                                 <tr className="bg-blue-900 text-white text-[10px] font-black uppercase tracking-wider">
                                   <th className="p-2.5 text-center w-10">Nº</th>
                                   <th className="p-2.5">Docente</th>
-                                  <th className="p-2.5">NIF / B.I.</th>
                                   <th className="p-2.5">Disciplina</th>
-                                  <th className="p-2.5">Grau Académico</th>
-                                  <th className="p-2.5">Contrato</th>
-                                  <th className="p-2.5 text-center">Carga Horária</th>
-                                  <th className="p-2.5">Contacto</th>
+                                  <th className="p-2.5">Grau / Contrato</th>
+                                  <th className="p-2.5 text-center">Carga</th>
+                                  <th className="p-2.5 text-center">Avaliações</th>
+                                  <th className="p-2.5 text-center">Média Alunos</th>
+                                  <th className="p-2.5 text-center">% Aprov.</th>
+                                  <th className="p-2.5 text-center">Desempenho</th>
+                                  <th className="p-2.5">Observações</th>
                                   <th className="p-2.5 text-right">Salário Base</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-zinc-200">
                                 {docentesRows.length === 0 ? (
-                                  <tr><td colSpan={9} className="p-8 text-center text-zinc-400 italic">Nenhum docente registado.</td></tr>
+                                  <tr><td colSpan={11} className="p-8 text-center text-zinc-400 italic">Nenhum docente registado.</td></tr>
                                 ) : docentesRows.map((p, idx) => (
                                   <tr key={p.id || idx} className="hover:bg-amber-50/20">
                                     <td className="p-2.5 text-center text-zinc-500 font-mono">{idx + 1}</td>
-                                    <td className="p-2.5 font-bold text-zinc-900">{p.nome}</td>
-                                    <td className="p-2.5 font-mono text-zinc-500">{p.nif || p.bi_numero || '—'}</td>
+                                    <td className="p-2.5 font-bold text-zinc-900">{p.nome} <span className="block text-[10px] font-mono text-zinc-400">{p.telefone || p.email || ''}</span></td>
                                     <td className="p-2.5 font-semibold text-blue-900">{p.disciplina}</td>
-                                    <td className="p-2.5 text-zinc-700">{p.grau_academico}</td>
-                                    <td className="p-2.5 text-zinc-600">{p.contrato || 'Efetivo'}</td>
+                                    <td className="p-2.5 text-zinc-700">{p.grau_academico} • {p.contrato || 'Efetivo'}</td>
                                     <td className="p-2.5 text-center font-mono">{p.cargaNum}h</td>
-                                    <td className="p-2.5 text-zinc-600">{p.telefone || '—'} <span className="text-[10px] text-zinc-400 block">{p.email || ''}</span></td>
+                                    <td className="p-2.5 text-center font-mono">{p.totalAvaliacoes}</td>
+                                    <td className="p-2.5 text-center font-mono font-bold text-blue-900">{p.mediaTurmas}</td>
+                                    <td className="p-2.5 text-center font-mono font-bold text-emerald-700">{p.taxaAprov}%</td>
+                                    <td className="p-2.5 text-center font-mono font-black text-amber-800">{p.notaDesempenho}</td>
+                                    <td className="p-2.5 text-zinc-600">{p.obsDesempenho}</td>
                                     <td className="p-2.5 text-right font-mono font-bold text-zinc-900">{fmtAOA(p.salarioNum)}</td>
                                   </tr>
                                 ))}
                               </tbody>
                               <tfoot>
                                 <tr className="bg-zinc-100 font-black text-xs border-t-2 border-blue-900">
-                                  <td colSpan={6} className="p-2.5 text-blue-950 uppercase">TOTAIS DO CORPO DOCENTE ({docentesRows.length})</td>
+                                  <td colSpan={4} className="p-2.5 text-blue-950 uppercase">TOTAIS DO CORPO DOCENTE ({docentesRows.length})</td>
                                   <td className="p-2.5 text-center font-mono">{docenteTotalCarga}h</td>
-                                  <td />
+                                  <td colSpan={5} />
                                   <td className="p-2.5 text-right font-mono text-blue-950">{fmtAOA(docenteTotalSalario)}</td>
                                 </tr>
                               </tfoot>
@@ -2106,25 +2620,25 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                         </div>
                       )}
 
-                      {/* 5. ASSIDUIDADE & DISCIPLINA */}
+                      {/* 5. COMPORTAMENTO, DISCIPLINA & FALTAS (JUSTIFICADAS VS INJUSTIFICADAS) */}
                       {activeReportModal === 'assiduidade' && (
                         <div className="space-y-5">
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                            <div className="bg-zinc-50 border border-zinc-200 p-3 rounded-xs">
-                              <span className="text-[10px] font-black text-zinc-600 uppercase">Total Registos</span>
-                              <p className="text-xl font-black text-zinc-900 mt-1">{assiduidadeRows.length}</p>
-                            </div>
-                            <div className="bg-amber-50 border border-amber-200 p-3 rounded-xs">
-                              <span className="text-[10px] font-black text-amber-800 uppercase">Faltas Registadas</span>
-                              <p className="text-xl font-black text-amber-800 mt-1">{totalFaltas} <span className="text-xs font-bold">({faltasJustificadas} just.)</span></p>
+                            <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-emerald-800 uppercase">Faltas Justificadas</span>
+                              <p className="text-xl font-black text-emerald-700 mt-1">{faltasJustificadas}</p>
                             </div>
                             <div className="bg-rose-50 border border-rose-200 p-3 rounded-xs">
-                              <span className="text-[10px] font-black text-rose-800 uppercase">Advertências / Sanções</span>
-                              <p className="text-xl font-black text-rose-700 mt-1">{totalAdvertencias}</p>
+                              <span className="text-[10px] font-black text-rose-800 uppercase">Faltas Injustificadas</span>
+                              <p className="text-xl font-black text-rose-700 mt-1">{faltasInjustificadas}</p>
                             </div>
-                            <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xs">
-                              <span className="text-[10px] font-black text-emerald-800 uppercase">Elogios & Mérito</span>
-                              <p className="text-xl font-black text-emerald-700 mt-1">{totalElogios}</p>
+                            <div className="bg-amber-50 border border-amber-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-amber-800 uppercase">Comportamento / Sanções</span>
+                              <p className="text-xl font-black text-amber-800 mt-1">{totalAdvertencias}</p>
+                            </div>
+                            <div className="bg-blue-50 border border-blue-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-blue-800 uppercase">Elogios & Mérito</span>
+                              <p className="text-xl font-black text-blue-900 mt-1">{totalElogios}</p>
                             </div>
                           </div>
 
@@ -2136,21 +2650,23 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                                   <th className="p-2.5">Data</th>
                                   <th className="p-2.5">Aluno</th>
                                   <th className="p-2.5">Turma</th>
+                                  <th className="p-2.5">Encarregado</th>
                                   <th className="p-2.5">Tipo</th>
-                                  <th className="p-2.5">Descrição da Ocorrência</th>
-                                  <th className="p-2.5 text-center">Justificada</th>
+                                  <th className="p-2.5">Descrição da Ocorrência / Conduta</th>
+                                  <th className="p-2.5 text-center">Falta / Situação</th>
                                   <th className="p-2.5">Medidas Tomadas</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-zinc-200">
                                 {assiduidadeRows.length === 0 ? (
-                                  <tr><td colSpan={8} className="p-8 text-center text-zinc-400 italic">Nenhum registo de assiduidade/disciplina encontrado para os filtros selecionados.</td></tr>
+                                  <tr><td colSpan={9} className="p-8 text-center text-zinc-400 italic">Nenhum registo de assiduidade/disciplina encontrado para os filtros selecionados.</td></tr>
                                 ) : assiduidadeRows.map((dc, idx) => (
                                   <tr key={dc.id || idx} className="hover:bg-amber-50/20">
                                     <td className="p-2.5 text-center font-mono text-zinc-500">{idx + 1}</td>
                                     <td className="p-2.5 font-mono text-zinc-600">{dc.data_ocorrencia}</td>
                                     <td className="p-2.5 font-bold text-zinc-900">{dc.aluno_nome}</td>
                                     <td className="p-2.5 text-zinc-600">{dc.turmaReal}</td>
+                                    <td className="p-2.5 text-zinc-600">{dc.encarregado}</td>
                                     <td className="p-2.5">
                                       <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded-xs ${
                                         dc.tipo_registo === 'Elogio' ? 'bg-emerald-100 text-emerald-800' :
@@ -2159,10 +2675,58 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                                       }`}>{dc.tipo_registo}</span>
                                     </td>
                                     <td className="p-2.5 text-zinc-700">{dc.descricao}</td>
-                                    <td className="p-2.5 text-center font-bold">{dc.justificada ? 'Sim' : 'Não'}</td>
+                                    <td className="p-2.5 text-center font-bold">
+                                      <span className={`px-2 py-0.5 text-[9px] font-black uppercase ${dc.justificada ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'}`}>
+                                        {dc.justificada ? 'Justificada' : 'Injustificada'}
+                                      </span>
+                                    </td>
                                     <td className="p-2.5 text-zinc-600">{dc.medidas_tomadas || '—'}</td>
                                   </tr>
                                 ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 6B. SEGURANÇAS, PROJETOS & ATIVIDADES */}
+                      {activeReportModal === 'seguranca_projetos' && (
+                        <div className="space-y-5">
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="bg-slate-50 border border-slate-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-slate-700 uppercase">Seguranças Registados</span>
+                              <p className="text-xl font-black text-slate-900 mt-1">{segurancasList.length}</p>
+                            </div>
+                            <div className="bg-indigo-50 border border-indigo-200 p-3 rounded-xs">
+                              <span className="text-[10px] font-black text-indigo-800 uppercase">Projetos & Atividades</span>
+                              <p className="text-xl font-black text-indigo-900 mt-1">{projetosList.length}</p>
+                            </div>
+                          </div>
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs border-collapse">
+                              <thead>
+                                <tr className="bg-blue-900 text-white text-[10px] font-black uppercase">
+                                  <th className="p-2.5">Área</th>
+                                  <th className="p-2.5">Nome / Título</th>
+                                  <th className="p-2.5">Posto / Categoria</th>
+                                  <th className="p-2.5">Turno / Responsável</th>
+                                  <th className="p-2.5">Contacto / Data</th>
+                                  <th className="p-2.5 text-center">Estado</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-200">
+                                {segurancasList.length + projetosList.length === 0 ? (
+                                  <tr><td colSpan={6} className="p-8 text-center text-zinc-400 italic">Nenhum segurança ou projeto escolar registado.</td></tr>
+                                ) : (
+                                  <>
+                                    {segurancasList.map(s => (
+                                      <tr key={s.id}><td className="p-2.5 font-bold text-slate-800">Segurança</td><td className="p-2.5 font-bold">{s.nome}</td><td className="p-2.5">{s.posto}</td><td className="p-2.5">{s.turno}</td><td className="p-2.5 font-mono">{s.telefone}</td><td className="p-2.5 text-center">{s.estado}</td></tr>
+                                    ))}
+                                    {projetosList.map(p => (
+                                      <tr key={p.id}><td className="p-2.5 font-bold text-indigo-800">Projeto / Atividade</td><td className="p-2.5 font-bold">{p.titulo}</td><td className="p-2.5">{p.categoria}</td><td className="p-2.5">{p.responsavel || '—'}</td><td className="p-2.5 font-mono">{p.data_inicio}</td><td className="p-2.5 text-center">{p.estado}</td></tr>
+                                    ))}
+                                  </>
+                                )}
                               </tbody>
                             </table>
                           </div>
@@ -2302,7 +2866,7 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               <SchoolExtendedModules
                 activeTab={activeTab as ExtendedSchoolTabId}
                 eid={eid}
-                companyData={companyData}
+                companyData={{ ...companyData, ...institutionInfo, nome_empresa: institutionInfo.nome }}
                 activeUser={activeUser}
                 alunos={alunos}
                 setAlunos={setAlunos}
@@ -2314,37 +2878,86 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                 onRedirectToTab={setActiveTab}
               />
             )}
+
+            {/* SEGURANÇAS, PROJETOS & ATIVIDADES, ADMINISTRAÇÃO & LOGOTIPO */}
+            {['seguranca', 'projetos', 'administracao'].includes(activeTab) && (
+              <SchoolExtraTabs
+                activeTab={activeTab as ExtraSchoolTabId}
+                eid={eid}
+                institution={institutionInfo}
+                onInstitutionUpdated={(upd) => setInstitutionOverride(prev => ({ ...(prev || {}), ...upd }))}
+                extRows={extRows}
+                setExtRows={setExtRows}
+                professores={professores}
+                turmas={turmas}
+                activeUser={activeUser}
+                onReloadAll={fetchAllData}
+              />
+            )}
           </motion.div>
         </AnimatePresence>
       </div>
 
       {/* ─────────────────────────────────────────────────────────────────── */}
-      {/* MODAL CARTÃO DE ESTUDANTE COM QR CODE */}
+      {/* MODAL CARTÃO DE ESTUDANTE COM LOGOTIPO EMPRESA, FOTO ALUNO & QR CODE */}
       {/* ─────────────────────────────────────────────────────────────────── */}
       {cartaoEstudanteAluno && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white max-w-md w-full border border-zinc-200 shadow-2xl p-6 relative rounded-xs">
-            <button onClick={() => setCartaoEstudanteAluno(null)} className="absolute top-4 right-4 text-zinc-400 hover:text-zinc-800"><X size={18} /></button>
-            <div className="bg-blue-900 text-white p-4 text-center space-y-1 rounded-xs">
-              <h3 className="font-black text-sm uppercase tracking-wider">COMPLEXO ESCOLAR ERP</h3>
-              <p className="text-[10px] text-blue-200 uppercase font-bold">CARTÃO DIGITAL DO ESTUDANTE</p>
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white max-w-md w-full border border-zinc-200 shadow-2xl p-5 relative rounded-md space-y-4">
+            <button type="button" onClick={() => setCartaoEstudanteAluno(null)} className="absolute top-3 right-3 text-zinc-400 hover:text-zinc-800 cursor-pointer"><X size={18} /></button>
+
+            <div id="school-student-card-printable" className="border-2 rounded-lg overflow-hidden bg-white shadow-sm" style={{ borderColor: institutionInfo.cor_primaria || '#003366' }}>
+              {/* Cabeçalho com Logotipo e Dados da Empresa/Instituição */}
+              <div className="text-white p-3.5 flex items-center gap-3" style={{ backgroundColor: institutionInfo.cor_primaria || '#003366' }}>
+                {institutionInfo.logo_url ? (
+                  <img src={institutionInfo.logo_url} alt="Logotipo" className="w-12 h-12 object-contain bg-white rounded p-1 shrink-0" />
+                ) : (
+                  <div className="w-11 h-11 rounded bg-white/15 flex items-center justify-center shrink-0"><GraduationCap size={22} /></div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-black text-xs uppercase tracking-wider truncate">{institutionInfo.nome}</h3>
+                  <p className="text-[10px] text-white/80 font-mono">NIF: {institutionInfo.nif} {institutionInfo.telefone ? `• Tel: ${institutionInfo.telefone}` : ''}</p>
+                  <span className="inline-block mt-1 px-2 py-0.5 bg-white/20 text-[9px] font-black uppercase tracking-widest rounded">Cartão Escolar Oficial • {new Date().getFullYear()}</span>
+                </div>
+              </div>
+
+              {/* Corpo com Foto do Estudante, Dados Ajustados e QR Code */}
+              <div className="p-4 bg-gradient-to-br from-slate-50 to-white flex items-center gap-4">
+                <div className="shrink-0 text-center">
+                  {cartaoEstudanteAluno.foto_url ? (
+                    <img src={cartaoEstudanteAluno.foto_url} alt={cartaoEstudanteAluno.nome} className="w-20 h-24 object-cover rounded border-2 shadow-xs" style={{ borderColor: institutionInfo.cor_primaria || '#003366' }} />
+                  ) : (
+                    <div className="w-20 h-24 rounded bg-blue-50 flex items-center justify-center font-black text-xl border-2" style={{ borderColor: institutionInfo.cor_primaria || '#003366', color: institutionInfo.cor_primaria || '#003366' }}>
+                      {cartaoEstudanteAluno.nome?.slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
+                  <span className="block text-[9px] font-mono font-bold text-slate-500 mt-1">G. Sang.: {cartaoEstudanteAluno.grupo_sanguineo || 'O+'}</span>
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-1 text-[11px]">
+                  <h4 className="font-black text-zinc-900 text-xs uppercase leading-tight">{cartaoEstudanteAluno.nome}</h4>
+                  <p className="font-mono text-xs font-black" style={{ color: institutionInfo.cor_primaria || '#003366' }}>Nº {cartaoEstudanteAluno.matricula}</p>
+                  <p className="text-zinc-700 font-semibold">{cartaoEstudanteAluno.classe} • {cartaoEstudanteAluno.turma} ({cartaoEstudanteAluno.turno})</p>
+                  <p className="text-zinc-500 text-[10px] truncate">{cartaoEstudanteAluno.curso || 'Ensino Geral'}</p>
+                  {cartaoEstudanteAluno.bi_numero && <p className="text-zinc-500 font-mono text-[10px]">B.I.: {cartaoEstudanteAluno.bi_numero}</p>}
+                  <p className="text-zinc-500 text-[10px] truncate">Enc.: {cartaoEstudanteAluno.encarregado || '—'} {cartaoEstudanteAluno.encarregado_tel ? `(${cartaoEstudanteAluno.encarregado_tel})` : ''}</p>
+                </div>
+
+                <div className="shrink-0 bg-white p-1 border border-zinc-200 rounded">
+                  <QRCodeSVG value={`ALUNO:${cartaoEstudanteAluno.matricula}|NOME:${cartaoEstudanteAluno.nome}|INST:${institutionInfo.nome}|NIF:${institutionInfo.nif}`} size={68} />
+                </div>
+              </div>
+
+              <div className="px-3.5 py-2 bg-slate-100 border-t border-slate-200 flex justify-between items-center text-[9px] text-slate-500">
+                <span className="truncate">{institutionInfo.endereco || 'República de Angola'}</span>
+                <span className="font-bold shrink-0">Válido Ano Lectivo {new Date().getFullYear()}</span>
+              </div>
             </div>
-            <div className="p-6 text-center space-y-4 bg-zinc-50 border border-zinc-200 my-4 rounded-xs">
-              <div className="w-20 h-20 bg-blue-100 rounded-full mx-auto flex items-center justify-center font-black text-blue-900 text-2xl border-2 border-blue-900">
-                {cartaoEstudanteAluno.nome?.slice(0, 2).toUpperCase()}
-              </div>
-              <div>
-                <h4 className="font-black text-zinc-900 text-base uppercase">{cartaoEstudanteAluno.nome}</h4>
-                <p className="font-mono text-xs font-bold text-blue-900 mt-0.5">{cartaoEstudanteAluno.matricula}</p>
-                <p className="text-xs text-zinc-500 font-semibold mt-1">{cartaoEstudanteAluno.classe} • {cartaoEstudanteAluno.turma}</p>
-              </div>
-              <div className="flex justify-center pt-2">
-                <QRCodeSVG value={`ALUNO:${cartaoEstudanteAluno.matricula}|NOME:${cartaoEstudanteAluno.nome}`} size={100} />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => window.print()} className="w-full bg-blue-900 text-white py-2.5 text-xs font-black uppercase flex items-center justify-center gap-2 rounded-xs shadow-xs">
-                <Printer size={14} /> Imprimir Cartão
+
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setCartaoEstudanteAluno(null)} className="px-4 py-2 border border-zinc-300 text-xs font-bold text-zinc-600 rounded-xs cursor-pointer">Fechar</button>
+              <button type="button" onClick={() => printSchoolCardFromElement('school-student-card-printable', cartaoEstudanteAluno.nome)} className="flex-1 bg-blue-900 hover:bg-blue-950 text-white py-2.5 text-xs font-black uppercase flex items-center justify-center gap-2 rounded-xs shadow-xs cursor-pointer">
+                <Printer size={14} /> Imprimir Cartão Escolar
               </button>
             </div>
           </motion.div>
@@ -2352,20 +2965,32 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
       )}
 
       {/* ─────────────────────────────────────────────────────────────────── */}
-      {/* MODAL ALUNO (FORMULÁRIO TOTALMENTE EM BRANCO NA CRIAÇÃO) */}
+      {/* MODAL ALUNO (FICHA COMPLETA COM FOTO, DOCUMENTOS & AUTO-CARTÃO) */}
       {/* ─────────────────────────────────────────────────────────────────── */}
       {showAlunoModal && (
-        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Aluno' : 'Nova Matrícula (Formulário Limpo)'} icon={Users} onClose={() => { setShowAlunoModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Ficha do Estudante' : 'Ficha de Cadastro do Estudante (Gera Cartão Automático)'} icon={Users} onClose={() => { setShowAlunoModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
+          const isNewStudent = !editingItem?.id;
+          const studentId = editingItem?.id || crypto.randomUUID();
+          const finalMat = editingItem?.matricula || `MAT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+          let docBiUrl = editingItem?.doc_bi_url || '';
+          let docCertUrl = editingItem?.doc_certificado_url || '';
+          if (alunoDocBiFile) docBiUrl = await compressImageToDataUrl(alunoDocBiFile, 640);
+          if (alunoDocCertFile) docCertUrl = await compressImageToDataUrl(alunoDocCertFile, 640);
+
           const newAluno = {
-            id: editingItem?.id || crypto.randomUUID(),
+            id: studentId,
             empresa_id: eid,
             nome: form.nome.value,
-            matricula: editingItem?.matricula || `MAT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+            matricula: finalMat,
             nif: form.nif.value,
             bi_numero: form.bi_numero.value,
             data_nascimento: form.data_nascimento.value || null,
+            genero: form.genero.value || 'M',
+            naturalidade: form.naturalidade.value || '',
+            morada: form.morada.value || '',
             grupo_sanguineo: form.grupo_sanguineo.value,
             classe: form.classe.value,
             turma: form.turma.value,
@@ -2374,25 +2999,99 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             valor_propina: Number(form.valor_propina.value || 0),
             encarregado: form.encarregado.value,
             encarregado_tel: form.encarregado_tel.value,
+            encarregado_email: form.encarregado_email.value,
+            encarregado_parentesco: form.encarregado_parentesco.value,
             encarregado_nif: form.encarregado_nif.value,
             encarregado_profissao: form.encarregado_profissao.value,
             status: form.status.value || 'ativo',
             data_matricula: form.data_matricula.value || new Date().toISOString().split('T')[0],
-            historico_medico: form.historico_medico.value
+            historico_medico: form.historico_medico.value,
+            foto_url: alunoPhotoPreview || editingItem?.foto_url || '',
+            doc_bi_url: docBiUrl,
+            doc_certificado_url: docCertUrl
           };
-          if (await handleSave('escola_alunos', 'students', newAluno, setAlunos)) {
+
+          const saved = await handleSave('escola_alunos', 'students', newAluno, setAlunos);
+          if (saved) {
+            // Arquivar documentos e fotografia na Gestão Documental (documentos_empresa)
+            const docsToArchive: Array<{ tipo_doc: string; url: string; ref?: string }> = [];
+            if (newAluno.foto_url && newAluno.foto_url !== editingItem?.foto_url) {
+              docsToArchive.push({ tipo_doc: 'Fotografia', url: newAluno.foto_url, ref: finalMat });
+            }
+            if (alunoDocBiFile && docBiUrl) {
+              docsToArchive.push({ tipo_doc: 'BI / Cédula', url: docBiUrl, ref: newAluno.bi_numero || finalMat });
+            }
+            if (alunoDocCertFile && docCertUrl) {
+              docsToArchive.push({ tipo_doc: 'Certificado / Declaração', url: docCertUrl, ref: finalMat });
+            }
+            for (const d of docsToArchive) {
+              try {
+                const payloadDoc = {
+                  id: crypto.randomUUID(),
+                  empresa_id: eid,
+                  tipo: 'escola_documento_aluno',
+                  titulo_documento: d.tipo_doc,
+                  nome: newAluno.nome,
+                  arquivo_url: d.url,
+                  url: d.url,
+                  data_emissao: new Date().toISOString().split('T')[0],
+                  descricao: JSON.stringify({ aluno_id: saved.id || studentId, aluno_nome: newAluno.nome, tipo_doc: d.tipo_doc, numero_ref: d.ref || '', url: d.url }),
+                  ativo: true
+                };
+                const { data: insertedDoc, error: docErr } = await supabase.from('documentos_empresa').insert([payloadDoc]).select().single();
+                const finalDoc = !docErr && insertedDoc ? insertedDoc : await apiPost('/api/school/ext', payloadDoc);
+                if (finalDoc) setExtRows(prev => [parseSchoolExtRow(finalDoc), ...prev]);
+              } catch {}
+            }
+
             setShowAlunoModal(false);
+            setAlunoDocBiFile(null);
+            setAlunoDocCertFile(null);
+            if (isNewStudent) {
+              toast.success('Matrícula registada! Cartão escolar gerado automaticamente.');
+              setCartaoEstudanteAluno({ ...newAluno, ...saved, foto_url: newAluno.foto_url });
+            }
           }
         }}>
+          {/* Upload Foto do Estudante */}
+          <div className="col-span-2 flex flex-wrap items-center gap-4 bg-blue-50/60 border border-blue-200 p-3 rounded-xs">
+            <div className="w-16 h-16 rounded-md bg-white border border-blue-300 flex items-center justify-center overflow-hidden shrink-0">
+              {alunoPhotoPreview ? (
+                <img src={alunoPhotoPreview} alt="Foto do Estudante" className="w-full h-full object-cover" />
+              ) : (
+                <Camera size={22} className="text-blue-400" />
+              )}
+            </div>
+            <div className="flex-1 min-w-[200px]">
+              <label className="block text-[10px] font-black uppercase text-blue-950 mb-1">Fotografia / Imagem do Estudante</label>
+              <input type="file" accept="image/*" onChange={async e => {
+                const f = e.target.files?.[0];
+                if (f) {
+                  const dataUrl = await compressImageToDataUrl(f, 340);
+                  setAlunoPhotoPreview(dataUrl);
+                }
+              }} className="text-[11px] block w-full" />
+              <span className="text-[10px] text-zinc-500">Será exibida automaticamente no Cartão Escolar e Ficha Biográfica.</span>
+            </div>
+          </div>
+
           <Field label="Nome Completo do Aluno"><Input name="nome" required defaultValue={editingItem ? editingItem.nome : ''} placeholder="Insira o nome completo" /></Field>
           <Field label="NIF do Aluno" half><Input name="nif" defaultValue={editingItem ? editingItem.nif : ''} placeholder="NIF" /></Field>
           <Field label="Número B.I. / Passaporte" half><Input name="bi_numero" defaultValue={editingItem ? editingItem.bi_numero : ''} placeholder="Ex: 005432190LA042" /></Field>
           <Field label="Data de Nascimento" half><Input name="data_nascimento" type="date" defaultValue={editingItem ? (editingItem.data_nascimento || '') : ''} /></Field>
+          <Field label="Género" half>
+            <Select name="genero" defaultValue={editingItem ? (editingItem.genero || 'M') : 'M'}>
+              <option value="M">Masculino</option>
+              <option value="F">Feminino</option>
+            </Select>
+          </Field>
           <Field label="Grupo Sanguíneo" half>
             <Select name="grupo_sanguineo" defaultValue={editingItem ? editingItem.grupo_sanguineo : 'O+'}>
               {['O+','O-','A+','A-','B+','B-','AB+','AB-'].map(g => <option key={g} value={g}>{g}</option>)}
             </Select>
           </Field>
+          <Field label="Naturalidade" half><Input name="naturalidade" defaultValue={editingItem ? (editingItem.naturalidade || '') : ''} placeholder="Ex: Luanda / Angola" /></Field>
+          <Field label="Morada / Residência Completa"><Input name="morada" defaultValue={editingItem ? (editingItem.morada || '') : ''} placeholder="Bairro, Rua, Município" /></Field>
           <Field label="Classe Académica" half>
             <Select name="classe" defaultValue={editingItem ? editingItem.classe : '10ª Classe'}>
               {['1ª Classe','2ª Classe','3ª Classe','4ª Classe','5ª Classe','6ª Classe','7ª Classe','8ª Classe','9ª Classe','10ª Classe','11ª Classe','12ª Classe','13ª Classe'].map(c => <option key={c} value={c}>{c}</option>)}
@@ -2417,8 +3116,17 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           </Field>
           <Field label="Valor Propina Base (AOA)" half><Input name="valor_propina" type="number" required defaultValue={editingItem ? editingItem.valor_propina : ''} placeholder="Ex: 35000" /></Field>
           <Field label="Data de Matrícula" half><Input name="data_matricula" type="date" defaultValue={editingItem ? (editingItem.data_matricula || '') : new Date().toISOString().split('T')[0]} /></Field>
-          <Field label="Encarregado de Educação"><Input name="encarregado" defaultValue={editingItem ? editingItem.encarregado : ''} placeholder="Nome do encarregado/pai/mãe" /></Field>
+          <Field label="Encarregado de Educação" half><Input name="encarregado" defaultValue={editingItem ? editingItem.encarregado : ''} placeholder="Nome do encarregado/pai/mãe" /></Field>
+          <Field label="Parentesco" half>
+            <Select name="encarregado_parentesco" defaultValue={editingItem ? (editingItem.encarregado_parentesco || 'Pai / Mãe') : 'Pai / Mãe'}>
+              <option value="Pai / Mãe">Pai / Mãe</option>
+              <option value="Tio(a)">Tio(a)</option>
+              <option value="Tutor Legal">Tutor Legal</option>
+              <option value="Próprio">Próprio</option>
+            </Select>
+          </Field>
           <Field label="Telefone Encarregado" half><Input name="encarregado_tel" defaultValue={editingItem ? editingItem.encarregado_tel : ''} placeholder="+244 9XX XXX XXX" /></Field>
+          <Field label="Email Encarregado" half><Input name="encarregado_email" type="email" defaultValue={editingItem ? (editingItem.encarregado_email || '') : ''} placeholder="email@dominio.ao" /></Field>
           <Field label="NIF Encarregado" half><Input name="encarregado_nif" defaultValue={editingItem ? editingItem.encarregado_nif : ''} placeholder="NIF encarregado" /></Field>
           <Field label="Profissão Encarregado" half><Input name="encarregado_profissao" defaultValue={editingItem ? editingItem.encarregado_profissao : ''} placeholder="Profissão" /></Field>
           <Field label="Status" half>
@@ -2429,7 +3137,61 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               <option value="transferido">Transferido</option>
             </Select>
           </Field>
-          <Field label="Histórico Médico / Observações"><Input name="historico_medico" defaultValue={editingItem ? editingItem.historico_medico : ''} placeholder="Alergias ou condições médicas" /></Field>
+          <Field label="Histórico Médico / Observações" half><Input name="historico_medico" defaultValue={editingItem ? editingItem.historico_medico : ''} placeholder="Alergias ou condições médicas" /></Field>
+          <Field label="Carregar B.I. / Cédula (Foto/PDF)" half>
+            <input type="file" onChange={e => setAlunoDocBiFile(e.target.files?.[0] || null)} className="w-full text-[11px] border border-zinc-300 p-1.5 bg-white" />
+          </Field>
+          <Field label="Carregar Certificado Anterior (Foto/PDF)" half>
+            <input type="file" onChange={e => setAlunoDocCertFile(e.target.files?.[0] || null)} className="w-full text-[11px] border border-zinc-300 p-1.5 bg-white" />
+          </Field>
+        </ModalBase>
+      )}
+
+      {/* MODAL AVALIAÇÃO DE DESEMPENHO DO PROFESSOR */}
+      {showProfEvalModal && (
+        <ModalBase
+          saving={saving}
+          title={`Avaliar Desempenho — ${showProfEvalModal.nome}`}
+          icon={Star}
+          onClose={() => setShowProfEvalModal(null)}
+          onSubmit={async (e: any) => {
+            e.preventDefault();
+            const notaGlobal = Math.round(((Number(profEvalForm.pontualidade) + Number(profEvalForm.dominio_pedagogico) + Number(profEvalForm.cumprimento_planos) + Number(profEvalForm.relacionamento)) / 4) * 10) / 10;
+            const payload = {
+              id: crypto.randomUUID(),
+              empresa_id: eid,
+              tipo: 'escola_prof_avaliacao',
+              titulo_documento: profEvalForm.periodo,
+              nome: showProfEvalModal.nome,
+              data_emissao: new Date().toISOString().split('T')[0],
+              descricao: JSON.stringify({
+                professor_id: showProfEvalModal.id,
+                professor_nome: showProfEvalModal.nome,
+                disciplina: showProfEvalModal.disciplina,
+                ...profEvalForm,
+                nota_global: notaGlobal
+              }),
+              ativo: true
+            };
+            try {
+              const { data: ins, error } = await supabase.from('documentos_empresa').insert([payload]).select().single();
+              const finalRow = !error && ins ? ins : await apiPost('/api/school/ext', payload);
+              if (finalRow) {
+                setExtRows(prev => [parseSchoolExtRow(finalRow), ...prev]);
+                toast.success(`Avaliação do Prof. ${showProfEvalModal.nome} gravada no Supabase (${notaGlobal}/20)!`);
+                setShowProfEvalModal(null);
+              }
+            } catch (err: any) {
+              toast.error(err?.message || 'Erro ao guardar avaliação.');
+            }
+          }}
+        >
+          <Field label="Período Lectivo"><Input value={profEvalForm.periodo} onChange={e => setProfEvalForm(f => ({ ...f, periodo: e.target.value }))} required /></Field>
+          <Field label="Pontualidade & Assiduidade (0-20)" half><Input type="number" min="0" max="20" value={profEvalForm.pontualidade} onChange={e => setProfEvalForm(f => ({ ...f, pontualidade: e.target.value }))} required /></Field>
+          <Field label="Domínio Pedagógico (0-20)" half><Input type="number" min="0" max="20" value={profEvalForm.dominio_pedagogico} onChange={e => setProfEvalForm(f => ({ ...f, dominio_pedagogico: e.target.value }))} required /></Field>
+          <Field label="Cumprimento dos Planos (0-20)" half><Input type="number" min="0" max="20" value={profEvalForm.cumprimento_planos} onChange={e => setProfEvalForm(f => ({ ...f, cumprimento_planos: e.target.value }))} required /></Field>
+          <Field label="Relacionamento / Conduta (0-20)" half><Input type="number" min="0" max="20" value={profEvalForm.relacionamento} onChange={e => setProfEvalForm(f => ({ ...f, relacionamento: e.target.value }))} required /></Field>
+          <Field label="Observações & Recomendações"><Input value={profEvalForm.observacoes} onChange={e => setProfEvalForm(f => ({ ...f, observacoes: e.target.value }))} placeholder="Parecer da coordenação pedagógica..." /></Field>
         </ModalBase>
       )}
 
@@ -3028,25 +3790,47 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
         </div>
       )}
 
-      {/* MODAL NOTAS (FORMULÁRIO EM BRANCO) */}
+      {/* MODAL NOTAS (PROVA, AVALIAÇÃO, DATA & SITUAÇÃO APROVADO / RECURSO / REPROVADO) */}
       {showNotaModal && (
-        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Nota de Avaliação' : 'Lançar Nota de Avaliação'} icon={FileText} onClose={() => { setShowNotaModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
+        <ModalBase key={editingItem?.id || 'new'} saving={saving} title={editingItem?.id ? 'Editar Prova / Avaliação' : 'Lançar Prova & Nota de Avaliação'} icon={FileText} onClose={() => { setShowNotaModal(false); setEditingItem(null); }} onSubmit={async (e: any) => {
           e.preventDefault();
           const form = e.target;
           const mac = Number(form.mac.value || 0);
           const npp = Number(form.npp.value || 0);
           const npt = Number(form.npt.value || 0);
-          const mt = Math.round((mac + npp + npt) / 3);
+          const mt = Math.round(((mac + npp + npt) / 3) * 10) / 10;
+          const situacaoEscolhida = form.status.value || (mt >= 10 ? 'Aprovado' : mt >= 7 ? 'Recurso' : 'Reprovado');
+          const notaId = editingItem?.id || crypto.randomUUID();
           const newNota = {
-            id: editingItem?.id || crypto.randomUUID(),
+            id: notaId,
             empresa_id: eid,
             aluno_nome: form.aluno_nome.value,
             disciplina: form.disciplina.value,
             trimestre: form.trimestre.value,
             mac, npp, npt, mt,
-            status: mt >= 10 ? 'Aprovado' : 'Recurso'
+            status: situacaoEscolhida
           };
-          if (await handleSave('escola_notas', 'grades', newNota, setNotas)) {
+          const savedNota = await handleSave('escola_notas', 'grades', newNota, setNotas);
+          if (savedNota) {
+            try {
+              const metaDoc = {
+                id: crypto.randomUUID(),
+                empresa_id: eid,
+                tipo: 'escola_nota_meta',
+                titulo_documento: form.tipo_avaliacao.value,
+                nome: `${newNota.aluno_nome} - ${newNota.disciplina}`,
+                data_emissao: form.data_avaliacao.value || new Date().toISOString().split('T')[0],
+                descricao: JSON.stringify({
+                  nota_id: savedNota.id || notaId,
+                  tipo_avaliacao: form.tipo_avaliacao.value,
+                  data_avaliacao: form.data_avaliacao.value || new Date().toISOString().split('T')[0]
+                }),
+                ativo: true
+              };
+              const { data: ins, error } = await supabase.from('documentos_empresa').insert([metaDoc]).select().single();
+              const finalMeta = !error && ins ? ins : await apiPost('/api/school/ext', metaDoc);
+              if (finalMeta) setExtRows(prev => [parseSchoolExtRow(finalMeta), ...prev]);
+            } catch {}
             setShowNotaModal(false);
           }
         }}>
@@ -3067,9 +3851,28 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               <option value="3º Trimestre">3º Trimestre</option>
             </Select>
           </Field>
-          <Field label="MAC (Avaliação Contínua)" half><Input name="mac" type="number" min="0" max="20" required defaultValue={editingItem ? editingItem.mac : ''} placeholder="0 - 20" /></Field>
-          <Field label="NPP (Prova Professor)" half><Input name="npp" type="number" min="0" max="20" required defaultValue={editingItem ? editingItem.npp : ''} placeholder="0 - 20" /></Field>
-          <Field label="NPT (Prova Trimestral)" half><Input name="npt" type="number" min="0" max="20" required defaultValue={editingItem ? editingItem.npt : ''} placeholder="0 - 20" /></Field>
+          <Field label="Tipo de Prova / Avaliação" half>
+            <Select name="tipo_avaliacao" defaultValue={editingItem?.tipo_avaliacao || 'Prova Trimestral'}>
+              <option value="Prova Trimestral">Prova Trimestral</option>
+              <option value="Teste Escrito">Teste Escrito</option>
+              <option value="Exame / Recurso">Exame / Recurso</option>
+              <option value="Avaliação Contínua">Avaliação Contínua</option>
+            </Select>
+          </Field>
+          <Field label="Data da Prova / Avaliação" half>
+            <Input name="data_avaliacao" type="date" defaultValue={editingItem?.data_avaliacao || new Date().toISOString().split('T')[0]} />
+          </Field>
+          <Field label="MAC (Avaliação Contínua)" half><Input name="mac" type="number" min="0" max="20" step="0.5" required defaultValue={editingItem ? editingItem.mac : ''} placeholder="0 - 20" /></Field>
+          <Field label="NPP (Prova Professor)" half><Input name="npp" type="number" min="0" max="20" step="0.5" required defaultValue={editingItem ? editingItem.npp : ''} placeholder="0 - 20" /></Field>
+          <Field label="NPT (Prova Trimestral)" half><Input name="npt" type="number" min="0" max="20" step="0.5" required defaultValue={editingItem ? editingItem.npt : ''} placeholder="0 - 20" /></Field>
+          <Field label="Situação / Resultado" half>
+            <Select name="status" defaultValue={editingItem ? (editingItem.status || 'Aprovado') : ''}>
+              <option value="">Automático (≥10 Aprovado / 7-9 Recurso / &lt;7 Reprovado)</option>
+              <option value="Aprovado">Aprovado</option>
+              <option value="Recurso">Recurso</option>
+              <option value="Reprovado">Reprovado</option>
+            </Select>
+          </Field>
         </ModalBase>
       )}
 

@@ -28,6 +28,7 @@ import stockExitHandler from './_handlers/stock-exit.js';
 import stockEnterpriseHandler from './_handlers/stock-enterprise.js';
 import stockAgentsHandler from './_handlers/stock-agents.js';
 import stockProducaoHandler from './_handlers/stock-producao.js';
+import schoolHandler from './_handlers/school.js';
 
 export default async function handler(req, res) {
   setCORS(res);
@@ -169,6 +170,11 @@ export default async function handler(req, res) {
   // 15. Gestão de Atividades e Métricas de Sessão
   if (pathname.startsWith('/api/user-activities') || pathname === '/api/user-activities') {
     return userActivitiesHandler(req, res);
+  }
+
+  // 15.5. Gestão Escolar Completa (Alunos, Docentes, Turmas, Propinas, Notas, Seguranças, Projetos, Admin)
+  if (pathname.startsWith('/api/school')) {
+    return schoolHandler(req, res);
   }
 
   // 16. Health check e métricas / estatísticas

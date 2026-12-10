@@ -38192,7 +38192,6 @@ export default function App() {
                                 }
 
                                 await supabase.from('documentos_empresa').insert([{
-                                  id: crypto.randomUUID(),
                                   empresa_id: eid,
                                   tipo: 'escola_ficha_financeira',
                                   titulo_documento: `${schoolCtx.alunoNome} — ${invoiceNo}`,

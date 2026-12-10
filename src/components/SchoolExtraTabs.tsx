@@ -187,7 +187,7 @@ export const SchoolExtraTabs: React.FC<SchoolExtraTabsProps> = ({
       } else {
         const { data, error } = await supabase
           .from('documentos_empresa')
-          .insert([{ id: crypto.randomUUID(), ...rowData }])
+          .insert([rowData])
           .select()
           .single();
         if (!error && data) {

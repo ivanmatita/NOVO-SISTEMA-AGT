@@ -95,7 +95,8 @@ function sanitizeRow(tableName, payload, empresaId, isUpdate = false, authUserId
   }
 
   if (tableName === 'documentos_empresa') {
-    for (const uuidCol of ['id', 'criado_por', 'updated_by', 'exercicio_fiscal_id']) {
+    delete clean.id; // Em Produção documentos_empresa.id é bigint identity; em Staging é uuid default gen_random_uuid()
+    for (const uuidCol of ['criado_por', 'updated_by', 'exercicio_fiscal_id']) {
       if (clean[uuidCol] !== undefined && !isValidUuid(String(clean[uuidCol]))) {
         if ((uuidCol === 'criado_por' || uuidCol === 'updated_by') && isValidUuid(String(authUserId || ''))) {
           clean[uuidCol] = authUserId;
@@ -121,7 +122,7 @@ function sanitizeRow(tableName, payload, empresaId, isUpdate = false, authUserId
   }
 
   clean.empresa_id = empresaId;
-  if (!isUpdate && (!clean.id || !isValidUuid(String(clean.id)))) clean.id = crypto.randomUUID();
+  if (!isUpdate && tableName !== 'documentos_empresa' && (!clean.id || !isValidUuid(String(clean.id)))) clean.id = crypto.randomUUID();
   if (!isUpdate && !clean.created_at) clean.created_at = new Date().toISOString();
   if (isUpdate) {
     delete clean.id;

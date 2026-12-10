@@ -234,7 +234,6 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
       const uid = activeUser?.id || activeUser?.user_id || '';
       const isUuid = typeof uid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uid.trim());
       const rowToInsert: Record<string, any> = {
-        id: crypto.randomUUID(),
         empresa_id: eid,
         tipo,
         titulo_documento: titulo || nome,

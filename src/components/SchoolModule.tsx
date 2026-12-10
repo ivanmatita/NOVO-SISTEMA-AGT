@@ -3128,7 +3128,6 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             for (const d of docsToArchive) {
               try {
                 const payloadDoc = {
-                  id: crypto.randomUUID(),
                   empresa_id: eid,
                   tipo: 'escola_documento_aluno',
                   titulo_documento: d.tipo_doc,
@@ -3259,7 +3258,6 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             e.preventDefault();
             const notaGlobal = Math.round(((Number(profEvalForm.pontualidade) + Number(profEvalForm.dominio_pedagogico) + Number(profEvalForm.cumprimento_planos) + Number(profEvalForm.relacionamento)) / 4) * 10) / 10;
             const payload = {
-              id: crypto.randomUUID(),
               empresa_id: eid,
               tipo: 'escola_prof_avaliacao',
               titulo_documento: profEvalForm.periodo,
@@ -3916,7 +3914,6 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           if (savedNota) {
             try {
               const metaDoc = {
-                id: crypto.randomUUID(),
                 empresa_id: eid,
                 tipo: 'escola_nota_meta',
                 titulo_documento: form.tipo_avaliacao.value,

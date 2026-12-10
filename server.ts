@@ -10499,7 +10499,8 @@ app.use((req, res, next) => {
       }
     }
     if (tableName === 'documentos_empresa') {
-      for (const uuidCol of ['id', 'criado_por', 'updated_by', 'exercicio_fiscal_id']) {
+      delete clean.id; // Em Produção documentos_empresa.id é bigint identity; em Staging é uuid default gen_random_uuid()
+      for (const uuidCol of ['criado_por', 'updated_by', 'exercicio_fiscal_id']) {
         if (clean[uuidCol] !== undefined && !SCHOOL_UUID_RE.test(String(clean[uuidCol]))) {
           if ((uuidCol === 'criado_por' || uuidCol === 'updated_by') && authUserId && SCHOOL_UUID_RE.test(authUserId)) {
             clean[uuidCol] = authUserId;
@@ -10524,7 +10525,7 @@ app.use((req, res, next) => {
       }
     }
     clean.empresa_id = empresaId;
-    if (!isUpdate && (!clean.id || !SCHOOL_UUID_RE.test(String(clean.id)))) clean.id = crypto.randomUUID();
+    if (!isUpdate && tableName !== 'documentos_empresa' && (!clean.id || !SCHOOL_UUID_RE.test(String(clean.id)))) clean.id = crypto.randomUUID();
     if (!isUpdate && !clean.created_at) clean.created_at = new Date().toISOString();
     if (isUpdate) {
       delete clean.id;
@@ -10807,7 +10808,9 @@ app.use((req, res, next) => {
         const empresaId = await resolveSchoolEmpresaId(req);
         if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
         if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
-        const payload = { ...(req.body || {}), empresa_id: empresaId, id: req.body?.id || crypto.randomUUID(), created_at: req.body?.created_at || new Date().toISOString() };
+        const payload: Record<string, any> = { ...(req.body || {}), empresa_id: empresaId, created_at: req.body?.created_at || new Date().toISOString() };
+        if (tableName === 'documentos_empresa') delete payload.id;
+        else payload.id = req.body?.id || crypto.randomUUID();
         if (resourceName === 'ext' && (!payload.tipo || !String(payload.tipo).startsWith(`${prefix}_`))) payload.tipo = `${prefix}_registo`;
         const { data, error } = await supabaseAdmin.from(tableName).insert(payload).select().single();
         if (error) return res.status(400).json({ error: error.message });

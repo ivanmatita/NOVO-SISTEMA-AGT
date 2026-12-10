@@ -6,14 +6,39 @@ import {
   Activity, DollarSign, Package, AlertCircle, Clock, Users, Star, Eye,
   Navigation, Zap, ChevronDown, ChevronUp, FileCheck, Check, Filter,
   Layers, Upload, ArrowLeftRight, ShoppingCart, HelpCircle, HeartPulse,
-  Crosshair, Truck, Tag, Lock
+  Crosshair, Truck, Tag, Lock, Unlock, Thermometer, Stethoscope, ShieldAlert, FileSpreadsheet
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
 import PharmacyServicesCards from './pharmacy/PharmacyServicesCards';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  exportSchoolExcel,
+  exportSchoolPDF,
+  printSchoolReportList,
+  compressImageToDataUrl,
+} from '../utils/schoolExport';
+
+const API_BASE = ((import.meta as any)?.env?.VITE_API_URL || '').replace(/\/+$/, '');
+
+async function farmaciaApiFetch(path: string, opts: RequestInit = {}) {
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(opts.headers as Record<string, string> || {}),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
+  const text = await res.text();
+  let json: any = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = { raw: text }; }
+  if (!res.ok) throw new Error(json?.error || json?.message || `HTTP ${res.status}`);
+  return json;
+}
 import {
   FarmaciaMedicamento,
   FarmaciaLote,
@@ -180,11 +205,18 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
   fiscalYear
 }) => {
   const { user: authUser } = useAuth();
-  const effectiveUserId = user?.id || authUser?.id;
+  const effectiveUserId: string =
+    companyData?.id ||
+    user?.empresa_id ||
+    user?.company_id ||
+    (authUser as any)?.empresa_id ||
+    user?.id ||
+    authUser?.id ||
+    '';
 
   // Tabs do módulo Farmácia
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'medicamentos' | 'lotes' | 'dispensa' | 'receitas' | 'compras' | 'devolucoes' | 'transferencias' | 'inventario' | 'alertas' | 'relatorios' | 'configuracoes'
+    'dashboard' | 'medicamentos' | 'lotes' | 'dispensa' | 'receitas' | 'compras' | 'devolucoes' | 'transferencias' | 'inventario' | 'clinica' | 'alertas' | 'relatorios' | 'configuracoes'
   >('dashboard');
 
   const handleSelectPharmacyService = (serviceKey: string) => {
@@ -197,7 +229,8 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
         else setActiveTab('dispensa');
         break;
       case 'triagem_rapida':
-        setActiveTab('dispensa');
+        setClinicalTipo('farmacia_triagem');
+        setActiveTab('clinica');
         break;
       case 'consulta_stock_precos':
         setActiveTab('medicamentos');
@@ -206,6 +239,9 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
         setActiveTab('lotes');
         break;
       case 'termolabeis':
+        setClinicalTipo('farmacia_frio');
+        setActiveTab('clinica');
+        break;
       case 'psicotropicos':
       case 'recolhas_alertas':
         setActiveTab('alertas');
@@ -217,9 +253,15 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
         setActiveTab('receitas');
         break;
       case 'relatorio_armed':
-      case 'farmacovigilancia':
-      case 'auditoria_boas_praticas':
         setActiveTab('relatorios');
+        break;
+      case 'farmacovigilancia':
+        setClinicalTipo('farmacia_ram');
+        setActiveTab('clinica');
+        break;
+      case 'auditoria_boas_praticas':
+        setClinicalTipo('farmacia_bpf');
+        setActiveTab('clinica');
         break;
       case 'inventario_farmacia':
         setActiveTab('inventario');
@@ -230,6 +272,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
   };
 
   // Estados dos dados da Farmácia
+  const [localProducts, setLocalProducts] = useState<Product[]>([]);
   const [medicamentosInfo, setMedicamentosInfo] = useState<FarmaciaMedicamento[]>([]);
   const [lotes, setLotes] = useState<FarmaciaLote[]>([]);
   const [receitas, setReceitas] = useState<FarmaciaReceita[]>([]);
@@ -238,6 +281,10 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
   const [transferencias, setTransferencias] = useState<FarmaciaTransferencia[]>([]);
   const [inventarios, setInventarios] = useState<FarmaciaInventario[]>([]);
   const [configuracao, setConfiguracao] = useState<FarmaciaConfiguracao | null>(null);
+  const [clinicalDocs, setClinicalDocs] = useState<any[]>([]);
+  const [clinicalTipo, setClinicalTipo] = useState<'farmacia_triagem' | 'farmacia_frio' | 'farmacia_ram' | 'farmacia_bpf'>('farmacia_triagem');
+  const [modalClinical, setModalClinical] = useState<boolean>(false);
+  const [modalTransferencia, setModalTransferencia] = useState<boolean>(false);
 
   // Estados de Facturação & Vendas Automáticas da Farmácia
   const [faturacaoInfo, setFaturacaoInfo] = useState<{
@@ -268,9 +315,18 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
   const [uploadedDocUrl, setUploadedDocUrl] = useState<string>('');
   const [uploadedDocName, setUploadedDocName] = useState<string>('');
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, isImage: boolean) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, isImage: boolean) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (isImage) {
+      try {
+        const compressed = await compressImageToDataUrl(file, 480, 0.8);
+        setUploadedImageUrl(compressed);
+        return;
+      } catch {
+        // fallback below
+      }
+    }
     const reader = new FileReader();
     reader.onloadend = () => {
       if (typeof reader.result === 'string') {
@@ -318,73 +374,128 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
   const [dispensaClienteId, setDispensaClienteId] = useState<string>('');
   const [dispensaReceitaId, setDispensaReceitaId] = useState<string>('');
 
-  // ─── CARREGAR DADOS DO SUPABASE ────────────────────────────────────────────
+  // ─── CARREGAR DADOS REAIS DO SUPABASE (+ BACKEND SERVICE_ROLE FALLBACK) ────
   const fetchFarmaciaData = useCallback(async () => {
     if (!effectiveUserId) return;
     setLoading(true);
     try {
-      // 1. Configurações da Farmácia
-      const { data: cfgData } = await supabase
-        .from('farmacia_configuracoes')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .maybeSingle();
-      if (cfgData) setConfiguracao(cfgData as any);
+      let apiBundle: any = null;
+      try {
+        const res = await farmaciaApiFetch(`/api/farmacia/all?empresa_id=${encodeURIComponent(effectiveUserId)}`);
+        if (res?.ok && res.data) apiBundle = res.data;
+      } catch {
+        // Fallback direto para cliente Supabase
+      }
 
-      // 2. Medicamentos atributos
-      const { data: mData } = await supabase
-        .from('farmacia_medicamentos')
-        .select('*')
-        .eq('empresa_id', effectiveUserId);
-      setMedicamentosInfo((mData as any) || []);
+      const [
+        cfgRes,
+        medRes,
+        lotesRes,
+        recRes,
+        dispRes,
+        devRes,
+        transfRes,
+        invRes,
+        prodRes,
+        extRes,
+        docsRes,
+      ] = await Promise.all([
+        apiBundle?.configuracao !== undefined
+          ? Promise.resolve({ data: apiBundle.configuracao })
+          : supabase.from('farmacia_configuracoes').select('*').eq('empresa_id', effectiveUserId).maybeSingle(),
+        apiBundle?.medicamentos
+          ? Promise.resolve({ data: apiBundle.medicamentos })
+          : supabase.from('farmacia_medicamentos').select('*').eq('empresa_id', effectiveUserId),
+        apiBundle?.lotes
+          ? Promise.resolve({ data: apiBundle.lotes })
+          : supabase.from('farmacia_lotes').select('*').eq('empresa_id', effectiveUserId).order('data_validade', { ascending: true }),
+        apiBundle?.receitas
+          ? Promise.resolve({ data: apiBundle.receitas })
+          : supabase.from('farmacia_receitas').select('*').eq('empresa_id', effectiveUserId).order('data_emissao', { ascending: false }),
+        apiBundle?.dispensacoes
+          ? Promise.resolve({ data: apiBundle.dispensacoes })
+          : supabase.from('farmacia_dispensacoes').select('*').eq('empresa_id', effectiveUserId).order('data_dispensa', { ascending: false }),
+        apiBundle?.devolucoes
+          ? Promise.resolve({ data: apiBundle.devolucoes })
+          : supabase.from('farmacia_devolucoes').select('*').eq('empresa_id', effectiveUserId).order('created_at', { ascending: false }),
+        apiBundle?.transferencias
+          ? Promise.resolve({ data: apiBundle.transferencias })
+          : supabase.from('farmacia_transferencias').select('*').eq('empresa_id', effectiveUserId).order('created_at', { ascending: false }),
+        apiBundle?.inventarios
+          ? Promise.resolve({ data: apiBundle.inventarios })
+          : supabase.from('farmacia_inventarios').select('*').eq('empresa_id', effectiveUserId).order('created_at', { ascending: false }),
+        apiBundle?.produtos
+          ? Promise.resolve({ data: apiBundle.produtos })
+          : supabase.from('produtos').select('*').eq('empresa_id', effectiveUserId).order('created_at', { ascending: false }),
+        apiBundle?.extDocs
+          ? Promise.resolve({ data: apiBundle.extDocs })
+          : supabase.from('documentos_empresa').select('*').eq('empresa_id', effectiveUserId).like('tipo', 'farmacia_%').order('created_at', { ascending: false }),
+        apiBundle?.documentos
+          ? Promise.resolve({ data: apiBundle.documentos })
+          : supabase.from('documentos_emitidos').select('id,numero_documento,tipo_documento,data_emissao,cliente_nome,forma_pagamento,total_liquido,total_iva,total_descontos,total_geral,observacoes,notas').eq('empresa_id', effectiveUserId).order('data_emissao', { ascending: false }).limit(80),
+      ]);
 
-      // 3. Lotes
-      const { data: lData } = await supabase
-        .from('farmacia_lotes')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('data_validade', { ascending: true });
-      setLotes((lData as any) || []);
+      if (cfgRes?.data) setConfiguracao(cfgRes.data as any);
+      setMedicamentosInfo(((medRes?.data || []) as any));
+      setLotes(((lotesRes?.data || []) as any));
+      setReceitas(((recRes?.data || []) as any));
+      const dispList: FarmaciaDispensacao[] = (dispRes?.data || []) as any;
+      setDispensacoes(dispList);
+      setDevolucoes(((devRes?.data || []) as any));
+      setTransferencias(((transfRes?.data || []) as any));
+      setInventarios(((invRes?.data || []) as any));
+      if (Array.isArray(prodRes?.data)) setLocalProducts(prodRes.data as any);
+      setClinicalDocs((extRes?.data || []) as any[]);
 
-      // 4. Receitas
-      const { data: rData } = await supabase
-        .from('farmacia_receitas')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('data_emissao', { ascending: false });
-      setReceitas((rData as any) || []);
+      // Computar facturação real a partir dos documentos emitidos & dispensações
+      const rawDocs: any[] = docsRes?.data || [];
+      const pharmDocs = rawDocs.filter((d: any) =>
+        /dispensa|farm|receita|medicamento|pos/i.test(String(d.observacoes || d.notas || d.tipo_documento || ''))
+      );
+      const sourceDocs = pharmDocs.length > 0 ? pharmDocs : rawDocs;
 
-      // 5. Dispensações
-      const { data: dData } = await supabase
-        .from('farmacia_dispensacoes')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('data_dispensa', { ascending: false });
-      setDispensacoes((dData as any) || []);
+      if (sourceDocs.length > 0 || dispList.length > 0) {
+        const docsTotal = pharmDocs.reduce((acc, d) => acc + Number(d.total_geral || d.total_liquido || 0), 0);
+        const docsIva = pharmDocs.reduce((acc, d) => acc + Number(d.total_iva || 0), 0);
+        const docsDesc = pharmDocs.reduce((acc, d) => acc + Number(d.total_descontos || 0), 0);
+        const docsLiq = pharmDocs.reduce((acc, d) => acc + Number(d.total_liquido || d.total_geral || 0), 0);
+        const dispTotal = dispList.reduce((acc, d) => acc + Number(d.valor_total || 0), 0);
 
-      // 6. Devoluções
-      const { data: devData } = await supabase
-        .from('farmacia_devolucoes')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('created_at', { ascending: false });
-      setDevolucoes((devData as any) || []);
+        const totalFaturado = docsTotal > 0 ? docsTotal : dispTotal;
+        const totalLiquido = docsLiq > 0 ? docsLiq : dispTotal;
+        const qtdVendas = pharmDocs.length > 0 ? pharmDocs.length : dispList.length;
+        const porPagamento: Record<string, number> = {};
+        pharmDocs.forEach((d: any) => {
+          const fp = d.forma_pagamento || 'Numerário';
+          porPagamento[fp] = (porPagamento[fp] || 0) + Number(d.total_geral || 0);
+        });
 
-      // 7. Transferências
-      const { data: tData } = await supabase
-        .from('farmacia_transferencias')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('created_at', { ascending: false });
-      setTransferencias((tData as any) || []);
-
-      // 8. Inventários
-      const { data: invData } = await supabase
-        .from('farmacia_inventarios')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('created_at', { ascending: false });
-      setInventarios((invData as any) || []);
+        setFaturacaoInfo({
+          totalFaturado,
+          totalIVA: docsIva,
+          totalDescontos: docsDesc,
+          totalLiquido,
+          qtdVendas,
+          ticketMedio: qtdVendas > 0 ? totalFaturado / qtdVendas : 0,
+          porPagamento,
+          vendasRecentes: (pharmDocs.length > 0 ? pharmDocs : dispList.map(dp => ({
+            id: dp.id,
+            numero_documento: `DSP-${String(dp.id).slice(0, 6).toUpperCase()}`,
+            tipo_documento: 'Dispensa FEFO',
+            data_emissao: dp.data_dispensa,
+            cliente_nome: dp.dispensado_por || 'Utente Balcão',
+            forma_pagamento: 'Dispensa Clínica',
+            total_liquido: dp.valor_total,
+            total_iva: 0,
+            total_geral: dp.valor_total,
+          }))).slice(0, 15),
+        });
+      } else {
+        setFaturacaoInfo({
+          totalFaturado: 0, totalIVA: 0, totalDescontos: 0, totalLiquido: 0,
+          qtdVendas: 0, ticketMedio: 0, porPagamento: {}, vendasRecentes: []
+        });
+      }
     } catch (err) {
       console.error('[Farmacia] Erro ao carregar dados:', err);
     } finally {
@@ -396,9 +507,18 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
     fetchFarmaciaData();
   }, [fetchFarmaciaData]);
 
+  // Lista unificada de produtos (props + carregados diretamente do Supabase)
+  const mergedProducts = useMemo(() => {
+    const map = new Map<string, any>();
+    [...products, ...localProducts].forEach((p: any) => {
+      if (p?.id) map.set(String(p.id), p);
+    });
+    return Array.from(map.values());
+  }, [products, localProducts]);
+
   // ─── PRODUTOS DE FARMÁCIA (COMBINADOS) ──────────────────────────────────────
   const farmaciaProdutos = useMemo(() => {
-    return products.map(p => {
+    return mergedProducts.map(p => {
       const extra = medicamentosInfo.find(m => m.produto_id?.toString() === p.id?.toString());
       const pLotes = lotes.filter(l => l.produto_id?.toString() === p.id?.toString());
       const stockLotes = pLotes.reduce((acc, l) => acc + Number(l.quantidade_atual || 0), 0);
@@ -409,7 +529,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
         stockCalculado: stockLotes > 0 ? stockLotes : Number(p.stock_quantity || (p as any).stock || (p as any).stock_atual || 0)
       };
     });
-  }, [products, medicamentosInfo, lotes]);
+  }, [mergedProducts, medicamentosInfo, lotes]);
 
   // ─── CÁLCULO DETALHADO DE VALORIZAÇÃO DE STOCK & MARGEM ────────────────────
   const stockFinancialStats = useMemo(() => {
@@ -552,60 +672,76 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
       const posologia_geral = fd.get('posologia_geral') as string;
 
       let targetProdutoId = editingMedicamento?.id;
+      const finalImg = uploadedImageUrl || editingMedicamento?.imagem_url || editingMedicamento?.image || null;
 
       if (targetProdutoId) {
-        // Atualizar produto existente
-        await supabase
-          .from('produtos')
-          .update({
-            name: nome,
-            nome,
-            codigo,
-            barcode,
-            category,
-            categoria: category,
-            price: preco_venda,
-            preco: preco_venda,
-            preco_venda,
-            cost_price: preco_custo,
-            preco_custo,
-            min_stock,
-            stock_minimo: min_stock,
-            iva_taxa,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', targetProdutoId);
+        const prodUpdatePayload: any = {
+          name: nome,
+          nome,
+          codigo,
+          barcode,
+          category,
+          categoria: category,
+          price: preco_venda,
+          preco: preco_venda,
+          preco_venda,
+          cost_price: preco_custo,
+          preco_custo,
+          min_stock,
+          stock_minimo: min_stock,
+          iva_taxa,
+          updated_at: new Date().toISOString()
+        };
+        if (finalImg) {
+          prodUpdatePayload.imagem_url = finalImg;
+          prodUpdatePayload.image = finalImg;
+        }
+        const { error: uErr } = await supabase.from('produtos').update(prodUpdatePayload).eq('id', targetProdutoId);
+        if (uErr) {
+          await farmaciaApiFetch(`/api/farmacia/produtos/${targetProdutoId}?empresa_id=${encodeURIComponent(effectiveUserId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(prodUpdatePayload),
+          });
+        }
       } else {
-        // Inserir novo produto no catálogo
+        const newProdPayload: any = {
+          empresa_id: effectiveUserId,
+          name: nome,
+          nome,
+          codigo,
+          barcode,
+          category,
+          categoria: category,
+          price: preco_venda,
+          preco: preco_venda,
+          preco_venda,
+          cost_price: preco_custo,
+          preco_custo,
+          min_stock,
+          stock_minimo: min_stock,
+          iva_taxa,
+          stock_quantity: 0,
+          stock: 0,
+          ativo: true,
+          is_active: true,
+          created_at: new Date().toISOString(),
+          ...(finalImg ? { imagem_url: finalImg, image: finalImg } : {})
+        };
         const { data: newProd, error: pErr } = await supabase
           .from('produtos')
-          .insert([{
-            empresa_id: effectiveUserId,
-            name: nome,
-            nome,
-            codigo,
-            barcode,
-            category,
-            categoria: category,
-            price: preco_venda,
-            preco: preco_venda,
-            preco_venda,
-            cost_price: preco_custo,
-            preco_custo,
-            min_stock,
-            stock_minimo: min_stock,
-            iva_taxa,
-            stock_quantity: 0,
-            stock: 0,
-            ativo: true,
-            is_active: true,
-            created_at: new Date().toISOString()
-          }])
+          .insert([newProdPayload])
           .select()
           .single();
 
-        if (pErr) throw pErr;
-        targetProdutoId = newProd.id;
+        if (!pErr && newProd) {
+          targetProdutoId = newProd.id;
+        } else {
+          const apiRes = await farmaciaApiFetch('/api/farmacia/produtos', {
+            method: 'POST',
+            body: JSON.stringify(newProdPayload),
+          });
+          targetProdutoId = apiRes?.data?.id;
+        }
       }
 
       // Guardar atributos farmacêuticos
@@ -630,21 +766,32 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
 
       const existingExtra = medicamentosInfo.find(m => m.produto_id?.toString() === targetProdutoId?.toString());
       if (existingExtra) {
-        await supabase
-          .from('farmacia_medicamentos')
-          .update(payloadFarmacia)
-          .eq('id', existingExtra.id);
+        const { error: mErr } = await supabase.from('farmacia_medicamentos').update(payloadFarmacia).eq('id', existingExtra.id);
+        if (mErr) {
+          await farmaciaApiFetch(`/api/farmacia/medicamentos/${existingExtra.id}?empresa_id=${encodeURIComponent(effectiveUserId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payloadFarmacia),
+          });
+        }
       } else {
-        await supabase
+        const { error: mErr } = await supabase
           .from('farmacia_medicamentos')
           .insert([{ ...payloadFarmacia, created_at: new Date().toISOString() }]);
+        if (mErr) {
+          await farmaciaApiFetch('/api/farmacia/medicamentos', {
+            method: 'POST',
+            body: JSON.stringify(payloadFarmacia),
+          });
+        }
       }
 
       await fetchFarmaciaData();
       setModalMedicamento(false);
       setEditingMedicamento(null);
+      setUploadedImageUrl('');
+      toast.success('Medicamento guardado na base de dados!');
     } catch (err: any) {
-      alert(`Erro ao guardar medicamento: ${err.message || err}`);
+      toast.error(`Erro ao guardar medicamento: ${err.message || err}`);
     } finally {
       setSubmitting(false);
     }
@@ -690,16 +837,21 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
       };
 
       if (editingLote) {
-        const { error } = await supabase
-          .from('farmacia_lotes')
-          .update(payload)
-          .eq('id', editingLote.id);
-        if (error) throw error;
+        const { error } = await supabase.from('farmacia_lotes').update(payload).eq('id', editingLote.id);
+        if (error) {
+          await farmaciaApiFetch(`/api/farmacia/lotes/${editingLote.id}?empresa_id=${encodeURIComponent(effectiveUserId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+          });
+        }
       } else {
-        const { error } = await supabase
-          .from('farmacia_lotes')
-          .insert([{ ...payload, created_at: new Date().toISOString() }]);
-        if (error) throw error;
+        const { error } = await supabase.from('farmacia_lotes').insert([{ ...payload, created_at: new Date().toISOString() }]);
+        if (error) {
+          await farmaciaApiFetch('/api/farmacia/lotes', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+        }
 
         // Movimentar stock no produto existente
         await supabase
@@ -722,10 +874,32 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
       setModalLote(false);
       setEditingLote(null);
       setTargetProdutoIdLote('');
+      toast.success('Lote registado com sucesso!');
     } catch (err: any) {
-      alert(`Erro ao guardar lote: ${err.message || err}`);
+      toast.error(`Erro ao guardar lote: ${err.message || err}`);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // ─── BLOQUEAR / DESBLOQUEAR LOTE ───────────────────────────────────────────
+  const handleToggleLoteEstado = async (lote: FarmaciaLote) => {
+    const novoEstado = lote.estado === 'Bloqueado' ? 'Disponível' : 'Bloqueado';
+    try {
+      const { error } = await supabase
+        .from('farmacia_lotes')
+        .update({ estado: novoEstado, updated_at: new Date().toISOString() })
+        .eq('id', lote.id);
+      if (error) {
+        await farmaciaApiFetch(`/api/farmacia/lotes/${lote.id}?empresa_id=${encodeURIComponent(effectiveUserId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ estado: novoEstado }),
+        });
+      }
+      toast.success(`Lote ${lote.numero_lote} marcado como ${novoEstado}`);
+      await fetchFarmaciaData();
+    } catch (err: any) {
+      toast.error(`Erro ao atualizar estado do lote: ${err.message || err}`);
     }
   };
 
@@ -770,23 +944,207 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
       };
 
       if (editingReceita) {
-        await supabase
-          .from('farmacia_receitas')
-          .update(payload)
-          .eq('id', editingReceita.id);
+        const { error } = await supabase.from('farmacia_receitas').update(payload).eq('id', editingReceita.id);
+        if (error) {
+          await farmaciaApiFetch(`/api/farmacia/receitas/${editingReceita.id}?empresa_id=${encodeURIComponent(effectiveUserId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+          });
+        }
       } else {
-        await supabase
-          .from('farmacia_receitas')
-          .insert([{ ...payload, created_at: new Date().toISOString() }]);
+        const { error } = await supabase.from('farmacia_receitas').insert([{ ...payload, created_at: new Date().toISOString() }]);
+        if (error) {
+          await farmaciaApiFetch('/api/farmacia/receitas', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+        }
       }
 
       await fetchFarmaciaData();
       setModalReceita(false);
       setEditingReceita(null);
+      toast.success('Receita médica guardada!');
     } catch (err: any) {
-      alert(`Erro ao guardar receita: ${err.message || err}`);
+      toast.error(`Erro ao guardar receita: ${err.message || err}`);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // ─── CRUD: DEVOLUÇÕES, INVENTÁRIO, TRANSFERÊNCIAS, MONITORIZAÇÃO CLÍNICA ───
+  const handleSaveDevolucao = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!effectiveUserId) return;
+    setSubmitting(true);
+    try {
+      const fd = new FormData(e.currentTarget);
+      const produto_id = String(fd.get('produto_id') || '');
+      const lote_id = String(fd.get('lote_id') || '') || undefined;
+      const tipo = String(fd.get('tipo') || 'Cliente');
+      const quantidade = Number(fd.get('quantidade') || 1);
+      const motivo = String(fd.get('motivo') || '');
+      const data_devolucao = String(fd.get('data_devolucao') || new Date().toISOString().split('T')[0]);
+      const estado = String(fd.get('estado') || 'Registada');
+
+      const payload = {
+        empresa_id: effectiveUserId,
+        produto_id,
+        lote_id,
+        tipo,
+        quantidade,
+        motivo,
+        data_devolucao,
+        estado,
+        created_at: new Date().toISOString(),
+      };
+      const { error } = await supabase.from('farmacia_devolucoes').insert([payload]);
+      if (error) {
+        await farmaciaApiFetch('/api/farmacia/devolucoes', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      if (lote_id) {
+        const targetLote = lotes.find(l => String(l.id) === String(lote_id));
+        if (targetLote) {
+          const delta = tipo.toLowerCase().includes('cliente') ? quantidade : -quantidade;
+          const novaQtd = Math.max(0, Number(targetLote.quantidade_atual || 0) + delta);
+          await supabase.from('farmacia_lotes').update({ quantidade_atual: novaQtd }).eq('id', targetLote.id);
+        }
+      }
+      toast.success('Devolução registada na base de dados!');
+      setModalDevolucao(false);
+      await fetchFarmaciaData();
+    } catch (err: any) {
+      toast.error(`Erro ao registar devolução: ${err.message || err}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveInventario = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!effectiveUserId) return;
+    setSubmitting(true);
+    try {
+      const fd = new FormData(e.currentTarget);
+      const payload = {
+        empresa_id: effectiveUserId,
+        numero_inventario: String(fd.get('numero_inventario') || `INV-${Date.now().toString().slice(-6)}`),
+        data_inventario: String(fd.get('data_inventario') || new Date().toISOString().split('T')[0]),
+        tipo: String(fd.get('tipo') || 'Contagem Geral FEFO'),
+        responsavel: String(fd.get('responsavel') || user?.name || user?.email || 'Farmacêutico'),
+        estado: String(fd.get('estado') || 'Concluído'),
+        observacoes: String(fd.get('observacoes') || ''),
+        created_at: new Date().toISOString(),
+      };
+      const { error } = await supabase.from('farmacia_inventarios').insert([payload]);
+      if (error) {
+        await farmaciaApiFetch('/api/farmacia/inventarios', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      toast.success('Inventário físico registado!');
+      setModalInventario(false);
+      await fetchFarmaciaData();
+    } catch (err: any) {
+      toast.error(`Erro ao registar inventário: ${err.message || err}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveTransferencia = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!effectiveUserId) return;
+    setSubmitting(true);
+    try {
+      const fd = new FormData(e.currentTarget);
+      const payload = {
+        empresa_id: effectiveUserId,
+        produto_id: String(fd.get('produto_id') || ''),
+        lote_id: String(fd.get('lote_id') || '') || undefined,
+        origem: String(fd.get('origem') || 'Armazém Central'),
+        destino: String(fd.get('destino') || 'Balcão Dispensação'),
+        quantidade: Number(fd.get('quantidade') || 1),
+        data_transferencia: String(fd.get('data_transferencia') || new Date().toISOString().split('T')[0]),
+        responsavel: String(fd.get('responsavel') || user?.name || 'Operador'),
+        estado: 'Concluída',
+        observacoes: String(fd.get('observacoes') || ''),
+        created_at: new Date().toISOString(),
+      };
+      const { error } = await supabase.from('farmacia_transferencias').insert([payload]);
+      if (error) {
+        await farmaciaApiFetch('/api/farmacia/transferencias', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      toast.success('Transferência interna registada!');
+      setModalTransferencia(false);
+      await fetchFarmaciaData();
+    } catch (err: any) {
+      toast.error(`Erro ao guardar transferência: ${err.message || err}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveClinicalDoc = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!effectiveUserId) return;
+    setSubmitting(true);
+    try {
+      const fd = new FormData(e.currentTarget);
+      const titulo = String(fd.get('titulo') || '');
+      const descricao = String(fd.get('descricao') || '');
+      const tipo = String(fd.get('tipo') || clinicalTipo);
+      const data_emissao = String(fd.get('data_emissao') || new Date().toISOString().split('T')[0]);
+      const payload = {
+        empresa_id: effectiveUserId,
+        titulo_documento: titulo,
+        nome: titulo,
+        descricao,
+        tipo,
+        data_emissao,
+        criado_por: user?.name || user?.email || 'Farmacêutico',
+        ativo: true,
+        created_at: new Date().toISOString(),
+      };
+      const { error } = await supabase.from('documentos_empresa').insert([payload]);
+      if (error) {
+        await farmaciaApiFetch('/api/farmacia/ext', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      toast.success('Registo clínico/qualidade guardado!');
+      setModalClinical(false);
+      await fetchFarmaciaData();
+    } catch (err: any) {
+      toast.error(`Erro ao guardar registo clínico: ${err.message || err}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleConfig = async (field: 'dias_alerta_validade' | 'bloquear_expirados' | 'exigir_receita_controlados', value: any) => {
+    if (!effectiveUserId) return;
+    try {
+      const payload: any = {
+        ...(configuracao || {}),
+        empresa_id: effectiveUserId,
+        [field]: value,
+        updated_at: new Date().toISOString(),
+      };
+      if (configuracao?.id) {
+        const { error } = await supabase.from('farmacia_configuracoes').update(payload).eq('id', configuracao.id);
+        if (error) {
+          await farmaciaApiFetch(`/api/farmacia/configuracao/${configuracao.id}?empresa_id=${encodeURIComponent(effectiveUserId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+          });
+        }
+      } else {
+        const { error } = await supabase.from('farmacia_configuracoes').insert([{ ...payload, created_at: new Date().toISOString() }]);
+        if (error) {
+          await farmaciaApiFetch('/api/farmacia/configuracao', { method: 'POST', body: JSON.stringify(payload) });
+        }
+      }
+      setConfiguracao(payload);
+      toast.success('Configuração guardada no Supabase!');
+    } catch (err: any) {
+      toast.error(`Erro ao guardar configuração: ${err.message || err}`);
     }
   };
 
@@ -794,11 +1152,10 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
   const handleAddProdutoToDispensa = (produto: any) => {
     const fefoLote = getFefoLoteForProduct(produto.id);
     if (!fefoLote) {
-      alert(`Atenção: O medicamento ${produto.name} não possui lotes válidos disponíveis no momento.`);
+      toast.error(`O medicamento ${produto.name} não possui lotes válidos disponíveis no momento.`);
       return;
     }
 
-    // Verificar se já está no carrinho
     const existingIndex = dispensaCart.findIndex(
       item => item.produto.id === produto.id && item.lote.id === fefoLote.id
     );
@@ -806,7 +1163,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
     if (existingIndex >= 0) {
       const current = dispensaCart[existingIndex];
       if (current.quantidade + 1 > current.lote.quantidade_atual) {
-        alert(`Stock do lote ${fefoLote.numero_lote} insuficiente (restam ${fefoLote.quantidade_atual}).`);
+        toast.error(`Stock do lote ${fefoLote.numero_lote} insuficiente (restam ${fefoLote.quantidade_atual}).`);
         return;
       }
       const updated = [...dispensaCart];
@@ -834,32 +1191,32 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
 
   const handleFinalizarDispensaComFatura = async () => {
     if (dispensaCart.length === 0) {
-      alert('Adicione pelo menos um medicamento à dispensa.');
+      toast.error('Adicione pelo menos um medicamento à dispensa.');
       return;
     }
 
     const clientObj = clients.find(c => c.id?.toString() === dispensaClienteId?.toString());
     const receitaObj = receitas.find(r => r.id?.toString() === dispensaReceitaId?.toString());
 
-    // Registar histórico de dispensação na base de dados
     for (const item of dispensaCart) {
-      await supabase
-        .from('farmacia_dispensacoes')
-        .insert([{
-          empresa_id: effectiveUserId,
-          produto_id: item.produto.id,
-          lote_id: item.lote.id,
-          receita_id: dispensaReceitaId || null,
-          cliente_id: dispensaClienteId || null,
-          quantidade: item.quantidade,
-          preco_unitario: item.precoUnitario,
-          valor_total: item.subtotal,
-          dispensado_por: user?.name || user?.email || 'Farmacêutico',
-          posologia_instrucoes: item.posologia,
-          data_dispensa: new Date().toISOString()
-        }]);
+      const dispPayload = {
+        empresa_id: effectiveUserId,
+        produto_id: item.produto.id,
+        lote_id: item.lote.id,
+        receita_id: dispensaReceitaId || null,
+        cliente_id: dispensaClienteId || null,
+        quantidade: item.quantidade,
+        preco_unitario: item.precoUnitario,
+        valor_total: item.subtotal,
+        dispensado_por: user?.name || user?.email || 'Farmacêutico',
+        posologia_instrucoes: item.posologia,
+        data_dispensa: new Date().toISOString()
+      };
+      const { error } = await supabase.from('farmacia_dispensacoes').insert([dispPayload]);
+      if (error) {
+        await farmaciaApiFetch('/api/farmacia/dispensacoes', { method: 'POST', body: JSON.stringify(dispPayload) }).catch(() => {});
+      }
 
-      // Debitar do lote
       const novaQtd = Math.max(0, Number(item.lote.quantidade_atual) - item.quantidade);
       await supabase
         .from('farmacia_lotes')
@@ -870,7 +1227,6 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
         .eq('id', item.lote.id);
     }
 
-    // Se associado a receita, marcar como dispensada
     if (dispensaReceitaId) {
       await supabase
         .from('farmacia_receitas')
@@ -878,7 +1234,6 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
         .eq('id', dispensaReceitaId);
     }
 
-    // Acionar a emissão da Fatura Electrónica Oficial
     if (onEmitirFatura) {
       onEmitirFatura({
         client: clientObj,
@@ -897,20 +1252,53 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
 
     setDispensaCart([]);
     await fetchFarmaciaData();
-    alert('Dispensação farmacêutica concluída com sucesso! Redirecionando para faturação.');
+    toast.success('Dispensação farmacêutica concluída! Dados enviados para faturação.');
   };
 
-  // ─── EXPORTAÇÃO DE RELATÓRIO PDF ──────────────────────────────────────────
-  const handleExportPDF = (tipo: 'validades' | 'stock' | 'dispensacoes') => {
-    const doc = new jsPDF('landscape', 'mm', 'a4');
-    doc.setFontSize(16);
-    doc.text(`Farmácia - Relatório de ${tipo.toUpperCase()} (${companyData?.name || 'Empresa'})`, 14, 15);
-    doc.setFontSize(10);
-    doc.text(`Data: ${new Date().toLocaleDateString('pt-AO')} | Exercício Fiscal: ${fiscalYear || 'Actual'}`, 14, 22);
-
-    if (tipo === 'validades') {
-      const rows = lotes.map(l => {
-        const prod = products.find(p => p.id === l.produto_id);
+  // ─── EXPORTAÇÃO OFICIAL (PDF / EXCEL / IMPRESSÃO LIMPA DE LISTA) ───────────
+  const getExportTableData = (tipo: 'validades' | 'stock' | 'dispensacoes') => {
+    if (tipo === 'stock') {
+      return {
+        title: 'Inventário & Valorização de Stock Farmacêutico',
+        columns: ['Medicamento', 'Princípio Ativo', 'Dosagem', 'Stock', 'P. Custo', 'P. Venda', 'Valor Stock'],
+        rows: farmaciaProdutos.map(p => {
+          const qtd = p.stockCalculado || 0;
+          const custo = Number((p as any).preco_custo || (p as any).cost_price || p.lotes?.[0]?.custo_unitario || 0);
+          const venda = Number(p.price || p.lotes?.[0]?.preco_venda || 0);
+          return [
+            p.name || '---',
+            p.extra?.principio_ativo || '---',
+            p.extra?.dosagem || '---',
+            fmtNum(qtd),
+            fmt(custo),
+            fmt(venda),
+            fmt(qtd * venda),
+          ];
+        }),
+      };
+    }
+    if (tipo === 'dispensacoes') {
+      return {
+        title: 'Histórico de Dispensações Farmacêuticas (FEFO)',
+        columns: ['Data', 'Medicamento', 'Qtd', 'P. Unitário', 'Total', 'Dispensado Por'],
+        rows: dispensacoes.map(d => {
+          const prod = mergedProducts.find(p => String(p.id) === String(d.produto_id));
+          return [
+            d.data_dispensa ? new Date(d.data_dispensa).toLocaleDateString('pt-AO') : '---',
+            prod?.name || 'Medicamento',
+            fmtNum(d.quantidade),
+            fmt(d.preco_unitario),
+            fmt(d.valor_total),
+            d.dispensado_por || 'Farmacêutico',
+          ];
+        }),
+      };
+    }
+    return {
+      title: 'Controlo de Lotes & Validades (FEFO)',
+      columns: ['Nº Lote', 'Medicamento', 'Fabrico', 'Validade', 'Qtd Atual', 'Estado', 'Preço Venda'],
+      rows: lotes.map(l => {
+        const prod = mergedProducts.find(p => String(p.id) === String(l.produto_id));
         return [
           l.numero_lote,
           prod?.name || '---',
@@ -918,52 +1306,123 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
           l.data_validade,
           fmtNum(l.quantidade_atual),
           l.estado,
-          fmt(l.preco_venda)
+          fmt(l.preco_venda),
         ];
-      });
-      autoTable(doc, {
-        startY: 28,
-        head: [['Nº Lote', 'Medicamento', 'Fabrico', 'Validade', 'Qtd Restante', 'Estado', 'Preço Venda']],
-        body: rows,
-        styles: { fontSize: 8 },
-        headStyles: { fillColor: [0, 51, 102] }
-      });
-    }
+      }),
+    };
+  };
 
-    doc.save(`farmacia_${tipo}_${new Date().toISOString().split('T')[0]}.pdf`);
+  const handleExportPDF = (tipo: 'validades' | 'stock' | 'dispensacoes') => {
+    const tbl = getExportTableData(tipo);
+    exportSchoolPDF({
+      filename: `farmacia_${tipo}_${new Date().toISOString().split('T')[0]}.pdf`,
+      title: tbl.title,
+      subtitle: `Exercício Fiscal ${fiscalYear || 'Actual'}`,
+      institution: {
+        nome: companyData?.name || companyData?.nome_empresa || 'Farmácia ERP',
+        nif: companyData?.nif,
+        endereco: companyData?.address || companyData?.endereco,
+        telefone: companyData?.phone || companyData?.telefone,
+        email: companyData?.email,
+        logo_url: companyData?.logo_url,
+      },
+      summaryCards: [
+        { label: 'Medicamentos', value: String(stats.totalMedicamentos) },
+        { label: 'Lotes Activos', value: String(stats.lotesAtivos) },
+        { label: 'Validade < 30d', value: String(stats.lotesEmAlerta30) },
+        { label: 'Total Faturado', value: fmt(faturacaoInfo.totalFaturado) },
+      ],
+      columns: tbl.columns,
+      rows: tbl.rows,
+      orientation: 'landscape',
+    });
+  };
+
+  const handleExportExcel = (tipo: 'validades' | 'stock' | 'dispensacoes') => {
+    const tbl = getExportTableData(tipo);
+    exportSchoolExcel(`farmacia_${tipo}_${new Date().toISOString().split('T')[0]}.xlsx`, 'Farmacia', tbl.columns, tbl.rows);
+  };
+
+  const handlePrintReportList = (tipo: 'validades' | 'stock' | 'dispensacoes') => {
+    const tbl = getExportTableData(tipo);
+    printSchoolReportList({
+      filename: `farmacia_${tipo}`,
+      title: tbl.title,
+      subtitle: `Exercício Fiscal ${fiscalYear || 'Actual'}`,
+      institution: {
+        nome: companyData?.name || companyData?.nome_empresa || 'Farmácia ERP',
+        nif: companyData?.nif,
+        endereco: companyData?.address || companyData?.endereco,
+        telefone: companyData?.phone || companyData?.telefone,
+        email: companyData?.email,
+        logo_url: companyData?.logo_url,
+      },
+      summaryCards: [
+        { label: 'Medicamentos', value: String(stats.totalMedicamentos) },
+        { label: 'Lotes Activos', value: String(stats.lotesAtivos) },
+        { label: 'Total Faturado', value: fmt(faturacaoInfo.totalFaturado) },
+      ],
+      columns: tbl.columns,
+      rows: tbl.rows,
+    });
   };
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* ─── CABEÇALHO DO MÓDULO ───────────────────────────────────────────── */}
-      <header className="bg-white border border-zinc-200 p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          <span className="p-2.5 bg-[#059669] text-white">
-            <Pill size={26} />
-          </span>
+    <div className="space-y-5 pb-12">
+      {/* ─── CABEÇALHO LEVE E ILUSTRATIVO DA FARMÁCIA ───────────────────────── */}
+      <header className="relative overflow-hidden bg-gradient-to-r from-emerald-50 via-white to-teal-50 border border-emerald-200/80 p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 shadow-sm rounded-sm">
+        <div className="flex items-center gap-4 z-10">
+          {companyData?.logo_url ? (
+            <img src={companyData.logo_url} alt="Logotipo" className="w-12 h-12 object-contain bg-white border border-emerald-200 p-1 shrink-0" />
+          ) : (
+            <span className="p-3 bg-gradient-to-br from-[#059669] to-teal-700 text-white shadow-sm shrink-0">
+              <Pill size={24} />
+            </span>
+          )}
           <div>
-            <h2 className="text-xl font-black text-[#059669] tracking-tight uppercase">GESTÃO DE FARMÁCIA</h2>
-            <p className="text-xs text-zinc-500">
-              Medicamentos, Produtos de Saúde, Controlo de Lotes e Validades (FEFO), Receitas Médicas e Dispensa
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-black text-[#047857] tracking-tight uppercase">GESTÃO DE FARMÁCIA</h2>
+              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">FEFO • BD Live</span>
+            </div>
+            <p className="text-xs text-zinc-600 mt-0.5">
+              Medicamentos, Lotes &amp; Validades (FEFO), Receitas, Cadeia de Frio, Triagem e Facturação Integrada
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="hidden xl:block shrink-0">
+          <img src="/images/farmacia-banner.svg" alt="Ilustração Farmácia" className="h-20 w-auto object-contain rounded-sm border border-emerald-100" />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 z-10">
           <button
             onClick={fetchFarmaciaData}
             disabled={loading}
-            className="px-3 py-2 border border-zinc-200 bg-white text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 transition-all shadow-sm"
+            className="px-3 py-2 border border-zinc-200 bg-white text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 transition-all shadow-xs"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             Atualizar
           </button>
           <button
+            onClick={() => handleExportExcel('validades')}
+            className="px-3 py-2 border border-emerald-200 bg-white text-emerald-800 text-xs font-bold uppercase hover:bg-emerald-50 flex items-center gap-1.5 transition-all shadow-xs"
+          >
+            <FileSpreadsheet size={14} />
+            Excel
+          </button>
+          <button
             onClick={() => handleExportPDF('validades')}
-            className="px-3 py-2 border border-zinc-200 bg-white text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 transition-all shadow-sm"
+            className="px-3 py-2 border border-zinc-200 bg-white text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 transition-all shadow-xs"
           >
             <Download size={14} />
-            PDF Validades
+            PDF
+          </button>
+          <button
+            onClick={() => handlePrintReportList('validades')}
+            className="px-3 py-2 border border-zinc-200 bg-white text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 transition-all shadow-xs"
+          >
+            <Printer size={14} />
+            Imprimir Lista
           </button>
           <button
             onClick={() => {
@@ -975,10 +1434,10 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                 window.location.hash = 'pos?activity=farmacia';
               }
             }}
-            className="px-4 py-2 bg-emerald-700 text-white text-xs font-black uppercase tracking-wider hover:bg-emerald-800 flex items-center gap-1.5 shadow transition-all cursor-pointer"
+            className="px-3.5 py-2 bg-teal-700 text-white text-xs font-black uppercase tracking-wider hover:bg-teal-800 flex items-center gap-1.5 shadow transition-all cursor-pointer"
           >
             <ShoppingCart size={15} />
-            Ponto de Venda (POS)
+            POS Farmácia
           </button>
           <button
             onClick={() => {
@@ -988,7 +1447,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
               setUploadedDocName('');
               setModalMedicamento(true);
             }}
-            className="px-4 py-2 bg-[#059669] text-white text-xs font-black uppercase tracking-wider hover:bg-[#047857] flex items-center gap-1.5 shadow transition-all"
+            className="px-3.5 py-2 bg-[#059669] text-white text-xs font-black uppercase tracking-wider hover:bg-[#047857] flex items-center gap-1.5 shadow transition-all"
           >
             <Plus size={15} />
             Novo Medicamento
@@ -996,21 +1455,23 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
         </div>
       </header>
 
-      {/* ─── TABS DA FARMÁCIA ──────────────────────────────────────────────── */}
-      <div className="flex border-b border-zinc-200 bg-white overflow-x-auto shadow-sm">
+      {/* ─── TABS ORGANIZADAS DA FARMÁCIA ──────────────────────────────────── */}
+      <div className="flex flex-wrap gap-1.5 bg-white border border-zinc-200 p-2 shadow-xs">
         {[
-          { id: 'dashboard', label: 'Dashboard', icon: BarChart2 },
-          { id: 'medicamentos', label: `Medicamentos & Saúde (${farmaciaProdutos.length})`, icon: Pill },
-          { id: 'lotes', label: `Lotes & Validades (${lotes.length})`, icon: Tag },
-          { id: 'dispensa', label: 'Terminal de Dispensa (FEFO)', icon: HeartPulse },
-          { id: 'receitas', label: `Receitas Médicas (${receitas.length})`, icon: FileText },
-          { id: 'compras', label: 'Receção de Mercadoria', icon: Truck },
-          { id: 'devolucoes', label: `Devoluções (${devolucoes.length})`, icon: ArrowLeftRight },
-          { id: 'inventario', label: `Inventário Físico (${inventarios.length})`, icon: ClipboardList },
-          { id: 'alertas', label: 'Central de Alertas', icon: AlertTriangle },
-          { id: 'relatorios', label: 'Relatórios Farmacêuticos', icon: TrendingUp },
-          { id: 'pos_redirect', label: 'Terminal POS Farmácia', icon: ShoppingCart },
-          { id: 'configuracoes', label: 'Configurações', icon: Settings }
+          { id: 'dashboard', label: 'Dashboard', icon: BarChart2, accent: 'text-emerald-700 bg-emerald-50 border-emerald-300' },
+          { id: 'medicamentos', label: `Medicamentos (${farmaciaProdutos.length})`, icon: Pill, accent: 'text-teal-700 bg-teal-50 border-teal-300' },
+          { id: 'lotes', label: `Lotes & Validades (${lotes.length})`, icon: Tag, accent: 'text-cyan-700 bg-cyan-50 border-cyan-300' },
+          { id: 'dispensa', label: 'Dispensa (FEFO)', icon: HeartPulse, accent: 'text-rose-700 bg-rose-50 border-rose-300' },
+          { id: 'receitas', label: `Receitas (${receitas.length})`, icon: FileText, accent: 'text-blue-700 bg-blue-50 border-blue-300' },
+          { id: 'clinica', label: `Clínica & Frio (${clinicalDocs.length})`, icon: Thermometer, accent: 'text-indigo-700 bg-indigo-50 border-indigo-300' },
+          { id: 'compras', label: 'Receção Lotes', icon: Truck, accent: 'text-amber-700 bg-amber-50 border-amber-300' },
+          { id: 'devolucoes', label: `Devoluções (${devolucoes.length})`, icon: ArrowLeftRight, accent: 'text-orange-700 bg-orange-50 border-orange-300' },
+          { id: 'transferencias', label: `Transferências (${transferencias.length})`, icon: Navigation, accent: 'text-violet-700 bg-violet-50 border-violet-300' },
+          { id: 'inventario', label: `Inventário (${inventarios.length})`, icon: ClipboardList, accent: 'text-lime-700 bg-lime-50 border-lime-300' },
+          { id: 'alertas', label: `Alertas (${stats.lotesExpirados + stats.lotesEmAlerta30})`, icon: AlertTriangle, accent: 'text-red-700 bg-red-50 border-red-300' },
+          { id: 'relatorios', label: 'Relatórios', icon: TrendingUp, accent: 'text-emerald-800 bg-emerald-50 border-emerald-400' },
+          { id: 'pos_redirect', label: 'POS Farmácia', icon: ShoppingCart, accent: 'text-teal-800 bg-teal-50 border-teal-300' },
+          { id: 'configuracoes', label: 'Configurações', icon: Settings, accent: 'text-zinc-800 bg-zinc-100 border-zinc-400' }
         ].map(tab => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -1030,13 +1491,13 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                 }
                 setActiveTab(tab.id as any);
               }}
-              className={`flex items-center gap-2 px-5 py-3.5 text-xs font-bold uppercase tracking-wider whitespace-nowrap transition-all border-b-2 ${
+              className={`flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap transition-all border ${
                 isActive
-                  ? 'border-[#059669] text-[#059669] bg-zinc-50'
-                  : 'border-transparent text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50/60'
+                  ? `${tab.accent} shadow-xs`
+                  : 'border-transparent text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50'
               }`}
             >
-              <Icon size={16} />
+              <Icon size={14} />
               {tab.label}
             </button>
           );
@@ -1248,8 +1709,23 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                     .map(p => (
                       <tr key={p.id} className="hover:bg-zinc-50/80 transition-colors">
                         <td className="p-3">
-                          <span className="font-mono text-[10px] text-zinc-500 block">{(p as any).codigo || (p as any).code || 'S/C'}</span>
-                          <span className="font-bold text-zinc-900">{p.name}</span>
+                          <div className="flex items-center gap-2.5">
+                            {(p as any).imagem_url || (p as any).image ? (
+                              <img
+                                src={(p as any).imagem_url || (p as any).image}
+                                alt={p.name}
+                                className="w-9 h-9 object-cover border border-zinc-200 bg-white shrink-0"
+                              />
+                            ) : (
+                              <div className="w-9 h-9 bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+                                <Pill size={14} />
+                              </div>
+                            )}
+                            <div>
+                              <span className="font-mono text-[10px] text-zinc-500 block">{(p as any).codigo || (p as any).code || 'S/C'}</span>
+                              <span className="font-bold text-zinc-900">{p.name}</span>
+                            </div>
+                          </div>
                         </td>
                         <td className="p-3 font-medium text-zinc-700">{p.extra?.principio_ativo || '---'}</td>
                         <td className="p-3 text-zinc-600">
@@ -1344,7 +1820,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
                   {lotes.map(l => {
-                    const prod = products.find(p => p.id === l.produto_id);
+                    const prod = mergedProducts.find(p => String(p.id) === String(l.produto_id));
                     const expirado = new Date(l.data_validade) < new Date();
 
                     return (
@@ -1362,15 +1838,24 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                           <StatusBadge status={expirado ? 'Expirado' : l.estado} />
                         </td>
                         <td className="p-3 text-right">
-                          <button
-                            onClick={() => {
-                              setEditingLote(l);
-                              setModalLote(true);
-                            }}
-                            className="p-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition-colors"
-                          >
-                            <Edit2 size={13} />
-                          </button>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => handleToggleLoteEstado(l)}
+                              title={l.estado === 'Bloqueado' ? 'Desbloquear Lote' : 'Colocar em Quarentena / Bloquear'}
+                              className={`p-1.5 transition-colors ${l.estado === 'Bloqueado' ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-rose-50 text-rose-700 hover:bg-rose-100'}`}
+                            >
+                              {l.estado === 'Bloqueado' ? <Unlock size={13} /> : <Lock size={13} />}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setEditingLote(l);
+                                setModalLote(true);
+                              }}
+                              className="p-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition-colors"
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1654,6 +2139,12 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                 Devoluções de clientes, produtos danificados, produtos expirados e devoluções a fornecedores
               </p>
             </div>
+            <button
+              onClick={() => setModalDevolucao(true)}
+              className="px-4 py-2 bg-[#059669] text-white text-xs font-black uppercase tracking-wider hover:bg-[#047857] flex items-center gap-1.5 shadow"
+            >
+              <Plus size={15} /> Nova Devolução
+            </button>
           </div>
 
           <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
@@ -1671,7 +2162,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
                   {devolucoes.map(d => {
-                    const prod = products.find(p => p.id === d.produto_id);
+                    const prod = mergedProducts.find(p => String(p.id) === String(d.produto_id));
                     return (
                       <tr key={d.id} className="hover:bg-zinc-50/80 transition-colors">
                         <td className="p-3 text-zinc-600">{d.data_devolucao}</td>
@@ -1699,6 +2190,133 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
         </div>
       )}
 
+      {/* ─── TAB 7B: TRANSFERÊNCIAS INTERNAS DE STOCK ────────────────────────── */}
+      {activeTab === 'transferencias' && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between bg-white border border-zinc-200 p-4 shadow-sm">
+            <div>
+              <h3 className="text-xs font-black text-[#059669] uppercase tracking-wider">Transferências Entre Armazéns / Balcões</h3>
+              <p className="text-xs text-zinc-500">Rastreio de movimentações internas de medicamentos e lotes entre secções</p>
+            </div>
+            <button
+              onClick={() => setModalTransferencia(true)}
+              className="px-4 py-2 bg-[#059669] text-white text-xs font-black uppercase tracking-wider hover:bg-[#047857] flex items-center gap-1.5 shadow"
+            >
+              <Plus size={15} /> Nova Transferência
+            </button>
+          </div>
+          <div className="bg-white border border-zinc-200 shadow-sm overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#059669] text-white font-bold uppercase text-[10px]">
+                <tr>
+                  <th className="p-3">Data</th>
+                  <th className="p-3">Medicamento</th>
+                  <th className="p-3">Origem</th>
+                  <th className="p-3">Destino</th>
+                  <th className="p-3">Qtd</th>
+                  <th className="p-3">Estado</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {transferencias.map((t: any) => {
+                  const prod = mergedProducts.find(p => String(p.id) === String(t.produto_id));
+                  return (
+                    <tr key={t.id} className="hover:bg-zinc-50">
+                      <td className="p-3 text-zinc-600">{t.data_transferencia || t.created_at?.slice(0, 10)}</td>
+                      <td className="p-3 font-semibold text-zinc-900">{prod?.name || '---'}</td>
+                      <td className="p-3">{t.origem || 'Armazém Central'}</td>
+                      <td className="p-3">{t.destino || 'Balcão'}</td>
+                      <td className="p-3 font-black">{fmtNum(t.quantidade)} un</td>
+                      <td className="p-3"><StatusBadge status={t.estado || 'Concluída'} /></td>
+                    </tr>
+                  );
+                })}
+                {transferencias.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-zinc-500">Nenhuma transferência registada.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ─── TAB 7C: MONITORIZAÇÃO CLÍNICA, CADEIA DE FRIO & FARMACOVIGILÂNCIA ─── */}
+      {activeTab === 'clinica' && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-zinc-200 p-4 shadow-sm">
+            <div>
+              <h3 className="text-xs font-black text-[#059669] uppercase tracking-wider flex items-center gap-2">
+                <Stethoscope size={16} /> Controlo Clínico, Cadeia de Frio &amp; Farmacovigilância (Ligado à BD)
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Registos persistentes de Triagem de Utentes, Monitorização Térmica (2°C–8°C), Notificações RAM e Auditorias BPF
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: 'farmacia_triagem', label: 'Triagem Clínica', icon: Stethoscope, cls: 'bg-emerald-50 text-emerald-800 border-emerald-300' },
+                { key: 'farmacia_frio', label: 'Cadeia de Frio (2–8°C)', icon: Thermometer, cls: 'bg-cyan-50 text-cyan-800 border-cyan-300' },
+                { key: 'farmacia_ram', label: 'Farmacovigilância RAM', icon: ShieldAlert, cls: 'bg-rose-50 text-rose-800 border-rose-300' },
+                { key: 'farmacia_bpf', label: 'Boas Práticas (BPF)', icon: Shield, cls: 'bg-indigo-50 text-indigo-800 border-indigo-300' },
+              ].map(sub => {
+                const SIcon = sub.icon;
+                return (
+                  <button
+                    key={sub.key}
+                    onClick={() => setClinicalTipo(sub.key as any)}
+                    className={`px-3 py-1.5 text-[11px] font-bold uppercase border flex items-center gap-1.5 ${
+                      clinicalTipo === sub.key ? sub.cls : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50'
+                    }`}
+                  >
+                    <SIcon size={13} /> {sub.label}
+                  </button>
+                );
+              })}
+              <button
+                onClick={() => setModalClinical(true)}
+                className="px-4 py-1.5 bg-[#059669] text-white text-xs font-black uppercase hover:bg-[#047857] flex items-center gap-1.5 shadow"
+              >
+                <Plus size={14} /> Novo Registo
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white border border-zinc-200 shadow-sm overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#059669] text-white font-bold uppercase text-[10px]">
+                <tr>
+                  <th className="p-3">Data</th>
+                  <th className="p-3">Categoria</th>
+                  <th className="p-3">Assunto / Medição</th>
+                  <th className="p-3">Detalhes / Observações</th>
+                  <th className="p-3">Responsável</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {clinicalDocs.filter(c => c.tipo === clinicalTipo).map((c: any) => (
+                  <tr key={c.id} className="hover:bg-zinc-50">
+                    <td className="p-3 text-zinc-600">{c.data_emissao || c.created_at?.slice(0, 10)}</td>
+                    <td className="p-3 font-bold uppercase text-emerald-800">{String(c.tipo).replace('farmacia_', '')}</td>
+                    <td className="p-3 font-semibold text-zinc-900">{c.titulo_documento || c.nome}</td>
+                    <td className="p-3 text-zinc-600">{c.descricao || '---'}</td>
+                    <td className="p-3 text-zinc-700">{c.criado_por || 'Farmacêutico'}</td>
+                  </tr>
+                ))}
+                {clinicalDocs.filter(c => c.tipo === clinicalTipo).length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="p-8 text-center text-zinc-500">
+                      Nenhum registo clínico nesta secção. Clique em "+ Novo Registo" para gravar na base de dados.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* ─── TAB 8: INVENTÁRIO FÍSICO ───────────────────────────────────────── */}
       {activeTab === 'inventario' && (
         <div className="space-y-6">
@@ -1709,6 +2327,12 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                 Auditoria de stock físico vs stock do sistema com justificação obrigatória de desvios
               </p>
             </div>
+            <button
+              onClick={() => setModalInventario(true)}
+              className="px-4 py-2 bg-[#059669] text-white text-xs font-black uppercase tracking-wider hover:bg-[#047857] flex items-center gap-1.5 shadow"
+            >
+              <Plus size={15} /> Novo Inventário
+            </button>
           </div>
 
           <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
@@ -1831,10 +2455,22 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                 <Eye size={14} /> Pré-visualizar Validades
               </button>
               <button
-                onClick={() => handleExportPDF('validades')}
+                onClick={() => handleExportExcel('stock')}
+                className="px-3 py-2 border border-emerald-200 bg-white text-emerald-800 text-xs font-bold uppercase hover:bg-emerald-50 flex items-center gap-1.5 shadow-xs"
+              >
+                <FileSpreadsheet size={14} /> Excel Stock
+              </button>
+              <button
+                onClick={() => handleExportPDF('stock')}
                 className="px-3 py-2 border border-zinc-300 bg-white text-zinc-800 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 shadow-xs"
               >
-                <Download size={14} /> Baixar PDF
+                <Download size={14} /> PDF Stock
+              </button>
+              <button
+                onClick={() => handlePrintReportList('validades')}
+                className="px-3 py-2 border border-zinc-300 bg-white text-zinc-800 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 shadow-xs"
+              >
+                <Printer size={14} /> Imprimir Lista
               </button>
             </div>
           </div>
@@ -2202,7 +2838,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                     </thead>
                     <tbody className="divide-y divide-zinc-200">
                       {lotes.map(l => {
-                        const prod = products.find(p => p.id === l.produto_id);
+                        const prod = mergedProducts.find(p => String(p.id) === String(l.produto_id));
                         return (
                           <tr key={l.id}>
                             <td className="p-2 font-mono font-bold text-zinc-900">{l.numero_lote}</td>
@@ -2238,27 +2874,64 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
         </div>
       )}
 
-      {/* ─── TAB 11: CONFIGURAÇÕES ─────────────────────────────────────────── */}
+      {/* ─── TAB 11: CONFIGURAÇÕES PERSISTENTES NO SUPABASE ─────────────────── */}
       {activeTab === 'configuracoes' && (
         <div className="bg-white border border-zinc-200 p-6 shadow-sm max-w-2xl space-y-4">
           <h3 className="text-xs font-black text-[#059669] uppercase tracking-wider pb-3 border-b border-zinc-100">
-            Definições Operacionais da Farmácia
+            Definições Operacionais da Farmácia (Conectado ao Supabase)
           </h3>
           <div className="space-y-3 text-xs text-zinc-700">
             <div className="flex items-center justify-between p-3 bg-zinc-50 border border-zinc-200">
               <div>
-                <strong className="block text-zinc-900">Algoritmo FEFO (First Expire, First Out)</strong>
-                <span className="text-zinc-500 text-[11px]">Prioriza automaticamente o lote com validade mais próxima</span>
+                <strong className="block text-zinc-900">Bloqueio Automático de Lotes Expirados</strong>
+                <span className="text-zinc-500 text-[11px]">Impede a venda e dispensa de produtos fora do prazo (FEFO)</span>
               </div>
-              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold text-[10px] uppercase">Ativo</span>
+              <button
+                type="button"
+                onClick={() => handleToggleConfig('bloquear_expirados', !(configuracao?.bloquear_expirados ?? true))}
+                className={`px-3 py-1 font-bold text-[10px] uppercase cursor-pointer ${
+                  (configuracao?.bloquear_expirados ?? true)
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-zinc-200 text-zinc-700'
+                }`}
+              >
+                {(configuracao?.bloquear_expirados ?? true) ? 'Ativo' : 'Desativado'}
+              </button>
             </div>
 
             <div className="flex items-center justify-between p-3 bg-zinc-50 border border-zinc-200">
               <div>
-                <strong className="block text-zinc-900">Bloqueio Automático de Lotes Expirados</strong>
-                <span className="text-zinc-500 text-[11px]">Impede a venda e dispensa de produtos fora do prazo</span>
+                <strong className="block text-zinc-900">Exigir Receita Médica para Controlados</strong>
+                <span className="text-zinc-500 text-[11px]">Solicita retenção obrigatória de receita na dispensa de psicotrópicos</span>
               </div>
-              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold text-[10px] uppercase">Ativo</span>
+              <button
+                type="button"
+                onClick={() => handleToggleConfig('exigir_receita_controlados', !(configuracao?.exigir_receita_controlados ?? true))}
+                className={`px-3 py-1 font-bold text-[10px] uppercase cursor-pointer ${
+                  (configuracao?.exigir_receita_controlados ?? true)
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-zinc-200 text-zinc-700'
+                }`}
+              >
+                {(configuracao?.exigir_receita_controlados ?? true) ? 'Ativo' : 'Desativado'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between p-3 bg-zinc-50 border border-zinc-200">
+              <div>
+                <strong className="block text-zinc-900">Antecedência de Alerta de Validade (Dias)</strong>
+                <span className="text-zinc-500 text-[11px]">Dias de aviso antes do vencimento do lote</span>
+              </div>
+              <select
+                value={configuracao?.dias_alerta_validade ?? 30}
+                onChange={e => handleToggleConfig('dias_alerta_validade', Number(e.target.value))}
+                className="border border-zinc-300 bg-white px-2.5 py-1 text-xs font-bold"
+              >
+                <option value={15}>15 dias</option>
+                <option value={30}>30 dias</option>
+                <option value={60}>60 dias</option>
+                <option value={90}>90 dias</option>
+              </select>
             </div>
           </div>
         </div>
@@ -2394,7 +3067,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
           <Field label="Medicamento / Produto *" half>
             <Sel name="produto_id" defaultValue={targetProdutoIdLote || editingLote?.produto_id || ''} required>
               <option value="">Selecione o medicamento...</option>
-              {products.map(p => (
+              {mergedProducts.map(p => (
                 <option key={p.id} value={p.id}>
                   {p.name} ({(p as any).codigo || 'S/C'})
                 </option>
@@ -2508,6 +3181,159 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
 
           <Field label="Observações & Medicamentos Prescritos">
             <Tex rows={3} name="observacoes" defaultValue={editingReceita?.observacoes || ''} placeholder="Medicamentos descritos na receita, dosagem indicada..." />
+          </Field>
+        </ModalBase>
+      )}
+
+      {/* ─── MODAL: DEVOLUÇÃO FARMACÊUTICA ──────────────────────────────────── */}
+      {modalDevolucao && (
+        <ModalBase
+          title="Registar Devolução Farmacêutica"
+          icon={ArrowLeftRight}
+          onClose={() => setModalDevolucao(false)}
+          onSubmit={handleSaveDevolucao}
+          submitting={submitting}
+        >
+          <Field label="Medicamento *" half>
+            <Sel name="produto_id" required>
+              <option value="">Selecione o medicamento...</option>
+              {mergedProducts.map(p => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </Sel>
+          </Field>
+          <Field label="Lote (opcional)" half>
+            <Sel name="lote_id">
+              <option value="">Sem lote específico</option>
+              {lotes.map(l => (
+                <option key={l.id} value={l.id}>{l.numero_lote} (Val: {l.data_validade})</option>
+              ))}
+            </Sel>
+          </Field>
+          <Field label="Tipo de Devolução *" half>
+            <Sel name="tipo" defaultValue="Cliente">
+              <option value="Cliente">Devolução de Cliente</option>
+              <option value="Fornecedor">Devolução a Fornecedor</option>
+              <option value="Expirado / Quebra">Produto Expirado / Avaria</option>
+            </Sel>
+          </Field>
+          <Field label="Quantidade *" half>
+            <Inp type="number" name="quantidade" min={1} defaultValue={1} required />
+          </Field>
+          <Field label="Data *" half>
+            <Inp type="date" name="data_devolucao" defaultValue={new Date().toISOString().split('T')[0]} required />
+          </Field>
+          <Field label="Estado" half>
+            <Sel name="estado" defaultValue="Registada">
+              <option value="Registada">Registada</option>
+              <option value="Aprovada">Aprovada</option>
+              <option value="Concluída">Concluída</option>
+            </Sel>
+          </Field>
+          <Field label="Motivo da Devolução *">
+            <Tex rows={2} name="motivo" required placeholder="Descreva o motivo técnico ou comercial..." />
+          </Field>
+        </ModalBase>
+      )}
+
+      {/* ─── MODAL: INVENTÁRIO FÍSICO ────────────────────────────────────────── */}
+      {modalInventario && (
+        <ModalBase
+          title="Registar Inventário Físico"
+          icon={ClipboardList}
+          onClose={() => setModalInventario(false)}
+          onSubmit={handleSaveInventario}
+          submitting={submitting}
+        >
+          <Field label="Nº Inventário *" half>
+            <Inp name="numero_inventario" defaultValue={`INV-${Date.now().toString().slice(-6)}`} required />
+          </Field>
+          <Field label="Data *" half>
+            <Inp type="date" name="data_inventario" defaultValue={new Date().toISOString().split('T')[0]} required />
+          </Field>
+          <Field label="Tipo de Contagem" half>
+            <Sel name="tipo" defaultValue="Contagem Geral FEFO">
+              <option value="Contagem Geral FEFO">Contagem Geral FEFO</option>
+              <option value="Controlados / Psicotrópicos">Controlados / Psicotrópicos</option>
+              <option value="Cadeia de Frio">Cadeia de Frio</option>
+            </Sel>
+          </Field>
+          <Field label="Responsável *" half>
+            <Inp name="responsavel" defaultValue={user?.name || user?.email || 'Farmacêutico'} required />
+          </Field>
+          <Field label="Estado" half>
+            <Sel name="estado" defaultValue="Concluído">
+              <option value="Em Curso">Em Curso</option>
+              <option value="Concluído">Concluído</option>
+              <option value="Auditado">Auditado</option>
+            </Sel>
+          </Field>
+          <Field label="Observações">
+            <Tex rows={2} name="observacoes" placeholder="Desvios detetados, acertos de stock..." />
+          </Field>
+        </ModalBase>
+      )}
+
+      {/* ─── MODAL: TRANSFERÊNCIA INTERNA ────────────────────────────────────── */}
+      {modalTransferencia && (
+        <ModalBase
+          title="Registar Transferência Interna"
+          icon={Navigation}
+          onClose={() => setModalTransferencia(false)}
+          onSubmit={handleSaveTransferencia}
+          submitting={submitting}
+        >
+          <Field label="Medicamento *" half>
+            <Sel name="produto_id" required>
+              <option value="">Selecione o medicamento...</option>
+              {mergedProducts.map(p => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </Sel>
+          </Field>
+          <Field label="Quantidade *" half>
+            <Inp type="number" name="quantidade" min={1} defaultValue={1} required />
+          </Field>
+          <Field label="Origem *" half>
+            <Inp name="origem" defaultValue="Armazém Central" required />
+          </Field>
+          <Field label="Destino *" half>
+            <Inp name="destino" defaultValue="Balcão Dispensação" required />
+          </Field>
+          <Field label="Data *" half>
+            <Inp type="date" name="data_transferencia" defaultValue={new Date().toISOString().split('T')[0]} required />
+          </Field>
+          <Field label="Responsável" half>
+            <Inp name="responsavel" defaultValue={user?.name || 'Operador'} />
+          </Field>
+        </ModalBase>
+      )}
+
+      {/* ─── MODAL: REGISTO CLÍNICO / FRIO / FARMACOVIGILÂNCIA ───────────────── */}
+      {modalClinical && (
+        <ModalBase
+          title="Registo Clínico, Cadeia de Frio ou Farmacovigilância"
+          icon={Stethoscope}
+          onClose={() => setModalClinical(false)}
+          onSubmit={handleSaveClinicalDoc}
+          submitting={submitting}
+        >
+          <Field label="Área Clínica *" half>
+            <Sel name="tipo" defaultValue={clinicalTipo}>
+              <option value="farmacia_triagem">Triagem Rápida de Utentes</option>
+              <option value="farmacia_frio">Registo Térmico Cadeia de Frio (2–8°C)</option>
+              <option value="farmacia_ram">Notificação RAM / Farmacovigilância</option>
+              <option value="farmacia_bpf">Auditoria Boas Práticas (BPF)</option>
+            </Sel>
+          </Field>
+          <Field label="Data *" half>
+            <Inp type="date" name="data_emissao" defaultValue={new Date().toISOString().split('T')[0]} required />
+          </Field>
+          <Field label="Título / Medição / Utente *">
+            <Inp name="titulo" required placeholder="Ex: Frigorífico Vacinas 4.2°C OK / Triagem TA 120x80 / RAM Dipirona" />
+          </Field>
+          <Field label="Descrição Clínica & Parecer Farmacêutico">
+            <Tex rows={3} name="descricao" required placeholder="Registe valores medidos, reações adversas, conduta clínica ou conformidade..." />
           </Field>
         </ModalBase>
       )}

@@ -3,10 +3,52 @@ import {
   Sprout, Tractor, Package, DollarSign, Search, Plus, MapPin, Calendar,
   Activity, BarChart3, CheckCircle, AlertTriangle, Leaf, Store, Edit,
   Trash2, Download, X, Save, ChevronLeft, Home, TrendingUp, Wheat,
-  ShoppingCart, Truck, Wrench, CloudRain, FileText, RefreshCw, Eye
+  ShoppingCart, Truck, Wrench, CloudRain, FileText, RefreshCw, Eye,
+  Sun, Wind, Droplets, Thermometer, CloudSun, CloudLightning, Cloud,
+  FileSpreadsheet, Printer, Power
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
+import {
+  fetchAllAngolaWeatherLive,
+  getAgronomicAdvice,
+  describeWmoCode,
+  ProvinceWeatherInfo,
+} from '../utils/angolaWeather';
+import {
+  exportSchoolExcel,
+  exportSchoolPDF,
+  printSchoolReportList,
+} from '../utils/schoolExport';
+
+const API_BASE = ((import.meta as any)?.env?.VITE_API_URL || '').replace(/\/+$/, '');
+
+async function agroApiFetch(path: string, opts: RequestInit = {}) {
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(opts.headers as Record<string, string> || {}),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
+  const text = await res.text();
+  let json: any = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = { raw: text }; }
+  if (!res.ok) throw new Error(json?.error || json?.message || `HTTP ${res.status}`);
+  return json;
+}
+
+const AGRO_TABLE_ENDPOINT_MAP: Record<string, string> = {
+  agro_fazendas: 'fazendas',
+  agro_culturas: 'culturas',
+  agro_animais: 'animais',
+  agro_insumos: 'insumos',
+  agro_vendas_agro: 'vendas',
+  agro_maquinaria: 'maquinaria',
+  agro_custos: 'custos',
+};
 
 // ─────────────────────────────────────────────────────────────────
 // TYPES
@@ -18,7 +60,7 @@ interface AgroProps {
   user?: any;
   companyData?: any;
   onNavigate?: (tab: string) => void;
-  onEmitirFatura?: () => void;
+  onEmitirFatura?: (data?: any) => void;
   fiscalYear?: string;
 }
 
@@ -148,7 +190,7 @@ const selectCls = "w-full bg-zinc-50 border border-zinc-200 px-3 py-2 text-sm fo
 // MAIN MODULE
 // ─────────────────────────────────────────────────────────────────
 export default function AgrobusinessModule({ user, companyData, onNavigate, onEmitirFatura, fiscalYear = '2026' }: AgroProps) {
-  const empresaId: string = user?.empresa_id || user?.company_id || companyData?.id || user?.id || '00000000-0000-0000-0000-000000000000';
+  const empresaId: string = companyData?.id || user?.empresa_id || user?.company_id || user?.id || '';
 
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
@@ -157,6 +199,20 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+
+  // ── CLIMA REAL DE ANGOLA (18 PROVÍNCIAS) & REGA BD ──────────────
+  const [weatherList, setWeatherList] = useState<ProvinceWeatherInfo[]>([]);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherSource, setWeatherSource] = useState<string>('');
+  const [weatherUpdatedAt, setWeatherUpdatedAt] = useState<string>('');
+  const [weatherSearch, setWeatherSearch] = useState<string>('');
+  const [onlyFarmProvinces, setOnlyFarmProvinces] = useState<boolean>(false);
+  const [irrigations, setIrrigations] = useState<any[]>([]);
+  const [showNewRegaForm, setShowNewRegaForm] = useState<boolean>(false);
+  const [regaNome, setRegaNome] = useState('');
+  const [regaFazenda, setRegaFazenda] = useState('');
+  const [regaHorario, setRegaHorario] = useState('06:00');
+  const [regaModalidade, setRegaModalidade] = useState('Gotejamento');
 
   // ── DATA STATE ──────────────────────────────────────────────────
   const [fazendas, setFazendas] = useState<Fazenda[]>([]);
@@ -184,70 +240,293 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
   const [formMaquina, setFormMaquina] = useState<Maquina>(emptyMaquina);
   const [formCusto, setFormCusto]     = useState<Custo>(emptyCusto);
 
-  // ── FETCH ───────────────────────────────────────────────────────
+  const loadLiveWeather = useCallback(async () => {
+    setWeatherLoading(true);
+    try {
+      const res = await fetchAllAngolaWeatherLive();
+      setWeatherList(res.provinces);
+      setWeatherSource(res.source);
+      setWeatherUpdatedAt(res.updatedAt);
+    } catch (e) {
+      console.error('Erro ao obter clima em tempo real:', e);
+    } finally {
+      setWeatherLoading(false);
+    }
+  }, []);
+
+  // ── FETCH ALL FROM SUPABASE (+ BACKEND SERVICE_ROLE FALLBACK) ──
   const fetchAll = useCallback(async () => {
+    loadLiveWeather();
     if (!empresaId) return;
     setLoading(true);
     try {
       const year = fiscalYear || new Date().getFullYear().toString();
-      const [faz, cul, ani, ins, ven, maq, cus] = await Promise.all([
-        supabase.from('agro_fazendas').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('nome'),
-        supabase.from('agro_culturas').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('created_at', { ascending: false }),
-        supabase.from('agro_animais').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('created_at', { ascending: false }),
-        supabase.from('agro_insumos').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('nome'),
-        supabase.from('agro_vendas_agro').select('*').eq('empresa_id', empresaId).gte('data_venda', `${year}-01-01`).lte('data_venda', `${year}-12-31T23:59:59`).is('deleted_at', null).order('data_venda', { ascending: false }),
-        supabase.from('agro_maquinaria').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('nome'),
-        supabase.from('agro_custos').select('*').eq('empresa_id', empresaId).gte('data_custo', `${year}-01-01`).lte('data_custo', `${year}-12-31T23:59:59`).is('deleted_at', null).order('data_custo', { ascending: false }),
+      let apiBundle: any = null;
+      try {
+        const res = await agroApiFetch(`/api/agro/all?empresa_id=${encodeURIComponent(empresaId)}&year=${encodeURIComponent(year)}`);
+        if (res?.ok && res.data) apiBundle = res.data;
+      } catch {
+        // Fallback para consultas diretas cliente Supabase
+      }
+
+      const [faz, cul, ani, ins, ven, maq, cus, ext] = await Promise.all([
+        apiBundle?.fazendas
+          ? Promise.resolve({ data: apiBundle.fazendas })
+          : supabase.from('agro_fazendas').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('nome'),
+        apiBundle?.culturas
+          ? Promise.resolve({ data: apiBundle.culturas })
+          : supabase.from('agro_culturas').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('created_at', { ascending: false }),
+        apiBundle?.animais
+          ? Promise.resolve({ data: apiBundle.animais })
+          : supabase.from('agro_animais').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('created_at', { ascending: false }),
+        apiBundle?.insumos
+          ? Promise.resolve({ data: apiBundle.insumos })
+          : supabase.from('agro_insumos').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('nome'),
+        apiBundle?.vendas
+          ? Promise.resolve({ data: apiBundle.vendas })
+          : supabase.from('agro_vendas_agro').select('*').eq('empresa_id', empresaId).gte('data_venda', `${year}-01-01`).lte('data_venda', `${year}-12-31T23:59:59`).is('deleted_at', null).order('data_venda', { ascending: false }),
+        apiBundle?.maquinaria
+          ? Promise.resolve({ data: apiBundle.maquinaria })
+          : supabase.from('agro_maquinaria').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('nome'),
+        apiBundle?.custos
+          ? Promise.resolve({ data: apiBundle.custos })
+          : supabase.from('agro_custos').select('*').eq('empresa_id', empresaId).gte('data_custo', `${year}-01-01`).lte('data_custo', `${year}-12-31T23:59:59`).is('deleted_at', null).order('data_custo', { ascending: false }),
+        apiBundle?.extDocs
+          ? Promise.resolve({ data: apiBundle.extDocs })
+          : supabase.from('documentos_empresa').select('*').eq('empresa_id', empresaId).like('tipo', 'agro_%').order('created_at', { ascending: false }),
       ]);
-      if (faz.data)  setFazendas(faz.data);
-      if (cul.data)  setCulturas(cul.data.map((c: any) => ({ ...c, fazenda: faz.data?.find((f: any) => f.id === c.fazenda_id)?.nome || '' })));
-      if (ani.data)  setAnimais(ani.data.map((a: any) => ({ ...a, fazenda: faz.data?.find((f: any) => f.id === a.fazenda_id)?.nome || '' })));
-      if (ins.data)  setInsumos(ins.data);
-      if (ven.data)  setVendas(ven.data);
-      if (maq.data)  setMaquinaria(maq.data);
-      if (cus.data)  setCustos(cus.data.map((c: any) => ({
+
+      const fazList = faz.data || [];
+      const culList = cul.data || [];
+      setFazendas(fazList);
+      setCulturas(culList.map((c: any) => ({ ...c, fazenda: fazList.find((f: any) => f.id === c.fazenda_id)?.nome || '' })));
+      if (ani.data) setAnimais(ani.data.map((a: any) => ({ ...a, fazenda: fazList.find((f: any) => f.id === a.fazenda_id)?.nome || '' })));
+      if (ins.data) setInsumos(ins.data);
+      if (ven.data) setVendas(ven.data);
+      if (maq.data) setMaquinaria(maq.data);
+      if (cus.data) setCustos(cus.data.map((c: any) => ({
         ...c,
-        fazenda: faz.data?.find((f: any) => f.id === c.fazenda_id)?.nome || '',
-        cultura: cul.data?.find((cu: any) => cu.id === c.cultura_id)?.nome || '',
+        fazenda: fazList.find((f: any) => f.id === c.fazenda_id)?.nome || '',
+        cultura: culList.find((cu: any) => cu.id === c.cultura_id)?.nome || '',
       })));
+
+      const extList: any[] = ext.data || [];
+      setIrrigations(extList.filter(d => d.tipo === 'agro_rega'));
     } catch (e) {
       console.error('Erro ao carregar dados Agro:', e);
     } finally {
       setLoading(false);
     }
-  }, [empresaId, fiscalYear]);
+  }, [empresaId, fiscalYear, loadLiveWeather]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
-  // ── SAVE (INSERT / UPDATE) ───────────────────────────────────────
+  // ── SAVE (INSERT / UPDATE) COM FALLBACK BACKEND ─────────────────
   const saveRecord = async (table: string, payload: any, id?: string) => {
-    if (!empresaId) return alert('Sessão expirada. Recarregue a página.');
+    if (!empresaId) {
+      toast.error('Empresa não identificada. Recarregue a sessão.');
+      return;
+    }
     setSaving(true);
     try {
-      const row = { ...payload, empresa_id: empresaId };
+      const cleanPayload = { ...payload };
+      delete cleanPayload.fazenda;
+      delete cleanPayload.cultura;
+      const row = { ...cleanPayload, empresa_id: empresaId };
+      const endpoint = AGRO_TABLE_ENDPOINT_MAP[table];
+
       if (id) {
         const { error } = await supabase.from(table).update(row).eq('id', id).eq('empresa_id', empresaId);
-        if (error) throw error;
+        if (error) {
+          if (!endpoint) throw error;
+          await agroApiFetch(`/api/agro/${endpoint}/${id}?empresa_id=${encodeURIComponent(empresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(row),
+          });
+        }
       } else {
         const { error } = await supabase.from(table).insert({ ...row, created_by: user?.id });
-        if (error) throw error;
+        if (error) {
+          if (!endpoint) throw error;
+          await agroApiFetch(`/api/agro/${endpoint}`, {
+            method: 'POST',
+            body: JSON.stringify({ ...row, created_by: user?.id }),
+          });
+        }
       }
+      toast.success('Registo guardado no Supabase!');
       await fetchAll();
       setViewMode('list');
       setEditingItem(null);
     } catch (e: any) {
-      alert('Erro ao guardar: ' + (e?.message || JSON.stringify(e)));
+      toast.error('Erro ao guardar: ' + (e?.message || JSON.stringify(e)));
     } finally {
       setSaving(false);
     }
   };
 
-  // ── SOFT DELETE ─────────────────────────────────────────────────
+  // ── SOFT DELETE COM FALLBACK BACKEND ────────────────────────────
   const deleteRecord = async (table: string, id: string) => {
     if (!empresaId) return;
+    const endpoint = AGRO_TABLE_ENDPOINT_MAP[table];
     const { error } = await supabase.from(table).update({ deleted_at: new Date().toISOString() }).eq('id', id).eq('empresa_id', empresaId);
-    if (error) alert('Erro ao apagar: ' + error.message);
-    else { await fetchAll(); setDeleteConfirm(null); }
+    if (error) {
+      try {
+        if (!endpoint) throw error;
+        await agroApiFetch(`/api/agro/${endpoint}/${id}?empresa_id=${encodeURIComponent(empresaId)}`, { method: 'DELETE' });
+      } catch (apiErr: any) {
+        toast.error('Erro ao apagar: ' + (apiErr?.message || error.message));
+        return;
+      }
+    }
+    toast.success('Registo removido.');
+    await fetchAll();
+    setDeleteConfirm(null);
+  };
+
+  // ── REGA REAL LIGADA À BD ───────────────────────────────────────
+  const handleAddIrrigacao = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!empresaId || !regaNome.trim()) return;
+    setSaving(true);
+    try {
+      const meta = JSON.stringify({
+        ativo: true,
+        fazenda: regaFazenda || fazendas[0]?.nome || 'Geral',
+        proxima: regaHorario || '06:00',
+        modalidade: regaModalidade,
+      });
+      const payload = {
+        empresa_id: empresaId,
+        titulo_documento: regaNome.trim(),
+        nome: regaNome.trim(),
+        descricao: meta,
+        tipo: 'agro_rega',
+        data_emissao: new Date().toISOString().split('T')[0],
+        criado_por: user?.name || user?.email || 'Agrónomo',
+        ativo: true,
+        created_at: new Date().toISOString(),
+      };
+      const { error } = await supabase.from('documentos_empresa').insert([payload]);
+      if (error) {
+        await agroApiFetch('/api/agro/ext', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      toast.success('Sistema de rega guardado na base de dados!');
+      setRegaNome('');
+      setShowNewRegaForm(false);
+      await fetchAll();
+    } catch (err: any) {
+      toast.error('Erro ao adicionar sistema de rega: ' + (err?.message || err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleIrrigacao = async (item: any) => {
+    let meta: any = {};
+    try { meta = item.descricao ? JSON.parse(item.descricao) : {}; } catch {}
+    const novoAtivo = !(meta.ativo ?? item.ativo ?? true);
+    const updatedMeta = JSON.stringify({ ...meta, ativo: novoAtivo });
+    try {
+      const { error } = await supabase
+        .from('documentos_empresa')
+        .update({ descricao: updatedMeta, ativo: novoAtivo })
+        .eq('id', item.id);
+      if (error) {
+        await agroApiFetch(`/api/agro/ext/${item.id}?empresa_id=${encodeURIComponent(empresaId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ descricao: updatedMeta, ativo: novoAtivo }),
+        });
+      }
+      toast.success(novoAtivo ? 'Sistema de rega activado!' : 'Sistema de rega desligado.');
+      await fetchAll();
+    } catch (err: any) {
+      toast.error('Erro ao alterar rega: ' + (err?.message || err));
+    }
+  };
+
+  const handleDeleteIrrigacao = async (id: string) => {
+    try {
+      const { error } = await supabase.from('documentos_empresa').delete().eq('id', id);
+      if (error) {
+        await agroApiFetch(`/api/agro/ext/${id}?empresa_id=${encodeURIComponent(empresaId)}`, { method: 'DELETE' });
+      }
+      toast.success('Rega removida.');
+      await fetchAll();
+    } catch (err: any) {
+      toast.error('Erro ao remover rega: ' + (err?.message || err));
+    }
+  };
+
+  // ── EXPORTAÇÕES OFICIAIS (EXCEL / PDF / IMPRESSÃO LIMPA DE LISTA) ─
+  const handleExportAgroPDF = () => {
+    exportSchoolPDF({
+      filename: `agronegocio_relatorio_${new Date().toISOString().split('T')[0]}.pdf`,
+      title: 'Relatório Geral de Agronegócio & Comercialização',
+      subtitle: `Exercício Fiscal ${fiscalYear}`,
+      institution: {
+        nome: companyData?.name || companyData?.nome_empresa || 'Agronegócio ERP',
+        nif: companyData?.nif,
+        endereco: companyData?.address || companyData?.endereco,
+        telefone: companyData?.phone || companyData?.telefone,
+        email: companyData?.email,
+        logo_url: companyData?.logo_url,
+      },
+      summaryCards: [
+        { label: 'Área Plantada', value: `${FMT_NUM(totalAreaPlantada)} ha` },
+        { label: 'Efectivo Pecuário', value: `${FMT_NUM(totalAnimais)} cab.` },
+        { label: 'Receita Paga', value: FMT_AOA(receitaVendas) },
+        { label: 'Margem Bruta', value: FMT_AOA(margemBruta) },
+      ],
+      columns: ['Data', 'Produto', 'Cliente', 'Quantidade', 'Valor Total', 'Estado'],
+      rows: vendas.map(v => [
+        v.data_venda,
+        v.produto,
+        v.cliente,
+        `${FMT_NUM(v.quantidade)} ${v.unidade}`,
+        FMT_AOA(v.valor_total),
+        v.status_pagamento,
+      ]),
+      orientation: 'landscape',
+    });
+  };
+
+  const handleExportAgroExcel = (tipo: 'vendas' | 'custos' | 'culturas') => {
+    if (tipo === 'custos') {
+      exportSchoolExcel('agro_custos.xlsx', 'Custos Agro', ['Data', 'Descrição', 'Categoria', 'Fazenda', 'Cultura', 'Valor (AOA)'],
+        custos.map(c => [c.data_custo, c.descricao, c.categoria, c.fazenda || '---', c.cultura || '---', Number(c.valor_aoa || 0)]));
+      return;
+    }
+    if (tipo === 'culturas') {
+      exportSchoolExcel('agro_lavouras.xlsx', 'Lavouras', ['Cultura', 'Variedade', 'Fazenda', 'Área (ha)', 'Est. Produção (t)', 'Estado'],
+        culturas.map(c => [c.nome, c.variedade || '---', c.fazenda || '---', Number(c.area_ha || 0), Number(c.est_rendimento_ton || 0), c.status]));
+      return;
+    }
+    exportSchoolExcel('agro_vendas.xlsx', 'Comercialização Agro', ['Data', 'Produto', 'Cliente', 'Qtd', 'Unidade', 'Preço Unit', 'Valor Total', 'Estado'],
+      vendas.map(v => [v.data_venda, v.produto, v.cliente, Number(v.quantidade || 0), v.unidade, Number(v.preco_unitario || 0), Number(v.valor_total || 0), v.status_pagamento]));
+  };
+
+  const handlePrintAgroList = () => {
+    printSchoolReportList({
+      filename: 'agronegocio_lista',
+      title: 'Registo de Comercialização & Produção Agrícola',
+      subtitle: `Exercício Fiscal ${fiscalYear}`,
+      institution: {
+        nome: companyData?.name || companyData?.nome_empresa || 'Agronegócio ERP',
+        nif: companyData?.nif,
+        endereco: companyData?.address || companyData?.endereco,
+        telefone: companyData?.phone || companyData?.telefone,
+        email: companyData?.email,
+        logo_url: companyData?.logo_url,
+      },
+      summaryCards: [
+        { label: 'Fazendas', value: String(fazendas.length) },
+        { label: 'Área Plantada', value: `${FMT_NUM(totalAreaPlantada)} ha` },
+        { label: 'Receita Paga', value: FMT_AOA(receitaVendas) },
+      ],
+      columns: ['Data', 'Produto', 'Cliente', 'Qtd / Un.', 'Valor Total', 'Pagamento'],
+      rows: vendas.map(v => [v.data_venda, v.produto, v.cliente, `${FMT_NUM(v.quantidade)} ${v.unidade}`, FMT_AOA(v.valor_total), v.status_pagamento]),
+    });
   };
 
   // ── OPEN FORM ───────────────────────────────────────────────────
@@ -550,22 +829,22 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
   // RENDER — LIST VIEW
   // ─────────────────────────────────────────────────────────────────
   const tabsConfig = [
-    { id: 'dashboard',  label: 'Resumo',       icon: BarChart3  },
-    { id: 'fazendas',   label: 'Fazendas',      icon: Home       },
-    { id: 'culturas',   label: 'Lavouras',      icon: Sprout     },
-    { id: 'pecuaria',   label: 'Pecuária',      icon: Activity   },
-    { id: 'insumos',    label: 'Insumos',       icon: Package    },
-    { id: 'vendas',     label: 'Comercialização', icon: Store    },
-    { id: 'maquinaria', label: 'Maquinaria',    icon: Tractor    },
-    { id: 'custos',     label: 'Custos',        icon: TrendingUp },
-    { id: 'clima',      label: 'Clima & Rega',  icon: CloudRain  },
-    { id: 'relatorios', label: 'Relatórios',    icon: FileText   },
+    { id: 'dashboard',  label: 'Resumo',          icon: BarChart3,  activeCls: 'text-emerald-800 border-emerald-600 bg-emerald-50/70' },
+    { id: 'fazendas',   label: 'Fazendas',        icon: Home,       activeCls: 'text-teal-800 border-teal-600 bg-teal-50/70' },
+    { id: 'culturas',   label: 'Lavouras',        icon: Sprout,     activeCls: 'text-lime-800 border-lime-600 bg-lime-50/70' },
+    { id: 'pecuaria',   label: 'Pecuária',        icon: Activity,   activeCls: 'text-amber-800 border-amber-600 bg-amber-50/70' },
+    { id: 'insumos',    label: 'Insumos',         icon: Package,    activeCls: 'text-blue-800 border-blue-600 bg-blue-50/70' },
+    { id: 'vendas',     label: 'Comercialização', icon: Store,      activeCls: 'text-indigo-800 border-indigo-600 bg-indigo-50/70' },
+    { id: 'maquinaria', label: 'Maquinaria',      icon: Tractor,    activeCls: 'text-cyan-800 border-cyan-600 bg-cyan-50/70' },
+    { id: 'custos',     label: 'Custos',          icon: TrendingUp, activeCls: 'text-rose-800 border-rose-600 bg-rose-50/70' },
+    { id: 'clima',      label: 'Clima 18 Prov. & Rega', icon: CloudRain, activeCls: 'text-sky-800 border-sky-600 bg-sky-50/70' },
+    { id: 'relatorios', label: 'Relatórios',      icon: FileText,   activeCls: 'text-emerald-900 border-emerald-700 bg-emerald-50/70' },
   ];
 
   const btnColors: Record<string, string> = {
-    fazendas:'bg-emerald-600 hover:bg-emerald-700', culturas:'bg-emerald-600 hover:bg-emerald-700',
+    fazendas:'bg-emerald-600 hover:bg-emerald-700', culturas:'bg-lime-600 hover:bg-lime-700',
     pecuaria:'bg-amber-600 hover:bg-amber-700', insumos:'bg-blue-600 hover:bg-blue-700',
-    vendas:'bg-[#003366] hover:bg-[#002244]', maquinaria:'bg-[#003366] hover:bg-[#002244]',
+    vendas:'bg-[#003366] hover:bg-[#002244]', maquinaria:'bg-cyan-700 hover:bg-cyan-800',
     custos:'bg-rose-600 hover:bg-rose-700',
   };
 
@@ -584,39 +863,67 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
 
   return (
     <div className="space-y-5">
-      {/* ── HEADER ─────────────────────────────────────────────────── */}
-      <div className="bg-white border border-zinc-200 shadow-sm relative overflow-hidden">
-        <div className="absolute inset-0 opacity-5 pointer-events-none">
-          <div className="w-full h-full" style={{background: 'linear-gradient(135deg, #059669 0%, #003366 100%)'}} />
-        </div>
-        <div className="relative z-10 p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-black text-emerald-800 flex items-center gap-2"><Leaf size={26}/> Gestão de Agronegócio</h2>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Exercício {fiscalYear} Ativo
+      {/* ── HEADER LEVE E ILUSTRATIVO DE AGRONEGÓCIO ───────────────── */}
+      <div className="bg-gradient-to-r from-emerald-50 via-white to-lime-50 border border-emerald-200/80 shadow-sm relative overflow-hidden">
+        <div className="relative z-10 p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="flex items-center gap-4">
+            {companyData?.logo_url ? (
+              <img src={companyData.logo_url} alt="Logotipo" className="w-12 h-12 object-contain bg-white border border-emerald-200 p-1 shrink-0" />
+            ) : (
+              <span className="p-3 bg-gradient-to-br from-emerald-600 to-lime-700 text-white shadow-sm shrink-0">
+                <Leaf size={24} />
               </span>
+            )}
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl font-black text-emerald-900 uppercase tracking-tight">Gestão de Agronegócio</h2>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                  Exercício {fiscalYear} • BD Live
+                </span>
+              </div>
+              <p className="text-zinc-600 text-xs mt-1">Fazendas, Lavouras, Pecuária, Maquinaria, Controlo de Rega e Meteorologia Real das 18 Províncias de Angola</p>
+              {!empresaId && <p className="text-amber-600 text-xs font-bold mt-2 bg-amber-50 border border-amber-200 px-3 py-1 rounded-sm inline-block">⚠ Sessão não autenticada — dados locais apenas</p>}
             </div>
-            <p className="text-zinc-500 text-sm mt-1">Painel integrado de fazendas, culturas, pecuária, insumos e comercialização — Angola</p>
-            {!empresaId && <p className="text-amber-600 text-xs font-bold mt-2 bg-amber-50 border border-amber-200 px-3 py-1 rounded-sm inline-block">⚠ Sessão não autenticada — dados locais apenas</p>}
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={fetchAll} disabled={loading} className="p-2 text-zinc-500 hover:text-emerald-700 hover:bg-emerald-50 border border-zinc-200 rounded-sm transition-colors" title="Recarregar dados">
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+
+          <div className="hidden xl:block shrink-0">
+            <img src="/images/agro-banner.svg" alt="Ilustração Agronegócio" className="h-20 w-auto object-contain rounded-sm border border-emerald-100" />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={fetchAll} disabled={loading} className="px-3 py-2 text-zinc-700 hover:text-emerald-800 hover:bg-emerald-50 bg-white border border-zinc-200 rounded-sm transition-colors flex items-center gap-1.5 text-xs font-bold uppercase" title="Recarregar dados e clima">
+              <RefreshCw size={14} className={loading || weatherLoading ? 'animate-spin' : ''} /> Atualizar
+            </button>
+            <button onClick={() => handleExportAgroExcel('vendas')} className="px-3 py-2 text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-200 rounded-sm transition-colors flex items-center gap-1.5 text-xs font-bold uppercase">
+              <FileSpreadsheet size={14} /> Excel
+            </button>
+            <button onClick={handlePrintAgroList} className="px-3 py-2 text-zinc-700 bg-white hover:bg-zinc-50 border border-zinc-200 rounded-sm transition-colors flex items-center gap-1.5 text-xs font-bold uppercase">
+              <Printer size={14} /> Imprimir Lista
             </button>
             <button onClick={() => {
-              if (onEmitirFatura) onEmitirFatura();
+              if (onEmitirFatura) {
+                const pendingV = vendas.find(v => v.status_pagamento === 'Pendente') || vendas[0];
+                onEmitirFatura(pendingV ? {
+                  items: [{
+                    description: `${pendingV.produto} (${pendingV.quantidade} ${pendingV.unidade})`,
+                    quantity: Number(pendingV.quantidade || 1),
+                    unit_price: Number(pendingV.preco_unitario || 0),
+                    tax_rate: 14,
+                  }],
+                  notes: `Comercialização Agro — Cliente: ${pendingV.cliente || 'Consumidor Final'}`,
+                } : undefined);
+              }
               else if (onNavigate) onNavigate('invoices');
-            }} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 rounded-sm shadow-sm transition-colors">
+            }} className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 rounded-sm shadow-sm transition-colors">
               <FileText size={14}/> Emitir Fatura
             </button>
             {onNavigate && (
               <>
-                <button onClick={() => onNavigate('invoices')} className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider border border-zinc-200 text-zinc-600 hover:bg-zinc-50 flex items-center gap-1 rounded-sm">
+                <button onClick={() => onNavigate('invoices')} className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 flex items-center gap-1 rounded-sm">
                   <ShoppingCart size={12}/> Vendas
                 </button>
-                <button onClick={() => onNavigate('purchases')} className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider border border-zinc-200 text-zinc-600 hover:bg-zinc-50 flex items-center gap-1 rounded-sm">
+                <button onClick={() => onNavigate('purchases')} className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 flex items-center gap-1 rounded-sm">
                   <Truck size={12}/> Compras
                 </button>
               </>
@@ -625,13 +932,13 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
         </div>
       </div>
 
-      {/* ── NAVIGATION ─────────────────────────────────────────────── */}
+      {/* ── NAVIGATION ORGANIZADA POR CORES ────────────────────────── */}
       <div className="bg-white border border-zinc-200 shadow-sm">
-        <div className="flex gap-0 border-b border-zinc-100 overflow-x-auto">
+        <div className="flex flex-wrap gap-1 p-2 border-b border-zinc-100">
           {tabsConfig.map(tab => (
             <button key={tab.id} onClick={() => { setActiveTab(tab.id as TabType); setViewMode('list'); setSearchTerm(''); }}
-              className={`flex items-center gap-1.5 px-4 py-3 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap border-b-2 transition-colors ${
-                activeTab === tab.id ? 'text-emerald-700 border-emerald-600 bg-emerald-50/50' : 'text-zinc-500 border-transparent hover:text-zinc-800 hover:bg-zinc-50'
+              className={`flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap border rounded-sm transition-colors ${
+                activeTab === tab.id ? tab.activeCls : 'text-zinc-500 border-transparent hover:text-zinc-800 hover:bg-zinc-50'
               }`}>
               <tab.icon size={13}/>{tab.label}
             </button>
@@ -656,22 +963,61 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
       {/* ── DASHBOARD ─────────────────────────────────────────────── */}
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
-          {/* KPIs */}
+          {/* KPIs COM CLASSES ESTÁTICAS */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
-              { label:'Área Plantada', value:`${FMT_NUM(totalAreaPlantada)} ha`, icon: Sprout,     color:'emerald' },
-              { label:'Total Animais', value:`${FMT_NUM(totalAnimais)} cab.`, icon: Activity,   color:'amber'   },
-              { label:'Receita Agro (Pago)', value: FMT_AOA(receitaVendas), icon: DollarSign, color:'blue'    },
-              { label:'Margem Bruta', value: FMT_AOA(margemBruta), icon: TrendingUp, color: margemBruta >= 0 ? 'emerald' : 'red' },
+              { label:'Área Plantada', value:`${FMT_NUM(totalAreaPlantada)} ha`, icon: Sprout,     iconCls:'bg-emerald-100 text-emerald-700' },
+              { label:'Total Animais', value:`${FMT_NUM(totalAnimais)} cab.`, icon: Activity,   iconCls:'bg-amber-100 text-amber-700' },
+              { label:'Receita Agro (Pago)', value: FMT_AOA(receitaVendas), icon: DollarSign, iconCls:'bg-blue-100 text-blue-700' },
+              { label:'Margem Bruta', value: FMT_AOA(margemBruta), icon: TrendingUp, iconCls: margemBruta >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700' },
             ].map((k, i) => (
               <div key={i} className="bg-white border border-zinc-200 shadow-sm p-5 flex items-start gap-3">
-                <div className={`p-2.5 rounded-md bg-${k.color}-100 text-${k.color}-700 shrink-0`}><k.icon size={20}/></div>
+                <div className={`p-2.5 rounded-md ${k.iconCls} shrink-0`}><k.icon size={20}/></div>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">{k.label}</p>
                   <p className="text-lg font-black text-zinc-800 mt-0.5 leading-tight">{k.value}</p>
                 </div>
               </div>
             ))}
+          </div>
+
+          {/* Faixa Clima em Tempo Real das Suas Províncias */}
+          <div className="bg-white border border-sky-200 shadow-sm p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <CloudSun size={16} className="text-sky-600" />
+                <h4 className="text-xs font-black uppercase text-sky-900">
+                  Clima Agronómico em Tempo Real — Angola ({weatherList.length} Províncias)
+                </h4>
+                {weatherSource && <span className="text-[10px] px-2 py-0.5 bg-sky-50 text-sky-700 border border-sky-200 font-bold">{weatherSource}</span>}
+              </div>
+              <button onClick={() => setActiveTab('clima')} className="text-[11px] font-bold text-sky-700 hover:underline flex items-center gap-1 uppercase">
+                Ver Todas as 18 Províncias &amp; Controlo de Rega →
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {(provinciasFazendas.length > 0
+                ? weatherList.filter(w => provinciasFazendas.includes(w.provincia)).slice(0, 6)
+                : weatherList.slice(0, 6)
+              ).map(w => {
+                const desc = describeWmoCode(w.weather_code);
+                return (
+                  <div key={w.provincia} className="p-3 bg-sky-50/60 border border-sky-100 rounded-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black text-sky-950 truncate">{w.provincia}</span>
+                      <span className="text-sm font-black text-sky-700">{w.temperatura_c !== null ? `${Math.round(w.temperatura_c)}°C` : '—'}</span>
+                    </div>
+                    <p className="text-[10px] text-sky-800 truncate mt-0.5">{desc.label}</p>
+                    <p className="text-[10px] text-zinc-500 mt-1">
+                      Hum: {w.humidade_pct !== null ? `${w.humidade_pct}%` : '—'} • Chuva: {w.chuva_mm !== null ? `${w.chuva_mm.toFixed(1)}mm` : '0mm'}
+                    </p>
+                  </div>
+                );
+              })}
+              {weatherList.length === 0 && (
+                <div className="col-span-6 text-xs text-zinc-500 py-2">A obter dados meteorológicos reais das 18 províncias...</div>
+              )}
+            </div>
           </div>
 
           {/* Alerts Row */}
@@ -738,19 +1084,20 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
             </div>
           </div>
 
-          {/* Quick redirect buttons */}
+          {/* Quick redirect buttons COM CLASSES ESTÁTICAS */}
           <div className="bg-white border border-zinc-200 shadow-sm p-5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-4">Acesso Rápido</p>
             <div className="flex flex-wrap gap-3">
               {[
-                { label:'Nova Fazenda',      tab:'fazendas',  icon: Home,      color:'emerald' },
-                { label:'Registar Cultura',  tab:'culturas',  icon: Sprout,    color:'emerald' },
-                { label:'Registar Venda',    tab:'vendas',    icon: Store,     color:'blue'    },
-                { label:'Adicionar Custo',   tab:'custos',    icon: TrendingUp,color:'rose'    },
-                { label:'Análise Avançada',  tab:'relatorios',icon: BarChart3, color:'purple'  },
+                { label:'Nova Fazenda',      tab:'fazendas',  icon: Home,      btnCls:'bg-emerald-600 hover:bg-emerald-700' },
+                { label:'Registar Cultura',  tab:'culturas',  icon: Sprout,    btnCls:'bg-lime-600 hover:bg-lime-700' },
+                { label:'Registar Venda',    tab:'vendas',    icon: Store,     btnCls:'bg-blue-600 hover:bg-blue-700' },
+                { label:'Adicionar Custo',   tab:'custos',    icon: TrendingUp,btnCls:'bg-rose-600 hover:bg-rose-700' },
+                { label:'Clima 18 Prov.',    tab:'clima',     icon: CloudRain, btnCls:'bg-sky-600 hover:bg-sky-700' },
+                { label:'Análise Avançada',  tab:'relatorios',icon: BarChart3, btnCls:'bg-purple-600 hover:bg-purple-700' },
               ].map((r, i) => (
                 <button key={i} onClick={() => { setActiveTab(r.tab as TabType); if (['fazendas','culturas','vendas','custos'].includes(r.tab)) openNew(); }}
-                  className={`flex items-center gap-2 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-white bg-${r.color}-600 hover:bg-${r.color}-700 rounded-sm transition-colors`}>
+                  className={`flex items-center gap-2 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-white ${r.btnCls} rounded-sm transition-colors`}>
                   <r.icon size={13}/>{r.label}
                 </button>
               ))}
@@ -1122,53 +1469,194 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
         </div>
       )}
 
-      {/* ── CLIMA & REGA ─────────────────────────────────────────── */}
+      {/* ── CLIMA EM TEMPO REAL (18 PROVÍNCIAS) & REGA REAL (SUPABASE) ── */}
       {activeTab === 'clima' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white p-6 border border-zinc-200 shadow-sm">
-            <h3 className="font-bold text-[#003366] uppercase text-sm mb-4 flex items-center gap-2"><CloudRain size={16}/> Monitoramento Meteorológico</h3>
-            <div className="flex items-center justify-between p-4 bg-blue-50 border border-blue-100 rounded-md mb-4">
-              <div className="flex items-center gap-4">
-                <div className="text-blue-600 text-5xl font-black">28°C</div>
-                <div>
-                  <p className="font-bold text-blue-900">Luanda, Angola</p>
-                  <p className="text-xs text-blue-700">Céu Limpo • Humidade: 62%</p>
-                </div>
+        <div className="space-y-6">
+          {/* Painel Meteorológico Real das 18 Províncias de Angola */}
+          <div className="bg-white p-6 border border-sky-200 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-100">
+              <div>
+                <h3 className="font-black text-[#003366] uppercase text-sm flex items-center gap-2">
+                  <CloudRain size={18} className="text-sky-600" />
+                  Monitoramento Meteorológico Real — 18 Províncias de Angola
+                </h3>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Dados ao vivo ({weatherSource || 'Open-Meteo'}) • Temperatura, Humidade, Precipitação 3 dias, Vento e Alertas Agronómicos
+                  {weatherUpdatedAt ? ` • Atualizado às ${new Date(weatherUpdatedAt).toLocaleTimeString('pt-AO')}` : ''}
+                </p>
               </div>
-              <CloudRain size={40} className="text-blue-400 opacity-30"/>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="Filtrar província..."
+                  value={weatherSearch}
+                  onChange={e => setWeatherSearch(e.target.value)}
+                  className="border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs rounded-sm focus:outline-none focus:border-sky-500"
+                />
+                {provinciasFazendas.length > 0 && (
+                  <button
+                    onClick={() => setOnlyFarmProvinces(!onlyFarmProvinces)}
+                    className={`px-3 py-1.5 text-[11px] font-bold uppercase border rounded-sm ${
+                      onlyFarmProvinces ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-zinc-700 border-zinc-200'
+                    }`}
+                  >
+                    {onlyFarmProvinces ? 'Todas 18 Províncias' : `Minhas Fazendas (${provinciasFazendas.length})`}
+                  </button>
+                )}
+                <button
+                  onClick={loadLiveWeather}
+                  disabled={weatherLoading}
+                  className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold uppercase rounded-sm flex items-center gap-1.5"
+                >
+                  <RefreshCw size={13} className={weatherLoading ? 'animate-spin' : ''} /> Atualizar Clima
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-4 gap-2">
-              {[['Precipitação','12mm'],['Vento','8km/h'],['Pressão','1012hPa'],['UV','Alta']].map(([l,v]) => (
-                <div key={l} className="text-center p-2 bg-zinc-50 border border-zinc-100 rounded-sm">
-                  <p className="text-[10px] font-bold text-zinc-400 uppercase">{l}</p>
-                  <p className="font-black text-zinc-800 text-sm mt-0.5">{v}</p>
-                </div>
-              ))}
-            </div>
-            <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-sm">
-              <p className="text-xs font-bold text-amber-800">⚠ Previsão: Chuvas moderadas para os próximos 3 dias (est. 25mm). Recomenda-se suspender aplicação de defensivos.</p>
-            </div>
+
+            {weatherLoading && weatherList.length === 0 ? (
+              <div className="p-8 text-center text-xs text-zinc-500">A carregar meteorologia em tempo real para as 18 províncias de Angola...</div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {weatherList
+                  .filter(w => {
+                    const desc = describeWmoCode(w.weather_code);
+                    const matchSearch = !weatherSearch || `${w.provincia} ${w.zona} ${desc.label}`.toLowerCase().includes(weatherSearch.toLowerCase());
+                    const matchFarm = !onlyFarmProvinces || provinciasFazendas.includes(w.provincia);
+                    return matchSearch && matchFarm;
+                  })
+                  .map(w => {
+                    const hasFarm = provinciasFazendas.includes(w.provincia);
+                    const advice = getAgronomicAdvice(w);
+                    const desc = describeWmoCode(w.weather_code);
+                    const WeatherIcon =
+                      desc.kind === 'storm' ? CloudLightning :
+                      desc.kind === 'rain' ? CloudRain :
+                      desc.kind === 'cloud' || desc.kind === 'fog' ? Cloud :
+                      w.nuvens_pct !== null && w.nuvens_pct > 25 ? CloudSun : Sun;
+                    return (
+                      <div key={w.provincia} className={`border rounded-sm p-4 space-y-3 transition-all ${hasFarm ? 'border-emerald-300 bg-emerald-50/30' : 'border-zinc-200 bg-white'}`}>
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <h4 className="font-black text-sm text-zinc-900">{w.provincia}</h4>
+                              {hasFarm && <span className="text-[9px] font-black uppercase px-1.5 py-0.5 bg-emerald-600 text-white rounded-sm">Com Fazenda</span>}
+                            </div>
+                            <p className="text-[10px] text-zinc-500">{w.zona} • {desc.label}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <WeatherIcon size={22} className="text-sky-600" />
+                            <span className="text-2xl font-black text-sky-900">{w.temperatura_c !== null ? `${w.temperatura_c.toFixed(1)}°C` : '—'}</span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-4 gap-1.5 text-center text-[10px]">
+                          <div className="p-1.5 bg-zinc-50 border border-zinc-100 rounded-sm">
+                            <span className="text-zinc-400 block">Hum.</span>
+                            <strong className="text-zinc-800">{w.humidade_pct !== null ? `${w.humidade_pct}%` : '—'}</strong>
+                          </div>
+                          <div className="p-1.5 bg-zinc-50 border border-zinc-100 rounded-sm">
+                            <span className="text-zinc-400 block">Chuva 3d</span>
+                            <strong className="text-zinc-800">{w.chuva_prev_3dias_mm !== null ? `${w.chuva_prev_3dias_mm.toFixed(1)}mm` : '0mm'}</strong>
+                          </div>
+                          <div className="p-1.5 bg-zinc-50 border border-zinc-100 rounded-sm">
+                            <span className="text-zinc-400 block">Vento</span>
+                            <strong className="text-zinc-800">{w.vento_kmh !== null ? `${Math.round(w.vento_kmh)}km/h` : '—'}</strong>
+                          </div>
+                          <div className="p-1.5 bg-zinc-50 border border-zinc-100 rounded-sm">
+                            <span className="text-zinc-400 block">Min/Max</span>
+                            <strong className="text-zinc-800">{w.temp_min_c !== null && w.temp_max_c !== null ? `${Math.round(w.temp_min_c)}°/${Math.round(w.temp_max_c)}°` : '—'}</strong>
+                          </div>
+                        </div>
+
+                        <div className={`p-2 text-[11px] font-medium border rounded-sm ${
+                          advice.level === 'critico' ? 'bg-red-50 border-red-200 text-red-900' :
+                          advice.level === 'alerta' ? 'bg-amber-50 border-amber-200 text-amber-900' :
+                          'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        }`}>
+                          {advice.text}
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
           </div>
-          <div className="bg-white p-6 border border-zinc-200 shadow-sm">
-            <h3 className="font-bold text-[#003366] uppercase text-sm mb-4 flex items-center gap-2"><Activity size={16}/> Controlo de Rega</h3>
-            <p className="text-xs text-zinc-500 mb-4 italic">Estado dos sistemas de irrigação por fazenda/lote.</p>
-            <div className="space-y-3">
-              {[
-                { nome: 'Pivô Central 01 (Milho — Huambo)', ativo: true,  proxima: '06:00' },
-                { nome: 'Gotejamento Lote 12 (Tomate)',       ativo: true,  proxima: '18:30' },
-                { nome: 'Aspersão Sector A (Feijão)',          ativo: false, proxima: '—' },
-                { nome: 'Irrigação Gotejo (Hortícola)',        ativo: false, proxima: '—' },
-              ].map((r, i) => (
-                <div key={i} className={`flex justify-between items-center p-3 border rounded-sm ${r.ativo ? 'border-emerald-200 bg-emerald-50' : 'border-zinc-100 bg-zinc-50 opacity-60'}`}>
-                  <div>
-                    <span className="font-bold text-sm text-zinc-800">{r.nome}</span>
-                    {r.proxima !== '—' && <p className="text-[10px] text-zinc-500 mt-0.5">Próxima activação: {r.proxima}</p>}
+
+          {/* Controlo de Rega Ligado ao Supabase */}
+          <div className="bg-white p-6 border border-zinc-200 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-100">
+              <div>
+                <h3 className="font-bold text-[#003366] uppercase text-sm flex items-center gap-2">
+                  <Droplets size={16} className="text-emerald-600" /> Controlo de Rega &amp; Irrigação (Base de Dados)
+                </h3>
+                <p className="text-xs text-zinc-500">Gestão em tempo real dos sistemas de irrigação associados às suas fazendas.</p>
+              </div>
+              <button
+                onClick={() => setShowNewRegaForm(!showNewRegaForm)}
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase rounded-sm flex items-center gap-1.5"
+              >
+                <Plus size={14} /> Novo Sistema de Rega
+              </button>
+            </div>
+
+            {showNewRegaForm && (
+              <form onSubmit={handleAddIrrigacao} className="grid grid-cols-1 md:grid-cols-5 gap-3 p-4 bg-emerald-50/50 border border-emerald-200 rounded-sm">
+                <input
+                  required
+                  placeholder="Nome do sistema (ex: Pivô Central 01)"
+                  value={regaNome}
+                  onChange={e => setRegaNome(e.target.value)}
+                  className={inputCls}
+                />
+                <select value={regaFazenda} onChange={e => setRegaFazenda(e.target.value)} className={selectCls}>
+                  <option value="">Fazenda (Opcional)</option>
+                  {fazendas.map(f => <option key={f.id} value={f.nome}>{f.nome} ({f.provincia})</option>)}
+                </select>
+                <select value={regaModalidade} onChange={e => setRegaModalidade(e.target.value)} className={selectCls}>
+                  <option value="Gotejamento">Gotejamento</option>
+                  <option value="Pivô Central">Pivô Central</option>
+                  <option value="Aspersão">Aspersão</option>
+                  <option value="Gravidade / Sulco">Gravidade / Sulco</option>
+                </select>
+                <input type="time" value={regaHorario} onChange={e => setRegaHorario(e.target.value)} className={inputCls} />
+                <button type="submit" disabled={saving} className="px-4 py-2 bg-emerald-700 text-white text-xs font-bold uppercase rounded-sm hover:bg-emerald-800">
+                  {saving ? 'A guardar...' : 'Guardar Rega'}
+                </button>
+              </form>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {irrigations.map((r: any) => {
+                let meta: any = {};
+                try { meta = r.descricao ? JSON.parse(r.descricao) : {}; } catch {}
+                const ativo = meta.ativo ?? r.ativo ?? true;
+                return (
+                  <div key={r.id} className={`flex justify-between items-center p-3.5 border rounded-sm ${ativo ? 'border-emerald-200 bg-emerald-50/60' : 'border-zinc-200 bg-zinc-50'}`}>
+                    <div>
+                      <span className="font-bold text-sm text-zinc-900 block">{r.titulo_documento || r.nome}</span>
+                      <p className="text-[11px] text-zinc-500 mt-0.5">
+                        Fazenda: <strong>{meta.fazenda || 'Geral'}</strong> • {meta.modalidade || 'Irrigação'} • Próxima rega: {meta.proxima || '06:00'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleToggleIrrigacao(r)}
+                        className={`text-[10px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1 cursor-pointer ${ativo ? 'bg-emerald-600 text-white' : 'bg-zinc-200 text-zinc-700'}`}
+                      >
+                        <Power size={11} /> {ativo ? 'Activo' : 'Desligado'}
+                      </button>
+                      <button onClick={() => handleDeleteIrrigacao(r.id)} className="p-1 text-red-600 hover:bg-red-50 rounded-sm" title="Remover">
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${r.ativo ? 'bg-emerald-200 text-emerald-800' : 'bg-zinc-200 text-zinc-600'}`}>
-                    {r.ativo ? '● Activo' : 'Desligado'}
-                  </span>
+                );
+              })}
+              {irrigations.length === 0 && (
+                <div className="col-span-2 p-6 text-center text-xs text-zinc-500 border border-dashed border-zinc-200">
+                  Nenhum sistema de rega configurado na base de dados. Clique em &quot;Novo Sistema de Rega&quot; para associar à sua fazenda.
                 </div>
-              ))}
+              )}
             </div>
           </div>
         </div>
@@ -1184,7 +1672,7 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
               <div className="space-y-2">
                 <div className="flex justify-between"><span className="text-xs text-zinc-600">Área Total Plantada</span><span className="text-xs font-bold">{FMT_NUM(totalAreaPlantada)} ha</span></div>
                 <div className="flex justify-between"><span className="text-xs text-zinc-600">Culturas Activas</span><span className="text-xs font-bold">{culturas.filter(c => c.status !== 'Colhido').length}</span></div>
-                <div className="flex justify-between"><span className="text-xs text-zinc-600">Est. Produção Total</span><span className="text-xs font-bold">{FMT_NUM(culturas.reduce((s,c) => s+c.est_rendimento_ton, 0))} t</span></div>
+                <div className="flex justify-between"><span className="text-xs text-zinc-600">Est. Produção Total</span><span className="text-xs font-bold">{FMT_NUM(culturas.reduce((s,c) => s+Number(c.est_rendimento_ton||0), 0))} t</span></div>
               </div>
             </div>
             <div className="bg-white border border-zinc-200 shadow-sm p-5">
@@ -1226,29 +1714,27 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
             <AngolaMapSVG highlights={provinciasFazendas} />
           </div>
 
-          {/* Export Buttons */}
+          {/* Export Buttons (Excel, PDF, Imprimir Lista) */}
           <div className="bg-white border border-zinc-200 shadow-sm p-5 flex flex-wrap gap-3">
-            <p className="w-full text-[10px] font-bold uppercase text-zinc-400 mb-1">Exportar Relatórios</p>
-            <button onClick={() => { const w = window.open('','_blank'); if(w){ w.document.write(`<html><head><title>Relatório Agro</title></head><body><h1>Gestão de Agronegócio</h1><p>Empresa: ${companyData?.nome||''}</p><p>Data: ${new Date().toLocaleDateString('pt-AO')}</p><h2>Vendas</h2><table border=1>${vendas.map(v=>`<tr><td>${v.data_venda}</td><td>${v.produto}</td><td>${v.cliente}</td><td>${v.valor_total}</td><td>${v.status_pagamento}</td></tr>`).join('')}</table></body></html>`); w.document.close(); w.print(); }}}
-              className="px-5 py-2 bg-emerald-600 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-emerald-700 transition-colors rounded-sm">
-              <Download size={13}/> PDF Relatório Geral
+            <p className="w-full text-[10px] font-bold uppercase text-zinc-400 mb-1">Exportar Relatórios Oficiais (Excel / PDF / Lista Limpa)</p>
+            <button onClick={handleExportAgroPDF}
+              className="px-4 py-2 bg-emerald-600 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-emerald-700 transition-colors rounded-sm">
+              <Download size={13}/> Baixar PDF
             </button>
-            <button onClick={() => {
-              const rows = ['Data,Produto,Cliente,Quantidade,Unidade,Preco Unit,Valor Total,Status', ...vendas.map(v=>`${v.data_venda},${v.produto},${v.cliente},${v.quantidade},${v.unidade},${v.preco_unitario},${v.valor_total},${v.status_pagamento}`)];
-              const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
-              const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'vendas_agro.csv'; a.click();
-            }} className="px-5 py-2 bg-[#1D6F42] text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-[#155232] transition-colors rounded-sm">
-              <Download size={13}/> CSV Vendas
+            <button onClick={() => handleExportAgroExcel('vendas')} className="px-4 py-2 bg-[#1D6F42] text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-[#155232] transition-colors rounded-sm">
+              <FileSpreadsheet size={13}/> Excel Vendas
             </button>
-            <button onClick={() => {
-              const rows = ['Data,Descricao,Categoria,Fazenda,Cultura,Valor AOA', ...custos.map(c=>`${c.data_custo},${c.descricao},${c.categoria},${c.fazenda||''},${c.cultura||''},${c.valor_aoa}`)];
-              const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
-              const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'custos_agro.csv'; a.click();
-            }} className="px-5 py-2 bg-rose-600 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-rose-700 transition-colors rounded-sm">
-              <Download size={13}/> CSV Custos
+            <button onClick={() => handleExportAgroExcel('culturas')} className="px-4 py-2 bg-lime-700 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-lime-800 transition-colors rounded-sm">
+              <FileSpreadsheet size={13}/> Excel Lavouras
+            </button>
+            <button onClick={() => handleExportAgroExcel('custos')} className="px-4 py-2 bg-rose-600 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-rose-700 transition-colors rounded-sm">
+              <FileSpreadsheet size={13}/> Excel Custos
+            </button>
+            <button onClick={handlePrintAgroList} className="px-4 py-2 border border-zinc-300 bg-white text-zinc-800 font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-zinc-50 transition-colors rounded-sm">
+              <Printer size={13}/> Imprimir Lista
             </button>
             {onNavigate && (
-              <button onClick={() => onNavigate('balanco')} className="px-5 py-2 bg-[#003366] text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-[#002244] transition-colors rounded-sm">
+              <button onClick={() => onNavigate('balanco')} className="px-4 py-2 bg-[#003366] text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-[#002244] transition-colors rounded-sm">
                 <FileText size={13}/> Ver Balanço Financeiro
               </button>
             )}

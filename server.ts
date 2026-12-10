@@ -10632,6 +10632,163 @@ app.use((req, res, next) => {
   createSchoolRoutes('transport', 'escola_transporte');
   createSchoolRoutes('ext', 'documentos_empresa');
 
+  // ==============================================================================
+  // FARMÁCIA & AGRONEGÓCIO (SUPABASE MULTI-TENANT + CLIMA TEMPO REAL 18 PROVÍNCIAS)
+  // ==============================================================================
+  app.get('/api/agro/weather', async (_req, res) => {
+    try {
+      const { fetchAngolaLiveWeather } = await import('./api/_handlers/verticals.js');
+      const data = await fetchAngolaLiveWeather();
+      res.json(data);
+    } catch (e: any) {
+      res.status(502).json({ error: e?.message || 'Falha ao obter clima em tempo real' });
+    }
+  });
+
+  app.get('/api/farmacia/all', async (req, res) => {
+    try {
+      const empresaId = await resolveSchoolEmpresaId(req);
+      if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+      if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+      const [
+        { data: configArr }, { data: medicamentos }, { data: lotes }, { data: receitas },
+        { data: dispensacoes }, { data: devolucoes }, { data: transferencias }, { data: inventarios },
+        { data: produtos }, { data: extDocs }, { data: vendasDocs }
+      ] = await Promise.all([
+        supabaseAdmin.from('farmacia_configuracoes').select('*').eq('empresa_id', empresaId).limit(1),
+        supabaseAdmin.from('farmacia_medicamentos').select('*').eq('empresa_id', empresaId),
+        supabaseAdmin.from('farmacia_lotes').select('*').eq('empresa_id', empresaId).order('data_validade', { ascending: true }),
+        supabaseAdmin.from('farmacia_receitas').select('*').eq('empresa_id', empresaId).order('data_emissao', { ascending: false }),
+        supabaseAdmin.from('farmacia_dispensacoes').select('*').eq('empresa_id', empresaId).order('data_dispensa', { ascending: false }),
+        supabaseAdmin.from('farmacia_devolucoes').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('farmacia_transferencias').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('farmacia_inventarios').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('produtos').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('documentos_empresa').select('*').eq('empresa_id', empresaId).like('tipo', 'farmacia_%').order('created_at', { ascending: false }),
+        supabaseAdmin.from('documentos_emitidos').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('created_at', { ascending: false }).limit(200),
+      ]);
+      res.json({
+        configuracao: Array.isArray(configArr) && configArr[0] ? configArr[0] : null,
+        medicamentos: medicamentos || [], lotes: lotes || [], receitas: receitas || [],
+        dispensacoes: dispensacoes || [], devolucoes: devolucoes || [], transferencias: transferencias || [],
+        inventarios: inventarios || [], produtos: produtos || [], extDocs: extDocs || [], vendasDocs: vendasDocs || []
+      });
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get('/api/agro/all', async (req, res) => {
+    try {
+      const empresaId = await resolveSchoolEmpresaId(req);
+      if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+      if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+      const year = req.query?.year ? String(req.query.year) : String(new Date().getFullYear());
+      const [
+        { data: fazendas }, { data: culturas }, { data: animais }, { data: insumos },
+        { data: vendas }, { data: maquinaria }, { data: custos }, { data: extDocs }
+      ] = await Promise.all([
+        supabaseAdmin.from('agro_fazendas').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('nome'),
+        supabaseAdmin.from('agro_culturas').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('created_at', { ascending: false }),
+        supabaseAdmin.from('agro_animais').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('created_at', { ascending: false }),
+        supabaseAdmin.from('agro_insumos').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('nome'),
+        supabaseAdmin.from('agro_vendas_agro').select('*').eq('empresa_id', empresaId).is('deleted_at', null).gte('data_venda', `${year}-01-01`).lte('data_venda', `${year}-12-31T23:59:59`).order('data_venda', { ascending: false }),
+        supabaseAdmin.from('agro_maquinaria').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('nome'),
+        supabaseAdmin.from('agro_custos').select('*').eq('empresa_id', empresaId).is('deleted_at', null).gte('data_custo', `${year}-01-01`).lte('data_custo', `${year}-12-31T23:59:59`).order('data_custo', { ascending: false }),
+        supabaseAdmin.from('documentos_empresa').select('*').eq('empresa_id', empresaId).like('tipo', 'agro_%').order('created_at', { ascending: false }),
+      ]);
+      res.json({
+        fazendas: fazendas || [], culturas: culturas || [], animais: animais || [],
+        insumos: insumos || [], vendas: vendas || [], maquinaria: maquinaria || [],
+        custos: custos || [], extDocs: extDocs || []
+      });
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  const createVerticalCrud = (prefix: string, resourceName: string, tableName: string, softDelete = false) => {
+    app.get(`/api/${prefix}/${resourceName}`, async (req, res) => {
+      try {
+        const empresaId = await resolveSchoolEmpresaId(req);
+        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+        let q = supabaseAdmin.from(tableName).select('*').eq('empresa_id', empresaId);
+        if (softDelete) q = q.is('deleted_at', null);
+        if (resourceName === 'ext') q = q.like('tipo', `${prefix}_%`);
+        const { data, error } = await q.order('created_at', { ascending: false });
+        if (error) return res.status(400).json({ error: error.message });
+        res.json(data || []);
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+    app.post(`/api/${prefix}/${resourceName}`, async (req, res) => {
+      try {
+        const empresaId = await resolveSchoolEmpresaId(req);
+        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+        const payload = { ...(req.body || {}), empresa_id: empresaId, id: req.body?.id || crypto.randomUUID(), created_at: req.body?.created_at || new Date().toISOString() };
+        if (resourceName === 'ext' && (!payload.tipo || !String(payload.tipo).startsWith(`${prefix}_`))) payload.tipo = `${prefix}_registo`;
+        const { data, error } = await supabaseAdmin.from(tableName).insert(payload).select().single();
+        if (error) return res.status(400).json({ error: error.message });
+        res.json(data);
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+    app.put(`/api/${prefix}/${resourceName}/:id`, async (req, res) => {
+      try {
+        const empresaId = await resolveSchoolEmpresaId(req);
+        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+        const upd = { ...(req.body || {}), updated_at: new Date().toISOString() };
+        delete upd.id; delete upd.empresa_id;
+        const { data, error } = await supabaseAdmin.from(tableName).update(upd).eq('id', req.params.id).eq('empresa_id', empresaId).select().single();
+        if (error) return res.status(400).json({ error: error.message });
+        res.json(data);
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+    app.delete(`/api/${prefix}/${resourceName}/:id`, async (req, res) => {
+      try {
+        const empresaId = await resolveSchoolEmpresaId(req);
+        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+        const q = softDelete
+          ? supabaseAdmin.from(tableName).update({ deleted_at: new Date().toISOString() }).eq('id', req.params.id).eq('empresa_id', empresaId)
+          : supabaseAdmin.from(tableName).delete().eq('id', req.params.id).eq('empresa_id', empresaId);
+        const { error } = await q;
+        if (error) return res.status(400).json({ error: error.message });
+        res.json({ success: true });
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+  };
+
+  createVerticalCrud('farmacia', 'medicamentos', 'farmacia_medicamentos');
+  createVerticalCrud('farmacia', 'lotes', 'farmacia_lotes');
+  createVerticalCrud('farmacia', 'receitas', 'farmacia_receitas');
+  createVerticalCrud('farmacia', 'dispensacoes', 'farmacia_dispensacoes');
+  createVerticalCrud('farmacia', 'devolucoes', 'farmacia_devolucoes');
+  createVerticalCrud('farmacia', 'transferencias', 'farmacia_transferencias');
+  createVerticalCrud('farmacia', 'inventarios', 'farmacia_inventarios');
+  createVerticalCrud('farmacia', 'configuracoes', 'farmacia_configuracoes');
+  createVerticalCrud('farmacia', 'produtos', 'produtos');
+  createVerticalCrud('farmacia', 'movimentacoes', 'movimentacoes_stock');
+  createVerticalCrud('farmacia', 'ext', 'documentos_empresa');
+
+  createVerticalCrud('agro', 'fazendas', 'agro_fazendas', true);
+  createVerticalCrud('agro', 'culturas', 'agro_culturas', true);
+  createVerticalCrud('agro', 'animais', 'agro_animais', true);
+  createVerticalCrud('agro', 'insumos', 'agro_insumos', true);
+  createVerticalCrud('agro', 'vendas', 'agro_vendas_agro', true);
+  createVerticalCrud('agro', 'maquinaria', 'agro_maquinaria', true);
+  createVerticalCrud('agro', 'custos', 'agro_custos', true);
+  createVerticalCrud('agro', 'ext', 'documentos_empresa', false);
+
   app.post("/api/receipts/:id/void", (req, res) => {
     const receiptId = Number(req.params.id);
     const receiptIdx = receipts.findIndex(r => r.id === receiptId);

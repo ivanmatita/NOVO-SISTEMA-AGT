@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 130" fill="none">
+  <defs>
+    <linearGradient id="agroBg" x1="0" y1="0" x2="720" y2="130" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#065f46"/>
+      <stop offset="55%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+    <linearGradient id="agroHills" x1="0" y1="70" x2="720" y2="130" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.22"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="130" rx="12" fill="url(#agroBg)"/>
+  <circle cx="640" cy="30" r="24" fill="#fde047" fill-opacity="0.88"/>
+  <circle cx="640" cy="30" r="34" fill="#fde047" fill-opacity="0.18"/>
+  <path d="M555 24c10 0 18 6 20 14 7 1 12 6 12 12 0 7-6 12-14 12h-36c-7 0-12-5-12-11s5-11 11-11c2-9 10-16 19-16z" fill="#ffffff" fill-opacity="0.18"/>
+  <path d="M0 92 Q150 60 320 88 T720 78 L720 130 L0 130 Z" fill="url(#agroHills)"/>
+  <path d="M0 108 Q220 84 440 105 T720 98 L720 130 L0 130 Z" fill="#064e3b" fill-opacity="0.45"/>
+  <!-- Cultivos / Lavoura linhas -->
+  <g stroke="#a7f3d0" stroke-width="2" stroke-linecap="round" opacity="0.65">
+    <path d="M440 116 Q442 96 436 86"/>
+    <path d="M440 102 Q450 96 452 90"/>
+    <path d="M440 104 Q430 98 428 92"/>
+    <path d="M475 116 Q477 94 471 84"/>
+    <path d="M475 100 Q485 94 487 88"/>
+    <path d="M510 116 Q512 96 506 86"/>
+    <path d="M510 102 Q520 96 522 90"/>
+  </g>
+  <!-- Trator estilizado -->
+  <g transform="translate(555,74)" fill="#ecfdf5" fill-opacity="0.9">
+    <rect x="6" y="10" width="28" height="16" rx="3"/>
+    <rect x="20" y="2" width="14" height="10" rx="2" fill="#bbf7d0"/>
+    <circle cx="14" cy="30" r="9" fill="#064e3b" stroke="#a7f3d0" stroke-width="2.5"/>
+    <circle cx="38" cy="33" r="6" fill="#064e3b" stroke="#a7f3d0" stroke-width="2"/>
+  </g>
+  <!-- Pivô / Rega gotas -->
+  <g fill="#7dd3fc" fill-opacity="0.85">
+    <circle cx="635" cy="70" r="2.2"/>
+    <circle cx="645" cy="78" r="2"/>
+    <circle cx="655" cy="72" r="2.2"/>
+    <circle cx="665" cy="80" r="1.8"/>
+  </g>
+  <text x="28" y="48" fill="#ffffff" font-family="Arial, sans-serif" font-size="20" font-weight="800" letter-spacing="0.5">AGRONEGÓCIO INTEGRADO • ANGOLA</text>
+  <text x="28" y="72" fill="#d1fae5" font-family="Arial, sans-serif" font-size="12" font-weight="600">Fazendas, Lavouras, Pecuária, Irrigação &amp; Clima Real das 18 Províncias</text>
+  <rect x="28" y="86" width="160" height="22" rx="11" fill="#ffffff" fill-opacity="0.16"/>
+  <text x="42" y="101" fill="#ecfdf5" font-family="Arial, sans-serif" font-size="10" font-weight="700">100% SUPABASE + TEMPO REAL</text>
+</svg>

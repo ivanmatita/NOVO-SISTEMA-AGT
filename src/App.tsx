@@ -3781,25 +3781,32 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
   const isGlobalAdmin = user?.is_admin || user?.level === 10 || user?.role === 'admin' || user?.role === 'admin_empresa' || user?.role === 'super_admin' || user?.role === 'proprietario';
 
   useEffect(() => {
-    // Priority: 1. Props (companyData), 2. Local State from DB, 3. LocalStorage
-    if (companyData?.logo_url || companyData?.logo) {
-      setCompanyLogo(companyData.logo_url || companyData.logo);
-    }
-  }, [companyData]);
+    // Isolamento multi-empresa: nunca reutilizar logotipo da sessão/empresa anterior
+    setCompanyLogo(companyData?.logo_url || companyData?.logo || null);
+  }, [companyData?.id, companyData?.logo_url, companyData?.logo, user?.empresa_id]);
 
   useEffect(() => {
     const handleLogoUpdate = (e: any) => {
-      if (e.detail) setCompanyLogo(e.detail);
+      if (e.detail !== undefined) setCompanyLogo(e.detail || null);
     };
     window.addEventListener('companyLogoUpdated', handleLogoUpdate);
     return () => window.removeEventListener('companyLogoUpdated', handleLogoUpdate);
   }, []);
 
   useEffect(() => {
-    // Try to load user profile picture from media_arquivos
+    // Carregar avatar do utilizador e logotipo da empresa exclusiva em media_arquivos (zero fallback global)
     const loadProfilePic = async () => {
-      if (!user?.id) return;
+      setProfileImg(null);
+      if (!user?.id) {
+        setCompanyLogo(null);
+        return;
+      }
       try {
+        try {
+          localStorage.removeItem('companyLogo');
+          localStorage.removeItem('profileImg');
+        } catch {}
+
         const { data } = await supabase.auth.getUser();
         const supabaseUser = data?.user;
         if (!supabaseUser) return;
@@ -3807,15 +3814,16 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
         const { data: profile } = await supabase
           .from('perfis')
           .select('empresa_id')
-          .eq('id', supabaseUser.id)
-          .single();
+          .or(`id.eq.${supabaseUser.id},user_id.eq.${supabaseUser.id}`)
+          .maybeSingle();
+
+        const targetEmpresaId = profile?.empresa_id || user?.empresa_id;
           
-        if (profile?.empresa_id) {
-          // Fetch avatar
+        if (targetEmpresaId) {
           const { data: avatarData } = await supabase
             .from('media_arquivos')
             .select('url_publica')
-            .eq('empresa_id', profile.empresa_id)
+            .eq('empresa_id', targetEmpresaId)
             .eq('utilizador_id', supabaseUser.id)
             .eq('tipo', 'avatar')
             .eq('ativo', true)
@@ -3825,35 +3833,29 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
             
           if (avatarData?.url_publica) {
             setProfileImg(avatarData.url_publica);
+          } else {
+            const scopedSaved = localStorage.getItem(`profileImg_${targetEmpresaId}_${supabaseUser.id}`);
+            if (scopedSaved) setProfileImg(scopedSaved);
           }
 
-          // Fetch menu logo
-          const { data: logoData } = await supabase
-            .from('media_arquivos')
-            .select('url_publica')
-            .eq('empresa_id', profile.empresa_id)
-            .eq('tipo', 'menu_logo')
-            .eq('ativo', true)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-            
-          if (logoData?.url_publica) {
-            setCompanyLogo(logoData.url_publica);
+          if (!companyData?.logo_url && !companyData?.logo) {
+            const { data: logoData } = await supabase
+              .from('media_arquivos')
+              .select('url_publica')
+              .eq('empresa_id', targetEmpresaId)
+              .eq('tipo', 'menu_logo')
+              .eq('ativo', true)
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+              
+            if (logoData?.url_publica) {
+              setCompanyLogo(logoData.url_publica);
+            }
           }
         }
-        
-        // Fallback to localStorage if not found online
-        const saved = localStorage.getItem('profileImg');
-        if (saved) setProfileImg(saved);
-        const savedLogo = localStorage.getItem('companyLogo');
-        if (savedLogo) setCompanyLogo(savedLogo);
       } catch (err) {
         console.error("Erro ao carregar imagens:", err);
-        const saved = localStorage.getItem('profileImg');
-        if (saved) setProfileImg(saved);
-        const savedLogo = localStorage.getItem('companyLogo');
-        if (savedLogo) setCompanyLogo(savedLogo);
       }
     };
     
@@ -3867,7 +3869,6 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
       // Preview local imeadiato
       const objectUrl = URL.createObjectURL(file);
       setProfileImg(objectUrl);
-      localStorage.setItem('profileImg', objectUrl);
       
       try {
         const { data } = await supabase.auth.getUser();
@@ -3877,10 +3878,10 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
         const { data: profile } = await supabase
           .from('perfis')
           .select('empresa_id')
-          .eq('id', supabaseUser.id)
-          .single();
+          .or(`id.eq.${supabaseUser.id},user_id.eq.${supabaseUser.id}`)
+          .maybeSingle();
           
-        const empresaId = profile?.empresa_id;
+        const empresaId = profile?.empresa_id || user?.empresa_id;
         if (!empresaId) return;
         
         const fileExt = file.name.split('.').pop();
@@ -3903,7 +3904,9 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
           
         if (urlData?.publicUrl) {
           setProfileImg(urlData.publicUrl);
-          localStorage.setItem('profileImg', urlData.publicUrl);
+          try {
+            localStorage.setItem(`profileImg_${empresaId}_${supabaseUser.id}`, urlData.publicUrl);
+          } catch {}
           
           // 3. Insert media_arquivos
           await supabase.from('media_arquivos').insert({
@@ -6337,7 +6340,7 @@ const HRModule = ({
     const periodFormatted = `${(periodParts[0] || '').replace('MarÃ§o', 'Março').trim()} de ${String(periodParts[1] || fiscalYear).trim()}`;
     const realCompanyName = companyData?.nome_empresa || companyData?.name || companyName || '';
     const realCompanyNif = companyData?.nif || companyNif || '';
-    const realCompanyLogo = companyData?.logo_url || companyData?.logo || localStorage.getItem('companyLogo') || '';
+    const realCompanyLogo = companyData?.logo_url || companyData?.logo || '';
     const qtdDays = Number(recInputs.monthDays || recInputs.diasTrabalho || 31);
     const totalSubsidios =
       calc.subsidioFerias + calc.subsidioNatal + calc.abonoFamilia + calc.subsidioTransporte + calc.subsidioAlimentacao + calc.alojamento + calc.outros;
@@ -7391,7 +7394,7 @@ const HRModule = ({
         )}
 
         {activeTab === 'salary_procedures' && (() => {
-          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || '';
           const resolvedCompanyName = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
           const resolvedCompanyNif = companyData?.nif || companyNif || '---';
           const filteredProcedures = processedReceipts.filter(proc => {
@@ -8264,9 +8267,9 @@ const HRModule = ({
               {/* Logged Company Header (Logo + Info) */}
               <div className="px-3 py-2 bg-white border-b border-zinc-200 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  {(companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo')) && (
+                  {(companyData?.logo_url || companyData?.logotipo || companyData?.logo) && (
                     <img
-                      src={companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || ''}
+                      src={companyData?.logo_url || companyData?.logotipo || companyData?.logo || ''}
                       alt="Logotipo Empresa"
                       className="h-9 w-auto object-contain border border-zinc-200 p-0.5 bg-white"
                     />
@@ -11004,7 +11007,7 @@ const HRModule = ({
         {activeTab === 'extinction_reports' && (() => {
           const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
           const resolvedNif = companyData?.nif || companyNif || '---';
-          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || '';
           const q = extinctionReportSearch.toLowerCase().trim();
           const filteredLt = (laborTerminations || []).filter((lt: any) =>
             !q ||
@@ -11118,7 +11121,7 @@ const HRModule = ({
         {activeTab === 'inss_registered' && (() => {
           const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
           const resolvedNif = companyData?.nif || companyNif || '---';
-          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || '';
           const qInss = inssListSearch.toLowerCase().trim();
           const inssEmployees = (localEmployees || []).filter(emp => {
             const hasValidInss = emp.subject_to_inss !== false && (
@@ -11227,7 +11230,7 @@ const HRModule = ({
 
         {activeTab === 'qualificador_ocupacional' && (() => {
           const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
-          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || '';
           const fmtAkz = (v: number) => Number(v || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
           const openNewQual = () => {
@@ -11449,7 +11452,7 @@ const HRModule = ({
         {activeTab === 'personal_registry' && (() => {
           const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
           const resolvedNif = companyData?.nif || companyNif || '---';
-          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || '';
           const qPr = searchTerm.toLowerCase().trim();
           const filteredPr = localEmployees.filter(emp =>
             !qPr || (emp.name || '').toLowerCase().includes(qPr) || (emp.role || '').toLowerCase().includes(qPr) || (emp.nif || '').toLowerCase().includes(qPr)
@@ -12705,7 +12708,7 @@ const HRModule = ({
             <div className="space-y-4">
               <div className="bg-white border border-zinc-200 px-4 py-3 flex flex-wrap justify-between items-center gap-4">
                 <div className="flex items-center gap-3">
-                  {(companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem("companyLogo")) && <img src={companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem("companyLogo") || ""} alt="Logo" className="h-8 w-auto object-contain border border-zinc-200 p-0.5" />}
+                  {(companyData?.logo_url || companyData?.logotipo || companyData?.logo) && <img src={companyData?.logo_url || companyData?.logotipo || companyData?.logo || ""} alt="Logo" className="h-8 w-auto object-contain border border-zinc-200 p-0.5" />}
                   <div>
                     <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wider">Liquidação de Salários (Pagar Salário)</h3>
                     <p className="text-[11px] text-zinc-500">{companyData?.nome_empresa || companyData?.name || companyName} • Período: <span className="font-semibold text-zinc-800">{selectedMonth}</span> • {unpaidReceipts.length} pendente(s) de pagamento</p>
@@ -17092,7 +17095,7 @@ const DeclaracaoServico = ({ employee, companyName, companyData }: { employee: E
   const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
   const resolvedNif = companyData?.nif || '---';
   const resolvedAddress = companyData?.morada || companyData?.endereco || companyData?.localizacao || 'Luanda';
-  const resolvedLogo = companyData?.logo_url || companyData?.logo || localStorage.getItem('companyLogo') || '';
+  const resolvedLogo = companyData?.logo_url || companyData?.logo || '';
 
   const buildDefaultBody = (emp: Employee) =>
     `A ${resolvedCompany} (NIF: ${resolvedNif}), com sede em ${resolvedAddress}, neste acto representada pelos seus serviços de Recursos Humanos, declara para os devidos efeitos que o(a) Sr(a). ${emp.name}, de nacionalidade ${emp.nacionalidade || emp.nationality || 'Angolana'}, titular do ${emp.document_type || 'BI'} nº ${emp.bi || emp.nif || '---'}, é colaborador(a) desta instituição desde ${emp.hired_at ? String(emp.hired_at).split('T')[0] : '---'}, exercendo as funções de ${emp.role || emp.profession_name || '---'}.\n\nMais se declara que o referido colaborador aufere um vencimento base mensal de ${formatCurrency(emp.salary || 0)}${Number(emp.complemento_salarial || 0) > 0 ? ` e complemento salarial de ${formatCurrency(emp.complemento_salarial || 0)}` : ''}, mantendo o seu vínculo laboral ${emp.status === 'dismissed' ? 'cessado' : 'activo e em pleno exercício'}.\n\nPor ser verdade e nos ter sido solicitado, passa-se a presente declaração, assinada e autenticada com o carimbo em uso nesta instituição.`;
@@ -17396,7 +17399,7 @@ const MapaSalarios = ({
   const realCompanyName = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
   const realCompanyNif = companyData?.nif || companyNif || '---';
   const realCompanyInss = companyData?.inss_number || companyData?.numero_inss || '---';
-  const realCompanyLogo = companyData?.logo_url || companyData?.logo || localStorage.getItem('companyLogo') || '';
+  const realCompanyLogo = companyData?.logo_url || companyData?.logo || '';
   const periodParts = String(selectedMonthForMap || '').split('/');
   const yrLabel = String(periodParts[1] || fiscalYear || new Date().getFullYear()).trim();
   const mLabel = (periodParts[0] || '').replace('MarÃ§o', 'Março').trim();
@@ -19646,7 +19649,7 @@ const VisualIdentityModule = ({ companyData, onRefreshData }: { companyData: any
         
       if (!error) {
         if (formData.logo_url) {
-          localStorage.setItem('companyLogo', formData.logo_url);
+          try { localStorage.removeItem('companyLogo'); } catch {}
           window.dispatchEvent(new CustomEvent('companyLogoUpdated', { detail: formData.logo_url }));
         }
         alert('Configurações grÃ¡ficas atualizadas com sucesso!');
@@ -26681,22 +26684,24 @@ const GraphicConfigModule = ({
   const [form, setForm] = useState<Partial<GraphicConfig>>({});
 
   const loadConfigs = async () => {
-    if (!serie.id) return;
+    if (!serie.id || !user?.empresa_id) return;
     const { data } = await supabase
       .from('setup_grafico_series')
       .select('*')
-      .eq('serie_id', serie.id);
+      .eq('serie_id', serie.id)
+      .eq('empresa_id', user.empresa_id);
     setConfigs(data || []);
   };
 
   useEffect(() => {
     loadConfigs();
-  }, [serie.id]);
+  }, [serie.id, user?.empresa_id]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>, tipo: string) => {
     const file = e.target.files?.[0];
     if (!file || !user?.empresa_id) return;
-    const fileName = `graphic_configs/${Date.now()}_${file.name}`;
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const fileName = `${user.empresa_id}/graphic_configs/${Date.now()}_${safeName}`;
     const { data: uploadData, error: uploadError } = await supabase.storage
       .from('media')
       .upload(fileName, file);
@@ -26712,7 +26717,8 @@ const GraphicConfigModule = ({
       await supabase
         .from('setup_grafico_series')
         .update({ url_imagem, ativo: true })
-        .eq('id', existing.id);
+        .eq('id', existing.id)
+        .eq('empresa_id', user.empresa_id);
     } else {
       await supabase
         .from('setup_grafico_series')
@@ -26735,8 +26741,9 @@ const GraphicConfigModule = ({
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Tem certeza que deseja remover esta configuração grÃ¡fica?')) return;
-    await supabase.from('setup_grafico_series').delete().eq('id', id);
+    if (!user?.empresa_id) return;
+    if (!confirm('Tem certeza que deseja remover esta configuração gráfica?')) return;
+    await supabase.from('setup_grafico_series').delete().eq('id', id).eq('empresa_id', user.empresa_id);
     loadConfigs();
     if (onRefresh) onRefresh();
   };
@@ -30743,13 +30750,15 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
 
   const handleReplaceAttachment = async (attachment: any, file: File) => {
     try {
-      if (attachment.id !== 'primary' && attachment.caminho_arquivo) {
+      const currentEmpresaId = user?.empresa_id || user?.company_id;
+      if (!currentEmpresaId) throw new Error('Empresa não identificada.');
+      if (attachment.id !== 'primary' && attachment.caminho_arquivo && attachment.caminho_arquivo.startsWith(`${currentEmpresaId}/`)) {
         await supabase.storage.from('media').remove([attachment.caminho_arquivo]);
       }
 
       const fileExt = file.name.split('.').pop() || '';
       const fileName = `${window.crypto.randomUUID()}.${fileExt}`;
-      const filePath = `compras/${user?.empresa_id || user?.company_id}/${new Date().getFullYear()}/${fileName}`;
+      const filePath = `${currentEmpresaId}/compras/${new Date().getFullYear()}/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('media')
@@ -30959,12 +30968,13 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
         const { data: relatedFiles, error: filesErr } = await supabase
           .from('media_arquivos')
           .select('*')
+          .eq('empresa_id', user.empresa_id)
           .eq('entidade', 'compras')
           .eq('entidade_id', String(id));
           
         if (!filesErr && relatedFiles && relatedFiles.length > 0) {
           console.log('[DELETE compras] A remover anexos relacionados do Storage:', relatedFiles.length);
-          const filePaths = relatedFiles.map(f => f.caminho_arquivo).filter(Boolean);
+          const filePaths = relatedFiles.map(f => f.caminho_arquivo).filter((p: any) => typeof p === 'string' && p.startsWith(`${user.empresa_id}/`));
           if (filePaths.length > 0) {
             const { error: storageErr } = await supabase.storage
               .from('media')
@@ -35843,7 +35853,7 @@ export default function App() {
 
     // 3. Escuta em tempo real direto no banco de dados Supabase (Realtime na tabela perfis)
     const channel = supabase
-      .channel(`realtime:perfil_perms:${user.id}`)
+      .channel(`realtime:perfis:${user.id}`)
       .on(
         'postgres_changes',
         {
@@ -35861,7 +35871,11 @@ export default function App() {
           }
         }
       )
-      .subscribe();
+      .subscribe((status, err) => {
+        if (err || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn('[App] Realtime perfis indisponível ou reconectando:', status, err?.message || '');
+        }
+      });
 
     // 4. Verificação ao focar a aba
     const onWindowFocus = async () => {
@@ -36027,19 +36041,37 @@ export default function App() {
   const pendingFetchRef = useRef(false);
   const activeFetchDocYearRef = useRef<string>('');
 
+  const prevEmpresaIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    // Com o AuthContext sincronizado, apenas precisamos garantir que o App saiba quando pode começar
-    if (user !== undefined && user !== null) {
-      console.log('[App] Utilize autenticado detetado. Empresa:', user.empresa_id);
-      setAuthReady(true);
-    } else if (user === null) {
-      console.log('[App] Utilizador não autenticado. Limpando estado da empresa.');
-      setAuthReady(false);
+    try {
+      localStorage.removeItem('companyLogo');
+      localStorage.removeItem('profileImg');
+    } catch {}
+    const nextEmpresaId = user?.empresa_id ? String(user.empresa_id) : null;
+    if (user === null || (prevEmpresaIdRef.current && nextEmpresaId !== prevEmpresaIdRef.current)) {
+      console.log('[App] Troca de empresa ou logout detetado. Limpando estados globais:', prevEmpresaIdRef.current, '->', nextEmpresaId);
       setCompanyData(null);
       setCompanyName('');
       setCompanyNif('');
+      setCompanyAddress('');
+      setCompanyLogo('');
+      setCompanyFooter('Processado por computador');
+      setPrintingGraphicConfigs([]);
+      setClients([]);
+      setProducts([]);
+      setInvoices([]);
+      setIssuedDocuments([]);
+      setEmployees([]);
+      setFiscalSeries([]);
       clearTenantCache();
-      clearTenantCache();
+    }
+    prevEmpresaIdRef.current = nextEmpresaId;
+
+    if (user !== undefined && user !== null) {
+      console.log('[App] Utilizador autenticado detetado. Empresa:', user.empresa_id);
+      setAuthReady(true);
+    } else if (user === null) {
       setAuthReady(false);
     }
   }, [user]);
@@ -38163,8 +38195,12 @@ export default function App() {
                                   id: crypto.randomUUID(),
                                   empresa_id: eid,
                                   tipo: 'escola_ficha_financeira',
+                                  titulo_documento: `${schoolCtx.alunoNome} — ${invoiceNo}`,
                                   nome: `${schoolCtx.alunoNome} — ${invoiceNo}`,
-                                  conteudo: JSON.stringify({
+                                  data_emissao: todayIso,
+                                  criado_por: user?.id || null,
+                                  ativo: true,
+                                  descricao: JSON.stringify({
                                     aluno_id: schoolCtx.alunoId,
                                     aluno_nome: schoolCtx.alunoNome,
                                     matricula: schoolCtx.matricula,

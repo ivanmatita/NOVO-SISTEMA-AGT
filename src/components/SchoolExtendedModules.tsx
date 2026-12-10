@@ -171,10 +171,13 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
 
   const resolvedCompanyName = companyData?.nome_empresa || companyData?.name || 'Instituição Escolar';
   const resolvedCompanyNif = companyData?.nif || '---';
-  const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || localStorage.getItem('companyLogo') || '';
+  const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || '';
 
   const loadExtendedData = useCallback(async () => {
-    if (!eid) return;
+    if (!eid) {
+      setExtRows([]);
+      return;
+    }
     setLoadingExt(true);
     try {
       const [{ data: docsData, error: dErr }, { data: prodsData }] = await Promise.all([
@@ -228,15 +231,17 @@ export const SchoolExtendedModules: React.FC<SchoolExtendedModulesProps> = ({
     }
     setSavingExt(true);
     try {
-      const rowToInsert = {
+      const uid = activeUser?.id || activeUser?.user_id || '';
+      const isUuid = typeof uid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uid.trim());
+      const rowToInsert: Record<string, any> = {
         id: crypto.randomUUID(),
         empresa_id: eid,
         tipo,
         titulo_documento: titulo || nome,
         nome: nome || titulo,
         descricao: JSON.stringify(payload),
-        data_emissao: payload.data || new Date().toISOString().split('T')[0],
-        criado_por: activeUser?.email || activeUser?.nome || 'Sistema',
+        data_emissao: String(payload.data || new Date().toISOString().split('T')[0]).slice(0, 10),
+        ...(isUuid ? { criado_por: uid.trim() } : {}),
         ativo: true,
         ...extraColumns
       };

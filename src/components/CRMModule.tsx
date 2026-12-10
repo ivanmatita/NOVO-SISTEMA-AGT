@@ -269,19 +269,73 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
   const loadData = async () => {
     setLoading(true);
     try {
-      if (typeof fetchJson !== 'function') {
-        throw new Error('Cliente HTTP não configurado para consultar o banco de dados.');
+      let listCompanies: any[] = [];
+      let statsData: any = null;
+      let listUsers: any[] = [];
+
+      if (typeof fetchJson === 'function') {
+        const [compRes, statsRes, usersRes] = await Promise.allSettled([
+          fetchJson('/api/crm/companies'),
+          fetchJson('/api/crm/stats'),
+          fetchJson('/api/crm/users')
+        ]);
+
+        if (compRes.status === 'fulfilled') {
+          const v = compRes.value;
+          listCompanies = Array.isArray(v) ? v : (v?.data && Array.isArray(v.data) ? v.data : []);
+        }
+        if (statsRes.status === 'fulfilled' && statsRes.value && typeof statsRes.value === 'object' && !statsRes.value.error) {
+          statsData = statsRes.value;
+        }
+        if (usersRes.status === 'fulfilled') {
+          const u = usersRes.value;
+          listUsers = Array.isArray(u) ? u : (u?.data && Array.isArray(u.data) ? u.data : []);
+        }
       }
 
-      const [companiesData, statsData, usersData] = await Promise.all([
-        fetchJson('/api/crm/companies'),
-        fetchJson('/api/crm/stats').catch(() => null),
-        fetchJson('/api/crm/users').catch(() => [])
-      ]);
+      // Fallback direto para Supabase se a API /api/crm/companies não retornou empresas
+      if (listCompanies.length === 0) {
+        const [{ data: sbComps }, { data: sbLics }] = await Promise.all([
+          supabase.from('empresas').select('*').order('created_at', { ascending: false }).limit(1000),
+          supabase.from('licencas_empresas').select('*').order('created_at', { ascending: false }).limit(1000),
+        ]);
+        if (Array.isArray(sbComps) && sbComps.length > 0) {
+          const lics = Array.isArray(sbLics) ? sbLics : [];
+          listCompanies = sbComps.map((c: any) => {
+            const compLics = lics.filter((l: any) => String(l.empresa_id) === String(c.id));
+            const lic = compLics.find((l: any) => l.licenca_ativa === true || ['ativa', 'active'].includes(String(l.status_licenca || '').toLowerCase())) || compLics[0];
+            return {
+              ...c,
+              status_licenca: lic?.status_licenca || c.status_licenca || 'pendente',
+              licenca_ativa: lic?.licenca_ativa ?? c.licenca_ativa ?? false,
+              valor_licenca: lic?.valor_licenca ?? c.valor_licenca ?? 0,
+              plano: lic?.plano || c.plano || 'Básico',
+            };
+          });
+        }
+      }
 
-      const listCompanies = Array.isArray(companiesData) ? companiesData : (companiesData?.data && Array.isArray(companiesData.data) ? companiesData.data : []);
+      // Garantir que Monitoramento tem sempre total real calculado das empresas carregadas ou Supabase count
+      if (!statsData || statsData.total === undefined || statsData.total === null || (statsData.total === 0 && listCompanies.length > 0)) {
+        let exactTotal = listCompanies.length;
+        if (exactTotal === 0) {
+          const { count } = await supabase.from('empresas').select('id', { count: 'exact', head: true });
+          if (typeof count === 'number') exactTotal = count;
+        }
+        const activeCount = listCompanies.filter(c => c && (c.licenca_ativa === true || ['ACTIVA', 'ACTIVE', 'ATIVA', 'ATIVO', 'TRIAL', 'EM_TESTE'].includes(String(c.status_licenca || '').toUpperCase()))).length;
+        const vencidasCount = listCompanies.filter(c => c && ['VENCIDA', 'EXPIRADA', 'SUSPENSA', 'BLOQUEADA', 'CANCELADA'].includes(String(c.status_licenca || '').toUpperCase())).length;
+        const receitaCalc = listCompanies.reduce((acc, c) => acc + (Number((c as any)?.valor_licenca ?? (c as any)?.preco_contratado ?? 0) || 0), 0);
+        statsData = {
+          ...(statsData || {}),
+          total: exactTotal,
+          active: activeCount,
+          vencidas: vencidasCount,
+          receitaTotal: receitaCalc,
+        };
+      }
+
       setCompanies(listCompanies);
-      setStats(statsData && typeof statsData === 'object' ? statsData : null);
+      setStats(statsData);
       // Sincronizar sempre a empresa selecionada com o registo fresco do banco (evita dados antigos)
       setSelectedCompany(prev => {
         if (!prev?.id) return prev;
@@ -289,7 +343,6 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         return fresh ? { ...prev, ...fresh } : prev;
       });
 
-      const listUsers = Array.isArray(usersData) ? usersData : (usersData?.data && Array.isArray(usersData.data) ? usersData.data : []);
       setUsers(listUsers);
 
       // Sincronizar utilizadores específicos da empresa selecionada se ativa

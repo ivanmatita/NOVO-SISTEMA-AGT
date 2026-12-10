@@ -432,7 +432,11 @@ export default async function handler(req, res) {
   // ─── 4. /api/auth/login (Username Login ou Email) ─────────────────────────────
   if (pathname.includes('/login') || pathname.endsWith('login')) {
     try {
-      const { username, password } = req.body || {};
+      let body = req.body;
+      if (typeof body === 'string') {
+        try { body = JSON.parse(body); } catch { body = {}; }
+      }
+      const { username, password } = body || {};
       const cleanUsername = String(username || '').trim();
       const cleanPassword = String(password || '');
 
@@ -440,17 +444,34 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Username Login e Palavra-passe são obrigatórios.' });
       }
 
-      let targetEmail = cleanUsername.includes('@') ? cleanUsername : null;
+      const PROD_URL = 'https://nawqfidnawokqaheqvar.supabase.co';
+      const PROD_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5hd3FmaWRuYXdva3FhaGVxdmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgyMTgxNDYsImV4cCI6MjA5Mzc5NDE0Nn0.qFkIexxKcQDWax3pfhcgPMR3ZFIsE-gYWTS62i5Edgs';
+      const PROD_SRK = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5hd3FmaWRuYXdva3FhaGVxdmFyIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3ODIxODE0NiwiZXhwIjoyMDkzNzk0MTQ2fQ.ToB7OlAF5FDHEKZMAZLmbvLtHb250qiVFmOUQm1VaOo';
+      const STAGING_URL = 'https://sfnibpxfevhelaikqbiq.supabase.co';
+      const STAGING_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNmbmlicHhmZXZoZWxhaWtxYmlxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcwNTAyODgsImV4cCI6MjEwMjYyNjI4OH0.AnxqAF-TBY556gp2oPV0I5hfTjozaCMIHaeH7OhifiM';
+      const STAGING_SRK = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNmbmlicHhmZXZoZWxhaWtxYmlxIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4NzA1MDI4OCwiZXhwIjoyMTAyNjI2Mjg4fQ.4wVvNNMK8dUTUXsQ8LklD4OBHa-s02VPlY7H0gC0cbw';
+
+      const fallbackUrl = config.isStaging ? PROD_URL : STAGING_URL;
+      const fallbackAnonKey = config.isStaging ? PROD_ANON : STAGING_ANON;
+      const fallbackServiceKey = config.isStaging ? PROD_SRK : STAGING_SRK;
+
+      let targetEmail = cleanUsername.includes('@') ? cleanUsername.toLowerCase() : null;
       let resolvedUrl = config.supabaseUrl;
       let resolvedAnonKey = config.anonKey;
 
       const findPerfil = async (url, serviceKey, uname) => {
-        for (const queryUrl of [
+        const hdrs = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+        const queries = [
           `${url}/rest/v1/perfis?username=eq.${encodeURIComponent(uname)}&select=email,username,ativo,is_active&limit=1`,
           `${url}/rest/v1/perfis?username=ilike.${encodeURIComponent(uname)}&select=email,username,ativo,is_active&limit=1`,
-          `${url}/rest/v1/perfis?email=ilike.${encodeURIComponent(uname + '@%')}&select=email,username,ativo,is_active&limit=1`
-        ]) {
-          const r = await fetch(queryUrl, { headers: { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` } });
+          `${url}/rest/v1/system_users?username=eq.${encodeURIComponent(uname)}&select=email,username,ativo&limit=1`,
+          `${url}/rest/v1/system_users?username=ilike.${encodeURIComponent(uname)}&select=email,username,ativo&limit=1`,
+          `${url}/rest/v1/perfis?email=ilike.${encodeURIComponent(uname + '@%')}&select=email,username,ativo,is_active&limit=1`,
+          `${url}/rest/v1/system_users?email=ilike.${encodeURIComponent(uname + '@%')}&select=email,username,ativo&limit=1`,
+        ];
+        for (const queryUrl of queries) {
+          const r = await fetch(queryUrl, { headers: hdrs }).catch(() => null);
+          if (!r || !r.ok) continue;
           const rows = await r.json().catch(() => []);
           if (Array.isArray(rows) && rows.length > 0 && rows[0]?.email) {
             return rows[0];
@@ -460,12 +481,22 @@ export default async function handler(req, res) {
       };
 
       if (!targetEmail) {
-        const perfil = await findPerfil(config.supabaseUrl, config.serviceRoleKey, cleanUsername);
-        if (perfil?.email) {
-          if (perfil.ativo === false || perfil.is_active === false) {
+        const perfilPrimary = await findPerfil(config.supabaseUrl, config.serviceRoleKey, cleanUsername);
+        if (perfilPrimary?.email) {
+          if (perfilPrimary.ativo === false || perfilPrimary.is_active === false) {
             return res.status(403).json({ error: 'O seu acesso foi bloqueado. Contacte o administrador da sua empresa.' });
           }
-          targetEmail = perfil.email;
+          targetEmail = String(perfilPrimary.email).trim().toLowerCase();
+        } else {
+          const perfilFb = await findPerfil(fallbackUrl, fallbackServiceKey, cleanUsername);
+          if (perfilFb?.email) {
+            if (perfilFb.ativo === false || perfilFb.is_active === false) {
+              return res.status(403).json({ error: 'O seu acesso foi bloqueado. Contacte o administrador da sua empresa.' });
+            }
+            targetEmail = String(perfilFb.email).trim().toLowerCase();
+            resolvedUrl = fallbackUrl;
+            resolvedAnonKey = fallbackAnonKey;
+          }
         }
       }
 
@@ -473,27 +504,34 @@ export default async function handler(req, res) {
         return res.status(401).json({ error: 'Username Login ou Palavra-passe incorretos.' });
       }
 
-      const loginRes = await fetch(`${resolvedUrl}/auth/v1/token?grant_type=password`, {
-        method: 'POST',
-        headers: {
-          'apikey': resolvedAnonKey,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          email: targetEmail.toLowerCase(),
-          password: cleanPassword
-        })
-      });
+      const tryPasswordToken = async (url, anon) => {
+        const r = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: { apikey: anon, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: targetEmail, password: cleanPassword }),
+        }).catch(() => null);
+        const d = r ? await r.json().catch(() => ({})) : {};
+        return { ok: Boolean(r?.ok && d?.access_token), data: d };
+      };
 
-      const loginData = await loginRes.json();
-      if (!loginRes.ok || !loginData.access_token) {
+      let tokenAttempt = await tryPasswordToken(resolvedUrl, resolvedAnonKey);
+      if (!tokenAttempt.ok) {
+        const oppUrl = resolvedUrl === config.supabaseUrl ? fallbackUrl : config.supabaseUrl;
+        const oppAnon = resolvedUrl === config.supabaseUrl ? fallbackAnonKey : config.anonKey;
+        const fbAttempt = await tryPasswordToken(oppUrl, oppAnon);
+        if (fbAttempt.ok) {
+          tokenAttempt = fbAttempt;
+        }
+      }
+
+      if (!tokenAttempt.ok) {
         return res.status(401).json({ error: 'Username Login ou Palavra-passe incorretos.' });
       }
 
       return res.status(200).json({
         success: true,
-        session: loginData,
-        user: loginData.user
+        session: tokenAttempt.data,
+        user: tokenAttempt.data.user
       });
     } catch (err) {
       return res.status(500).json({ error: err.message || 'Erro interno ao autenticar.' });

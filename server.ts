@@ -679,7 +679,7 @@ process.on('uncaughtException', (err) => {
 });
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 // Transparent, high-speed proxy to bypass browser-side routing locks/firewalls to Supabase
 app.all("/api/supabase-proxy/*", express.raw({ type: "*/*", limit: "50mb" }), async (req, res) => {
@@ -1383,6 +1383,14 @@ app.use((req, res, next) => {
           .limit(1);
         if (ilikeRows && ilikeRows.length > 0 && ilikeRows[0]?.email) return ilikeRows[0];
 
+        // Compatibilidade com utilizadores registados em system_users
+        const { data: sysExact } = await adminClient
+          .from("system_users")
+          .select("email, username, ativo")
+          .ilike("username", uname)
+          .limit(1);
+        if (sysExact && sysExact.length > 0 && sysExact[0]?.email) return sysExact[0];
+
         // Compatibilidade com contas antigas por prefixo de email
         const { data: prefixRows } = await adminClient
           .from("perfis")
@@ -1390,6 +1398,13 @@ app.use((req, res, next) => {
           .ilike("email", `${uname}@%`)
           .limit(1);
         if (prefixRows && prefixRows.length > 0 && prefixRows[0]?.email) return prefixRows[0];
+
+        const { data: sysPrefix } = await adminClient
+          .from("system_users")
+          .select("email, username, ativo")
+          .ilike("email", `${uname}@%`)
+          .limit(1);
+        if (sysPrefix && sysPrefix.length > 0 && sysPrefix[0]?.email) return sysPrefix[0];
 
         return null;
       };
@@ -10450,27 +10465,66 @@ app.use((req, res, next) => {
     documentos_empresa: new Set(['id', 'empresa_id', 'titulo_documento', 'descricao', 'data_emissao', 'prioridade', 'observacoes', 'arquivo_id', 'arquivo_url', 'nome_arquivo', 'tipo_arquivo', 'tamanho_arquivo', 'criado_por', 'updated_by', 'ativo', 'created_at', 'updated_at', 'ano_exercicio', 'exercicio_fiscal_id', 'nome', 'tipo', 'url', 'validade']),
   };
 
-  const resolveSchoolEmpresaId = async (req: any): Promise<string | null> => {
+  const SCHOOL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const SCHOOL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  const resolveSchoolEmpresaId = async (req: any, res?: any): Promise<string | null> => {
     const authCtx = await getAuthUserContext(req);
-    if (!authCtx) return null;
+    if (!authCtx) {
+      res?.status(401).json({ error: 'Sessão inválida ou não autenticada.' });
+      return null;
+    }
     const explicit = req.query?.empresa_id || req.headers?.['x-target-empresa-id'] || req.body?.empresa_id;
     const master = await isSuperAdmin(req);
     if (master && explicit) return String(explicit);
+    if (!master && explicit && authCtx.empresaId && String(explicit) !== String(authCtx.empresaId)) {
+      res?.status(403).json({ error: 'Acesso multiempresa negado: empresa_id divergente da sessão.' });
+      return null; // Rejeitar tentativa cross-tenant
+    }
     if (authCtx.empresaId) return String(authCtx.empresaId);
-    if (explicit) return String(explicit);
+    res?.status(401).json({ error: 'Empresa não identificada na sessão.' });
     return null;
   };
 
-  const sanitizeSchoolRow = (tableName: string, body: any, empresaId: string, isUpdate = false) => {
+  const sanitizeSchoolRow = (tableName: string, body: any, empresaId: string, isUpdate = false, authUserId: string | null = null) => {
     const allowed = SCHOOL_ALLOWED_COLUMNS[tableName];
+    const src = { ...(body || {}) };
+    if (tableName === 'documentos_empresa' && src.conteudo !== undefined && src.descricao === undefined) {
+      src.descricao = typeof src.conteudo === 'string' ? src.conteudo : JSON.stringify(src.conteudo);
+    }
     const clean: Record<string, any> = {};
-    for (const [k, v] of Object.entries(body || {})) {
+    for (const [k, v] of Object.entries(src)) {
       if ((!allowed || allowed.has(k)) && v !== undefined) {
         clean[k] = v;
       }
     }
+    if (tableName === 'documentos_empresa') {
+      for (const uuidCol of ['id', 'criado_por', 'updated_by', 'exercicio_fiscal_id']) {
+        if (clean[uuidCol] !== undefined && !SCHOOL_UUID_RE.test(String(clean[uuidCol]))) {
+          if ((uuidCol === 'criado_por' || uuidCol === 'updated_by') && authUserId && SCHOOL_UUID_RE.test(authUserId)) {
+            clean[uuidCol] = authUserId;
+          } else {
+            delete clean[uuidCol];
+          }
+        }
+      }
+      for (const dateCol of ['data_emissao', 'validade']) {
+        if (clean[dateCol] !== undefined) {
+          const s = String(clean[dateCol] || '').trim().slice(0, 10);
+          if (SCHOOL_DATE_RE.test(s)) clean[dateCol] = s;
+          else delete clean[dateCol];
+        }
+      }
+      for (const intCol of ['arquivo_id', 'tamanho_arquivo']) {
+        if (clean[intCol] !== undefined && clean[intCol] !== null) {
+          const n = Number(clean[intCol]);
+          if (Number.isFinite(n)) clean[intCol] = Math.trunc(n);
+          else delete clean[intCol];
+        }
+      }
+    }
     clean.empresa_id = empresaId;
-    if (!isUpdate && !clean.id) clean.id = crypto.randomUUID();
+    if (!isUpdate && (!clean.id || !SCHOOL_UUID_RE.test(String(clean.id)))) clean.id = crypto.randomUUID();
     if (!isUpdate && !clean.created_at) clean.created_at = new Date().toISOString();
     if (isUpdate) {
       delete clean.id;
@@ -10481,14 +10535,14 @@ app.use((req, res, next) => {
 
   app.get('/api/school/all', async (req, res) => {
     try {
-      const empresaId = await resolveSchoolEmpresaId(req);
-      if (!empresaId) return res.status(401).json({ error: 'Sessão inválida ou empresa não identificada.' });
+      const empresaId = await resolveSchoolEmpresaId(req, res);
+      if (!empresaId) return;
       if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
 
       const [
         { data: alunos }, { data: professores }, { data: turmas }, { data: propinas }, { data: notas },
         { data: secretaria }, { data: disciplina }, { data: biblioteca }, { data: transporte },
-        { data: extDocs }, { data: produtos }, { data: inst }
+        { data: extDocs }, { data: produtos }, { data: inst }, { data: gfxArr }
       ] = await Promise.all([
         supabaseAdmin.from('escola_alunos').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
         supabaseAdmin.from('escola_professores').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
@@ -10501,13 +10555,25 @@ app.use((req, res, next) => {
         supabaseAdmin.from('escola_transporte').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
         supabaseAdmin.from('documentos_empresa').select('*').eq('empresa_id', empresaId).like('tipo', 'escola_%').order('created_at', { ascending: false }),
         supabaseAdmin.from('produtos').select('*').eq('empresa_id', empresaId).order('nome', { ascending: true }),
-        supabaseAdmin.from('empresas').select('id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape').eq('id', empresaId).maybeSingle()
+        supabaseAdmin.from('empresas').select('id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape').eq('id', empresaId).maybeSingle(),
+        supabaseAdmin.from('configuracoes_graficas').select('*').eq('empresa_id', empresaId).eq('ativo', true).order('created_at', { ascending: false }).limit(5)
       ]);
+
+      const gfx = Array.isArray(gfxArr) && gfxArr[0] ? gfxArr[0] : null;
+      const mergedInst = inst ? {
+        ...inst,
+        logo_url: inst.logo_url || gfx?.logo_url || gfx?.logotipo || '',
+        cor_primaria: gfx?.cor_primaria || inst.cor_primaria || '#003366',
+        cor_secundaria: gfx?.cor_secundaria || inst.cor_secundaria || '#0ea5e9',
+        cabecalho: gfx?.cabecalho || '',
+        rodape: gfx?.rodape || inst.texto_rodape || '',
+      } : null;
 
       res.json({
         alunos: alunos || [], professores: professores || [], turmas: turmas || [], propinas: propinas || [],
         notas: notas || [], secretaria: secretaria || [], disciplina: disciplina || [], biblioteca: biblioteca || [],
-        transporte: transporte || [], extDocs: extDocs || [], produtos: produtos || [], institution: inst || null
+        transporte: transporte || [], extDocs: extDocs || [], produtos: produtos || [], institution: mergedInst,
+        graphicConfigs: gfxArr || []
       });
     } catch (e: any) {
       res.status(500).json({ error: e.message });
@@ -10516,12 +10582,23 @@ app.use((req, res, next) => {
 
   app.get('/api/school/institution', async (req, res) => {
     try {
-      const empresaId = await resolveSchoolEmpresaId(req);
-      if (!empresaId) return res.status(401).json({ error: 'Sessão inválida.' });
+      const empresaId = await resolveSchoolEmpresaId(req, res);
+      if (!empresaId) return;
       if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
-      const { data, error } = await supabaseAdmin.from('empresas').select('id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape').eq('id', empresaId).maybeSingle();
+      const [{ data, error }, { data: gfxArr }] = await Promise.all([
+        supabaseAdmin.from('empresas').select('id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape').eq('id', empresaId).maybeSingle(),
+        supabaseAdmin.from('configuracoes_graficas').select('*').eq('empresa_id', empresaId).eq('ativo', true).order('created_at', { ascending: false }).limit(1)
+      ]);
       if (error) return res.status(400).json({ error: error.message });
-      res.json(data || {});
+      const gfx = Array.isArray(gfxArr) && gfxArr[0] ? gfxArr[0] : null;
+      res.json(data ? {
+        ...data,
+        logo_url: data.logo_url || gfx?.logo_url || gfx?.logotipo || '',
+        cor_primaria: gfx?.cor_primaria || data.cor_primaria || '#003366',
+        cor_secundaria: gfx?.cor_secundaria || data.cor_secundaria || '#0ea5e9',
+        cabecalho: gfx?.cabecalho || '',
+        rodape: gfx?.rodape || data.texto_rodape || '',
+      } : {});
     } catch (e: any) {
       res.status(500).json({ error: e.message });
     }
@@ -10529,8 +10606,8 @@ app.use((req, res, next) => {
 
   app.post('/api/school/institution', async (req, res) => {
     try {
-      const empresaId = await resolveSchoolEmpresaId(req);
-      if (!empresaId) return res.status(401).json({ error: 'Sessão inválida.' });
+      const empresaId = await resolveSchoolEmpresaId(req, res);
+      if (!empresaId) return;
       if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
 
       const b = req.body || {};
@@ -10559,8 +10636,8 @@ app.use((req, res, next) => {
   const createSchoolRoutes = (resourceName: string, tableName: string) => {
     app.get(`/api/school/${resourceName}`, async (req, res) => {
       try {
-        const empresaId = await resolveSchoolEmpresaId(req);
-        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        const empresaId = await resolveSchoolEmpresaId(req, res);
+        if (!empresaId) return;
         if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
         let query = supabaseAdmin.from(tableName).select('*').eq('empresa_id', empresaId);
         if (resourceName === 'ext') {
@@ -10577,12 +10654,13 @@ app.use((req, res, next) => {
 
     app.post(`/api/school/${resourceName}`, async (req, res) => {
       try {
-        const empresaId = await resolveSchoolEmpresaId(req);
-        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        const authCtx = await getAuthUserContext(req);
+        const empresaId = await resolveSchoolEmpresaId(req, res);
+        if (!empresaId) return;
         if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
         const body = { ...(req.body || {}) };
         if (resourceName === 'ext' && (!body.tipo || !String(body.tipo).startsWith('escola_'))) body.tipo = 'escola_geral';
-        const item = sanitizeSchoolRow(tableName, body, empresaId, false);
+        const item = sanitizeSchoolRow(tableName, body, empresaId, false, authCtx?.userId || null);
         const { data, error } = await supabaseAdmin.from(tableName).insert(item).select().single();
         if (error) return res.status(400).json({ error: error.message });
         return res.json(data);
@@ -10593,11 +10671,12 @@ app.use((req, res, next) => {
 
     app.put(`/api/school/${resourceName}/:id`, async (req, res) => {
       try {
-        const empresaId = await resolveSchoolEmpresaId(req);
-        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        const authCtx = await getAuthUserContext(req);
+        const empresaId = await resolveSchoolEmpresaId(req, res);
+        if (!empresaId) return;
         if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
         const { id } = req.params;
-        const updates = sanitizeSchoolRow(tableName, req.body || {}, empresaId, true);
+        const updates = sanitizeSchoolRow(tableName, req.body || {}, empresaId, true, authCtx?.userId || null);
         const { data, error } = await supabaseAdmin.from(tableName).update(updates).eq('id', id).eq('empresa_id', empresaId).select().single();
         if (error) return res.status(400).json({ error: error.message });
         return res.json(data);
@@ -10608,8 +10687,8 @@ app.use((req, res, next) => {
 
     app.delete(`/api/school/${resourceName}/:id`, async (req, res) => {
       try {
-        const empresaId = await resolveSchoolEmpresaId(req);
-        if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+        const empresaId = await resolveSchoolEmpresaId(req, res);
+        if (!empresaId) return;
         if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
         const { id } = req.params;
         const { error } = await supabaseAdmin.from(tableName).delete().eq('id', id).eq('empresa_id', empresaId);
@@ -10894,7 +10973,7 @@ app.use((req, res, next) => {
         { data: licenses, error: licErr },
         { count: usersCount }
       ] = await Promise.all([
-        supabaseAdmin.from('empresas').select('id, status_licenca, plano, licenca_ativa, valor_licenca'),
+        supabaseAdmin.from('empresas').select('id, status_licenca, plano, licenca_ativa'),
         supabaseAdmin.from('licencas_empresas').select('empresa_id, status_licenca, valor_licenca, licenca_ativa, plano, created_at').order('created_at', { ascending: false }),
         supabaseAdmin.from('perfis').select('id', { count: 'exact', head: true })
       ]);

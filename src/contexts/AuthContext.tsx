@@ -51,6 +51,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         lastHandledSessionId = null;
         if (event === 'SIGNED_OUT') {
           clearTenantCache();
+          try {
+            localStorage.removeItem('companyLogo');
+            localStorage.removeItem('profileImg');
+          } catch {}
         }
         if (event === 'SIGNED_OUT' || initialLoadResolved) {
           userRef.current = null;
@@ -152,8 +156,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     try {
       await authService.logout();
+      clearTenantCache();
+      userRef.current = null;
       setUser(null);
       try {
+        localStorage.removeItem('companyLogo');
+        localStorage.removeItem('profileImg');
         sessionStorage.removeItem('active_session_exercise_year');
         localStorage.removeItem('imatec_exercise_year');
         localStorage.removeItem('fiscalYear');

@@ -39,13 +39,16 @@ export const useMedia = () => {
       const { data: profile } = await supabase
         .from('perfis')
         .select('empresa_id')
-        .eq('id', user.id)
+        .or(`id.eq.${user.id},user_id.eq.${user.id}`)
         .maybeSingle();
 
       const currentEmpresaId = profile?.empresa_id || user.user_metadata?.empresa_id;
       setEmpresaId(currentEmpresaId || null);
 
-      if (!currentEmpresaId) return;
+      if (!currentEmpresaId) {
+        setMedia([]);
+        return;
+      }
 
       const { data, error } = await supabase
         .from('media_arquivos')
@@ -160,7 +163,7 @@ export const useMedia = () => {
       const { data: profile } = await supabase
         .from('perfis')
         .select('empresa_id')
-        .eq('id', user.id)
+        .or(`id.eq.${user.id},user_id.eq.${user.id}`)
         .maybeSingle();
       const currentEmpresaId = profile?.empresa_id || user.user_metadata?.empresa_id || empresaId;
       if (!currentEmpresaId) throw new Error('Empresa não identificada');
@@ -174,8 +177,8 @@ export const useMedia = () => {
 
       if (dbError) throw dbError;
 
-      // 2. Apagar do Storage
-      if (caminho_arquivo) {
+      // 2. Apagar do Storage apenas se o caminho pertencer estritamente à empresa autenticada
+      if (caminho_arquivo && caminho_arquivo.startsWith(`${currentEmpresaId}/`)) {
         const { error: storageError } = await supabase.storage
           .from('media')
           .remove([caminho_arquivo]);
@@ -244,13 +247,13 @@ export const useMedia = () => {
 
       if (dbError) throw dbError;
 
-      // 3. Delete old file from storage
-      if (oldPath) {
+      // 3. Delete old file from storage apenas se pertencer ao tenant
+      if (oldPath && oldPath.startsWith(`${currentEmpresaId}/`)) {
         await supabase.storage.from('media').remove([oldPath]);
       }
 
-      // 4. Update company data if it was a special image
-      const { data: fileData } = await supabase.from('media_arquivos').select('tipo').eq('id', id).maybeSingle();
+      // 4. Update company data if it was a special image (scoped to currentEmpresaId)
+      const { data: fileData } = await supabase.from('media_arquivos').select('tipo').eq('id', id).eq('empresa_id', currentEmpresaId).maybeSingle();
       if (fileData?.tipo) {
         if (fileData.tipo === 'menu_logo') {
           await supabase.from('empresas').update({ logo_url: urlPublica }).eq('id', currentEmpresaId);

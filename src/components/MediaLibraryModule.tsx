@@ -32,9 +32,12 @@ export const MediaLibraryModule = ({ onRefreshData }: { onRefreshData?: () => vo
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const { data: profile } = await supabase.from('perfis').select('empresa_id').eq('id', user.id).maybeSingle();
+      const { data: profile } = await supabase.from('perfis').select('empresa_id').or(`id.eq.${user.id},user_id.eq.${user.id}`).maybeSingle();
       const empresaId = profile?.empresa_id || user.user_metadata?.empresa_id;
-      if (!empresaId) return;
+      if (!empresaId) {
+        setCompanyData({});
+        return;
+      }
       
       const { data: emp } = await supabase
         .from('empresas')
@@ -134,13 +137,13 @@ export const MediaLibraryModule = ({ onRefreshData }: { onRefreshData?: () => vo
         // Sync with empresas table if it's a structural image
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
-          const { data: profile } = await supabase.from('perfis').select('empresa_id').eq('id', user.id).maybeSingle();
+          const { data: profile } = await supabase.from('perfis').select('empresa_id').or(`id.eq.${user.id},user_id.eq.${user.id}`).maybeSingle();
           const empresaId = profile?.empresa_id || user.user_metadata?.empresa_id;
           
           if (empresaId) {
             if (tipo === 'menu_logo') {
               await supabase.from('empresas').update({ logo_url: uploaded.url_publica }).eq('id', empresaId);
-              localStorage.setItem('companyLogo', uploaded.url_publica);
+              try { localStorage.removeItem('companyLogo'); } catch {}
               window.dispatchEvent(new CustomEvent('companyLogoUpdated', { detail: uploaded.url_publica }));
             } else if (tipo === 'sidebar_image') { 
               await supabase.from('empresas').update({ watermark_url: uploaded.url_publica }).eq('id', empresaId);

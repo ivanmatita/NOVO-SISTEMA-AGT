@@ -96,6 +96,18 @@ export const SchoolExtraTabs: React.FC<SchoolExtraTabsProps> = ({
     cor_primaria: institution.cor_primaria || '#003366',
     logo_url: institution.logo_url || ''
   });
+
+  React.useEffect(() => {
+    setInstForm({
+      nome_empresa: institution.nome || '',
+      nif: institution.nif || '',
+      telefone: institution.telefone || '',
+      email: institution.email || '',
+      endereco: institution.endereco || '',
+      cor_primaria: institution.cor_primaria || '#003366',
+      logo_url: institution.logo_url || ''
+    });
+  }, [eid, institution.nome, institution.nif, institution.telefone, institution.email, institution.endereco, institution.cor_primaria, institution.logo_url]);
   const [adminDocForm, setAdminDocForm] = useState({
     categoria: 'Despacho / Circular',
     numero: '',
@@ -140,6 +152,8 @@ export const SchoolExtraTabs: React.FC<SchoolExtraTabsProps> = ({
     }
     setSaving(true);
     try {
+      const uid = activeUser?.id || activeUser?.user_id || '';
+      const isUuid = typeof uid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uid.trim());
       const rowData: Record<string, any> = {
         empresa_id: eid,
         tipo,
@@ -148,7 +162,7 @@ export const SchoolExtraTabs: React.FC<SchoolExtraTabsProps> = ({
         descricao: JSON.stringify(payload),
         data_emissao: payload.data || payload.data_inicio || new Date().toISOString().split('T')[0],
         arquivo_url: payload.foto_url || payload.imagem_url || null,
-        criado_por: activeUser?.email || activeUser?.nome || 'Sistema',
+        ...(isUuid ? { criado_por: uid.trim() } : {}),
         ativo: true
       };
 
@@ -643,9 +657,7 @@ export const SchoolExtraTabs: React.FC<SchoolExtraTabsProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(instForm)
       });
-      if (instForm.logo_url) {
-        try { localStorage.setItem('companyLogo', instForm.logo_url); } catch {}
-      }
+      try { localStorage.removeItem('companyLogo'); } catch {}
       onInstitutionUpdated?.({
         nome: updated?.nome_empresa || instForm.nome_empresa,
         nif: updated?.nif || instForm.nif,

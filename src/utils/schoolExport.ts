@@ -10,6 +10,12 @@ export interface SchoolInstitutionInfo {
   email?: string;
   logo_url?: string;
   cor_primaria?: string;
+  cor_secundaria?: string;
+  cabecalho?: string;
+  rodape?: string;
+  mostrar_logo?: boolean;
+  mostrar_cabecalho?: boolean;
+  mostrar_rodape?: boolean;
 }
 
 export interface SchoolReportExportOptions {

@@ -127,7 +127,7 @@ export default async function handler(req, res) {
       // 2. /api/crm/stats
       if (pathname === 'stats') {
         const [compRes, licRes] = await Promise.all([
-          fetch(`${config.supabaseUrl}/rest/v1/empresas?select=id,status_licenca,plano,licenca_ativa,valor_licenca&limit=1000`, {
+          fetch(`${config.supabaseUrl}/rest/v1/empresas?select=id,status_licenca,plano,licenca_ativa&limit=1000`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }).then(r => r.ok ? r.json() : []).catch(() => []),
           fetch(`${config.supabaseUrl}/rest/v1/licencas_empresas?select=empresa_id,status_licenca,valor_licenca,licenca_ativa,plano,created_at&order=created_at.desc&limit=1000`, {
@@ -205,7 +205,7 @@ export default async function handler(req, res) {
           fetch(url, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }).then(r => r.ok ? r.json() : []).catch(() => []),
-          fetch(`${config.supabaseUrl}/rest/v1/empresas?select=id,nome_empresa,nif,email,email_responsavel,nome_administrador,responsavel,auth_user_id&limit=1000`, {
+          fetch(`${config.supabaseUrl}/rest/v1/empresas?select=id,nome_empresa,nome,nif,email,nome_administrador,auth_user_id&limit=1000`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }).then(r => r.ok ? r.json() : []).catch(() => [])
         ]);

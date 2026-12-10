@@ -71,19 +71,62 @@ const ALLOWED_COLUMNS = {
   ]),
 };
 
-function sanitizeRow(tableName, payload, empresaId, isUpdate = false) {
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidUuid(val) {
+  return typeof val === 'string' && UUID_REGEX.test(val.trim());
+}
+
+function sanitizeRow(tableName, payload, empresaId, isUpdate = false, authUserId = null) {
   const allowed = ALLOWED_COLUMNS[tableName];
-  if (!allowed) return { ...payload, empresa_id: empresaId };
+  const src = { ...(payload || {}) };
+
+  // Compatibilidade: caso algum cliente antigo envie 'conteudo', mapear para 'descricao' em documentos_empresa
+  if (tableName === 'documentos_empresa' && src.conteudo !== undefined && src.descricao === undefined) {
+    src.descricao = typeof src.conteudo === 'string' ? src.conteudo : JSON.stringify(src.conteudo);
+  }
+
   const clean = {};
-  for (const [k, v] of Object.entries(payload || {})) {
-    if (allowed.has(k) && v !== undefined) {
+  for (const [k, v] of Object.entries(src)) {
+    if ((!allowed || allowed.has(k)) && v !== undefined) {
       clean[k] = v;
     }
   }
+
+  if (tableName === 'documentos_empresa') {
+    for (const uuidCol of ['id', 'criado_por', 'updated_by', 'exercicio_fiscal_id']) {
+      if (clean[uuidCol] !== undefined && !isValidUuid(String(clean[uuidCol]))) {
+        if ((uuidCol === 'criado_por' || uuidCol === 'updated_by') && isValidUuid(String(authUserId || ''))) {
+          clean[uuidCol] = authUserId;
+        } else {
+          delete clean[uuidCol];
+        }
+      }
+    }
+    for (const dateCol of ['data_emissao', 'validade']) {
+      if (clean[dateCol] !== undefined) {
+        const s = String(clean[dateCol] || '').trim().slice(0, 10);
+        if (DATE_REGEX.test(s)) clean[dateCol] = s;
+        else delete clean[dateCol];
+      }
+    }
+    for (const intCol of ['arquivo_id', 'tamanho_arquivo']) {
+      if (clean[intCol] !== undefined && clean[intCol] !== null) {
+        const n = Number(clean[intCol]);
+        if (Number.isFinite(n)) clean[intCol] = Math.trunc(n);
+        else delete clean[intCol];
+      }
+    }
+  }
+
   clean.empresa_id = empresaId;
-  if (!isUpdate && !clean.id) clean.id = crypto.randomUUID();
+  if (!isUpdate && (!clean.id || !isValidUuid(String(clean.id)))) clean.id = crypto.randomUUID();
   if (!isUpdate && !clean.created_at) clean.created_at = new Date().toISOString();
-  if (isUpdate) clean.updated_at = new Date().toISOString();
+  if (isUpdate) {
+    delete clean.id;
+    clean.updated_at = new Date().toISOString();
+  }
   return clean;
 }
 
@@ -98,22 +141,32 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: auth.message || 'Não autenticado' });
     }
 
+    const activeCfg = auth.resolvedConfig || config;
+    let bodyObj = req.body;
+    if (typeof bodyObj === 'string') {
+      try { bodyObj = JSON.parse(bodyObj); } catch { bodyObj = {}; }
+    }
+
     const parsedUrl = new URL(req.url || '', `http://${req.headers?.host || 'localhost'}`);
     const pathname = parsedUrl.pathname.replace(/^\/api\/school\/?/, '');
     const parts = pathname.split('/').filter(Boolean);
     const resource = parts[0] || '';
     const recordId = parts[1] || '';
 
-    const explicitEid = parsedUrl.searchParams.get('empresa_id') || req.headers?.['x-target-empresa-id'] || req.body?.empresa_id;
+    const explicitEid = parsedUrl.searchParams.get('empresa_id') || req.headers?.['x-target-empresa-id'] || bodyObj?.empresa_id;
     let empresaId = auth.isSuperAdmin && explicitEid ? String(explicitEid) : (auth.empresa_id ? String(auth.empresa_id) : '');
 
     if (!empresaId && auth.user?.id) {
       const empLookup = await fetch(
-        `${config.supabaseUrl}/rest/v1/empresas?auth_user_id=eq.${auth.user.id}&select=id&limit=1`,
-        { headers: { apikey: config.serviceRoleKey, Authorization: `Bearer ${config.serviceRoleKey}` } }
+        `${activeCfg.supabaseUrl}/rest/v1/empresas?auth_user_id=eq.${auth.user.id}&select=id&limit=1`,
+        { headers: { apikey: activeCfg.serviceRoleKey, Authorization: `Bearer ${activeCfg.serviceRoleKey}` } }
       );
       const emps = await empLookup.json().catch(() => []);
       if (Array.isArray(emps) && emps[0]?.id) empresaId = String(emps[0].id);
+    }
+
+    if (!auth.isSuperAdmin && explicitEid && empresaId && String(explicitEid) !== String(empresaId)) {
+      return res.status(403).json({ error: 'Acesso negado: violação de isolamento multi-empresa.' });
     }
 
     if (!empresaId) {
@@ -121,8 +174,8 @@ export default async function handler(req, res) {
     }
 
     const headers = {
-      apikey: config.serviceRoleKey,
-      Authorization: `Bearer ${config.serviceRoleKey}`,
+      apikey: activeCfg.serviceRoleKey,
+      Authorization: `Bearer ${activeCfg.serviceRoleKey}`,
       'Content-Type': 'application/json',
       Prefer: 'return=representation'
     };
@@ -131,8 +184,9 @@ export default async function handler(req, res) {
       const r = await fetch(url, { ...init, headers: { ...headers, ...(init.headers || {}) } });
       const data = await r.json().catch(() => null);
       if (!r.ok) {
-        const msg = data?.message || data?.error || `Erro Supabase HTTP ${r.status}`;
-        throw new Error(msg);
+        const err = new Error(data?.message || data?.error || `Erro Supabase HTTP ${r.status}`);
+        err.statusCode = r.status >= 400 && r.status < 500 ? 400 : 500;
+        throw err;
       }
       return data;
     };
@@ -142,21 +196,33 @@ export default async function handler(req, res) {
       const [
         alunos, professores, turmas, propinas, notas,
         secretaria, disciplina, biblioteca, transporte,
-        extDocs, produtos, empresaArr
+        extDocs, produtos, empresaArr, gfxArr
       ] = await Promise.all([
-        sbFetch(`${config.supabaseUrl}/rest/v1/escola_alunos?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/escola_professores?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/escola_turmas?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/escola_propinas?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/escola_notas?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/escola_documentos_secretaria?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/escola_disciplina?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/escola_biblioteca?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/escola_transporte?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${empresaId}&tipo=like.escola_*&order=created_at.desc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/produtos?empresa_id=eq.${empresaId}&order=nome.asc`).catch(() => []),
-        sbFetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${empresaId}&select=id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape&limit=1`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/escola_alunos?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/escola_professores?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/escola_turmas?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/escola_propinas?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/escola_notas?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/escola_documentos_secretaria?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/escola_disciplina?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/escola_biblioteca?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/escola_transporte?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${empresaId}&tipo=like.escola_*&order=created_at.desc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/produtos?empresa_id=eq.${empresaId}&order=nome.asc`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/empresas?id=eq.${empresaId}&select=id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape&limit=1`).catch(() => []),
+        sbFetch(`${activeCfg.supabaseUrl}/rest/v1/configuracoes_graficas?empresa_id=eq.${empresaId}&ativo=eq.true&order=created_at.desc&limit=5`).catch(() => []),
       ]);
+
+      const rawInst = Array.isArray(empresaArr) && empresaArr[0] ? empresaArr[0] : null;
+      const gfx = Array.isArray(gfxArr) && gfxArr[0] ? gfxArr[0] : null;
+      const mergedInst = rawInst ? {
+        ...rawInst,
+        logo_url: rawInst.logo_url || gfx?.logo_url || gfx?.logotipo || '',
+        cor_primaria: gfx?.cor_primaria || rawInst.cor_primaria || '#003366',
+        cor_secundaria: gfx?.cor_secundaria || rawInst.cor_secundaria || '#0ea5e9',
+        cabecalho: gfx?.cabecalho || '',
+        rodape: gfx?.rodape || rawInst.texto_rodape || '',
+      } : null;
 
       return res.status(200).json({
         alunos: Array.isArray(alunos) ? alunos : [],
@@ -170,21 +236,32 @@ export default async function handler(req, res) {
         transporte: Array.isArray(transporte) ? transporte : [],
         extDocs: Array.isArray(extDocs) ? extDocs : [],
         produtos: Array.isArray(produtos) ? produtos : [],
-        institution: Array.isArray(empresaArr) && empresaArr[0] ? empresaArr[0] : null
+        institution: mergedInst,
+        graphicConfigs: Array.isArray(gfxArr) ? gfxArr : [],
       });
     }
 
     // 2. Identidade Institucional & Logotipo da Escola: /api/school/institution
     if (resource === 'institution') {
       if (req.method === 'GET') {
-        const rows = await sbFetch(
-          `${config.supabaseUrl}/rest/v1/empresas?id=eq.${empresaId}&select=id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape&limit=1`
-        );
-        return res.status(200).json(Array.isArray(rows) && rows[0] ? rows[0] : {});
+        const [rows, gfxArr] = await Promise.all([
+          sbFetch(`${activeCfg.supabaseUrl}/rest/v1/empresas?id=eq.${empresaId}&select=id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape&limit=1`),
+          sbFetch(`${activeCfg.supabaseUrl}/rest/v1/configuracoes_graficas?empresa_id=eq.${empresaId}&ativo=eq.true&order=created_at.desc&limit=1`).catch(() => [])
+        ]);
+        const base = Array.isArray(rows) && rows[0] ? rows[0] : {};
+        const gfx = Array.isArray(gfxArr) && gfxArr[0] ? gfxArr[0] : null;
+        return res.status(200).json({
+          ...base,
+          logo_url: base.logo_url || gfx?.logo_url || gfx?.logotipo || '',
+          cor_primaria: gfx?.cor_primaria || base.cor_primaria || '#003366',
+          cor_secundaria: gfx?.cor_secundaria || base.cor_secundaria || '#0ea5e9',
+          cabecalho: gfx?.cabecalho || '',
+          rodape: gfx?.rodape || base.texto_rodape || '',
+        });
       }
 
       if (req.method === 'POST' || req.method === 'PUT') {
-        const b = req.body || {};
+        const b = bodyObj || {};
         const now = new Date().toISOString();
         const empPatch = { updated_at: now };
         const cfgPatch = { updated_at: now };
@@ -203,11 +280,11 @@ export default async function handler(req, res) {
         if (b.nome_empresa !== undefined) empPatch.nome = b.nome_empresa;
 
         const updatedEmp = await sbFetch(
-          `${config.supabaseUrl}/rest/v1/empresas?id=eq.${empresaId}`,
+          `${activeCfg.supabaseUrl}/rest/v1/empresas?id=eq.${empresaId}`,
           { method: 'PATCH', body: JSON.stringify(empPatch) }
         );
         await fetch(
-          `${config.supabaseUrl}/rest/v1/config_empresa?empresa_id=eq.${empresaId}`,
+          `${activeCfg.supabaseUrl}/rest/v1/config_empresa?empresa_id=eq.${empresaId}`,
           { method: 'PATCH', headers, body: JSON.stringify(cfgPatch) }
         ).catch(() => null);
 
@@ -226,19 +303,19 @@ export default async function handler(req, res) {
         ? `&tipo=${encodeURIComponent(parsedUrl.searchParams.get('tipo') ? `eq.${parsedUrl.searchParams.get('tipo')}` : 'like.escola_*')}`
         : '';
       const rows = await sbFetch(
-        `${config.supabaseUrl}/rest/v1/${tableName}?empresa_id=eq.${empresaId}${extraFilter}&order=created_at.desc`
+        `${activeCfg.supabaseUrl}/rest/v1/${tableName}?empresa_id=eq.${empresaId}${extraFilter}&order=created_at.desc`
       );
       return res.status(200).json(Array.isArray(rows) ? rows : []);
     }
 
     if (req.method === 'POST') {
-      const body = req.body || {};
+      const body = { ...(bodyObj || {}) };
       if (resource === 'ext' && (!body.tipo || !String(body.tipo).startsWith('escola_'))) {
         body.tipo = 'escola_geral';
       }
-      const clean = sanitizeRow(tableName, body, empresaId, false);
+      const clean = sanitizeRow(tableName, body, empresaId, false, auth.user?.id || null);
       const inserted = await sbFetch(
-        `${config.supabaseUrl}/rest/v1/${tableName}`,
+        `${activeCfg.supabaseUrl}/rest/v1/${tableName}`,
         { method: 'POST', body: JSON.stringify(clean) }
       );
       return res.status(200).json(Array.isArray(inserted) ? inserted[0] : inserted);
@@ -246,10 +323,10 @@ export default async function handler(req, res) {
 
     if (req.method === 'PUT' || req.method === 'PATCH') {
       if (!recordId) return res.status(400).json({ error: 'ID obrigatório para atualização.' });
-      const clean = sanitizeRow(tableName, req.body || {}, empresaId, true);
+      const clean = sanitizeRow(tableName, bodyObj || {}, empresaId, true, auth.user?.id || null);
       delete clean.id;
       const updated = await sbFetch(
-        `${config.supabaseUrl}/rest/v1/${tableName}?id=eq.${encodeURIComponent(recordId)}&empresa_id=eq.${empresaId}`,
+        `${activeCfg.supabaseUrl}/rest/v1/${tableName}?id=eq.${encodeURIComponent(recordId)}&empresa_id=eq.${empresaId}`,
         { method: 'PATCH', body: JSON.stringify(clean) }
       );
       return res.status(200).json(Array.isArray(updated) && updated[0] ? updated[0] : { id: recordId, ...clean });
@@ -258,7 +335,7 @@ export default async function handler(req, res) {
     if (req.method === 'DELETE') {
       if (!recordId) return res.status(400).json({ error: 'ID obrigatório para eliminação.' });
       await sbFetch(
-        `${config.supabaseUrl}/rest/v1/${tableName}?id=eq.${encodeURIComponent(recordId)}&empresa_id=eq.${empresaId}`,
+        `${activeCfg.supabaseUrl}/rest/v1/${tableName}?id=eq.${encodeURIComponent(recordId)}&empresa_id=eq.${empresaId}`,
         { method: 'DELETE' }
       );
       return res.status(200).json({ success: true });
@@ -267,6 +344,6 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Método não suportado' });
   } catch (err) {
     console.error('[api/school] Erro:', err);
-    return res.status(500).json({ error: err?.message || 'Erro interno no serviço escolar' });
+    return res.status(err?.statusCode || 500).json({ error: err?.message || 'Erro interno no serviço escolar' });
   }
 }

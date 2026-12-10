@@ -117,9 +117,31 @@ export async function authenticateRequest(req) {
     }
 
     // SEGURANCA MULTI-TENANT & CRM GLOBAL:
-    const isMasterEmail = user?.email?.toLowerCase() === 'fffm333atitaifvan7@gmail.com';
+    const userEmail = String(user?.email || '').toLowerCase().trim();
+    const isMasterEmail = userEmail === 'fffm333atitaifvan7@gmail.com' || userEmail.endsWith('@imatec.ao');
     const isExplicitSuperAdmin = ['superadmin', 'admin_master', 'super_admin'].includes(role) || perfil?.is_super_admin === true;
-    const isGlobalSuperAdmin = isMasterEmail || isExplicitSuperAdmin;
+
+    let isImatecCompanyAdmin = false;
+    if (!isMasterEmail && !isExplicitSuperAdmin && empresa_id) {
+      let companyNif = '';
+      try {
+        const compRes = await fetch(
+          `${resolvedUrl}/rest/v1/empresas?id=eq.${empresa_id}&select=id,nif&limit=1`,
+          { headers: { 'apikey': resolvedServiceKey, 'Authorization': `Bearer ${resolvedServiceKey}` } }
+        );
+        const compList = await compRes.json().catch(() => []);
+        if (Array.isArray(compList) && compList[0]?.nif) {
+          companyNif = String(compList[0].nif).replace(/\D/g, '').trim();
+        }
+      } catch {}
+      const isImatecCompany = companyNif === '5002123665' || String(empresa_id) === '2ebafa88-9a6e-4243-b127-b146410815eb';
+      const hasAdminRole = perfil?.is_admin === true ||
+        ['superadmin', 'super_admin', 'admin', 'admin_master', 'admin_empresa', 'system_admin', 'proprietario'].includes(role) ||
+        Number(perfil?.level || 0) >= 10;
+      isImatecCompanyAdmin = isImatecCompany && hasAdminRole;
+    }
+
+    const isGlobalSuperAdmin = isMasterEmail || isExplicitSuperAdmin || isImatecCompanyAdmin;
     const isCompanyAdmin = !isGlobalSuperAdmin && (role === 'admin' || role === 'admin_empresa' || role === 'proprietario' || perfil?.is_admin === true || Number(perfil?.level || 0) >= 10);
 
     return {

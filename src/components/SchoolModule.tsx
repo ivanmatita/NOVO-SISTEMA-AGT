@@ -459,19 +459,40 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
   };
 
   const institutionInfo: SchoolInstitutionInfo = useMemo(() => {
-    const fallbackLogo = (() => {
-      try { return localStorage.getItem('companyLogo') || ''; } catch { return ''; }
-    })();
+    // Isolamento total: nunca utilizar logotipo/configuração de outra empresa ou cache global
     return {
-      nome: institutionOverride?.nome || companyData?.nome_empresa || companyData?.name || activeUser?.empresa_nome || 'COMPLEXO ESCOLAR ERP',
+      nome: institutionOverride?.nome || companyData?.nome_empresa || companyData?.name || activeUser?.empresa_nome || 'INSTITUIÇÃO ESCOLAR',
       nif: institutionOverride?.nif || companyData?.nif || activeUser?.empresa_nif || '—',
-      endereco: institutionOverride?.endereco || (companyData?.endereco || companyData?.morada) || (companyData?.municipio ? `${companyData.municipio}, ${companyData?.provincia || 'Angola'}` : (companyData?.provincia || 'Luanda, Angola')),
+      endereco: institutionOverride?.endereco || (companyData?.endereco || companyData?.morada) || (companyData?.municipio ? `${companyData.municipio}, ${companyData?.provincia || 'Angola'}` : (companyData?.provincia || 'Angola')),
       telefone: institutionOverride?.telefone || companyData?.telefone || '',
       email: institutionOverride?.email || companyData?.email || '',
-      logo_url: institutionOverride?.logo_url || companyData?.logo_url || companyData?.logotipo || companyData?.logo || fallbackLogo,
-      cor_primaria: institutionOverride?.cor_primaria || companyData?.cor_primaria || '#003366'
+      logo_url: institutionOverride?.logo_url || companyData?.logo_url || companyData?.logotipo || companyData?.logo || '',
+      cor_primaria: institutionOverride?.cor_primaria || companyData?.cor_primaria || '#003366',
+      cor_secundaria: institutionOverride?.cor_secundaria || companyData?.cor_secundaria || '#0ea5e9',
+      cabecalho: institutionOverride?.cabecalho || '',
+      rodape: institutionOverride?.rodape || companyData?.texto_rodape || '',
+      mostrar_logo: institutionOverride?.mostrar_logo !== false,
+      mostrar_cabecalho: institutionOverride?.mostrar_cabecalho !== false,
+      mostrar_rodape: institutionOverride?.mostrar_rodape !== false,
     };
   }, [institutionOverride, companyData, activeUser]);
+
+  // Limpar estados escolares quando troca a empresa autenticada
+  useEffect(() => {
+    setInstitutionOverride(null);
+    setExtRows([]);
+    setAlunos([]);
+    setProfessores([]);
+    setTurmas([]);
+    setPropinas([]);
+    setNotas([]);
+    setDocumentos([]);
+    setDisciplina([]);
+    setLivros([]);
+    setRotas([]);
+    setFichaFinanceira([]);
+    setCartaoEstudanteAluno(null);
+  }, [eid]);
 
   // ─────────────────────────────────────────────────────────────────────────
   // FETCH DE SUPABASE E REST API BACKEND (/api/school/all)
@@ -500,7 +521,8 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           { data: sbRotas, error: e9 },
           { data: sbFichas, error: e10 },
           { data: sbExt, error: e11 },
-          { data: sbInst }
+          { data: sbInst },
+          { data: sbGfx }
         ] = await Promise.all([
           supabase.from('escola_alunos').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
           supabase.from('escola_professores').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
@@ -513,7 +535,8 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           supabase.from('escola_transporte').select('*').eq('empresa_id', eid).order('created_at', { ascending: false }),
           supabase.from('documentos_empresa').select('*').eq('empresa_id', eid).eq('tipo', 'escola_ficha_financeira').order('created_at', { ascending: false }),
           supabase.from('documentos_empresa').select('*').eq('empresa_id', eid).like('tipo', 'escola_%').order('created_at', { ascending: false }),
-          supabase.from('empresas').select('id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,cor_primaria').eq('id', eid).maybeSingle()
+          supabase.from('empresas').select('id,nome_empresa,nome,nif,email,telefone,endereco,morada,municipio,provincia,pais,logo_url,header_image_url,footer_image_url,cor_primaria,cor_secundaria,texto_rodape').eq('id', eid).maybeSingle(),
+          supabase.from('configuracoes_graficas').select('*').eq('empresa_id', eid).eq('ativo', true).order('created_at', { ascending: false }).limit(1)
         ]);
 
         if (!e1 && sbAlunos) { setAlunos(sbAlunos.map(hydrateAluno)); sbSuccess = true; } else if (e1) errorsFound.push(`Alunos: ${e1.message}`);
@@ -528,20 +551,30 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
         if (!e10 && sbFichas) {
           setFichaFinanceira(sbFichas.map((row: any) => {
             let meta: any = {};
-            try { meta = typeof row.conteudo === 'string' ? JSON.parse(row.conteudo) : (row.conteudo || {}); } catch {}
+            try {
+              const rawStr = typeof row.descricao === 'string' ? row.descricao : '';
+              if (rawStr.trim().startsWith('{')) meta = JSON.parse(rawStr);
+            } catch {}
             return { ...row, ...meta, db_id: row.id };
           }));
         }
         if (!e11 && sbExt) setExtRows(sbExt.map(parseSchoolExtRow));
-        if (sbInst) {
+        const gfxRow = Array.isArray(sbGfx) && sbGfx[0] ? sbGfx[0] : null;
+        if (sbInst || gfxRow) {
           setInstitutionOverride({
-            nome: sbInst.nome_empresa || sbInst.nome || undefined,
-            nif: sbInst.nif || undefined,
-            email: sbInst.email || undefined,
-            telefone: sbInst.telefone || undefined,
-            endereco: sbInst.endereco || sbInst.morada || undefined,
-            logo_url: sbInst.logo_url || undefined,
-            cor_primaria: sbInst.cor_primaria || undefined
+            nome: sbInst?.nome_empresa || sbInst?.nome || undefined,
+            nif: sbInst?.nif || undefined,
+            email: sbInst?.email || undefined,
+            telefone: sbInst?.telefone || undefined,
+            endereco: sbInst?.endereco || sbInst?.morada || undefined,
+            logo_url: sbInst?.logo_url || gfxRow?.logo_url || gfxRow?.logotipo || undefined,
+            cor_primaria: gfxRow?.cor_primaria || sbInst?.cor_primaria || undefined,
+            cor_secundaria: gfxRow?.cor_secundaria || sbInst?.cor_secundaria || undefined,
+            cabecalho: gfxRow?.cabecalho || undefined,
+            rodape: gfxRow?.rodape || sbInst?.texto_rodape || undefined,
+            mostrar_logo: gfxRow?.mostrar_logo !== undefined ? Boolean(gfxRow.mostrar_logo) : true,
+            mostrar_cabecalho: gfxRow?.mostrar_cabecalho !== undefined ? Boolean(gfxRow.mostrar_cabecalho) : true,
+            mostrar_rodape: gfxRow?.mostrar_rodape !== undefined ? Boolean(gfxRow.mostrar_rodape) : true,
           });
         }
       }
@@ -568,7 +601,10 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
             const fichasOnly = batch.extDocs.filter((d: any) => d.tipo === 'escola_ficha_financeira');
             setFichaFinanceira(fichasOnly.map((row: any) => {
               let meta: any = {};
-              try { meta = typeof row.descricao === 'string' ? JSON.parse(row.descricao) : (row.conteudo || {}); } catch {}
+              try {
+                const rawStr = typeof row.descricao === 'string' ? row.descricao : '';
+                if (rawStr.trim().startsWith('{')) meta = JSON.parse(rawStr);
+              } catch {}
               return { ...row, ...meta, db_id: row.id };
             }));
           }
@@ -580,7 +616,13 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
               telefone: batch.institution.telefone || undefined,
               endereco: batch.institution.endereco || batch.institution.morada || undefined,
               logo_url: batch.institution.logo_url || undefined,
-              cor_primaria: batch.institution.cor_primaria || undefined
+              cor_primaria: batch.institution.cor_primaria || undefined,
+              cor_secundaria: batch.institution.cor_secundaria || undefined,
+              cabecalho: batch.institution.cabecalho || undefined,
+              rodape: batch.institution.rodape || undefined,
+              mostrar_logo: batch.institution.mostrar_logo !== undefined ? Boolean(batch.institution.mostrar_logo) : true,
+              mostrar_cabecalho: batch.institution.mostrar_cabecalho !== undefined ? Boolean(batch.institution.mostrar_cabecalho) : true,
+              mostrar_rodape: batch.institution.mostrar_rodape !== undefined ? Boolean(batch.institution.mostrar_rodape) : true,
             });
           }
           sbSuccess = true;
@@ -2899,70 +2941,129 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
       </div>
 
       {/* ─────────────────────────────────────────────────────────────────── */}
-      {/* MODAL CARTÃO DE ESTUDANTE COM LOGOTIPO EMPRESA, FOTO ALUNO & QR CODE */}
+      {/* MODAL CARTÃO DE ESTUDANTE MODERNO COM LOGOTIPO, CONFIG GRÁFICA & QR */}
       {/* ─────────────────────────────────────────────────────────────────── */}
-      {cartaoEstudanteAluno && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white max-w-md w-full border border-zinc-200 shadow-2xl p-5 relative rounded-md space-y-4">
-            <button type="button" onClick={() => setCartaoEstudanteAluno(null)} className="absolute top-3 right-3 text-zinc-400 hover:text-zinc-800 cursor-pointer"><X size={18} /></button>
+      {cartaoEstudanteAluno && (() => {
+        const primary = institutionInfo.cor_primaria || '#003366';
+        const secondary = institutionInfo.cor_secundaria || '#0ea5e9';
+        const matchingTurma = turmas.find((t: any) =>
+          (t.nome && cartaoEstudanteAluno.turma && t.nome === cartaoEstudanteAluno.turma) ||
+          (t.id && cartaoEstudanteAluno.turma_id && t.id === cartaoEstudanteAluno.turma_id)
+        );
+        const anoLectivoCard = cartaoEstudanteAluno.ano_lectivo || matchingTurma?.ano_lectivo || new Date().getFullYear();
+        const studentDocPhoto = extRows.find((r: any) =>
+          r._tipo === 'escola_documento_aluno' &&
+          (r.aluno_id === cartaoEstudanteAluno.id || (r.aluno_nome || '').toLowerCase() === (cartaoEstudanteAluno.nome || '').toLowerCase()) &&
+          String(r.tipo_doc || r._titulo || '').toLowerCase().includes('foto')
+        );
+        const resolvedPhoto = cartaoEstudanteAluno.foto_url || studentDocPhoto?._url || studentDocPhoto?.url || '';
+        const showLogo = institutionInfo.mostrar_logo !== false;
+        const showCabecalho = institutionInfo.mostrar_cabecalho !== false;
+        const showRodape = institutionInfo.mostrar_rodape !== false;
+        const statusAluno = String(cartaoEstudanteAluno.status || 'ativo').toUpperCase();
 
-            <div id="school-student-card-printable" className="border-2 rounded-lg overflow-hidden bg-white shadow-sm" style={{ borderColor: institutionInfo.cor_primaria || '#003366' }}>
-              {/* Cabeçalho com Logotipo e Dados da Empresa/Instituição */}
-              <div className="text-white p-3.5 flex items-center gap-3" style={{ backgroundColor: institutionInfo.cor_primaria || '#003366' }}>
-                {institutionInfo.logo_url ? (
-                  <img src={institutionInfo.logo_url} alt="Logotipo" className="w-12 h-12 object-contain bg-white rounded p-1 shrink-0" />
-                ) : (
-                  <div className="w-11 h-11 rounded bg-white/15 flex items-center justify-center shrink-0"><GraduationCap size={22} /></div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-black text-xs uppercase tracking-wider truncate">{institutionInfo.nome}</h3>
-                  <p className="text-[10px] text-white/80 font-mono">NIF: {institutionInfo.nif} {institutionInfo.telefone ? `• Tel: ${institutionInfo.telefone}` : ''}</p>
-                  <span className="inline-block mt-1 px-2 py-0.5 bg-white/20 text-[9px] font-black uppercase tracking-widest rounded">Cartão Escolar Oficial • {new Date().getFullYear()}</span>
-                </div>
-              </div>
+        return (
+          <div className="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white max-w-lg w-full border border-zinc-200 shadow-2xl p-5 relative rounded-lg space-y-4">
+              <button type="button" onClick={() => setCartaoEstudanteAluno(null)} className="absolute top-3 right-3 text-zinc-400 hover:text-zinc-800 cursor-pointer"><X size={18} /></button>
 
-              {/* Corpo com Foto do Estudante, Dados Ajustados e QR Code */}
-              <div className="p-4 bg-gradient-to-br from-slate-50 to-white flex items-center gap-4">
-                <div className="shrink-0 text-center">
-                  {cartaoEstudanteAluno.foto_url ? (
-                    <img src={cartaoEstudanteAluno.foto_url} alt={cartaoEstudanteAluno.nome} className="w-20 h-24 object-cover rounded border-2 shadow-xs" style={{ borderColor: institutionInfo.cor_primaria || '#003366' }} />
-                  ) : (
-                    <div className="w-20 h-24 rounded bg-blue-50 flex items-center justify-center font-black text-xl border-2" style={{ borderColor: institutionInfo.cor_primaria || '#003366', color: institutionInfo.cor_primaria || '#003366' }}>
-                      {cartaoEstudanteAluno.nome?.slice(0, 2).toUpperCase()}
-                    </div>
+              <div id="school-student-card-printable" className="rounded-xl overflow-hidden bg-white shadow-md border-2 relative" style={{ borderColor: primary }}>
+                {/* Cabeçalho Institucional Dinâmico (Configurações Gráficas + Empresas) */}
+                <div className="text-white px-4 py-3.5 flex items-center gap-3.5 relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${primary} 0%, ${secondary} 100%)` }}>
+                  {showLogo && (
+                    institutionInfo.logo_url ? (
+                      <img src={institutionInfo.logo_url} alt={institutionInfo.nome} className="w-14 h-14 object-contain bg-white rounded-lg p-1.5 shadow-sm shrink-0 border border-white/30" />
+                    ) : (
+                      <div className="w-13 h-13 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0"><GraduationCap size={24} /></div>
+                    )
                   )}
-                  <span className="block text-[9px] font-mono font-bold text-slate-500 mt-1">G. Sang.: {cartaoEstudanteAluno.grupo_sanguineo || 'O+'}</span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-black text-xs sm:text-sm uppercase tracking-wider leading-tight truncate">{institutionInfo.nome}</h3>
+                    <p className="text-[10px] text-white/85 font-mono truncate mt-0.5">
+                      NIF: {institutionInfo.nif || '—'} {institutionInfo.telefone ? `• Tel: ${institutionInfo.telefone}` : ''}
+                    </p>
+                    {showCabecalho && institutionInfo.cabecalho && (
+                      <p className="text-[9px] text-white/90 italic truncate mt-0.5">{institutionInfo.cabecalho}</p>
+                    )}
+                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                      <span className="px-2 py-0.5 bg-white/20 text-[9px] font-black uppercase tracking-widest rounded-sm">Cartão de Estudante</span>
+                      <span className="px-2 py-0.5 bg-emerald-400/25 border border-white/30 text-[9px] font-bold uppercase rounded-sm">{statusAluno}</span>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex-1 min-w-0 space-y-1 text-[11px]">
-                  <h4 className="font-black text-zinc-900 text-xs uppercase leading-tight">{cartaoEstudanteAluno.nome}</h4>
-                  <p className="font-mono text-xs font-black" style={{ color: institutionInfo.cor_primaria || '#003366' }}>Nº {cartaoEstudanteAluno.matricula}</p>
-                  <p className="text-zinc-700 font-semibold">{cartaoEstudanteAluno.classe} • {cartaoEstudanteAluno.turma} ({cartaoEstudanteAluno.turno})</p>
-                  <p className="text-zinc-500 text-[10px] truncate">{cartaoEstudanteAluno.curso || 'Ensino Geral'}</p>
-                  {cartaoEstudanteAluno.bi_numero && <p className="text-zinc-500 font-mono text-[10px]">B.I.: {cartaoEstudanteAluno.bi_numero}</p>}
-                  <p className="text-zinc-500 text-[10px] truncate">Enc.: {cartaoEstudanteAluno.encarregado || '—'} {cartaoEstudanteAluno.encarregado_tel ? `(${cartaoEstudanteAluno.encarregado_tel})` : ''}</p>
+                {/* Corpo Principal: Foto + Identificação Estruturada + QR */}
+                <div className="p-4 bg-gradient-to-br from-slate-50 via-white to-slate-50 flex flex-col sm:flex-row items-center sm:items-stretch gap-4">
+                  <div className="shrink-0 flex flex-col items-center justify-between gap-1.5">
+                    {resolvedPhoto ? (
+                      <img src={resolvedPhoto} alt={cartaoEstudanteAluno.nome} className="w-22 h-26 object-cover rounded-lg border-2 shadow-sm bg-white" style={{ borderColor: primary }} />
+                    ) : (
+                      <div className="w-22 h-26 rounded-lg bg-slate-100 flex flex-col items-center justify-center font-black text-xl border-2 shadow-inner" style={{ borderColor: primary, color: primary }}>
+                        <span>{cartaoEstudanteAluno.nome?.slice(0, 2).toUpperCase() || 'AL'}</span>
+                        <span className="text-[8px] font-semibold uppercase tracking-wider text-slate-400 mt-1">Sem Foto</span>
+                      </div>
+                    )}
+                    <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[9px] font-mono font-bold text-slate-600">
+                      G.S.: {cartaoEstudanteAluno.grupo_sanguineo || 'O+'}
+                    </span>
+                  </div>
+
+                  <div className="flex-1 min-w-0 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] content-center w-full">
+                    <div className="col-span-2 border-b border-slate-200 pb-1">
+                      <span className="block text-[8px] font-bold uppercase tracking-wider text-slate-400">Nome do Estudante</span>
+                      <h4 className="font-black text-slate-900 text-xs uppercase leading-snug truncate">{cartaoEstudanteAluno.nome || '—'}</h4>
+                    </div>
+                    <div>
+                      <span className="block text-[8px] font-bold uppercase tracking-wider text-slate-400">Nº Matrícula</span>
+                      <span className="font-mono text-[11px] font-black" style={{ color: primary }}>{cartaoEstudanteAluno.matricula || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[8px] font-bold uppercase tracking-wider text-slate-400">Classe / Turma</span>
+                      <span className="font-bold text-slate-800 truncate block">{cartaoEstudanteAluno.classe || '—'} • {cartaoEstudanteAluno.turma || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[8px] font-bold uppercase tracking-wider text-slate-400">Turno</span>
+                      <span className="font-semibold text-slate-700">{cartaoEstudanteAluno.turno || 'Manhã'}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[8px] font-bold uppercase tracking-wider text-slate-400">Curso / Área</span>
+                      <span className="font-semibold text-slate-700 truncate block">{cartaoEstudanteAluno.curso || 'Ensino Geral'}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[8px] font-bold uppercase tracking-wider text-slate-400">Documento B.I.</span>
+                      <span className="font-mono text-[10px] text-slate-700">{cartaoEstudanteAluno.bi_numero || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[8px] font-bold uppercase tracking-wider text-slate-400">Encarregado</span>
+                      <span className="text-[10px] text-slate-700 truncate block">{cartaoEstudanteAluno.encarregado || '—'}{cartaoEstudanteAluno.encarregado_tel ? ` (${cartaoEstudanteAluno.encarregado_tel})` : ''}</span>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 flex flex-col items-center justify-center bg-white p-1.5 border border-slate-200 rounded-lg shadow-xs self-center">
+                    <QRCodeSVG value={`MATRICULA:${cartaoEstudanteAluno.matricula}|ALUNO:${cartaoEstudanteAluno.nome}|INST:${institutionInfo.nome}|NIF:${institutionInfo.nif}|ANO:${anoLectivoCard}`} size={70} />
+                    <span className="text-[7px] font-mono text-slate-400 uppercase mt-1 tracking-wider">Verificação AGT</span>
+                  </div>
                 </div>
 
-                <div className="shrink-0 bg-white p-1 border border-zinc-200 rounded">
-                  <QRCodeSVG value={`ALUNO:${cartaoEstudanteAluno.matricula}|NOME:${cartaoEstudanteAluno.nome}|INST:${institutionInfo.nome}|NIF:${institutionInfo.nif}`} size={68} />
+                {/* Rodapé Institucional */}
+                <div className="px-4 py-2 text-[9px] text-slate-600 border-t border-slate-200 flex justify-between items-center gap-2 bg-slate-100">
+                  <span className="truncate font-medium">
+                    {showRodape && institutionInfo.rodape ? institutionInfo.rodape : (institutionInfo.endereco || institutionInfo.email || 'República de Angola')}
+                  </span>
+                  <span className="font-black uppercase shrink-0" style={{ color: primary }}>Ano Lectivo {anoLectivoCard}</span>
                 </div>
               </div>
 
-              <div className="px-3.5 py-2 bg-slate-100 border-t border-slate-200 flex justify-between items-center text-[9px] text-slate-500">
-                <span className="truncate">{institutionInfo.endereco || 'República de Angola'}</span>
-                <span className="font-bold shrink-0">Válido Ano Lectivo {new Date().getFullYear()}</span>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setCartaoEstudanteAluno(null)} className="px-4 py-2 border border-zinc-300 text-xs font-bold text-zinc-600 rounded-md cursor-pointer">Fechar</button>
+                <button type="button" onClick={() => printSchoolCardFromElement('school-student-card-printable', cartaoEstudanteAluno.nome)} className="flex-1 text-white py-2.5 text-xs font-black uppercase flex items-center justify-center gap-2 rounded-md shadow-xs cursor-pointer" style={{ backgroundColor: primary }}>
+                  <Printer size={14} /> Imprimir Cartão Escolar
+                </button>
               </div>
-            </div>
-
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setCartaoEstudanteAluno(null)} className="px-4 py-2 border border-zinc-300 text-xs font-bold text-zinc-600 rounded-xs cursor-pointer">Fechar</button>
-              <button type="button" onClick={() => printSchoolCardFromElement('school-student-card-printable', cartaoEstudanteAluno.nome)} className="flex-1 bg-blue-900 hover:bg-blue-950 text-white py-2.5 text-xs font-black uppercase flex items-center justify-center gap-2 rounded-xs shadow-xs cursor-pointer">
-                <Printer size={14} /> Imprimir Cartão Escolar
-              </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
+            </motion.div>
+          </div>
+        );
+      })()}
 
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* MODAL ALUNO (FICHA COMPLETA COM FOTO, DOCUMENTOS & AUTO-CARTÃO) */}
@@ -3348,7 +3449,8 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
                     recibo_n: reciboNum,
                   };
                   await supabase.from('documentos_empresa').update({
-                    conteudo: JSON.stringify(updatedMeta),
+                    descricao: JSON.stringify(updatedMeta),
+                    updated_at: new Date().toISOString(),
                   }).eq('id', matchingFicha.db_id || matchingFicha.id).eq('empresa_id', eid);
                   setFichaFinanceira(prev => prev.map(x => (x.db_id || x.id) === (matchingFicha.db_id || matchingFicha.id) ? updatedMeta : x));
                 }

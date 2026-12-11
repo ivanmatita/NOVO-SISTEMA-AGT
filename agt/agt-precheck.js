@@ -48,14 +48,21 @@ export async function precheckValidateDocument(data, documentStatusCode) {
   // Se já há erros estruturais básicos, retornamos
   if (errors.length > 0) return { isValid: false, errors };
 
-  // 2. Validação de NIF (Novo requisito profissional)
-  // Nota: Validamos o NIF do emitente aqui
-  const nifCheck = await validateNif(taxRegistrationNumber);
-  if (!nifCheck.valido) {
+  // 2. Validação de NIF (Local + Remota AGT quando credenciais oficiais estiverem configuradas)
+  const cleanEmitNif = String(taxRegistrationNumber || '').trim();
+  if (!/^[0-9A-Za-z]{9,15}$/.test(cleanEmitNif)) {
     errors.push({
       code: "E96",
-      message: `Bloqueio: NIF do emitente (${taxRegistrationNumber}) inválido ou suspenso na AGT. Estado: ${nifCheck.estado}. ${nifCheck.mensagem}`
+      message: `Bloqueio: Formato inválido para o NIF do emitente (${cleanEmitNif}).`
     });
+  } else {
+    const nifCheck = await validateNif(cleanEmitNif);
+    if (!nifCheck.valido && !nifCheck.pendingCredentials && !nifCheck.transient) {
+      errors.push({
+        code: "E96",
+        message: `Bloqueio: NIF do emitente (${cleanEmitNif}) inválido ou suspenso na AGT. Estado: ${nifCheck.estado}. ${nifCheck.mensagem}`
+      });
+    }
   }
 
   // Se já há erros de NIF, retornamos
@@ -144,22 +151,29 @@ export async function precheckRegisterInvoice(data, documentStatusCode) {
 
   if (errors.length > 0) return { isValid: false, errors };
 
-  // 2. Validação de NIF do Cliente (Bloqueio Automático)
-  console.log(`[PRECHECK] Validando NIF do Cliente: ${customerTaxID}`);
-  const clientNifCheck = await validateNif(customerTaxID);
-  if (!clientNifCheck.valido) {
+  // 2. Validação de NIF do Cliente (Local + Remota AGT quando credenciais oficiais configuradas)
+  const cleanCustNif = String(customerTaxID || '').trim();
+  if (!/^[0-9A-Za-z]{9,15}$/.test(cleanCustNif)) {
     errors.push({
       code: "E96",
-      message: `Bloqueio: NIF do cliente (${customerTaxID}) inválido ou suspenso na AGT. Estado: ${clientNifCheck.estado}. ${clientNifCheck.mensagem}`
+      message: `Bloqueio: Formato inválido para o NIF do cliente (${cleanCustNif}).`
     });
+  } else {
+    const clientNifCheck = await validateNif(cleanCustNif);
+    if (!clientNifCheck.valido && !clientNifCheck.pendingCredentials && !clientNifCheck.transient) {
+      errors.push({
+        code: "E96",
+        message: `Bloqueio: NIF do cliente (${cleanCustNif}) inválido ou suspenso na AGT. Estado: ${clientNifCheck.estado}. ${clientNifCheck.mensagem}`
+      });
+    }
   }
 
   if (errors.length > 0) return { isValid: false, errors };
 
-  // 3. Validação Matemática de Totais (E96)
+  // 3. Validação Matemática de Totais (E96 — Schema 2.0 usa taxPayable ou taxTotal)
   const gross = Number(documentTotals?.grossTotal || 0);
   const net = Number(documentTotals?.netTotal || 0);
-  const tax = Number(documentTotals?.taxTotal || 0);
+  const tax = Number(documentTotals?.taxPayable ?? documentTotals?.taxTotal ?? 0);
   const delta = Math.abs(gross - (net + tax));
 
   if (delta > 0.05) {

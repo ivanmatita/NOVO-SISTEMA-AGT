@@ -1,55 +1,45 @@
-import crypto from "crypto";
 import { postToAGT } from "./agt.http.js";
-import { generateSoftwareSignature, SOFTWARE_DETAIL } from "./signatures/softwareSignature.js";
+import { getAgtSchemaVersion, getSoftwareInfoDetail } from "./agtCompliance.js";
+import { generateSoftwareSignature } from "./signatures/softwareSignature.js";
 import { generateSeriesListSignature } from "./signatures/seriesListSignature.js";
 
 /**
- * Serviço para Listar Séries da AGT
+ * Serviço para Listar Séries da AGT (Schema 2.0)
  */
-export async function listSeriesService({ 
-  taxRegistrationNumber, 
+export async function listSeriesService({
+  taxRegistrationNumber,
   seriesCode = null,
   seriesYear = null,
   seriesStatus = null,
   documentType = null,
   establishmentNumber = "SEDE",
-  schemaVersion = "1.0"
+  schemaVersion = getAgtSchemaVersion(),
+  environment
 }) {
-  try {
-    const submissionTimeStamp = new Date().toISOString();
-    
-    // 1. Assinatura do Software
-    const jwsSoftwareSignature = await generateSoftwareSignature();
-    
-    // 2. Assinatura do Pedido (Payload: taxRegistrationNumber)
-    const jwsSignature = await generateSeriesListSignature(taxRegistrationNumber);
-
-    const payload = {
-      schemaVersion,
-      taxRegistrationNumber,
-      submissionTimeStamp,
-      seriesCode,
-      seriesYear: seriesYear ? Number(seriesYear) : undefined,
-      seriesStatus,
-      documentType,
-      establishmentNumber: establishmentNumber.toString(),
-      jwsSignature,
-      softwareInfo: {
-        softwareInfoDetail: SOFTWARE_DETAIL,
-        jwsSoftwareSignature
-      }
-    };
-
-    // Remover campos undefined
-    Object.keys(payload).forEach(key => payload[key] === undefined && delete payload[key]);
-
-    console.log("[AGT-LISTAR-SERIES] Enviando pedido para AGT:", JSON.stringify(payload, null, 2));
-
-    const response = await postToAGT("/listarSeries", payload);
-    return response;
-
-  } catch (error) {
-    console.error("[AGT-LISTAR-SERIES] Erro no serviço:", error.message);
-    throw error;
+  if (!taxRegistrationNumber) {
+    throw new Error("taxRegistrationNumber é obrigatório para listar séries.");
   }
+
+  const cleanNif = String(taxRegistrationNumber).trim();
+  const submissionTimeStamp = new Date().toISOString();
+  const jwsSoftwareSignature = await generateSoftwareSignature();
+  const jwsSignature = await generateSeriesListSignature(cleanNif);
+
+  const payload = {
+    schemaVersion,
+    taxRegistrationNumber: cleanNif,
+    submissionTimeStamp,
+    ...(seriesCode ? { seriesCode: String(seriesCode).trim() } : {}),
+    ...(seriesYear ? { seriesYear: Number(seriesYear) } : {}),
+    ...(seriesStatus ? { seriesStatus: String(seriesStatus).trim() } : {}),
+    ...(documentType ? { documentType: String(documentType).trim() } : {}),
+    establishmentNumber: String(establishmentNumber || "SEDE").trim(),
+    jwsSignature,
+    softwareInfo: {
+      softwareInfoDetail: getSoftwareInfoDetail(),
+      jwsSoftwareSignature
+    }
+  };
+
+  return postToAGT("/listarSeries", payload, { environment });
 }

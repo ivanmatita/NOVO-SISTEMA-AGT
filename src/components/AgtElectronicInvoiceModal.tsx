@@ -5,6 +5,7 @@ import {
   FileText, CheckCircle2, History, ShieldCheck, RefreshCw
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { fetchWithAuth } from '../lib/fetchWithAuth';
 import { toast } from 'react-hot-toast';
 
 function formatCurrency(value: any) {
@@ -112,7 +113,7 @@ export const AgtElectronicInvoiceModal: React.FC<AgtElectronicInvoiceModalProps>
 
       console.log('[AGT-E-INVOICE] Payload Registar:', payload);
 
-      const response = await fetch('/api/agt/register-invoice', {
+      const response = await fetchWithAuth('/api/agt/register-invoice', {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
@@ -145,7 +146,7 @@ export const AgtElectronicInvoiceModal: React.FC<AgtElectronicInvoiceModalProps>
     setIsPolling(true);
     setErrorMsg(null);
     try {
-      const response = await fetch('/api/agt/obter-estado', {
+      const response = await fetchWithAuth('/api/agt/obter-estado', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -182,7 +183,7 @@ export const AgtElectronicInvoiceModal: React.FC<AgtElectronicInvoiceModalProps>
     setErrorMsg(null);
     setResult(null);
     try {
-      const response = await fetch('/api/agt/consultar-factura', {
+      const response = await fetchWithAuth('/api/agt/consultar-factura', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

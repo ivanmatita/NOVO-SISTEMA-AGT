@@ -5,6 +5,7 @@ import {
   FileText, CheckCircle2, AlertTriangle, ShieldCheck, History, CornerDownRight, HelpCircle
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { fetchWithAuth } from '../lib/fetchWithAuth';
 
 // Helper de formatação de moeda
 function formatCurrency(value: any) {
@@ -117,7 +118,7 @@ export const AgtValidationModal: React.FC<AgtValidationModalProps> = ({
 
       console.log('[AGT-MODAL] Enviando validação...', payload);
 
-      const response = await fetch('/api/agt/validate', {
+      const response = await fetchWithAuth('/api/agt/validate', {
         method: "POST",
         headers: {
           "Content-Type": "application/json"

@@ -1,15 +1,11 @@
 import { signPayload } from "../jwsService.js";
+import { getSoftwareInfoDetail } from "../agtCompliance.js";
 
-export const SOFTWARE_DETAIL = {
-  productId: "IMATEC SOFTWARE",
-  productVersion: "1.0.0",
-  softwareValidationNumber: "123456789", // Deve ser substituído pelo número real de validação
-  signatureVersion: 1
-};
+export const SOFTWARE_DETAIL = getSoftwareInfoDetail();
 
 /**
- * Gera a assinatura do Software (SoftwareSignature)
+ * Gera a assinatura do Software (SoftwareSignature) conforme dados oficiais configurados
  */
 export function generateSoftwareSignature() {
-  return signPayload(SOFTWARE_DETAIL);
+  return signPayload(getSoftwareInfoDetail());
 }

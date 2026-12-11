@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { X, ShieldCheck, Loader2, AlertCircle, RefreshCw, Layers, Calendar, CheckSquare } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
+import { fetchWithAuth } from '../lib/fetchWithAuth';
 
 interface AgtSeriesListModalProps {
   onClose: () => void;
@@ -40,7 +41,7 @@ export const AgtSeriesListModal: React.FC<AgtSeriesListModalProps> = ({ onClose 
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/agt/listar-series', {
+      const response = await fetchWithAuth('/api/agt/listar-series', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

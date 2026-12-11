@@ -2,109 +2,17 @@ import { supabase } from "../../lib/supabase";
 
 /**
  * =====================================================
- * MOTOR OFICIAL DE SÉRIES FE
+ * MOTOR OFICIAL DE SÉRIES FE (TRANSACCIONAL COM LOCK OPTIMISTA)
+ * Impede duplicação de números sequenciais em concorrência.
  * =====================================================
  */
-
-export async function gerarNumeroFiscal(
-  params: any
-) {
-
-  const {
-
-    empresa_id,
-
-    tipo_documento
-
-  } = params;
-
-  /**
-   * ============================================
-   * BUSCAR SÉRIE ACTIVA
-   * ============================================
-   */
-
-  const {
-
-    data: serie,
-
-    error
-
-  } = await supabase
-
-    .from("series_fiscais")
-
-    .select("*")
-
-    .eq("empresa_id", empresa_id)
-
-    .eq("tipo", tipo_documento)
-
-    .eq("ativo", true)
-
-    .single();
-
-  if (error || !serie) {
-
-    console.error(error);
-
-    throw new Error(
-      `Série fiscal não encontrada para ${tipo_documento}`
-    );
+export async function gerarNumeroFiscal(params: any) {
+  const { empresa_id, tipo_documento } = params;
+  if (!empresa_id) {
+    throw new Error("empresa_id é obrigatório para geração sequencial de série.");
   }
 
-  /**
-   * ============================================
-   * PASSO 4 — BLOQUEAR SÉRIES FECHADAS
-   * ============================================
-   */
-  if (
-    serie.series_status === "F"
-  ) {
-    throw new Error(
-      "Série AGT fechada"
-    );
-  }
-
-  /**
-   * ============================================
-   * PASSO 5 — BLOQUEAR SÉRIES NÃO AUTORIZADAS
-   * ============================================
-   */
-  if (
-    !serie.synced_from_agt
-  ) {
-    throw new Error(
-      "Série não autorizada AGT"
-    );
-  }
-
-  /**
-   * ============================================
-   * VALIDAR ESGOTAMENTO
-   * ============================================
-   */
-
-  if (
-
-    serie.proximo_numero >
-
-    serie.last_document_no
-
-  ) {
-
-    throw new Error(
-      "Limite da série AGT atingido."
-    );
-  }
-
-  /**
-   * ============================================
-   * GERAR NÚMERO
-   * ============================================
-   */
-
-  const docTypeMap: { [key: string]: string } = {
+  const docTypeMap: Record<string, string> = {
     'Fatura': 'FT',
     'Factura': 'FT',
     'Fatura Recibo': 'FR',
@@ -120,58 +28,67 @@ export async function gerarNumeroFiscal(
     'Guia de Transporte': 'GT'
   };
   const prefix = docTypeMap[tipo_documento] || tipo_documento || 'FT';
-  
-  let serieClean = serie.serie || 'S1';
-  const yr = serie.ano || new Date().getFullYear();
-  if (serieClean === String(yr) || serieClean === 'default') {
-    serieClean = 'S1';
-  }
-  
-  let numeroDocumento = '';
-  if (serieClean.includes('/')) {
-    numeroDocumento = `${prefix} ${serieClean}/${String(serie.proximo_numero).padStart(6, '0')}`;
-  } else {
-    numeroDocumento = `${prefix} ${serieClean}/${yr}/${String(serie.proximo_numero).padStart(6, '0')}`;
-  }
 
-  /**
-   * ============================================
-   * ACTUALIZAR CONTADOR
-   * ============================================
-   */
-
-  const { error: updateError } =
-
-    await supabase
-
+  const maxAttempts = 5;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const { data: serie, error } = await supabase
       .from("series_fiscais")
+      .select("*")
+      .eq("empresa_id", empresa_id)
+      .eq("tipo", tipo_documento)
+      .eq("ativo", true)
+      .single();
 
+    if (error || !serie) {
+      throw new Error(`Série fiscal não encontrada para ${tipo_documento}`);
+    }
+
+    if (serie.series_status === "F" || serie.series_status === "FECHADA") {
+      throw new Error("Série AGT fechada — não permite novas emissões.");
+    }
+
+    if (!serie.synced_from_agt) {
+      throw new Error("Série não autorizada/sincronizada pela AGT.");
+    }
+
+    const currentNumber = Number(serie.proximo_numero || serie.first_document_no || 1);
+    if (serie.last_document_no && currentNumber > Number(serie.last_document_no)) {
+      throw new Error("Limite autorizado da série AGT atingido.");
+    }
+
+    // Lock optimista (CAS): actualiza apenas se proximo_numero ainda for igual a currentNumber
+    const { data: updated, error: updateError } = await supabase
+      .from("series_fiscais")
       .update({
-
-        proximo_numero:
-          serie.proximo_numero + 1,
-
-        updated_at:
-          new Date()
-
+        proximo_numero: currentNumber + 1,
+        ultimo_numero: currentNumber,
+        updated_at: new Date().toISOString()
       })
+      .eq("id", serie.id)
+      .eq("empresa_id", empresa_id)
+      .eq("proximo_numero", currentNumber)
+      .select("id, proximo_numero")
+      .maybeSingle();
 
-      .eq("id", serie.id);
+    if (updateError) {
+      throw new Error(`Erro ao reservar número sequencial: ${updateError.message}`);
+    }
 
-  if (updateError) {
+    if (updated) {
+      let serieClean = serie.serie || 'S1';
+      const yr = serie.ano || new Date().getFullYear();
+      if (serieClean === String(yr) || serieClean === 'default') {
+        serieClean = 'S1';
+      }
+      if (serieClean.includes('/')) {
+        return `${prefix} ${serieClean}/${String(currentNumber).padStart(6, '0')}`;
+      }
+      return `${prefix} ${serieClean}/${yr}/${String(currentNumber).padStart(6, '0')}`;
+    }
 
-    console.error(updateError);
-
-    throw new Error(
-      "Erro actualizar série fiscal."
-    );
+    // Colisão concorrente detectada: aguardar breve backoff e repetir com novo próximo número
+    await new Promise(resolve => setTimeout(resolve, 40 * attempt));
   }
 
-  /**
-   * ============================================
-   * RETORNAR NÚMERO
-   * ============================================
-   */
-
-  return numeroDocumento;
+  throw new Error("Conflito concorrente persistente ao atribuir numeração sequencial da série fiscal.");
 }

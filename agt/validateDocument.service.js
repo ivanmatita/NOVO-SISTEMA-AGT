@@ -1,54 +1,45 @@
 import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
+import crypto from "crypto";
 import { postToAGT } from "./agt.http.js";
 import { precheckValidateDocument } from "./agt-precheck.js";
-import { generateSoftwareSignature, SOFTWARE_DETAIL } from "./signatures/softwareSignature.js";
+import { getAgtSchemaVersion, getSoftwareInfoDetail, getSupabaseEnvForRequest } from "./agtCompliance.js";
+import { generateSoftwareSignature } from "./signatures/softwareSignature.js";
 import { generateRequestSignature } from "./signatures/requestSignature.js";
-import crypto from "crypto";
 
 dotenv.config();
 
-// Configurações do Supabase
-const rawSupabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
-const supabaseUrl = rawSupabaseUrl
-  .replace(/\/rest\/v1\/?$/, "")
-  .replace(/\/auth\/v1\/?$/, "")
-  .replace(/\/$/, "");
-const supabaseServiceRole = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-const isServiceKeyValid = supabaseServiceRole && supabaseServiceRole.length > 50;
-
-const supabaseAdmin = (supabaseUrl && isServiceKeyValid)
-  ? createClient(supabaseUrl, supabaseServiceRole, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false
-      }
-    })
-  : null;
+function getSupabaseAdmin(req = null) {
+  const cfg = getSupabaseEnvForRequest(req);
+  if (!cfg.url || !cfg.serviceRoleKey) return null;
+  return createClient(cfg.url, cfg.serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false }
+  });
+}
 
 /**
- * Valida o documento com a AGT e persiste os logs na tabela agt_logs
+ * Valida documento na AGT (Confirmar/Rejeitar - Schema 2.0) e persiste logs multiempresa
  */
-export async function validateDocumentService(params) {
+export async function validateDocumentService(params, req = null) {
   const {
+    empresa_id = null,
     taxRegistrationNumber,
     documentNo,
     action,
     deductibleVATPercentage,
     nonDeductibleAmount,
-    documentStatusCode
+    documentStatusCode,
+    environment
   } = params;
 
-  // --- PRE-CHECK VALIDATION ---
+  const supabaseAdmin = getSupabaseAdmin(req);
   const precheck = await precheckValidateDocument(params, documentStatusCode || params.document_status_code);
   if (!precheck.isValid) {
-    console.warn(`[AGT-VALIDATION-SERVICE] Pré-validação falhou para o documento ${documentNo}:`, precheck.errors);
     const errorMsg = precheck.errors.map(e => `[${e.code}] ${e.message}`).join(" | ");
-    
-    // Registar bloqueio no Supabase (agt_logs)
     if (supabaseAdmin) {
       try {
-        const dbInsertPayload = {
+        await supabaseAdmin.from("agt_logs").insert([{
+          ...(empresa_id ? { empresa_id } : {}),
           document_no: documentNo || "DESCONHECIDO",
           action: action || "UNKNOWN",
           request_id: null,
@@ -56,15 +47,8 @@ export async function validateDocumentService(params) {
           response: { precheckErrors: precheck.errors },
           error: errorMsg,
           created_at: new Date().toISOString()
-        };
-
-        console.log(`[AGT-VALIDATION-SERVICE] Gravando log BLOCKED_PRECHECK na tabela public.agt_logs...`);
-        await supabaseAdmin
-          .from("agt_logs")
-          .insert([dbInsertPayload]);
-      } catch (dbErr) {
-        console.error("[AGT-VALIDATION-SERVICE] Falha ao tentar persistir log de pré-validação:", dbErr.message);
-      }
+        }]);
+      } catch {}
     }
 
     return {
@@ -76,26 +60,24 @@ export async function validateDocumentService(params) {
     };
   }
 
+  const schemaVersion = params.schemaVersion || getAgtSchemaVersion();
   const submissionTimeStamp = new Date().toISOString();
   const requestID = params.requestID || crypto.randomUUID();
 
-  // --- GERAR ASSINATURAS (BACKEND SEGURO) ---
   const jwsSoftwareSignature = generateSoftwareSignature();
-  // Para validação, usamos a assinatura da requisição
   const jwsSignature = generateRequestSignature(requestID, taxRegistrationNumber);
 
-  // Payload final para AGT
   const payload = {
-    schemaVersion: "1.2",
+    schemaVersion,
     submissionTimeStamp,
-    taxRegistrationNumber,
+    taxRegistrationNumber: String(taxRegistrationNumber).trim(),
     requestID,
     softwareInfo: {
-      softwareInfoDetail: SOFTWARE_DETAIL,
+      softwareInfoDetail: getSoftwareInfoDetail(),
       jwsSoftwareSignature
     },
     jwsSignature,
-    documentNo,
+    documentNo: String(documentNo).trim(),
     action
   };
 
@@ -106,54 +88,42 @@ export async function validateDocumentService(params) {
     payload.nonDeductibleAmount = Number(nonDeductibleAmount);
   }
 
-  console.log(`[AGT-VALIDATION-SERVICE] Enviando para a AGT: ${documentNo}...`);
-
-  // Requisição HTTP via cliente dedicado com retentativas configuradas
-  const agtResult = await postToAGT(payload);
+  const agtResult = await postToAGT("/validarDocumento", payload, { environment });
 
   let status = "FALHA_CONEXAO";
-  let errorMsg = agtResult.error || null;
-  let responseData = agtResult.data || null;
+  const errorMsg = agtResult.error || null;
+  const responseData = agtResult.data || null;
 
-  if (agtResult.success && responseData) {
+  if (agtResult.pendingCredentials) {
+    status = "PENDENTE_CREDENCIAIS_AGT";
+  } else if (agtResult.success && responseData) {
     const actionResultCode = responseData.actionResultCode || "";
-    status = actionResultCode.endsWith("_OK") ? "VALIDADO" : "REJEITADO_AGT";
+    status = actionResultCode.endsWith("_OK") || responseData.resultCode === 1 ? "VALIDADO_AGT" : "REJEITADO_AGT";
+  } else if (!agtResult.success && [400, 422].includes(agtResult.status)) {
+    status = "REJEITADO_AGT";
   }
 
-  // Criação do Log no Supabase (Mesa agt_logs)
   if (supabaseAdmin) {
     try {
-      const dbInsertPayload = {
-        document_no: documentNo,
-        action: action,
-        request_id: responseData?.request_id || responseData?.requestId || null,
-        status: status,
+      await supabaseAdmin.from("agt_logs").insert([{
+        ...(empresa_id ? { empresa_id } : {}),
+        document_no: payload.documentNo,
+        action,
+        request_id: responseData?.request_id || responseData?.requestId || requestID,
+        status,
         response: responseData || { error: errorMsg },
         error: errorMsg || (status === "REJEITADO_AGT" ? JSON.stringify(responseData?.errorList) : null),
         created_at: new Date().toISOString()
-      };
-
-      console.log(`[AGT-VALIDATION-SERVICE] Gravando log na tabela public.agt_logs...`);
-      const { data, error } = await supabaseAdmin
-        .from("agt_logs")
-        .insert([dbInsertPayload])
-        .select();
-
-      if (error) {
-        console.error("[AGT-VALIDATION-SERVICE] Erro ao gravar agt_logs:", error.message);
-      } else {
-        console.log("[AGT-VALIDATION-SERVICE] Log persistido com sucesso na tabela agt_logs ID:", data?.[0]?.id);
-      }
-    } catch (dbErr) {
-      console.error("[AGT-VALIDATION-SERVICE] Falha ao tentar persistir logs:", dbErr.message);
-    }
+      }]);
+    } catch {}
   }
 
   return {
-    success: agtResult.success && status === "VALIDADO",
+    success: status === "VALIDADO_AGT",
+    pendingCredentials: Boolean(agtResult.pendingCredentials),
     status,
     response: responseData,
-    error: errorMsg,
+    error: status === "VALIDADO_AGT" ? null : errorMsg,
     payloadSent: payload
   };
 }

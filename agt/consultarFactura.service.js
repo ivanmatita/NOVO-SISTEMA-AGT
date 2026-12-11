@@ -1,51 +1,39 @@
+import crypto from "crypto";
 import { postToAGT } from "./agt.http.js";
-import { generateSoftwareSignature, SOFTWARE_DETAIL } from "./signatures/softwareSignature.js";
+import { getAgtSchemaVersion, getSoftwareInfoDetail } from "./agtCompliance.js";
+import { generateSoftwareSignature } from "./signatures/softwareSignature.js";
 import { generateInvoiceConsultSignature } from "./signatures/invoiceConsultSignature.js";
-import { v4 as uuidv4 } from "uuid";
 
 /**
- * Serviço para Consultar Factura Detalhada (v1.2) - consultarFactura
+ * Serviço para Consultar Factura Detalhada na AGT (Schema 2.0) - consultarFactura
  */
-export async function consultarFacturaService({ 
-  taxRegistrationNumber, 
-  invoiceNo, 
-  schemaVersion = "1.2" 
+export async function consultarFacturaService({
+  taxRegistrationNumber,
+  invoiceNo,
+  schemaVersion = getAgtSchemaVersion(),
+  environment
 }) {
-  try {
-    if (!taxRegistrationNumber || !invoiceNo) {
-      throw new Error("taxRegistrationNumber e invoiceNo são obrigatórios.");
-    }
-
-    const submissionUUID = uuidv4();
-    const submissionTimeStamp = new Date().toISOString();
-    
-    // 1. Assinatura do Software
-    const jwsSoftwareSignature = await generateSoftwareSignature();
-    
-    // 2. Assinatura da Consulta (Campos: taxRegistrationNumber, documentNo)
-    // Nota: O doc define documentNo no payload de assinatura, mas o campo no payload principal é invoiceNo
-    const jwsSignature = await generateInvoiceConsultSignature(taxRegistrationNumber, invoiceNo);
-
-    const payload = {
-      schemaVersion,
-      submissionUUID,
-      taxRegistrationNumber,
-      submissionTimeStamp,
-      softwareInfo: {
-        softwareInfoDetail: SOFTWARE_DETAIL,
-        jwsSoftwareSignature
-      },
-      jwsSignature,
-      invoiceNo
-    };
-
-    console.log(`[AGT-CONSULTAR-FACTURA] Consultando detalhes para: ${invoiceNo}`);
-
-    const response = await postToAGT("/consultarFactura", payload);
-    return response;
-
-  } catch (error) {
-    console.error("[AGT-CONSULTAR-FACTURA] Erro no serviço:", error.message);
-    throw error;
+  if (!taxRegistrationNumber || !invoiceNo) {
+    throw new Error("taxRegistrationNumber e invoiceNo são obrigatórios.");
   }
+
+  const submissionUUID = crypto.randomUUID();
+  const submissionTimeStamp = new Date().toISOString();
+  const jwsSoftwareSignature = await generateSoftwareSignature();
+  const jwsSignature = await generateInvoiceConsultSignature(String(taxRegistrationNumber).trim(), String(invoiceNo).trim());
+
+  const payload = {
+    schemaVersion,
+    submissionUUID,
+    taxRegistrationNumber: String(taxRegistrationNumber).trim(),
+    submissionTimeStamp,
+    softwareInfo: {
+      softwareInfoDetail: getSoftwareInfoDetail(),
+      jwsSoftwareSignature
+    },
+    jwsSignature,
+    invoiceNo: String(invoiceNo).trim()
+  };
+
+  return postToAGT("/consultarFactura", payload, { environment });
 }

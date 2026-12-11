@@ -211,22 +211,40 @@ const buildSaftXml = (
     });
   }
 
-  const totalCredit = filteredInvoices.reduce((s, inv) => {
-    const items: any[] = Array.isArray(inv.items) ? inv.items : [];
-    const net = items.reduce((si, item) => si + Number(item.total || 0), 0) || Number(inv.total || 0);
-    return s + net;
-  }, 0);
+  const totalCredit = filteredInvoices
+    .filter(inv => invoiceStatus(inv) !== 'A' && invoiceTypeCode(inv) !== 'NC')
+    .reduce((s, inv) => {
+      const items: any[] = Array.isArray(inv.items) ? inv.items : [];
+      if (items.length > 0) {
+        return s + items.reduce((si, item) => {
+          const grossLine = Number(item.total || 0);
+          const r = Number(item.tax_rate ?? 14) / 100;
+          return si + grossLine / (1 + r);
+        }, 0);
+      }
+      return s + Number(inv.total || 0) / 1.14;
+    }, 0);
   const totalDebit = filteredInvoices
-    .filter(i => invoiceTypeCode(i) === 'NC')
-    .reduce((s, i) => s + Number(i.total || 0), 0);
+    .filter(inv => invoiceStatus(inv) !== 'A' && invoiceTypeCode(inv) === 'NC')
+    .reduce((s, inv) => {
+      const items: any[] = Array.isArray(inv.items) ? inv.items : [];
+      if (items.length > 0) {
+        return s + items.reduce((si, item) => {
+          const grossLine = Number(item.total || 0);
+          const r = Number(item.tax_rate ?? 14) / 100;
+          return si + grossLine / (1 + r);
+        }, 0);
+      }
+      return s + Number(inv.total || 0) / 1.14;
+    }, 0);
   const totalPurchasesCredit = filteredPurchases.reduce((s, p) => s + Number(p.total || 0), 0);
 
   const lines: string[] = [];
   lines.push(`<?xml version="1.0" encoding="UTF-8"?>`);
-  lines.push(`<AuditFile>`);
+  lines.push(`<AuditFile xmlns="urn:OECD:StandardAuditFile-Tax:AO_1.01_01" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">`);
 
   // Header
-  lines.push(`<Header xmlns="urn:OECD:StandardAuditFile-Tax:AO_1.01_01" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">`);
+  lines.push(`<Header>`);
   lines.push(`  <AuditFileVersion>1.01_01</AuditFileVersion>`);
   lines.push(`  <CompanyID>${esc(co.matricula || co.alvara || nif)}</CompanyID>`);
   lines.push(`  <TaxRegistrationNumber>${nif}</TaxRegistrationNumber>`);
@@ -247,10 +265,10 @@ const buildSaftXml = (
   lines.push(`  <CurrencyCode>AOA</CurrencyCode>`);
   lines.push(`  <DateCreated>${dateCreated}</DateCreated>`);
   lines.push(`  <TaxEntity>${city}</TaxEntity>`);
-  lines.push(`  <ProductCompanyTaxID>${nif}</ProductCompanyTaxID>`);
-  lines.push(`  <SoftwareValidationNumber>25/AGT/2019</SoftwareValidationNumber>`);
-  lines.push(`  <ProductID>IMATEC-ERP/${companyName}</ProductID>`);
-  lines.push(`  <ProductVersion>2.0</ProductVersion>`);
+  lines.push(`  <ProductCompanyTaxID>${esc(co.producer_nif || co.product_company_tax_id || nif)}</ProductCompanyTaxID>`);
+  lines.push(`  <SoftwareValidationNumber>${esc(co.software_validation_number || co.agt_validation_number || '0')}</SoftwareValidationNumber>`);
+  lines.push(`  <ProductID>IMATEC SOFTWARE/IMATEC</ProductID>`);
+  lines.push(`  <ProductVersion>2.0.0</ProductVersion>`);
   if (phone) lines.push(`  <Telephone>${phone}</Telephone>`);
   if (email) lines.push(`  <Email>${email}</Email>`);
   lines.push(`</Header>`);
@@ -390,7 +408,9 @@ const buildSaftXml = (
           const taxCode = rate === 0 ? 'ISE' : rate === 5 ? 'RED' : rate === 7 ? 'RED' : 'NOR';
           const qty = Number(item.quantity || 1);
           const unitPrice = Number(item.unit_price || (item.total ? item.total / qty : 0));
-          const lineTotal = Number(item.total || qty * unitPrice);
+          const grossLine = Number(item.total || qty * unitPrice);
+          const netLine = grossLine / (1 + rate / 100);
+          const unitNet = qty > 0 ? netLine / qty : unitPrice / (1 + rate / 100);
           const isCredit = invType !== 'NC';
 
           lines.push(`      <Line>`);
@@ -399,13 +419,13 @@ const buildSaftXml = (
           lines.push(`        <ProductDescription>${esc(item.description || 'Produto/Serviço')}</ProductDescription>`);
           lines.push(`        <Quantity>${n8(qty)}</Quantity>`);
           lines.push(`        <UnitOfMeasure>${esc(item.unit || item.unidade || 'UN')}</UnitOfMeasure>`);
-          lines.push(`        <UnitPrice>${n8(unitPrice)}</UnitPrice>`);
+          lines.push(`        <UnitPrice>${n8(unitNet)}</UnitPrice>`);
           lines.push(`        <TaxPointDate>${invDate}</TaxPointDate>`);
           lines.push(`        <Description>${esc(item.description || 'Produto/Serviço')}</Description>`);
           if (isCredit) {
-            lines.push(`        <CreditAmount>${n8(lineTotal)}</CreditAmount>`);
+            lines.push(`        <CreditAmount>${n8(netLine)}</CreditAmount>`);
           } else {
-            lines.push(`        <DebitAmount>${n8(lineTotal)}</DebitAmount>`);
+            lines.push(`        <DebitAmount>${n8(netLine)}</DebitAmount>`);
           }
           lines.push(`        <Tax>`);
           lines.push(`          <TaxType>IVA</TaxType>`);
@@ -656,7 +676,7 @@ export const SaftExportForm: React.FC<Props> = ({
           id: d.id,
           client_id: d.cliente_id || d.client_id || 0,
           client_name: d.cliente_nome || d.client_name || 'Consumidor Final',
-          invoice_number: (d.numero_documento || d.invoice_number || `FT-${d.id}`).split('-')[0].trim(),
+          invoice_number: String(d.numero_documento || d.invoice_number || `FT-${d.id}`).trim(),
           date: d.data_emissao || d.date || new Date().toISOString(),
           due_date: d.data_vencimento || d.due_date || new Date().toISOString(),
           status: (d.estado || d.status || 'ativo').toLowerCase() as any,
@@ -731,6 +751,45 @@ export const SaftExportForm: React.FC<Props> = ({
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-AO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
 
+  const [validationResult, setValidationResult] = useState<{ valid: boolean; errors: string[]; warnings: string[] } | null>(null);
+
+  const validateSaftXml = (xmlStr: string) => {
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    try {
+      const parser = new DOMParser();
+      const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+      const parseErr = xmlDoc.querySelector('parsererror');
+      if (parseErr) {
+        errors.push(`Erro de sintaxe XML: ${parseErr.textContent?.slice(0, 120) || 'XML inválido'}`);
+        return { valid: false, errors, warnings };
+      }
+      if (!xmlDoc.querySelector('AuditFile > Header > TaxRegistrationNumber')?.textContent?.trim()) {
+        errors.push('NIF do contribuinte ausente no Header SAF-T.');
+      }
+      if (!xmlDoc.querySelector('AuditFile > MasterFiles')) {
+        errors.push('Secção obrigatória <MasterFiles> em falta.');
+      }
+      if (!xmlDoc.querySelector('AuditFile > SourceDocuments')) {
+        errors.push('Secção obrigatória <SourceDocuments> em falta.');
+      }
+      if (saftType === 'F') {
+        const entriesTag = Number(xmlDoc.querySelector('SalesInvoices > NumberOfEntries')?.textContent || 0);
+        const invCount = xmlDoc.querySelectorAll('SalesInvoices > Invoice').length;
+        if (entriesTag !== invCount) {
+          errors.push(`Inconsistência em NumberOfEntries (${entriesTag}) vs Faturas exportadas (${invCount}).`);
+        }
+      }
+      const swVal = xmlDoc.querySelector('Header > SoftwareValidationNumber')?.textContent?.trim();
+      if (!swVal || swVal === '0' || swVal === '123456789') {
+        warnings.push('SoftwareValidationNumber oficial ainda não atribuído pela AGT (ficheiro marcado com 0 para testes/homologação).');
+      }
+    } catch (err: any) {
+      errors.push(err?.message || 'Falha ao validar XML SAF-T.');
+    }
+    return { valid: errors.length === 0, errors, warnings };
+  };
+
   const handleGenerate = () => {
     const xml = buildSaftXml(
       activeInvoices,
@@ -742,6 +801,7 @@ export const SaftExportForm: React.FC<Props> = ({
       endDate,
       saftType
     );
+    setValidationResult(validateSaftXml(xml));
     setPreviewXml(xml);
     setShowPreview(true);
   };
@@ -757,6 +817,12 @@ export const SaftExportForm: React.FC<Props> = ({
       endDate,
       saftType
     );
+    const v = validateSaftXml(xml);
+    setValidationResult(v);
+    if (!v.valid) {
+      alert(`Exportação SAF-T(AO) bloqueada por validação XML:\n- ${v.errors.join('\n- ')}`);
+      return;
+    }
     const nif = companyData?.nif || '000000000';
     downloadXml(xml, `SAF-T_${saftType}_AO_${nif}_${startDate}_${endDate}.xml`);
   };
@@ -942,6 +1008,17 @@ export const SaftExportForm: React.FC<Props> = ({
           </div>
         </div>
       </div>
+
+      {validationResult && (
+        <div className={`border rounded-lg p-3.5 text-xs space-y-1 ${validationResult.valid ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}`}>
+          <div className="font-bold flex items-center gap-1.5">
+            {validationResult.valid ? <CheckCircle2 size={15} className="text-emerald-600" /> : <AlertCircle size={15} className="text-rose-600" />}
+            {validationResult.valid ? 'Validação XML SAF-T(AO) Aprovada' : 'Validação XML SAF-T(AO) com Erros'}
+          </div>
+          {validationResult.errors.map((er, i) => <div key={i}>• {er}</div>)}
+          {validationResult.warnings.map((w, i) => <div key={i} className="text-amber-800">Aviso: {w}</div>)}
+        </div>
+      )}
 
       {/* Ações e Alternador de Pré-visualização */}
       <div className="flex items-center justify-between bg-white border border-zinc-200 rounded-lg p-4 shadow-xs">

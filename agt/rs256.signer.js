@@ -1,5 +1,5 @@
 import pkg from "jsonwebtoken";
-const { sign } = pkg;
+const { sign, verify } = pkg;
 import crypto from "crypto";
 import dotenv from "dotenv";
 
@@ -7,6 +7,25 @@ dotenv.config();
 
 let fallbackPrivateKeyObj = null;
 let fallbackPrivateKeyPem = null;
+
+function extractPublicKeyMetadata(privateKeyObj) {
+  try {
+    const publicKeyObj = crypto.createPublicKey(privateKeyObj);
+    const publicKeyPem = publicKeyObj.export({ type: "spki", format: "pem" });
+    const keyDetails = publicKeyObj.asymmetricKeyDetails || {};
+    const fingerprint = crypto
+      .createHash("sha256")
+      .update(publicKeyPem)
+      .digest("hex");
+    return {
+      publicKeyPem,
+      publicKeyFingerprint: fingerprint,
+      keyBits: keyDetails.modulusLength || null,
+    };
+  } catch {
+    return { publicKeyPem: null, publicKeyFingerprint: null, keyBits: null };
+  }
+}
 
 /**
  * Normaliza strings de chaves PEM (remove aspas, substitui quebras de linha escapadas \n por quebras reais)
@@ -20,7 +39,7 @@ export function normalizeKey(key) {
 }
 
 /**
- * Valida rigorosamente se a string corresponde a uma chave privada RSA válida
+ * Valida rigorosamente se a string corresponde a uma chave privada RSA válida (>= 2048 bits)
  */
 export function parseAndValidateRSAPrivateKey(keyStr) {
   const normalized = normalizeKey(keyStr);
@@ -44,14 +63,18 @@ export function parseAndValidateRSAPrivateKey(keyStr) {
     if (keyObj.asymmetricKeyType !== "rsa") {
       return { ok: false, errorType: "NOT_RSA", error: `Tipo de chave não é RSA (${keyObj.asymmetricKeyType})` };
     }
-    return { ok: true, keyObj, pem: normalized, keyType: "RSA" };
+    const pubMeta = extractPublicKeyMetadata(keyObj);
+    if (pubMeta.keyBits && pubMeta.keyBits < 2048) {
+      return { ok: false, errorType: "WEAK_KEY", error: `Tamanho RSA insuficiente (${pubMeta.keyBits} bits). Exigido >= 2048 bits.` };
+    }
+    return { ok: true, keyObj, pem: normalized, keyType: "RSA", ...pubMeta };
   } catch (err) {
     return { ok: false, errorType: "INVALID_KEY_FORMAT", error: err.message };
   }
 }
 
 /**
- * Retorna diagnóstico seguro sobre o estado da chave AGT (sem expor nenhum conteúdo)
+ * Retorna diagnóstico seguro sobre o estado da chave AGT (sem expor chave privada)
  */
 export function getAGTKeyDiagnostic() {
   const envKey = process.env.AGT_PRIVATE_KEY || process.env.PRIVATE_KEY;
@@ -60,8 +83,12 @@ export function getAGTKeyDiagnostic() {
       configured: false,
       normalized: false,
       keyType: "NONE",
+      keyBits: null,
+      publicKeyPem: null,
+      publicKeyFingerprint: null,
       import: "not_configured",
-      errorType: "NOT_CONFIGURED"
+      errorType: "NOT_CONFIGURED",
+      source: "none"
     };
   }
 
@@ -73,7 +100,11 @@ export function getAGTKeyDiagnostic() {
       configured: true,
       normalized: true,
       keyType: "RSA",
-      import: "success"
+      keyBits: validation.keyBits,
+      publicKeyPem: validation.publicKeyPem,
+      publicKeyFingerprint: validation.publicKeyFingerprint,
+      import: "success",
+      source: "environment"
     };
   }
 
@@ -81,9 +112,59 @@ export function getAGTKeyDiagnostic() {
     configured: true,
     normalized: Boolean(normalized),
     keyType: validation.keyType || "UNKNOWN",
+    keyBits: null,
+    publicKeyPem: null,
+    publicKeyFingerprint: null,
     import: "failed",
-    errorType: validation.errorType || "INVALID_KEY_FORMAT"
+    errorType: validation.errorType || "INVALID_KEY_FORMAT",
+    error: validation.error
   };
+}
+
+/**
+ * Exporta apenas a chave pública PEM e fingerprint SHA-256 (nunca expõe chave privada)
+ */
+export function getAGTPublicKeyInfo() {
+  const diag = getAGTKeyDiagnostic();
+  if (diag.configured && diag.publicKeyPem) {
+    return {
+      configured: true,
+      source: "environment",
+      keyBits: diag.keyBits,
+      fingerprint: diag.publicKeyFingerprint,
+      publicKeyPem: diag.publicKeyPem,
+    };
+  }
+  const signing = getAGTSigningKey();
+  const meta = extractPublicKeyMetadata(signing.key);
+  return {
+    configured: Boolean(signing.configured),
+    source: signing.source,
+    keyBits: meta.keyBits || 2048,
+    fingerprint: meta.publicKeyFingerprint,
+    publicKeyPem: meta.publicKeyPem,
+    warning: signing.configured ? null : "Chave temporária de homologação local (defina AGT_PRIVATE_KEY no servidor antes da submissão oficial à AGT).",
+  };
+}
+
+/**
+ * Verifica assinatura JWS RS256 usando a chave pública correspondente
+ */
+export function verifyRS256(jwsToken, overridePublicKeyPem = null) {
+  try {
+    let publicPem = overridePublicKeyPem ? normalizeKey(overridePublicKeyPem) : null;
+    if (!publicPem) {
+      const info = getAGTPublicKeyInfo();
+      publicPem = info.publicKeyPem;
+    }
+    if (!publicPem) {
+      return { valid: false, error: "Chave pública RSA indisponível para verificação." };
+    }
+    const decoded = verify(jwsToken, publicPem, { algorithms: ["RS256"] });
+    return { valid: true, decoded };
+  } catch (err) {
+    return { valid: false, error: err.message };
+  }
 }
 
 /**

@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { X, ShieldCheck, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
+import { fetchWithAuth } from '../lib/fetchWithAuth';
 
 interface AgtSeriesModalProps {
   onClose: () => void;
@@ -21,6 +23,21 @@ export const AgtSeriesModal: React.FC<AgtSeriesModalProps> = ({ onClose, onSucce
     establishmentNumber: 'SEDE',
     seriesContingencyIndicator: 'N'
   });
+
+  useEffect(() => {
+    const loadCompanyNif = async () => {
+      if (!user?.empresa_id) return;
+      const { data } = await supabase
+        .from('empresas')
+        .select('nif')
+        .eq('id', user.empresa_id)
+        .maybeSingle();
+      if (data?.nif) {
+        setFormData(prev => ({ ...prev, taxRegistrationNumber: prev.taxRegistrationNumber || data.nif }));
+      }
+    };
+    loadCompanyNif();
+  }, [user?.empresa_id]);
 
   const documentTypes = [
     { code: 'FT', name: 'Factura (FT)' },
@@ -50,7 +67,7 @@ export const AgtSeriesModal: React.FC<AgtSeriesModalProps> = ({ onClose, onSucce
     console.log("AGT REQUEST", payload);
 
     try {
-      const response = await fetch('/api/agt/solicitar-serie', {
+      const response = await fetchWithAuth('/api/agt/solicitar-serie', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)

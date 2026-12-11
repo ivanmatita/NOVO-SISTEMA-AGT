@@ -23,6 +23,7 @@ import {
   Terminal
 } from 'lucide-react';
 import { supabase, supabaseStatus, checkSupabaseHealth } from '../lib/supabase';
+import { fetchJson } from '../lib/fetchWithAuth';
 import { getAppEnvironment, isStagingEnvironment, validateEnvironmentIsolation } from '../lib/envProtection';
 
 interface TestResult {
@@ -42,7 +43,44 @@ export const CentralHomologacaoModule: React.FC = () => {
   const [testResults, setTestResults] = useState<TestResult[]>([]);
   const [overallStatus, setOverallStatus] = useState<'APPROVED' | 'ATTENTION' | 'ERROR'>('APPROVED');
   const [lastTestDate, setLastTestDate] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'tests' | 'checklist' | 'releases'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'agt' | 'tests' | 'checklist' | 'releases'>('dashboard');
+  const [agtSummary, setAgtSummary] = useState<any | null>(null);
+  const [agtPubKey, setAgtPubKey] = useState<any | null>(null);
+  const [loadingAgtSummary, setLoadingAgtSummary] = useState(false);
+  const [retryingQueue, setRetryingQueue] = useState(false);
+  const [queueFeedback, setQueueFeedback] = useState<string | null>(null);
+
+  const loadAgtCompliance = async () => {
+    setLoadingAgtSummary(true);
+    try {
+      const [sum, pub] = await Promise.all([
+        fetchJson('/api/agt/compliance-summary').catch(() => null),
+        fetchJson('/api/agt/public-key').catch(() => null)
+      ]);
+      if (sum?.success) setAgtSummary(sum);
+      if (pub?.success) setAgtPubKey(pub);
+    } finally {
+      setLoadingAgtSummary(false);
+    }
+  };
+
+  const handleRetryAgtQueue = async () => {
+    setRetryingQueue(true);
+    setQueueFeedback(null);
+    try {
+      const res = await fetchJson('/api/agt/process-queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      setQueueFeedback(`Fila processada: ${res?.processed ?? 0} documento(s) verificados.`);
+      await loadAgtCompliance();
+    } catch (err: any) {
+      setQueueFeedback(err?.message || 'Erro ao reenviar fila AGT.');
+    } finally {
+      setRetryingQueue(false);
+    }
+  };
 
   const appEnv = getAppEnvironment();
   const activeUrl = supabaseStatus.url;
@@ -50,6 +88,7 @@ export const CentralHomologacaoModule: React.FC = () => {
   // Run initial diagnostics on mount
   useEffect(() => {
     runDiagnosticRoutine();
+    loadAgtCompliance();
   }, []);
 
   const runDiagnosticRoutine = async () => {
@@ -307,6 +346,15 @@ export const CentralHomologacaoModule: React.FC = () => {
             <span>Visão Geral do Ambiente</span>
           </button>
           <button
+            onClick={() => { setActiveTab('agt'); loadAgtCompliance(); }}
+            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-all flex items-center gap-2 ${
+              activeTab === 'agt' ? 'border-amber-400 text-amber-400' : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Key className="w-4 h-4" />
+            <span>Conformidade & Monitorização AGT</span>
+          </button>
+          <button
             onClick={() => setActiveTab('tests')}
             className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-all flex items-center gap-2 ${
               activeTab === 'tests' ? 'border-amber-400 text-amber-400' : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -372,11 +420,145 @@ export const CentralHomologacaoModule: React.FC = () => {
                 <Server className="w-4 h-4 text-blue-400" />
               </div>
               <div className="font-mono text-sm font-semibold text-blue-300">
-                MODO: {import.meta.env.VITE_AGT_MODE || 'SANDBOX'}
+                SCHEMA {agtSummary?.compliance?.schemaVersion || '2.0'} • {String(agtSummary?.compliance?.environment || 'homologacao').toUpperCase()}
               </div>
               <div className="flex items-center justify-between text-xs text-slate-400 pt-2 border-t border-slate-800">
-                <span>Ambiente Fiscal</span>
-                <span className="text-blue-400 font-bold">HOMOLOGAÇÃO / MOCK</span>
+                <span>Credenciais Oficiais AGT</span>
+                <span className={`font-bold ${agtSummary?.compliance?.credentialsConfigured ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {agtSummary?.compliance?.credentialsConfigured ? 'CONFIGURADAS' : 'PENDENTE CREDENCIAIS'}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 1.5: Monitorização & Conformidade AGT */}
+        {activeTab === 'agt' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/70 border border-slate-800 p-4 rounded-2xl">
+              <div>
+                <h3 className="text-sm font-bold text-white uppercase tracking-wide flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-amber-400" />
+                  Conformidade AGT & Criptografia RS256 ({agtSummary?.compliance?.producer?.productId || 'IMATEC SOFTWARE'} v{agtSummary?.compliance?.producer?.productVersion || '2.0.0'})
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Estado: <strong className="text-amber-300">{agtSummary?.compliance?.producer?.certificationStatus || 'PENDENTE_HOMOLOGACAO_AGT'}</strong>
+                  {' • '}Endpoint: <span className="font-mono text-slate-300">{agtSummary?.compliance?.endpointBaseUrl || 'https://sifphml.minfin.gov.ao/sigt/fe/v1'}</span>
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={loadAgtCompliance}
+                  disabled={loadingAgtSummary}
+                  className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 rounded-lg border border-slate-700 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingAgtSummary ? 'animate-spin' : ''}`} />
+                  Atualizar AGT
+                </button>
+                <button
+                  onClick={handleRetryAgtQueue}
+                  disabled={retryingQueue}
+                  className="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-xs font-bold text-slate-950 rounded-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  {retryingQueue ? 'A processar...' : 'Reenviar Contingência / Fila'}
+                </button>
+              </div>
+            </div>
+
+            {queueFeedback && (
+              <div className="p-3 bg-slate-900 border border-amber-500/30 text-amber-200 rounded-xl text-xs font-mono">
+                {queueFeedback}
+              </div>
+            )}
+
+            {/* KPIs de Estados de Documentos e Séries */}
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+              {[
+                { label: 'Séries Locais', val: agtSummary?.series?.locais?.length ?? 0, color: 'text-white' },
+                { label: 'Séries AGT', val: agtSummary?.series?.agt?.length ?? 0, color: 'text-sky-400' },
+                { label: 'Pendentes', val: agtSummary?.documentStates?.pendente_transmissao ?? 0, color: 'text-amber-400' },
+                { label: 'Transmitidos', val: agtSummary?.documentStates?.transmitido ?? 0, color: 'text-blue-400' },
+                { label: 'Validados AGT', val: agtSummary?.documentStates?.validado_agt ?? 0, color: 'text-emerald-400' },
+                { label: 'Contingência / Rej.', val: (agtSummary?.documentStates?.em_contingencia ?? 0) + (agtSummary?.documentStates?.rejeitado_agt ?? 0), color: 'text-rose-400' }
+              ].map((k, i) => (
+                <div key={i} className="bg-slate-900/60 border border-slate-800 p-3.5 rounded-xl">
+                  <div className="text-[10px] font-mono uppercase text-slate-400">{k.label}</div>
+                  <div className={`text-xl font-black font-mono mt-1 ${k.color}`}>{k.val}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Chave Pública RSA do Produtor + Requisitos Pendentes */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-slate-900/60 border border-slate-800 p-4 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-white uppercase flex items-center gap-1.5">
+                    <Key className="w-4 h-4 text-amber-400" /> Chave Pública RSA ({agtPubKey?.keyBits || 2048} bits)
+                  </span>
+                  {agtPubKey?.publicKeyPem && (
+                    <button
+                      onClick={() => {
+                        const blob = new Blob([agtPubKey.publicKeyPem], { type: 'application/x-pem-file' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'imatec_agt_public_key.pem';
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="text-[11px] font-bold text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" /> Exportar .PEM
+                    </button>
+                  )}
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono">
+                  Origem: {agtPubKey?.source || '—'} | SHA-256: {(agtPubKey?.fingerprint || '—').slice(0, 24)}...
+                </div>
+                {agtPubKey?.warning && <div className="text-[11px] text-amber-300">{agtPubKey.warning}</div>}
+                <textarea
+                  readOnly
+                  rows={4}
+                  value={agtPubKey?.publicKeyPem || 'Chave pública indisponível.'}
+                  className="w-full bg-slate-950 border border-slate-800 rounded p-2 text-[10px] font-mono text-slate-300"
+                />
+              </div>
+
+              <div className="bg-slate-900/60 border border-slate-800 p-4 rounded-xl space-y-2">
+                <div className="text-xs font-bold text-white uppercase flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-400" /> Requisitos Pendentes para Homologação AGT
+                </div>
+                <div className="space-y-1.5 text-xs text-slate-300">
+                  {(agtSummary?.compliance?.pendingRequirements || []).length === 0 ? (
+                    <div className="text-emerald-400 font-semibold">Todos os pré-requisitos de ambiente e criptografia configurados no servidor.</div>
+                  ) : (
+                    (agtSummary?.compliance?.pendingRequirements || []).map((reqMsg: string, idx: number) => (
+                      <div key={idx} className="p-2 bg-amber-950/30 border border-amber-800/40 rounded text-amber-200">• {reqMsg}</div>
+                    ))
+                  )}
+                </div>
+                <div className="text-[11px] text-slate-400 pt-2">
+                  Última comunicação AGT: <span className="font-mono text-slate-200">{agtSummary?.compliance?.lastCommunicationAt || 'Nenhuma transmissão efetuada'}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Logs recentes */}
+            <div className="bg-slate-900/60 border border-slate-800 p-4 rounded-xl space-y-2">
+              <div className="text-xs font-bold text-white uppercase">Histórico Recente de Transmissões AGT (Últimos 50)</div>
+              <div className="max-h-56 overflow-y-auto text-xs font-mono space-y-1">
+                {(agtSummary?.recentLogs || []).length === 0 ? (
+                  <div className="text-slate-500 py-4 text-center">Sem registos de transmissão AGT para esta empresa.</div>
+                ) : (
+                  (agtSummary?.recentLogs || []).map((log: any, idx: number) => (
+                    <div key={log.id || idx} className="flex flex-wrap justify-between items-center gap-2 p-2 bg-slate-950/70 border border-slate-800 rounded">
+                      <span className="text-white">{log.document_no} • {log.action}</span>
+                      <span className={log.status === 'TRANSMITIDO' || log.status === 'VALIDADO_AGT' ? 'text-emerald-400' : 'text-amber-400'}>{log.status}</span>
+                      <span className="text-slate-400 truncate max-w-md">{log.error || log.request_id || ''}</span>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>

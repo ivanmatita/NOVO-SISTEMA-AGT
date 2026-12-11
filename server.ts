@@ -8,7 +8,21 @@ import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 import crypto from "crypto";
 import { validateDocumentController } from "./agt/validate-document.controller.js";
-import { validateDocumentControllerNew, registerInvoiceController, validateNifController, solicitarSerieController, consultarFacturaController, listarSeriesController, obterEstadoController, listarFacturasController, agtWebhookController } from "./agt/agt.controllers.js";
+import {
+  validateDocumentControllerNew,
+  registerInvoiceController,
+  validateNifController,
+  solicitarSerieController,
+  consultarFacturaController,
+  listarSeriesController,
+  obterEstadoController,
+  listarFacturasController,
+  agtWebhookController,
+  agtPublicKeyController,
+  agtVerifyJwsController,
+  agtComplianceSummaryController,
+  agtProcessQueueController
+} from "./agt/agt.controllers.js";
 import { startAgtQueueWorker } from "./agt/agtQueueWorker.js";
 import { getAGTKeyDiagnostic } from "./agt/rs256.signer.js";
 import secureRhHandler from "./api/_handlers/secure-rh.js";
@@ -5574,7 +5588,7 @@ app.use((req, res, next) => {
   app.post("/api/agt/obter-estado", obterEstadoController);
   app.post("/api/agt/listar-facturas", listarFacturasController);
 
-  // Diagnóstico seguro de chave AGT (sem expor segredos)
+  // Diagnóstico seguro de chave AGT & Conformidade (sem expor segredos privados)
   app.get("/api/agt/status-key", (_req, res) => {
     const diag = getAGTKeyDiagnostic();
     return res.status(200).json(diag);
@@ -5583,6 +5597,9 @@ app.use((req, res, next) => {
     const diag = getAGTKeyDiagnostic();
     return res.status(200).json(diag);
   });
+  app.get("/api/agt/public-key", agtPublicKeyController);
+  app.post("/api/agt/verify-jws", agtVerifyJwsController);
+  app.get("/api/agt/compliance-summary", agtComplianceSummaryController);
 
   // Endpoint HTTP POST público para integração Webhook da AGT
   app.post("/api/agt/webhook", agtWebhookController);
@@ -5610,25 +5627,8 @@ app.use((req, res, next) => {
     }
   });
 
-  // AGT Queue Processor (Mock/Sandbox/Prod)
-  app.post("/api/agt/process-queue", async (req, res) => {
-    try {
-        const { mode } = req.body; // 'mock', 'sandbox', 'prod'
-        const { data: queue, error } = await supabaseAdmin.from('agt_queue').select('*').eq('status', 'pending');
-        
-        if (error) throw error;
-        
-        for (const doc of queue) {
-            // Processing logic
-            console.log(`Processing doc ${doc.id} in ${mode} mode`);
-            // Add validation, signing, sending logic here
-            await supabaseAdmin.from('agt_queue').update({ status: 'success' }).eq('id', doc.id);
-        }
-        res.json({ success: true, processed: queue.length });
-    } catch (err: any) {
-        res.status(500).json({ error: err.message });
-    }
-  });
+  // Reenvio seguro e idempotente da fila / contingência AGT por empresa
+  app.post("/api/agt/process-queue", agtProcessQueueController);
 
 
    function getDocTypeAbbreviation(type: string): string {
@@ -6175,8 +6175,58 @@ app.use((req, res, next) => {
 
     return res.json(fiscalSeries.filter(s => String(s.empresa_id) === String(empresa_id)));
   });
-  app.post("/api/fiscal-series", (req, res) => {
-    const newSeries = { ...req.body, id: generateId(), created_at: new Date().toISOString() };
+  app.post("/api/fiscal-series", async (req, res) => {
+    const authCtx = await getAuthUserContext(req);
+    if (!authCtx) return res.status(401).json({ error: "Sessão expirada ou utilizador não autenticado." });
+    const tenantRes = await resolveTenantEmpresaId(req, (req.body?.empresa_id as string) || null, authCtx);
+    if (tenantRes.error) return res.status(tenantRes.status || 403).json({ error: tenantRes.error });
+
+    const empresa_id = tenantRes.empresaId || authCtx.empresaId;
+    if (!empresa_id) return res.status(400).json({ error: "empresa_id não identificado." });
+
+    const b = req.body || {};
+    const tipo = String(b.tipo || b.type || 'FT').trim();
+    const serie = String(b.serie || b.reference || '').trim();
+    const ano = Number(b.ano || new Date().getFullYear());
+    if (!serie) return res.status(400).json({ error: "Código da série é obrigatório." });
+
+    const adminClient = authCtx.adminClient || getActiveAdminClient(req);
+    if (adminClient) {
+      const { data: existing } = await adminClient
+        .from('series_fiscais')
+        .select('id')
+        .eq('empresa_id', empresa_id)
+        .eq('tipo', tipo)
+        .eq('serie', serie)
+        .eq('ano', ano)
+        .maybeSingle();
+      if (existing) {
+        return res.status(409).json({ error: `A série ${serie} (${tipo}/${ano}) já existe nesta empresa.` });
+      }
+      const { data: inserted, error } = await adminClient
+        .from('series_fiscais')
+        .insert([{
+          empresa_id,
+          utilizador_id: b.user_id || authCtx.userId || null,
+          serie,
+          tipo,
+          ano,
+          descricao: b.descricao || b.description || `Série ${serie} (${tipo})`,
+          proximo_numero: Number(b.proximo_numero || 1),
+          first_document_no: Number(b.first_document_no || 1),
+          last_document_no: Number(b.last_document_no || 999999999),
+          ativo: b.ativo ?? b.is_active ?? false, // Não activa automaticamente sem validação AGT quando aplicável
+          synced_from_agt: Boolean(b.synced_from_agt),
+          series_status: b.series_status || 'PENDENTE',
+          contingency_indicator: b.contingency_indicator || 'N'
+        }])
+        .select()
+        .single();
+      if (error) return res.status(400).json({ error: error.message });
+      return res.json(inserted);
+    }
+
+    const newSeries = { ...req.body, empresa_id, id: generateId(), created_at: new Date().toISOString() };
     fiscalSeries.push(newSeries);
     saveData();
     res.json(newSeries);

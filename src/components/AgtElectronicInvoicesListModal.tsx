@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { AgtElectronicInvoiceModal } from './AgtElectronicInvoiceModal';
 import { DocumentReportModal } from './DocumentReportModal';
+import { fetchWithAuth } from '../lib/fetchWithAuth';
 
 interface AgtElectronicInvoicesListModalProps {
   companyNif?: string;
@@ -48,7 +49,7 @@ export const AgtElectronicInvoicesListModal: React.FC<AgtElectronicInvoicesListM
     setErrorMsg(null);
 
     try {
-      const response = await fetch('/api/agt/listar-facturas', {
+      const response = await fetchWithAuth('/api/agt/listar-facturas', {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

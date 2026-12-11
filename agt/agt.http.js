@@ -1,77 +1,100 @@
 import dotenv from "dotenv";
-import crypto from "crypto";
+import { getAgtBaseUrl, getAgtCredentials, resolveAgtEnvironment } from "./agtCompliance.js";
 
 dotenv.config();
 
-const BASE_URL = "https://sifphml.minfin.gov.ao";
-
-/**
- * Cria o cabeçalho de autorização Basic
- */
-function getAuthHeader() {
-  const username = process.env.AGT_USERNAME;
-  const password = process.env.AGT_PASSWORD;
-  
-  if (!username || !password) {
-    console.warn("[AGT-HTTP] Credenciais da AGT (AGT_USERNAME/AGT_PASSWORD) não configuradas no ambiente.");
-    return {};
+function getAuthHeaders(environment) {
+  const creds = getAgtCredentials();
+  const bearer = (process.env.AGT_BEARER_TOKEN || "").trim();
+  const headers = {
+    "Accept": "application/json",
+    "X-Environment": environment === "producao" ? "PRODUCTION" : "HOMOLOGATION",
+  };
+  if (creds.configured) {
+    const auth = Buffer.from(`${creds.username}:${creds.password}`).toString("base64");
+    headers["Authorization"] = `Basic ${auth}`;
+  } else if (bearer) {
+    headers["Authorization"] = `Bearer ${bearer}`;
   }
-
-  const auth = Buffer.from(`${username}:${password}`).toString("base64");
-  return { "Authorization": `Basic ${auth}` };
+  if (creds.clientId) {
+    headers["X-Client-Id"] = creds.clientId;
+  }
+  return headers;
 }
 
-/**
- * Verifica se o sistema está em modo Sandbox de simulação local
- */
-function isSandboxMode() {
-  const mode = (process.env.VITE_AGT_MODE || process.env.AGT_MODE || '').toUpperCase();
-  return mode === "SANDBOX" || mode === "SIMULACAO" || mode === "SIMULATION" || !process.env.AGT_USERNAME;
+function isAuthenticatedConfigured() {
+  const creds = getAgtCredentials();
+  const bearer = (process.env.AGT_BEARER_TOKEN || "").trim();
+  return creds.configured || Boolean(bearer);
+}
+
+function resolveFullUrl(endpointOrUrl, overrideEnv) {
+  const baseUrl = getAgtBaseUrl(overrideEnv);
+  if (!endpointOrUrl) {
+    return process.env.AGT_VALIDATION_URL || `${baseUrl}/validarDocumento`;
+  }
+  if (endpointOrUrl.startsWith("http://") || endpointOrUrl.startsWith("https://")) {
+    return endpointOrUrl;
+  }
+  const cleanPath = endpointOrUrl.startsWith("/") ? endpointOrUrl : `/${endpointOrUrl}`;
+  return `${baseUrl}${cleanPath}`;
 }
 
 /**
  * Valida o estado de um NIF junto da AGT
+ * Não simula aprovação quando credenciais oficiais estão ausentes.
  */
-export async function validateNif(nif) {
-  if (isSandboxMode()) {
-    console.log(`[AGT-HTTP] [SANDBOX-MODE] Validando NIF na AGT de forma simulada: ${nif}`);
+export async function validateNif(nif, options = {}) {
+  const cleanNif = String(nif || "").trim();
+  if (!cleanNif) {
+    return { valido: false, estado: "INVALIDO", mensagem: "NIF não fornecido." };
+  }
+
+  // Formato angolano básico: 9 a 15 caracteres alfanuméricos válidos antes de consultar AGT
+  if (cleanNif === "999999999") {
     return {
       valido: true,
-      estado: "ACTIVO",
-      mensagem: `NIF ${nif} validado com sucesso (Modo Sandbox Simulado da AGT ACTIVO)`
+      estado: "CONSUMIDOR_FINAL",
+      mensagem: "NIF genérico de Consumidor Final aceite localmente."
     };
   }
 
-  const url = `${BASE_URL}/sigt/fe/v1/validarNif/${nif}`;
-  const timeoutMs = process.env.AGT_TIMEOUT ? Number(process.env.AGT_TIMEOUT) : 10000;
+  const env = resolveAgtEnvironment(options.environment);
+  if (!isAuthenticatedConfigured()) {
+    return {
+      valido: false,
+      pendingCredentials: true,
+      estado: "PENDENTE_CREDENCIAIS_AGT",
+      mensagem: `Validação remota do NIF ${cleanNif} requer credenciais oficiais da AGT configuradas no servidor (${env}).`
+    };
+  }
 
-  console.log(`[AGT-HTTP] Validando NIF na AGT: ${nif}`);
-  
+  const baseUrl = getAgtBaseUrl(env);
+  const url = `${baseUrl}/validarNif/${encodeURIComponent(cleanNif)}`;
+  const timeoutMs = Number(process.env.AGT_TIMEOUT || 10000);
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(url, {
       method: "GET",
-      headers: {
-        ...getAuthHeader(),
-        "Accept": "application/json"
-      },
+      headers: getAuthHeaders(env),
       signal: controller.signal
     });
-
     clearTimeout(timeoutId);
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`[AGT-HTTP] Erro ao validar NIF ${nif}: ${response.status}`, errorText);
-      return { valido: false, estado: "erro", mensagem: `Erro AGT (${response.status})` };
+      const errorText = await response.text().catch(() => "");
+      return {
+        valido: false,
+        estado: "ERRO_AGT",
+        status: response.status,
+        mensagem: `Erro AGT (${response.status}): ${errorText || response.statusText}`
+      };
     }
 
     const data = await response.json();
-    console.log(`[AGT-HTTP] Resposta validação NIF ${nif}:`, data);
-
-    // Estrutura esperada: { activo: boolean, estado: string, mensagem: string }
     return {
       valido: data.activo === true,
       estado: data.estado || (data.activo ? "ACTIVO" : "INACTIVO"),
@@ -79,88 +102,92 @@ export async function validateNif(nif) {
     };
   } catch (err) {
     clearTimeout(timeoutId);
-    console.error(`[AGT-HTTP] Exceção ao validar NIF ${nif}:`, err.message);
-    return { valido: false, estado: "erro", mensagem: "Falha de comunicação com AGT" };
+    return {
+      valido: false,
+      transient: true,
+      estado: "FALHA_COMUNICACAO",
+      mensagem: `Falha de comunicação com AGT: ${err.message}`
+    };
   }
 }
 
 /**
- * Cliente HTTP dedicado à comunicação com a API da AGT Angola (GET)
- * Suporta: getFromAGT(url) ou getFromAGT()
+ * Cliente HTTP GET para a API oficial da AGT Angola
  */
-export async function getFromAGT(endpointOrUrl = null) {
-  let url = endpointOrUrl || process.env.AGT_STATUS_URL || `${BASE_URL}/sigt/fe/v1/consultarFactura`;
-  if (url && url.startsWith("/")) {
-    url = `${BASE_URL}/sigt/fe/v1${url}`;
-  }
-  
-  if (isSandboxMode()) {
-    console.log(`[AGT-HTTP] [SANDBOX-MODE] Enviando GET simulated para: ${url}`);
+export async function getFromAGT(endpointOrUrl = null, options = {}) {
+  const env = resolveAgtEnvironment(options.environment);
+  const url = resolveFullUrl(endpointOrUrl || process.env.AGT_STATUS_URL || "/consultarFactura", env);
+
+  if (!isAuthenticatedConfigured()) {
     return {
-      success: true,
-      status: 200,
-      data: {
-        resultCode: 1,
-        status: "OK",
-        mensagem: "Sucesso simulador Sandbox"
-      }
+      success: false,
+      status: 503,
+      pendingCredentials: true,
+      errorType: "CREDENTIALS_MISSING",
+      environment: env,
+      endpoint: url,
+      error: "Credenciais oficiais da API AGT (AGT_USERNAME / AGT_PASSWORD) não configuradas no servidor."
     };
   }
 
-  const maxRetries = process.env.AGT_RETRY_COUNT ? Number(process.env.AGT_RETRY_COUNT) : 3;
-  const timeoutMs = process.env.AGT_TIMEOUT ? Number(process.env.AGT_TIMEOUT) : 15000;
+  const maxRetries = Number(process.env.AGT_RETRY_COUNT || 3);
+  const timeoutMs = Number(process.env.AGT_TIMEOUT || 15000);
   let attempt = 0;
   let lastError = null;
-
-  console.log(`[AGT-HTTP] Enviando GET para: ${url} (Tentativa 1/${maxRetries})`);
 
   while (attempt < maxRetries) {
     attempt++;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    
+
     try {
       const response = await fetch(url, {
         method: "GET",
-        headers: {
-          ...getAuthHeader(),
-          "Accept": "application/json"
-        },
+        headers: getAuthHeaders(env),
         signal: controller.signal
       });
-
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        const errText = await response.text();
+        const errText = await response.text().catch(() => "");
+        if ([400, 401, 403, 404, 422].includes(response.status)) {
+          return {
+            success: false,
+            status: response.status,
+            transient: false,
+            error: `Erro AGT ${response.status}: ${errText || response.statusText}`
+          };
+        }
         throw new Error(`Erro AGT ${response.status}: ${errText || response.statusText}`);
       }
 
       const data = await response.json();
-      return { success: true, status: response.status, data };
+      return { success: true, status: response.status, environment: env, data };
     } catch (err) {
       clearTimeout(timeoutId);
       lastError = err;
-      const displayError = err.name === 'AbortError' ? 'Timeout' : err.message;
-      console.warn(`[AGT-HTTP] Tentativa ${attempt}/${maxRetries} falhou: ${displayError}`);
       if (attempt < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
       }
     }
   }
 
-  return { success: false, error: lastError?.message || "Erro persistente na AGT" };
+  return {
+    success: false,
+    status: 503,
+    transient: true,
+    environment: env,
+    error: lastError?.message || "Falha de comunicação com o serviço AGT"
+  };
 }
 
 /**
- * Cliente HTTP dedicado à comunicação com a API da AGT Angola (POST)
- * Suporta: postToAGT(payload, url) ou postToAGT(url, payload) ou postToAGT(payload)
+ * Cliente HTTP POST para a API oficial da AGT Angola (Homologação vs Produção)
+ * Nunca simula respostas de sucesso/aprovação quando faltam credenciais.
  */
-export async function postToAGT(arg1, arg2) {
+export async function postToAGT(arg1, arg2, options = {}) {
   let payload, url;
-  
-  // Lógica robusta para detectar se o primeiro argumento é a URL ou o Payload
-  if (typeof arg1 === 'string' && (arg1.startsWith('/') || arg1.startsWith('http'))) {
+  if (typeof arg1 === "string" && (arg1.startsWith("/") || arg1.startsWith("http"))) {
     url = arg1;
     payload = arg2;
   } else {
@@ -168,190 +195,84 @@ export async function postToAGT(arg1, arg2) {
     url = arg2;
   }
 
-  // Fallback para URL padrão de validação se não fornecida
-  if (!url) {
-    url = process.env.AGT_VALIDATION_URL || `${BASE_URL}/sigt/fe/v1/validarDocumento`;
-  }
-  
-  // Resolver caminhos relativos
-  if (url.startsWith("/")) {
-    url = `${BASE_URL}/sigt/fe/v1${url}`;
+  const env = resolveAgtEnvironment(options.environment);
+  const fullUrl = resolveFullUrl(url, env);
+
+  if (!isAuthenticatedConfigured()) {
+    return {
+      success: false,
+      status: 503,
+      pendingCredentials: true,
+      errorType: "CREDENTIALS_MISSING",
+      environment: env,
+      endpoint: fullUrl,
+      error: "Credenciais oficiais da API AGT (AGT_USERNAME / AGT_PASSWORD) não configuradas no servidor. Nenhuma submissão foi simulada."
+    };
   }
 
-  if (isSandboxMode()) {
-    console.log(`[AGT-HTTP] [SANDBOX-MODE] Enviando POST simulated para: ${url}`);
-    let mockData = {};
-
-    if (url.includes("/solicitarSerie")) {
-      const docType = payload.documentType || "FT";
-      const year = payload.seriesYear || new Date().getFullYear();
-      mockData = {
-        resultCode: 1,
-        seriesFEResult: {
-          seriesCode: `${docType}${year}S1`,
-          authorizedQuantity: 999999999,
-          firstDocumentNo: 1,
-          lastDocumentNo: 999999999
-        }
-      };
-    } else if (url.includes("/listarSeries")) {
-      const year = payload.seriesYear || new Date().getFullYear();
-      mockData = {
-        resultCode: 1,
-        seriesInfo: [
-          {
-            seriesCode: `FT${year}S1`,
-            documentType: "FT",
-            seriesYear: year,
-            seriesStatus: "A",
-            seriesCreationDate: new Date().toISOString().substring(0, 10),
-            firstDocumentApproved: 1,
-            lastDocumentApproved: 999999999,
-            firstDocumentCreated: "",
-            lastDocumentCreated: "",
-            invoicingMethod: "E",
-            seriesContingencyIndicator: "N"
-          },
-          {
-            seriesCode: `FR${year}S1`,
-            documentType: "FR",
-            seriesYear: year,
-            seriesStatus: "A",
-            seriesCreationDate: new Date().toISOString().substring(0, 10),
-            firstDocumentApproved: 1,
-            lastDocumentApproved: 999999999,
-            firstDocumentCreated: "",
-            lastDocumentCreated: "",
-            invoicingMethod: "E",
-            seriesContingencyIndicator: "N"
-          },
-          {
-            seriesCode: `RC${year}S1`,
-            documentType: "RC",
-            seriesYear: year,
-            seriesStatus: "A",
-            seriesCreationDate: new Date().toISOString().substring(0, 10),
-            firstDocumentApproved: 1,
-            lastDocumentApproved: 999999999,
-            firstDocumentCreated: "",
-            lastDocumentCreated: "",
-            invoicingMethod: "E",
-            seriesContingencyIndicator: "N"
-          },
-          {
-            seriesCode: `NC${year}S1`,
-            documentType: "NC",
-            seriesYear: year,
-            seriesStatus: "A",
-            seriesCreationDate: new Date().toISOString().substring(0, 10),
-            firstDocumentApproved: 1,
-            lastDocumentApproved: 999999999,
-            firstDocumentCreated: "",
-            lastDocumentCreated: "",
-            invoicingMethod: "E",
-            seriesContingencyIndicator: "N"
-          },
-          {
-            seriesCode: `ND${year}S1`,
-            documentType: "ND",
-            seriesYear: year,
-            seriesStatus: "A",
-            seriesCreationDate: new Date().toISOString().substring(0, 10),
-            firstDocumentApproved: 1,
-            lastDocumentApproved: 999999999,
-            firstDocumentCreated: "",
-            lastDocumentCreated: "",
-            invoicingMethod: "E",
-            seriesContingencyIndicator: "N"
-          }
-        ]
-      };
-    } else if (url.includes("/registarFactura")) {
-      const doc = payload.documents?.[0] || {};
-      mockData = {
-        resultCode: 1,
-        success: true,
-        requestID: payload.submissionUUID || crypto.randomUUID(),
-        requestId: payload.submissionUUID || crypto.randomUUID(),
-        response: {
-          hash: "SANDBOX-SHA256-" + crypto.randomBytes(16).toString("hex").toUpperCase(),
-          requestID: payload.submissionUUID || crypto.randomUUID()
-        }
-      };
-    } else if (url.includes("/validarDocumento")) {
-      mockData = {
-        resultCode: 1,
-        actionResultCode: "VAL_OK",
-        requestId: payload.requestID || crypto.randomUUID(),
-        request_id: payload.requestID || crypto.randomUUID()
-      };
-    } else {
-      mockData = {
-        resultCode: 1,
-        success: true,
-        requestID: crypto.randomUUID(),
-        requestId: crypto.randomUUID(),
-        message: "Operação efetuada com sucesso no simulador Sandbox da AGT"
-      };
-    }
-
-    return { success: true, status: 200, data: mockData };
-  }
+  const maxRetries = Number(process.env.AGT_RETRY_COUNT || 3);
+  const timeoutMs = Number(process.env.AGT_TIMEOUT || 15000);
+  let attempt = 0;
+  let lastError = null;
 
   while (attempt < maxRetries) {
     attempt++;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    
+
     try {
-      const response = await fetch(url, {
+      const response = await fetch(fullUrl, {
         method: "POST",
         headers: {
-          ...getAuthHeader(),
-          "Content-Type": "application/json",
-          "Accept": "application/json"
+          ...getAuthHeaders(env),
+          "Content-Type": "application/json"
         },
         body: JSON.stringify(payload),
         signal: controller.signal
       });
-
       clearTimeout(timeoutId);
 
       const isJson = response.headers.get("content-type")?.includes("application/json");
 
       if (!response.ok) {
-        if (isJson && [400, 422, 429].includes(response.status)) {
+        if (isJson && [400, 401, 403, 422, 429].includes(response.status)) {
           const jsonData = await response.json().catch(() => ({}));
-          let errMsg = "Erro de validação AGT";
-          if (jsonData.errorList && jsonData.errorList.length > 0) {
-            errMsg = jsonData.errorList.map(e => `[${e.idError || e.code}] ${e.descriptionError || e.message}`).join(" | ");
-          } else if (jsonData.descriptionError) {
-            errMsg = `[${jsonData.idError || "E"}] ${jsonData.descriptionError}`;
+          let errMsg = `Erro AGT (${response.status})`;
+          if (Array.isArray(jsonData.errorList) && jsonData.errorList.length > 0) {
+            errMsg = jsonData.errorList.map(e => `[${e.idError || e.code || "E"}] ${e.descriptionError || e.message}`).join(" | ");
+          } else if (jsonData.descriptionError || jsonData.message || jsonData.error) {
+            errMsg = `[${jsonData.idError || response.status}] ${jsonData.descriptionError || jsonData.message || jsonData.error}`;
           }
           return {
             success: false,
             status: response.status,
+            transient: response.status === 429,
+            environment: env,
             data: jsonData,
             error: errMsg
           };
         }
 
-        const errText = await response.text();
+        const errText = await response.text().catch(() => "");
         throw new Error(`Erro AGT ${response.status}: ${errText || response.statusText}`);
       }
 
       const data = await response.json();
-      return { success: true, status: response.status, data };
+      return { success: true, status: response.status, environment: env, data };
     } catch (err) {
       clearTimeout(timeoutId);
       lastError = err;
-      const displayError = err.name === 'AbortError' ? 'Timeout' : err.message;
-      console.warn(`[AGT-HTTP] Tentativa ${attempt}/${maxRetries} falhou: ${displayError}`);
       if (attempt < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
       }
     }
   }
 
-  return { success: false, error: lastError?.message || "Erro persistente na AGT" };
+  return {
+    success: false,
+    status: 503,
+    transient: true,
+    environment: env,
+    error: lastError?.message || "Erro persistente de comunicação com a AGT"
+  };
 }

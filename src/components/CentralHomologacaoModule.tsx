@@ -494,7 +494,7 @@ export const CentralHomologacaoModule: React.FC = () => {
               <div className="bg-slate-900/60 border border-slate-800 p-4 rounded-xl space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-white uppercase flex items-center gap-1.5">
-                    <Key className="w-4 h-4 text-amber-400" /> Chave Pública RSA ({agtPubKey?.keyBits || 2048} bits)
+                    <Key className="w-4 h-4 text-amber-400" /> Chave Pública RSA ({agtPubKey?.keyBits || 2048} bits • {agtPubKey?.keyVersion || 'V1'})
                   </span>
                   {agtPubKey?.publicKeyPem && (
                     <button
@@ -503,7 +503,7 @@ export const CentralHomologacaoModule: React.FC = () => {
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement('a');
                         a.href = url;
-                        a.download = 'imatec_agt_public_key.pem';
+                        a.download = `imatec_agt_public_key_${String(agtPubKey?.keyVersion || 'V1').toLowerCase()}.pem`;
                         a.click();
                         URL.revokeObjectURL(url);
                       }}
@@ -514,7 +514,7 @@ export const CentralHomologacaoModule: React.FC = () => {
                   )}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono">
-                  Origem: {agtPubKey?.source || '—'} | SHA-256: {(agtPubKey?.fingerprint || '—').slice(0, 24)}...
+                  Algoritmo: {agtPubKey?.algorithm || 'RS256'} | Versão: {agtPubKey?.keyVersion || 'V1'} | Origem: {agtPubKey?.source || '—'} | SHA-256: {(agtPubKey?.fingerprint || '—').slice(0, 24)}...
                 </div>
                 {agtPubKey?.warning && <div className="text-[11px] text-amber-300">{agtPubKey.warning}</div>}
                 <textarea

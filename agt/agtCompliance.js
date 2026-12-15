@@ -147,6 +147,8 @@ export function buildComplianceStatusSnapshot(keyDiag) {
     schemaVersion: getAgtSchemaVersion(),
     credentialsConfigured: creds.configured,
     privateKeyConfigured: Boolean(keyDiag?.configured),
+    publicKeyVersion: keyDiag?.keyVersion || 'V1',
+    algorithm: keyDiag?.algorithm || 'RS256',
     publicKeyFingerprint: keyDiag?.publicKeyFingerprint || null,
     keyBits: keyDiag?.keyBits || null,
     allowFakeSimulation: false,

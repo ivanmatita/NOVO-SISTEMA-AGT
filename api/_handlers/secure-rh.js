@@ -43,16 +43,96 @@ export default async function handler(req, res) {
       }
     }
 
-    // Identificar submódulo: colaboradores, penalties, workstationTransfers, qualificador, payroll, attendance, absences, labor-terminations, professions
+    // Identificar submódulo: colaboradores, penalties, workstationTransfers, qualificador, payrollInputs, payroll, attendance, absences, labor-terminations, professions
     const isPenalties = pathname.includes('penalt') || pathname.includes('multa');
     const isWorkstationTransfers = pathname.includes('workstation-transfer');
     const isQualificador = pathname.includes('qualificador');
     const isProfessions = pathname.includes('profession') || pathname.includes('profiss') || pathname.includes('cargo');
-    const isPayroll = pathname.includes('payroll') || pathname.includes('processamento') || pathname.includes('salario');
+    const isPayrollInputs = pathname.includes('save-inputs') || pathname.includes('payroll-inputs');
+    const isPayroll = !isPayrollInputs && (pathname.includes('payroll') || pathname.includes('processamento') || pathname.includes('salario'));
     const isAttendance = pathname.includes('attendance') || pathname.includes('assiduidade');
     const isAbsences = pathname.includes('absence') || pathname.includes('falta');
     const isLaborTerminations = pathname.includes('labor-termination') || pathname.includes('demitido') || pathname.includes('rescisao');
-    const isColaboradores = !isPenalties && !isWorkstationTransfers && !isQualificador && !isPayroll && !isAttendance && !isProfessions && !isAbsences && !isLaborTerminations;
+    const isColaboradores = !isPenalties && !isWorkstationTransfers && !isQualificador && !isPayrollInputs && !isPayroll && !isAttendance && !isProfessions && !isAbsences && !isLaborTerminations;
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // 0.0B SUBMÓDULO: INPUTS SALARIAIS (SUB ALIM, SUB TRANS, OUTROS, ACERTOS)
+    // ──────────────────────────────────────────────────────────────────────────
+    if (isPayrollInputs) {
+      if (req.method === 'GET') {
+        const filterMonth = parsedUrl.searchParams.get('month') || req.query?.month;
+        const docRes = await fetch(
+          `${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&tipo=eq.rh_payroll_inputs&ativo=eq.true`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+        );
+        if (!docRes.ok) return res.status(200).json({});
+        const rows = await docRes.json();
+        const resultMap = {};
+        for (const row of (Array.isArray(rows) ? rows : [])) {
+          const parts = String(row.titulo_documento || '').split('::');
+          const empId = parts[0];
+          const rowMonth = parts.slice(1).join('::');
+          if (!empId || !rowMonth) continue;
+          if (filterMonth && rowMonth !== filterMonth) continue;
+          try {
+            resultMap[`${empId}_${rowMonth}`] = JSON.parse(row.descricao || '{}');
+          } catch {}
+        }
+        return res.status(200).json(resultMap);
+      }
+
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const employeeId = body.employee_id || body.colaborador_id;
+        const month = body.month || body.mes_referencia;
+        const inputs = body.inputs || {};
+        if (!employeeId || !month) {
+          return res.status(400).json({ error: 'employee_id e month são obrigatórios.' });
+        }
+        const docKey = `${employeeId}::${month}`;
+        const existingRes = await fetch(
+          `${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&tipo=eq.rh_payroll_inputs&titulo_documento=eq.${encodeURIComponent(docKey)}`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+        );
+        const existingRows = existingRes.ok ? await existingRes.json() : [];
+        const existingId = Array.isArray(existingRows) && existingRows[0]?.id;
+
+        if (existingId) {
+          const patchRes = await fetch(
+            `${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(existingId))}`,
+            {
+              method: 'PATCH',
+              headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+              body: JSON.stringify({
+                descricao: JSON.stringify(inputs),
+                data_emissao: new Date().toISOString().split('T')[0],
+                ativo: true
+              })
+            }
+          );
+          const patched = await patchRes.json().catch(() => ({}));
+          if (!patchRes.ok) return res.status(400).json({ error: patched.message || 'Erro ao atualizar valores salariais.' });
+          return res.status(200).json(Array.isArray(patched) ? patched[0] : patched);
+        }
+
+        const insertRes = await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa`, {
+          method: 'POST',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify([{
+            empresa_id: targetEmpresaId,
+            tipo: 'rh_payroll_inputs',
+            titulo_documento: docKey,
+            nome: `Inputs Salariais (${month})`,
+            descricao: JSON.stringify(inputs),
+            data_emissao: new Date().toISOString().split('T')[0],
+            ativo: true
+          }])
+        });
+        const inserted = await insertRes.json().catch(() => ({}));
+        if (!insertRes.ok) return res.status(400).json({ error: inserted.message || 'Erro ao guardar valores salariais.' });
+        return res.status(201).json(Array.isArray(inserted) ? inserted[0] : inserted);
+      }
+    }
 
     // ──────────────────────────────────────────────────────────────────────────
     // 0.0 SUBMÓDULO: MULTAS E PENALIZAÇÕES (EMPLOYEE PENALTIES + documentos_empresa fallback)
@@ -637,14 +717,45 @@ export default async function handler(req, res) {
 
       if (req.method === 'DELETE') {
         const colaborador_id = parsedUrl.searchParams.get('colaborador_id') || req.query?.colaborador_id || req.body?.colaborador_id;
+        const raw_colaborador_id = parsedUrl.searchParams.get('raw_colaborador_id') || req.query?.raw_colaborador_id || req.body?.raw_colaborador_id || colaborador_id;
         const mes_referencia = parsedUrl.searchParams.get('mes_referencia') || req.query?.mes_referencia || req.body?.mes_referencia;
 
         if (!colaborador_id || !mes_referencia) {
           return res.status(400).json({ error: 'colaborador_id e mes_referencia são obrigatórios para desprocessar.' });
         }
 
+        // Fetch existing rows for this company + period to match by raw ID, numeric ID, or embedded employee.id cleanly across text/int32/UUID schemas
+        const listRes = await fetch(
+          `${config.supabaseUrl}/rest/v1/hr_processamentos?empresa_id=eq.${targetEmpresaId}&mes_referencia=eq.${encodeURIComponent(mes_referencia)}&select=id,colaborador_id,dados_processamento`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+        );
+        const existingRows = listRes.ok ? await listRes.json() : [];
+        const matchTargets = new Set([String(colaborador_id), String(raw_colaborador_id)]);
+        const matchedIds = (Array.isArray(existingRows) ? existingRows : [])
+          .filter(r => matchTargets.has(String(r.colaborador_id ?? '')) || matchTargets.has(String(r.dados_processamento?.employee?.id ?? r.dados_processamento?.employee_id ?? '')))
+          .map(r => r.id)
+          .filter(Boolean);
+
+        if (matchedIds.length > 0) {
+          const inFilter = matchedIds.map(id => `"${id}"`).join(',');
+          const deleteByIdRes = await fetch(
+            `${config.supabaseUrl}/rest/v1/hr_processamentos?empresa_id=eq.${targetEmpresaId}&id=in.(${encodeURIComponent(inFilter)})`,
+            {
+              method: 'DELETE',
+              headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+            }
+          );
+          if (!deleteByIdRes.ok) {
+            const errData = await deleteByIdRes.json().catch(() => ({}));
+            return res.status(400).json({ error: errData.message || 'Erro ao desprocessar folha salarial' });
+          }
+          return res.status(200).json({ success: true, deleted: matchedIds.length, message: 'Folha desprocessada com sucesso' });
+        }
+
+        const isNum = /^\d+$/.test(String(colaborador_id));
+        const safeColab = isNum ? parseInt(String(colaborador_id), 10) : String(colaborador_id);
         const deleteRes = await fetch(
-          `${config.supabaseUrl}/rest/v1/hr_processamentos?empresa_id=eq.${targetEmpresaId}&colaborador_id=eq.${colaborador_id}&mes_referencia=eq.${encodeURIComponent(mes_referencia)}`,
+          `${config.supabaseUrl}/rest/v1/hr_processamentos?empresa_id=eq.${targetEmpresaId}&colaborador_id=eq.${encodeURIComponent(String(safeColab))}&mes_referencia=eq.${encodeURIComponent(mes_referencia)}`,
           {
             method: 'DELETE',
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }

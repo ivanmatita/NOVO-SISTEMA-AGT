@@ -222,6 +222,8 @@ import RetencaoReceberForm from './components/RetencaoReceberForm';
 import CalculosImpostosForm from './components/CalculosImpostosForm';
 import ColaboradoresDemitidos from './components/ColaboradoresDemitidos';
 import { EmployeeOptionsMenu } from './components/EmployeeOptionsMenu';
+import { FichaPessoal } from './components/FichaPessoal';
+import { RecruitmentModule } from './components/RecruitmentModule';
 import RegimeExclusaoForm from './components/RegimeExclusaoForm';
 import ImpostoPorContaForm from './components/ImpostoPorContaForm';
 import DeclaracaoAnualForm from './components/DeclaracaoAnualForm';
@@ -4889,6 +4891,12 @@ const HRModule = ({
              setProcessedAttendance({});
           }
 
+          // LOAD PERSISTED PAYROLL INPUTS (SUB ALIM, SUB TRANS, OUTROS, ACERTOS)
+          const savedInputsMap = await payrollService.getPayrollInputs(user.empresa_id);
+          if (savedInputsMap && Object.keys(savedInputsMap).length > 0) {
+            setPayrollInputs(prev => ({ ...savedInputsMap, ...prev }));
+          }
+
           // LOAD ORDENS DE TRANSFERÃŠNCIA
           const ordens = await pagamentoService.getOrdens(user.empresa_id);
           if (ordens) {
@@ -5763,6 +5771,8 @@ const HRModule = ({
     { id: 'professions', label: 'PROFISSÕES', icon: <Briefcase size={14} />, description: 'Gestão de cargos e salários base' },
     { id: 'qualificador_ocupacional', label: 'QUALIFICADOR OCUPACIONAL', icon: <Layers size={14} />, description: 'Categorias, grupos salariais e funções' },
     { id: 'list', label: 'COLABORADORES', icon: <Users size={14} />, description: 'Listagem e cadastro de pessoal' },
+    { id: 'employee_situation', label: 'SITUAÇÃO DO FUNCIONÁRIO', icon: <Activity size={14} />, description: 'Subsídios, acertos, multas e estado salarial' },
+    { id: 'recruitment', label: 'RECRUTAMENTO & SELEÇÃO', icon: <Briefcase size={14} />, description: 'Vagas, candidatos, entrevistas, mobilidade e arquivo' },
     { id: 'active_employees', label: 'TRABALHADORES ATIVOS', icon: <Users size={14} />, description: 'Lista de trabalhadores ativos' },
     { id: 'effective_list', label: 'LISTA EFETIVA', icon: <Users size={14} />, description: 'Lista detalhada de trabalhadores' },
     { id: 'inss_registered', label: 'INSCRITOS NA INSS', icon: <ShieldCheck size={14} />, description: 'Lista oficial de colaboradores inscritos no INSS' },
@@ -8142,12 +8152,14 @@ const HRModule = ({
                                   onClick={async () => {
                                     const empName = receipt.employee?.name || receipt.employee_name || 'este colaborador';
                                     const empId = receipt.employee?.id ?? receipt.employee_id ?? receipt.id;
-                                    if (window.confirm(`Tem a certeza que pretende desprocessar o salário de ${empName} para o perÃ­odo ${receipt.period}?`)) {
+                                    if (window.confirm(`Tem a certeza que pretende desprocessar o salário de ${empName} para o período ${receipt.period}?`)) {
                                       try {
-                                        if (user?.empresa_id) {
-                                           await payrollService.desprocessarPayroll(user.empresa_id, String(empId), receipt.period);
+                                        const targetEmpresaId = companyData?.id || user?.empresa_id;
+                                        if (targetEmpresaId) {
+                                          await payrollService.desprocessarPayroll(targetEmpresaId, String(empId), receipt.period);
                                         }
-                                        setProcessedReceipts(prev => prev.filter(r => r.id !== receipt.id));
+                                        const updatedReceipts = processedReceipts.filter(r => r.id !== receipt.id);
+                                        setProcessedReceipts(updatedReceipts);
                                         
                                         const attendanceKey = `${empId}_${receipt.period}`;
                                         setProcessedAttendance(prev => {
@@ -8155,11 +8167,14 @@ const HRModule = ({
                                           delete newState[attendanceKey];
                                           return newState;
                                         });
+                                        if (!updatedReceipts.some(r => r.period === selectedMonth)) {
+                                          setIsProcessingComplete(false);
+                                        }
                                         
-                                        alert(`Salário de ${receipt.employee.name} desprocessado com sucesso!`);
-                                      } catch (err) {
+                                        toast.success(`Salário de ${empName} desprocessado com sucesso!`);
+                                      } catch (err: any) {
                                         console.error('Erro ao desprocessar:', err);
-                                        alert('Erro de ligação ao servidor.');
+                                        toast.error(err?.message || 'Erro de ligação ao servidor ao desprocessar.');
                                       }
                                     }
                                   }}
@@ -8401,34 +8416,16 @@ const HRModule = ({
                           <td className="px-2 py-2 text-center font-bold">
                             {isInactive ? <span className="text-red-600">OFF ✕</span> : <span className="text-emerald-700">ON ✓</span>}
                           </td>
-                          <td className="px-2 py-1.5 text-center" onClick={(e) => e.stopPropagation()}>
-                            <label
-                              className="relative group inline-block cursor-pointer"
-                              title="Clique para carregar fotografia do colaborador"
-                            >
-                              {photoUrl ? (
-                                <img referrerPolicy="no-referrer" src={photoUrl} alt={emp.name} className="w-8 h-8 rounded-full object-cover inline-block border border-[#003366]/30" />
-                              ) : (
-                                <div className="w-8 h-8 rounded-full bg-zinc-100 border border-dashed border-[#003366]/40 inline-flex items-center justify-center">
-                                  <Camera size={13} className="text-[#003366]" />
-                                </div>
-                              )}
-                              <span className="no-print absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-[#003366] text-white rounded-full flex items-center justify-center opacity-85 group-hover:opacity-100">
-                                {uploadingPhotoEmpId === emp.id ? '...' : <Plus size={9} />}
-                              </span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0];
-                                  if (f) handleQuickPhotoUpload(emp, f);
-                                  e.target.value = '';
-                                }}
-                              />
-                            </label>
+                          <td className="px-2 py-1.5 text-center">
+                            {photoUrl ? (
+                              <img referrerPolicy="no-referrer" src={photoUrl} alt={emp.name} className="w-8 h-8 rounded-full object-cover inline-block border border-[#003366]/30" />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-zinc-100 border border-zinc-200 inline-flex items-center justify-center">
+                                <UserIcon size={14} className="text-zinc-400" />
+                              </div>
+                            )}
                           </td>
-                          <td className="px-2 py-2 text-center font-mono">{emp.agente_no || emp.id}</td>
+                          <td className="px-2 py-2 text-center font-mono">{emp.agente_no || '—'}</td>
                           <td className="px-1.5 py-2 text-center"><span className="inline-block w-2.5 h-2.5 rounded-full bg-amber-500" title="EPI" /></td>
                           <td className="px-1.5 py-2 text-center"><span className="inline-block w-2.5 h-2.5 rounded-full bg-[#003366]" title="DP" /></td>
                           <td className="px-2.5 py-2 font-semibold text-[#003366]">{emp.name}</td>
@@ -8555,6 +8552,10 @@ const HRModule = ({
                     onSetIsContractModalOpen={onSetIsContractModalOpen}
                     onOpenDocuments={onOpenDocuments}
                     onOpenFines={onOpenFines}
+                    onOpenPayrollAdjust={(empObj, focus) => {
+                      setPayrollModalPenalty({ amount: '', reason: '', observation: '', ordered_by: user?.email || 'RH', date: new Date().toISOString().split('T')[0] });
+                      setPayrollAdjustModal({ emp: empObj, focus });
+                    }}
                   />
                 )}
               </AnimatePresence>
@@ -9332,6 +9333,21 @@ const HRModule = ({
               .filter(r => targetIds.includes(r.emp.id))
               .map(r => r.receipt);
 
+            const targetEmpresaId = companyData?.id || user?.empresa_id;
+            if (targetEmpresaId) {
+              try {
+                await Promise.all(
+                  receiptsToSave.map(rec =>
+                    payrollService.savePayroll(targetEmpresaId, String(rec.employee.id), selectedMonth, rec)
+                  )
+                );
+              } catch (err: any) {
+                console.error('Failed to sync payrolls to supabase', err);
+                toast.error(err?.message || 'Erro ao gravar processamento salarial no banco de dados.');
+                return;
+              }
+            }
+
             const nextProcessed = { ...processedAttendance };
             targetIds.forEach(id => {
               nextProcessed[`${id}_${selectedMonth}`] = true;
@@ -9342,14 +9358,7 @@ const HRModule = ({
               ...receiptsToSave
             ]);
             setIsProcessingComplete(true);
-            if (user?.empresa_id) {
-              Promise.all(
-                receiptsToSave.map(rec =>
-                  payrollService.savePayroll(user.empresa_id, String(rec.employee.id), selectedMonth, rec)
-                )
-              ).catch(err => console.error('Failed to sync payrolls to supabase', err));
-            }
-            alert(`Processamento concluído para ${receiptsToSave.length} colaborador(es)!`);
+            toast.success(`Processamento concluído e gravado para ${receiptsToSave.length} colaborador(es)!`);
           };
 
           const handleSelectAllToggle = () => {
@@ -9370,17 +9379,28 @@ const HRModule = ({
               return;
             }
             if (!confirm(`Desprocessar ${selectedProcIds.length} salário(s) em ${selectedMonth}?`)) return;
+            const targetEmpresaId = companyData?.id || user?.empresa_id;
+            if (targetEmpresaId) {
+              try {
+                await Promise.all(
+                  selectedProcIds.map(id => payrollService.desprocessarPayroll(targetEmpresaId, String(id), selectedMonth))
+                );
+              } catch (err: any) {
+                console.error('Failed to unsync payrolls', err);
+                toast.error(err?.message || 'Erro ao desprocessar salários no banco de dados.');
+                return;
+              }
+            }
             const nextProcessed = { ...processedAttendance };
             selectedProcIds.forEach(id => { delete nextProcessed[`${id}_${selectedMonth}`]; });
             setProcessedAttendance(nextProcessed);
-            setProcessedReceipts(prev => prev.filter(r => !selectedProcIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) || r.period !== selectedMonth));
-            if (user?.empresa_id) {
-              Promise.all(
-                selectedProcIds.map(id => payrollService.desprocessarPayroll(user.empresa_id, String(id), selectedMonth))
-              ).catch(err => console.error('Failed to unsync payrolls', err));
-            }
-            const remaining = processedReceipts.filter(r => !selectedProcIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) && r.period === selectedMonth);
+            const updatedReceipts = processedReceipts.filter(
+              r => !selectedProcIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) || r.period !== selectedMonth
+            );
+            setProcessedReceipts(updatedReceipts);
+            const remaining = updatedReceipts.filter(r => r.period === selectedMonth);
             if (remaining.length === 0) setIsProcessingComplete(false);
+            toast.success(`${selectedProcIds.length} salário(s) desprocessado(s) com regresso ao estado anterior!`);
           };
 
           return (
@@ -9816,224 +9836,6 @@ const HRModule = ({
                 </div>
                 <div className="text-[10.5px] font-semibold text-zinc-700">Fim de Listagem</div>
               </div>
-
-              {/* Front Modal for Subsidies, Salary Adjustments & Penalties */}
-              {payrollAdjustModal && (() => {
-                const mEmp = payrollAdjustModal.emp;
-                const mInputs = payrollInputs[`${mEmp.id}_${selectedMonth}`] || {
-                  premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0,
-                  subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0,
-                  alimentacaoDias: 0, transporteDias: 0
-                };
-                const empPenaltiesMonth = (penalties || []).filter((p: any) =>
-                  String(p.employee_id) === String(mEmp.id)
-                );
-                const mLocked = !!processedAttendance[`${mEmp.id}_${selectedMonth}`];
-                const saveModalInput = (field: string, value: number) => {
-                  updatePayrollInput(mEmp.id, field, value);
-                };
-                return (
-                  <div className="fixed inset-0 z-[260] bg-black/50 flex items-center justify-center p-4 no-print">
-                    <div className="bg-white border border-zinc-300 w-full max-w-2xl shadow-2xl overflow-hidden">
-                      <div className="bg-[#003366] text-white px-4 py-3 flex justify-between items-center">
-                        <div>
-                          <div className="text-xs font-bold uppercase tracking-wider">Subsídios, Acertos & Penalizações</div>
-                          <div className="text-[10px] text-white/80">{mEmp.name} • {selectedMonth}</div>
-                        </div>
-                        <button onClick={() => setPayrollAdjustModal(null)} className="text-white/80 hover:text-white"><X size={18} /></button>
-                      </div>
-                      <div className="p-5 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
-                        {mLocked && (
-                          <div className="bg-amber-50 border border-amber-300 px-3 py-2 text-[11px] text-amber-800 font-semibold">
-                            Salário já processado neste mês. Desprocesse primeiro se desejar alterar valores.
-                          </div>
-                        )}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className={`p-3 border ${payrollAdjustModal.focus === 'subAlim' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200 bg-zinc-50/50'}`}>
-                            <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Subsídio Alimentação (SUB ALIM)</label>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <span className="text-[9px] text-zinc-500">Dias</span>
-                                <input
-                                  type="number"
-                                  disabled={mLocked}
-                                  autoFocus={payrollAdjustModal.focus === 'subAlim'}
-                                  value={mInputs.alimentacaoDias ?? 0}
-                                  onChange={(e) => {
-                                    const d = Number(e.target.value || 0);
-                                    saveModalInput('alimentacaoDias', d);
-                                    if (Number(mEmp.subsidy_food || 0) > 0) saveModalInput('subsidioAlimentacao', d * Number(mEmp.subsidy_food));
-                                  }}
-                                  className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white"
-                                />
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500">Valor (AKZ)</span>
-                                <input
-                                  type="number"
-                                  disabled={mLocked}
-                                  value={mInputs.subsidioAlimentacao ?? 0}
-                                  onChange={(e) => saveModalInput('subsidioAlimentacao', Number(e.target.value || 0))}
-                                  className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white font-mono"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                          <div className={`p-3 border ${payrollAdjustModal.focus === 'subTrans' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200 bg-zinc-50/50'}`}>
-                            <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Subsídio Transporte (SUB TRANS)</label>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <span className="text-[9px] text-zinc-500">Dias</span>
-                                <input
-                                  type="number"
-                                  disabled={mLocked}
-                                  autoFocus={payrollAdjustModal.focus === 'subTrans'}
-                                  value={mInputs.transporteDias ?? 0}
-                                  onChange={(e) => {
-                                    const d = Number(e.target.value || 0);
-                                    saveModalInput('transporteDias', d);
-                                    if (Number(mEmp.subsidy_transport || 0) > 0) saveModalInput('subsidioTransporte', d * Number(mEmp.subsidy_transport));
-                                  }}
-                                  className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white"
-                                />
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500">Valor (AKZ)</span>
-                                <input
-                                  type="number"
-                                  disabled={mLocked}
-                                  value={mInputs.subsidioTransporte ?? 0}
-                                  onChange={(e) => saveModalInput('subsidioTransporte', Number(e.target.value || 0))}
-                                  className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white font-mono"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <div className={`p-2.5 border ${payrollAdjustModal.focus === 'outrosSubsidios' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200'}`}>
-                            <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Outros Subsídios (AKZ)</label>
-                            <input
-                              type="number"
-                              disabled={mLocked}
-                              autoFocus={payrollAdjustModal.focus === 'outrosSubsidios'}
-                              value={mInputs.outrosSubsidios ?? 0}
-                              onChange={(e) => saveModalInput('outrosSubsidios', Number(e.target.value || 0))}
-                              className="w-full border border-zinc-300 px-2 py-1 text-xs font-mono"
-                            />
-                          </div>
-                          <div className="p-2.5 border border-zinc-200">
-                            <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Prémios / Gratificações</label>
-                            <input
-                              type="number"
-                              disabled={mLocked}
-                              value={mInputs.premios ?? 0}
-                              onChange={(e) => saveModalInput('premios', Number(e.target.value || 0))}
-                              className="w-full border border-zinc-300 px-2 py-1 text-xs font-mono"
-                            />
-                          </div>
-                          <div className={`p-2.5 border ${payrollAdjustModal.focus === 'acertos' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200'}`}>
-                            <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Acertos Salariais (AKZ)</label>
-                            <input
-                              type="number"
-                              disabled={mLocked}
-                              autoFocus={payrollAdjustModal.focus === 'acertos'}
-                              value={mInputs.acertos ?? 0}
-                              onChange={(e) => saveModalInput('acertos', Number(e.target.value || 0))}
-                              className="w-full border border-zinc-300 px-2 py-1 text-xs font-mono"
-                            />
-                          </div>
-                        </div>
-
-                        {/* Direct DB Penalty Registration inside Modal */}
-                        <div className={`p-3 border ${payrollAdjustModal.focus === 'multas' ? 'border-red-400 bg-red-50/40' : 'border-zinc-200 bg-zinc-50/40'} space-y-2`}>
-                          <div className="text-[10px] font-bold uppercase text-red-700">Multas & Penalizações (Gravar no Banco de Dados)</div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <input
-                              type="number"
-                              autoFocus={payrollAdjustModal.focus === 'multas'}
-                              placeholder="Valor Multa (AKZ)"
-                              value={payrollModalPenalty.amount}
-                              onChange={(e) => setPayrollModalPenalty(p => ({ ...p, amount: e.target.value }))}
-                              className="border border-zinc-300 px-2 py-1.5 text-xs bg-white font-mono"
-                            />
-                            <input
-                              type="text"
-                              placeholder="Motivo / Descrição"
-                              value={payrollModalPenalty.reason}
-                              onChange={(e) => setPayrollModalPenalty(p => ({ ...p, reason: e.target.value }))}
-                              className="border border-zinc-300 px-2 py-1.5 text-xs bg-white sm:col-span-2"
-                            />
-                          </div>
-                          <div className="flex justify-between items-center pt-1">
-                            <span className="text-[10px] text-zinc-500">{empPenaltiesMonth.length} penalização(ões) registada(s)</span>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                if (!payrollModalPenalty.amount || !payrollModalPenalty.reason) {
-                                  alert('Informe o valor e o motivo da penalização.');
-                                  return;
-                                }
-                                try {
-                                  const partsM = selectedMonth.split('/');
-                                  const yrStr = String(partsM[1] || fiscalYear).trim();
-                                  const mIdxP = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"].findIndex(x => x.toLowerCase() === (partsM[0] || '').replace('MarÃ§o','Março').trim().toLowerCase());
-                                  const mFormatted = `${String((mIdxP >= 0 ? mIdxP : new Date().getMonth()) + 1).padStart(2, '0')}/${yrStr}`;
-                                  const res = await fetchWithAuth('/api/employees/penalties', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({
-                                      employee_id: mEmp.id,
-                                      type: 'multa',
-                                      date: payrollModalPenalty.date,
-                                      reason: payrollModalPenalty.reason,
-                                      observation: payrollModalPenalty.observation,
-                                      ordered_by: payrollModalPenalty.ordered_by || user?.email || 'RH',
-                                      amount: Number(payrollModalPenalty.amount),
-                                      month: mFormatted,
-                                      empresa_id: companyData?.id || user?.empresa_id
-                                    })
-                                  });
-                                  if (!res.ok) throw new Error('Falha ao gravar multa no servidor');
-                                  setPayrollModalPenalty({ amount: '', reason: '', observation: '', ordered_by: user?.email || 'RH', date: new Date().toISOString().split('T')[0] });
-                                  await fetchHRData();
-                                  toast.success('Multa/Penalização registada no banco de dados!');
-                                } catch (err: any) {
-                                  toast.error(err?.message || 'Erro ao registar penalização.');
-                                }
-                              }}
-                              className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 text-[10px] font-bold uppercase"
-                            >
-                              Registar Multa
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="px-5 py-3 bg-zinc-50 border-t border-zinc-200 flex justify-end gap-2">
-                        <button
-                          onClick={async () => {
-                            if (user?.empresa_id) {
-                              try {
-                                await fetchWithAuth('/api/payroll/save-inputs', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ empresa_id: user.empresa_id, employee_id: mEmp.id, month: selectedMonth, inputs: mInputs })
-                                }).catch(() => null);
-                              } catch {}
-                            }
-                            setPayrollAdjustModal(null);
-                            toast.success('Valores atualizados no processamento!');
-                          }}
-                          className="bg-[#003366] hover:bg-[#002244] text-white px-4 py-1.5 text-xs font-bold uppercase"
-                        >
-                          Guardar e Fechar
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
             </div>
           );
         })()}
@@ -10652,7 +10454,7 @@ const HRModule = ({
                 >
                   <ArrowLeft size={14} /> Voltar Ã  SeleÃ§Ã£o
                 </button>
-                <FichaPessoal employee={appSelectedEmployee} companyName={companyName} />
+                <FichaPessoal employee={appSelectedEmployee} companyName={companyName} companyData={companyData} />
               </div>
             )}
           </div>
@@ -13391,6 +13193,404 @@ const HRModule = ({
           </div>
         )}
       </div>
+      {activeTab === 'employee_situation' && (() => {
+        const sitEmps = localEmployees.filter(e =>
+          !searchTerm ||
+          (e.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+          (e.role || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+          String(e.agente_no || '').toLowerCase().includes(searchTerm.toLowerCase())
+        );
+        const focusEmp = appSelectedEmployee || sitEmps[0] || null;
+        return (
+          <div className="space-y-4">
+            <div className="bg-white border border-zinc-200 p-4 flex flex-wrap justify-between items-center gap-3 shadow-sm">
+              <div>
+                <h3 className="text-xs font-black text-[#003366] uppercase tracking-wider">
+                  Situação do Funcionário ({sitEmps.length}) — {selectedMonth}
+                </h3>
+                <p className="text-[10px] text-zinc-500">
+                  Subsídios (SUB ALIM, SUB TRANS, Outros), Acertos Salariais, Multas / Penalizações e Liquidação ligados ao banco de dados
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 no-print">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={12} />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Pesquisar funcionário..."
+                    className="pl-7 pr-3 py-1 border border-zinc-300 text-xs bg-white focus:outline-none focus:border-[#003366]"
+                  />
+                </div>
+                {focusEmp && (
+                  <button
+                    onClick={() => setPayrollAdjustModal({ emp: focusEmp, focus: 'subAlim' })}
+                    className="bg-[#003366] hover:bg-[#002244] text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer"
+                  >
+                    <Edit size={12} /> Editar Subsídios / Acertos
+                  </button>
+                )}
+                <button
+                  onClick={() => window.print()}
+                  className="border border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer"
+                >
+                  <Printer size={12} /> Imprimir Lista
+                </button>
+              </div>
+            </div>
+
+            {focusEmp && (() => {
+              const ctx = buildEmployeePayrollContext(focusEmp);
+              const fInputs = ctx.inputs || {};
+              const fCalc = ctx.calculations;
+              const empFines = (penalties || []).filter((p: any) => String(p.employee_id) === String(focusEmp.id));
+              return (
+                <div className="bg-white border-2 border-[#003366]/30 p-4 shadow-sm space-y-3">
+                  <div className="flex flex-wrap justify-between items-center gap-3 border-b border-zinc-200 pb-2">
+                    <div className="flex items-center gap-3">
+                      {focusEmp.image_url ? (
+                        <img src={focusEmp.image_url} alt={focusEmp.name} className="w-10 h-10 object-cover border border-zinc-300" />
+                      ) : (
+                        <div className="w-10 h-10 bg-zinc-100 border border-zinc-300 flex items-center justify-center"><UserIcon size={18} className="text-zinc-400" /></div>
+                      )}
+                      <div>
+                        <div className="text-xs font-black text-[#003366] uppercase">{focusEmp.name}</div>
+                        <div className="text-[10px] text-zinc-500">Agente: {focusEmp.agente_no || '—'} • Cargo: {focusEmp.role} • {ctx.isProcessed ? 'PROCESSADO' : 'PENDENTE'}</div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 no-print">
+                      <button onClick={() => setPayrollAdjustModal({ emp: focusEmp, focus: 'subAlim' })} className="px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold uppercase cursor-pointer">SUB ALIM</button>
+                      <button onClick={() => setPayrollAdjustModal({ emp: focusEmp, focus: 'subTrans' })} className="px-2.5 py-1 bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold uppercase cursor-pointer">SUB TRANS</button>
+                      <button onClick={() => setPayrollAdjustModal({ emp: focusEmp, focus: 'outrosSubsidios' })} className="px-2.5 py-1 bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold uppercase cursor-pointer">Outros Subsídios</button>
+                      <button onClick={() => setPayrollAdjustModal({ emp: focusEmp, focus: 'acertos' })} className="px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold uppercase cursor-pointer">Acertos Salariais</button>
+                      <button onClick={() => setPayrollAdjustModal({ emp: focusEmp, focus: 'multas' })} className="px-2.5 py-1 bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold uppercase cursor-pointer">Multas / Penalizações</button>
+                      <button onClick={() => { setAppSelectedEmployee(focusEmp); setActiveTab('ficha_pessoal'); }} className="px-2.5 py-1 bg-[#003366] text-white text-[10px] font-bold uppercase cursor-pointer">Ficha Pessoal</button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
+                    <div className="p-2.5 bg-zinc-50 border border-zinc-200"><div className="text-[9px] text-zinc-500 uppercase font-bold">Salário Base</div><div className="font-mono font-bold text-zinc-900">{formatCurrency(focusEmp.salary || 0)}</div></div>
+                    <div className="p-2.5 bg-emerald-50/50 border border-emerald-200"><div className="text-[9px] text-emerald-700 uppercase font-bold">SUB ALIM ({fInputs.alimentacaoDias || 0}d)</div><div className="font-mono font-bold text-emerald-800">{formatCurrency(fCalc.subsidioAlimentacao)}</div></div>
+                    <div className="p-2.5 bg-sky-50/50 border border-sky-200"><div className="text-[9px] text-sky-700 uppercase font-bold">SUB TRANS ({fInputs.transporteDias || 0}d)</div><div className="font-mono font-bold text-sky-800">{formatCurrency(fCalc.subsidioTransporte)}</div></div>
+                    <div className="p-2.5 bg-indigo-50/50 border border-indigo-200"><div className="text-[9px] text-indigo-700 uppercase font-bold">Outros Subsídios</div><div className="font-mono font-bold text-indigo-800">{formatCurrency((fInputs.outrosSubsidios || 0) + (fInputs.premios || 0))}</div></div>
+                    <div className="p-2.5 bg-amber-50/50 border border-amber-200"><div className="text-[9px] text-amber-700 uppercase font-bold">Acertos Salariais</div><div className="font-mono font-bold text-amber-800">{formatCurrency(fInputs.acertos || 0)}</div></div>
+                    <div className="p-2.5 bg-red-50/50 border border-red-200"><div className="text-[9px] text-red-700 uppercase font-bold">Multas ({empFines.length})</div><div className="font-mono font-bold text-red-700">-{formatCurrency(fCalc.appliedPenalties)}</div></div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="bg-white border border-zinc-200 overflow-x-auto shadow-sm">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-wider">
+                    <th className="px-3 py-2.5">Agente / Colaborador</th>
+                    <th className="px-3 py-2.5">Cargo / Posto</th>
+                    <th className="px-3 py-2.5 text-right">Salário Base</th>
+                    <th className="px-3 py-2.5 text-right">SUB ALIM</th>
+                    <th className="px-3 py-2.5 text-right">SUB TRANS</th>
+                    <th className="px-3 py-2.5 text-right">Outros Subsídios</th>
+                    <th className="px-3 py-2.5 text-right">Acertos</th>
+                    <th className="px-3 py-2.5 text-right">Multas</th>
+                    <th className="px-3 py-2.5 text-right">Líquido</th>
+                    <th className="px-3 py-2.5 text-center">Estado</th>
+                    <th className="px-3 py-2.5 text-center no-print">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-200">
+                  {sitEmps.map((emp) => {
+                    const ctx = buildEmployeePayrollContext(emp);
+                    const imp = ctx.inputs || {};
+                    const calc = ctx.calculations;
+                    const wsTitle = workSites.find(w => String(w.id) === String(emp.local_trabalho_id))?.title || emp.department || 'Geral';
+                    return (
+                      <tr
+                        key={emp.id}
+                        onClick={() => setAppSelectedEmployee(emp)}
+                        className={`hover:bg-blue-50/50 cursor-pointer ${String(focusEmp?.id) === String(emp.id) ? 'bg-[#003366]/[0.04]' : 'bg-white'}`}
+                      >
+                        <td className="px-3 py-2">
+                          <div className="font-bold text-[#003366]">{emp.name}</div>
+                          <div className="text-[10px] font-mono text-zinc-500">Agente: {emp.agente_no || '—'}</div>
+                        </td>
+                        <td className="px-3 py-2 text-zinc-600">
+                          <div>{emp.role}</div>
+                          <div className="text-[10px] text-zinc-400">{wsTitle}</div>
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono">{formatCurrency(emp.salary || 0)}</td>
+                        <td className="px-3 py-2 text-right font-mono text-emerald-700 cursor-pointer hover:underline" onClick={(e) => { e.stopPropagation(); setPayrollAdjustModal({ emp, focus: 'subAlim' }); }}>{formatCurrency(calc.subsidioAlimentacao)}</td>
+                        <td className="px-3 py-2 text-right font-mono text-sky-700 cursor-pointer hover:underline" onClick={(e) => { e.stopPropagation(); setPayrollAdjustModal({ emp, focus: 'subTrans' }); }}>{formatCurrency(calc.subsidioTransporte)}</td>
+                        <td className="px-3 py-2 text-right font-mono text-indigo-700 cursor-pointer hover:underline" onClick={(e) => { e.stopPropagation(); setPayrollAdjustModal({ emp, focus: 'outrosSubsidios' }); }}>{formatCurrency((imp.outrosSubsidios || 0) + (imp.premios || 0))}</td>
+                        <td className="px-3 py-2 text-right font-mono text-amber-700 cursor-pointer hover:underline" onClick={(e) => { e.stopPropagation(); setPayrollAdjustModal({ emp, focus: 'acertos' }); }}>{formatCurrency(imp.acertos || 0)}</td>
+                        <td className="px-3 py-2 text-right font-mono text-red-700 cursor-pointer hover:underline" onClick={(e) => { e.stopPropagation(); setPayrollAdjustModal({ emp, focus: 'multas' }); }}>{formatCurrency(calc.appliedPenalties)}</td>
+                        <td className="px-3 py-2 text-right font-mono font-bold text-[#003366]">{formatCurrency(calc.totalNet)}</td>
+                        <td className="px-3 py-2 text-center">
+                          <span className={`px-2 py-0.5 text-[10px] font-bold uppercase ${ctx.isProcessed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                            {ctx.isProcessed ? 'Processado' : 'Pendente'}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-center no-print">
+                          <div className="flex justify-center gap-1">
+                            <button onClick={(e) => { e.stopPropagation(); setPayrollAdjustModal({ emp, focus: 'subAlim' }); }} className="px-2 py-0.5 bg-[#003366] text-white text-[10px] font-bold uppercase cursor-pointer">Ajustar</button>
+                            <button onClick={(e) => { e.stopPropagation(); setAppSelectedEmployee(emp); setActiveTab('ficha_pessoal'); }} className="px-2 py-0.5 border border-zinc-300 text-zinc-700 text-[10px] font-bold uppercase cursor-pointer">Ficha</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
+
+      {activeTab === 'recruitment' && (
+        <RecruitmentModule
+          empresaId={companyData?.id || user?.empresa_id || ''}
+          userEmail={user?.email}
+          userId={user?.id}
+          companyName={companyData?.nome_empresa || companyData?.name || companyName || 'Empresa'}
+          employees={localEmployees}
+          professions={professions}
+          workSites={workSites}
+          onRefreshHRData={fetchHRData}
+          onSelectEmployee={(emp) => setAppSelectedEmployee(emp)}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+        />
+      )}
+
+      {/* Global Front Modal for Subsidies, Salary Adjustments & Penalties */}
+      {payrollAdjustModal && (() => {
+        const mEmp = payrollAdjustModal.emp;
+        const mInputs = payrollInputs[`${mEmp.id}_${selectedMonth}`] || {
+          premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0,
+          subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0,
+          alimentacaoDias: 0, transporteDias: 0
+        };
+        const empPenaltiesMonth = (penalties || []).filter((p: any) =>
+          String(p.employee_id) === String(mEmp.id)
+        );
+        const mLocked = !!processedAttendance[`${mEmp.id}_${selectedMonth}`];
+        const saveModalInput = (field: string, value: number) => {
+          updatePayrollInput(mEmp.id, field, value);
+        };
+        const targetEmpresaId = companyData?.id || user?.empresa_id || '';
+        return (
+          <div className="fixed inset-0 z-[260] bg-black/50 flex items-center justify-center p-4 no-print">
+            <div className="bg-white border border-zinc-300 w-full max-w-2xl shadow-2xl overflow-hidden">
+              <div className="bg-[#003366] text-white px-4 py-3 flex justify-between items-center">
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wider">Subsídios, Acertos & Penalizações</div>
+                  <div className="text-[10px] text-white/80">{mEmp.name} • {selectedMonth}</div>
+                </div>
+                <button onClick={() => setPayrollAdjustModal(null)} className="text-white/80 hover:text-white"><X size={18} /></button>
+              </div>
+              <div className="p-5 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+                {mLocked && (
+                  <div className="bg-amber-50 border border-amber-300 px-3 py-2 text-[11px] text-amber-800 font-semibold">
+                    Salário já processado neste mês. Desprocesse primeiro se desejar alterar valores.
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className={`p-3 border ${payrollAdjustModal.focus === 'subAlim' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200 bg-zinc-50/50'}`}>
+                    <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Subsídio Alimentação (SUB ALIM)</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <span className="text-[9px] text-zinc-500">Dias</span>
+                        <input
+                          type="number"
+                          disabled={mLocked}
+                          autoFocus={payrollAdjustModal.focus === 'subAlim'}
+                          value={mInputs.alimentacaoDias ?? 0}
+                          onChange={(e) => {
+                            const d = Number(e.target.value || 0);
+                            saveModalInput('alimentacaoDias', d);
+                            if (Number(mEmp.subsidy_food || 0) > 0) saveModalInput('subsidioAlimentacao', d * Number(mEmp.subsidy_food));
+                          }}
+                          className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-[9px] text-zinc-500">Valor (AKZ)</span>
+                        <input
+                          type="number"
+                          disabled={mLocked}
+                          value={mInputs.subsidioAlimentacao ?? 0}
+                          onChange={(e) => saveModalInput('subsidioAlimentacao', Number(e.target.value || 0))}
+                          className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white font-mono"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className={`p-3 border ${payrollAdjustModal.focus === 'subTrans' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200 bg-zinc-50/50'}`}>
+                    <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Subsídio Transporte (SUB TRANS)</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <span className="text-[9px] text-zinc-500">Dias</span>
+                        <input
+                          type="number"
+                          disabled={mLocked}
+                          autoFocus={payrollAdjustModal.focus === 'subTrans'}
+                          value={mInputs.transporteDias ?? 0}
+                          onChange={(e) => {
+                            const d = Number(e.target.value || 0);
+                            saveModalInput('transporteDias', d);
+                            if (Number(mEmp.subsidy_transport || 0) > 0) saveModalInput('subsidioTransporte', d * Number(mEmp.subsidy_transport));
+                          }}
+                          className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-[9px] text-zinc-500">Valor (AKZ)</span>
+                        <input
+                          type="number"
+                          disabled={mLocked}
+                          value={mInputs.subsidioTransporte ?? 0}
+                          onChange={(e) => saveModalInput('subsidioTransporte', Number(e.target.value || 0))}
+                          className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white font-mono"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className={`p-2.5 border ${payrollAdjustModal.focus === 'outrosSubsidios' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200'}`}>
+                    <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Outros Subsídios (AKZ)</label>
+                    <input
+                      type="number"
+                      disabled={mLocked}
+                      autoFocus={payrollAdjustModal.focus === 'outrosSubsidios'}
+                      value={mInputs.outrosSubsidios ?? 0}
+                      onChange={(e) => saveModalInput('outrosSubsidios', Number(e.target.value || 0))}
+                      className="w-full border border-zinc-300 px-2 py-1 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="p-2.5 border border-zinc-200">
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Prémios / Gratificações</label>
+                    <input
+                      type="number"
+                      disabled={mLocked}
+                      value={mInputs.premios ?? 0}
+                      onChange={(e) => saveModalInput('premios', Number(e.target.value || 0))}
+                      className="w-full border border-zinc-300 px-2 py-1 text-xs font-mono"
+                    />
+                  </div>
+                  <div className={`p-2.5 border ${payrollAdjustModal.focus === 'acertos' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200'}`}>
+                    <label className="block text-[10px] font-bold uppercase text-[#003366] mb-1">Acertos Salariais (AKZ)</label>
+                    <input
+                      type="number"
+                      disabled={mLocked}
+                      autoFocus={payrollAdjustModal.focus === 'acertos'}
+                      value={mInputs.acertos ?? 0}
+                      onChange={(e) => saveModalInput('acertos', Number(e.target.value || 0))}
+                      className="w-full border border-zinc-300 px-2 py-1 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
+                {/* Direct DB Penalty Registration inside Modal */}
+                <div className={`p-3 border ${payrollAdjustModal.focus === 'multas' ? 'border-red-400 bg-red-50/40' : 'border-zinc-200 bg-zinc-50/40'} space-y-2`}>
+                  <div className="text-[10px] font-bold uppercase text-red-700">Multas & Penalizações (Gravar no Banco de Dados)</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="number"
+                      autoFocus={payrollAdjustModal.focus === 'multas'}
+                      placeholder="Valor Multa (AKZ)"
+                      value={payrollModalPenalty.amount}
+                      onChange={(e) => setPayrollModalPenalty(p => ({ ...p, amount: e.target.value }))}
+                      className="border border-zinc-300 px-2 py-1.5 text-xs bg-white font-mono"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Motivo / Descrição"
+                      value={payrollModalPenalty.reason}
+                      onChange={(e) => setPayrollModalPenalty(p => ({ ...p, reason: e.target.value }))}
+                      className="border border-zinc-300 px-2 py-1.5 text-xs bg-white sm:col-span-2"
+                    />
+                  </div>
+                  <div className="flex justify-between items-center pt-1">
+                    <span className="text-[10px] text-zinc-500">{empPenaltiesMonth.length} penalização(ões) registada(s)</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!payrollModalPenalty.amount || !payrollModalPenalty.reason) {
+                          alert('Informe o valor e o motivo da penalização.');
+                          return;
+                        }
+                        try {
+                          const partsM = selectedMonth.split('/');
+                          const yrStr = String(partsM[1] || fiscalYear).trim();
+                          const mIdxP = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"].findIndex(x => x.toLowerCase() === (partsM[0] || '').replace('MarÃ§o','Março').trim().toLowerCase());
+                          const mFormatted = `${String((mIdxP >= 0 ? mIdxP : new Date().getMonth()) + 1).padStart(2, '0')}/${yrStr}`;
+                          const res = await fetchWithAuth('/api/employees/penalties', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              employee_id: mEmp.id,
+                              type: 'multa',
+                              date: payrollModalPenalty.date,
+                              reason: payrollModalPenalty.reason,
+                              observation: payrollModalPenalty.observation,
+                              ordered_by: payrollModalPenalty.ordered_by || user?.email || 'RH',
+                              amount: Number(payrollModalPenalty.amount),
+                              month: mFormatted,
+                              empresa_id: targetEmpresaId
+                            })
+                          });
+                          if (!res.ok) throw new Error('Falha ao gravar multa no servidor');
+                          setPayrollModalPenalty({ amount: '', reason: '', observation: '', ordered_by: user?.email || 'RH', date: new Date().toISOString().split('T')[0] });
+                          await fetchHRData();
+                          setAppSelectedEmployee(mEmp);
+                          setPayrollAdjustModal(null);
+                          setActiveTab('employee_situation');
+                          toast.success('Multa registada no DB! A exibir Situação do Funcionário.');
+                        } catch (err: any) {
+                          toast.error(err?.message || 'Erro ao registar penalização.');
+                        }
+                      }}
+                      className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 text-[10px] font-bold uppercase cursor-pointer"
+                    >
+                      Registar Multa
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="px-5 py-3 bg-zinc-50 border-t border-zinc-200 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPayrollAdjustModal(null)}
+                  className="border border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-700 px-3 py-1.5 text-xs font-bold uppercase cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (targetEmpresaId) {
+                      try {
+                        await payrollService.savePayrollInputs(targetEmpresaId, mEmp.id, selectedMonth, mInputs);
+                      } catch (err: any) {
+                        toast.error(err?.message || 'Erro ao gravar dados no banco de dados.');
+                        return;
+                      }
+                    }
+                    setAppSelectedEmployee(mEmp);
+                    setPayrollAdjustModal(null);
+                    setActiveTab('employee_situation');
+                    toast.success('Valores gravados! A redirecionar para Situação do Funcionário.');
+                  }}
+                  className="bg-[#003366] hover:bg-[#002244] text-white px-4 py-1.5 text-xs font-bold uppercase cursor-pointer"
+                >
+                  Guardar & Ver Situação
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* draftReceipt is now rendered as its own dedicated full page inside HRModule */}
       {showOptionsMenu && selectedEmployeeForOptions && (
         <EmployeeOptionsMenu 
@@ -13408,6 +13608,10 @@ const HRModule = ({
           onSetIsContractModalOpen={onSetIsContractModalOpen}
           onOpenDocuments={onOpenDocuments}
           onOpenFines={onOpenFines}
+          onOpenPayrollAdjust={(empObj, focus) => {
+            setPayrollModalPenalty({ amount: '', reason: '', observation: '', ordered_by: user?.email || 'RH', date: new Date().toISOString().split('T')[0] });
+            setPayrollAdjustModal({ emp: empObj, focus });
+          }}
         />
       )}
     </div>
@@ -16965,128 +17169,6 @@ const UsersSettings = () => {
           <p className="text-xs font-bold uppercase tracking-wider">{toast.message}</p>
         </div>
       )}
-    </div>
-  );
-};
-
-const FichaPessoal = ({ employee, companyName }: { employee: Employee | null, companyName: string }) => {
-  if (!employee) return (
-    <div className="p-12 text-center text-zinc-400 font-bold uppercase tracking-widest bg-zinc-50 border-2 border-dashed border-zinc-200">
-      Selecione um funcionÃ¡rio no menu de opÃ§Ãµes para visualizar a ficha pessoal completa.
-    </div>
-  );
-
-  return (
-    <div className="bg-white border border-zinc-200 shadow-2xl max-w-5xl mx-auto overflow-hidden animate-fade-in printable-area">
-      <div className="bg-[#003366] text-white p-10 flex justify-between items-center relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-white/5 rounded-full -mr-48 -mt-48 blur-3xl"></div>
-        <div className="flex items-center gap-8 relative z-10">
-          <div className="w-32 h-32 bg-white p-1 rounded-none shadow-2xl border-2 border-white/20 overflow-hidden shrink-0">
-            {employee.image_url ? <img src={employee.image_url} className="w-full h-full object-cover" /> : <UserIcon size={64} className="text-zinc-200" />}
-          </div>
-          <div>
-            <h2 className="text-3xl font-black uppercase tracking-widest leading-tight">{employee.name}</h2>
-            <div className="flex items-center gap-4 mt-2">
-              <span className="bg-[#F27D26] text-white px-3 py-1 text-[10px] font-black uppercase tracking-widest">ID: #{String(employee.id).padStart(4, '0')}</span>
-              <p className="text-xs text-white/60 uppercase tracking-[0.2em] font-bold">{employee.role} • {employee.department || 'Geral'}</p>
-            </div>
-          </div>
-        </div>
-        <div className="text-right no-print">
-          <button onClick={() => window.print()} className="bg-white/10 hover:bg-white/20 p-4 transition-all border border-white/20">
-            <Printer size={24} />
-          </button>
-        </div>
-      </div>
-
-      <div className="p-12 grid grid-cols-1 md:grid-cols-3 gap-12 bg-zinc-50/30">
-        <div className="space-y-8 md:col-span-2">
-          {/* Main Content */}
-          <div className="space-y-6">
-            <h3 className="text-xs font-black uppercase tracking-[0.3em] text-[#003366] border-b-2 border-[#003366]/20 pb-2">Informação BiogrÃ¡fica</h3>
-            <div className="grid grid-cols-2 gap-6">
-              {[
-                { label: 'Data de Nascimento', val: employee.birth_date || 'N/A' },
-                { label: 'GÃªnero', val: employee.gender || 'Masculino' },
-                { label: 'Estado Civil', val: employee.marital_status || 'Solteiro(a)' },
-                { label: 'Naturalidade', val: employee.naturalness || 'Angola' },
-                { label: 'Nacionalidade', val: employee.nationality || 'Angolana' },
-                { label: 'NIF Fiscal', val: employee.nif || '---' },
-              ].map((item, idx) => (
-                <div key={idx}>
-                  <p className="text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1">{item.label}</p>
-                  <p className="text-xs font-bold text-zinc-700 uppercase">{item.val}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-6">
-            <h3 className="text-xs font-black uppercase tracking-[0.3em] text-[#003366] border-b-2 border-[#003366]/20 pb-2">VÃ­nculo Laboral</h3>
-            <div className="grid grid-cols-2 gap-6">
-              {[
-                { label: 'Data Admissão', val: employee.hired_at || '01/01/2026' },
-                { label: 'Tipo Contrato', val: employee.contract_type || 'Indeterminado' },
-                { label: 'Vencimento Base', val: formatCurrency(employee.salary) },
-                { label: 'SubsÃ­dio Alim.', val: formatCurrency(employee.subsidy_food || 0) },
-                { label: 'Transporte', val: formatCurrency(employee.subsidy_transport || 0) },
-                { label: 'NÂº Segurança Social', val: employee.inss_number || 'PENDENTE' },
-              ].map((item, idx) => (
-                <div key={idx}>
-                  <p className="text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1">{item.label}</p>
-                  <p className="text-xs font-bold text-[#003366] uppercase">{item.val}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-8">
-           <div className="bg-white border border-zinc-200 p-6 space-y-4 shadow-inner">
-             <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-400 border-b border-zinc-100 pb-2">Contatos & ResidÃªncia</h4>
-             <div className="space-y-4">
-                <div>
-                   <p className="text-[8px] font-black text-zinc-400 uppercase tracking-widest mb-1">TelemÃ³vel</p>
-                   <p className="text-xs font-bold text-zinc-700">{employee.phone || '---'}</p>
-                </div>
-                <div>
-                   <p className="text-[8px] font-black text-zinc-400 uppercase tracking-widest mb-1">E-mail</p>
-                   <p className="text-xs font-bold text-zinc-700 break-all">{employee.email || 'N/A'}</p>
-                </div>
-                <div>
-                   <p className="text-[8px] font-black text-zinc-400 uppercase tracking-widest mb-1">Localidade (Morada)</p>
-                   <p className="text-xs font-bold text-zinc-700 uppercase">{employee.address || 'Luanda, Angola'}</p>
-                </div>
-             </div>
-           </div>
-
-           <div className="bg-[#003366]/5 border-l-4 border-[#003366] p-6 space-y-4">
-             <h4 className="text-[10px] font-black uppercase tracking-widest text-[#003366] border-b border-[#003366]/10 pb-2">Dados BancÃ¡rios</h4>
-             <div className="space-y-4">
-                <div>
-                   <p className="text-[8px] font-black text-[#003366]/40 uppercase tracking-widest mb-1">Banco DestinatÃ¡rio</p>
-                   <p className="text-xs font-black text-[#003366] uppercase">{employee.bank_name || 'BANCO BFA'}</p>
-                </div>
-                <div>
-                   <p className="text-[8px] font-black text-[#003366]/40 uppercase tracking-widest mb-1">IBAN (Conta)</p>
-                   <p className="text-xs font-black text-[#003366] font-mono break-all leading-relaxed">{employee.iban || '---'}</p>
-                </div>
-             </div>
-           </div>
-        </div>
-      </div>
-
-      <div className="bg-zinc-100/50 p-10 border-t border-zinc-200 flex justify-between items-end">
-        <div className="max-w-xs space-y-2">
-           <p className="text-[9px] font-black uppercase tracking-widest text-zinc-400">Certifico a veracidade das informações supra citadas.</p>
-           <div className="h-px bg-zinc-300 w-full mt-8"></div>
-           <p className="text-[8px] font-bold text-zinc-500 uppercase text-center">Assinatura do ResponsÃ¡vel de RH</p>
-        </div>
-        <div className="text-right">
-           <p className="text-[9px] font-black uppercase tracking-[0.2em] text-[#003366] mb-1">{companyName}</p>
-           <p className="text-[8px] font-bold text-zinc-400 uppercase">Emitido em: {new Date().toLocaleDateString('pt-AO')}</p>
-        </div>
-      </div>
     </div>
   );
 };

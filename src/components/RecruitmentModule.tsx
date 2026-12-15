@@ -8,6 +8,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { Employee, Profession, WorkSite } from '../types';
 import { employeeService } from '../services/employeeService';
+import { employeeDocumentsService, IDENTIFICATION_DOC_TYPES } from '../services/employeeDocumentsService';
 import { fetchWithAuth } from '../lib/fetchWithAuth';
 import { toast } from 'react-hot-toast';
 
@@ -101,7 +102,7 @@ export const RecruitmentModule: React.FC<RecruitmentModuleProps> = ({
   const [archiveEmpId, setArchiveEmpId] = useState<string>('');
   const [empDocs, setEmpDocs] = useState<any[]>([]);
   const [uploadingEmpDoc, setUploadingEmpDoc] = useState(false);
-  const [empDocType, setEmpDocType] = useState('Bilhete de Identidade');
+  const [empDocType, setEmpDocType] = useState<string>(IDENTIFICATION_DOC_TYPES[0]);
   const [empDocFile, setEmpDocFile] = useState<File | null>(null);
 
   // Modals / Forms
@@ -221,13 +222,7 @@ export const RecruitmentModule: React.FC<RecruitmentModuleProps> = ({
       return;
     }
     try {
-      const { data, error } = await supabase
-        .from('employee_documents')
-        .select('*')
-        .eq('empresa_id', empresaId)
-        .eq('employee_id', empId)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
+      const data = await employeeDocumentsService.listEmployeeDocuments(empresaId, empId);
       setEmpDocs(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('[RecruitmentModule] Erro ao listar arquivo do colaborador:', err);
@@ -525,27 +520,23 @@ export const RecruitmentModule: React.FC<RecruitmentModuleProps> = ({
 
   const syncCandidateDocsToEmployee = async (employeeId: string | number, docs: any[]) => {
     if (!Array.isArray(docs) || docs.length === 0) return;
-    const { data: existingDocs } = await supabase
-      .from('employee_documents')
-      .select('nome,url')
-      .eq('empresa_id', empresaId)
-      .eq('employee_id', employeeId);
+    const existingDocs = await employeeDocumentsService.listEmployeeDocuments(empresaId, employeeId);
     const existingSet = new Set((existingDocs || []).map((d: any) => `${d.nome}::${d.url}`));
 
-    const toInsert = docs
-      .filter(d => d?.url && !existingSet.has(`${d.nome}::${d.url}`))
-      .map(d => ({
-        empresa_id: empresaId,
-        employee_id: employeeId,
-        nome: d.nome || 'Documento de Candidatura',
-        tipo: d.tipo || 'Recrutamento',
+    for (const d of docs) {
+      if (!d?.url) continue;
+      const dName = d.nome || 'Documento de Candidatura';
+      if (existingSet.has(`${dName}::${d.url}`)) continue;
+      await employeeDocumentsService.saveEmployeeDocument({
+        empresaId,
+        employeeId,
+        tipo: d.tipo || 'Curriculum',
+        fileName: dName,
         url: d.url,
         path: d.path || d.url,
-        tamanho: d.tamanho || 0
-      }));
-
-    if (toInsert.length > 0) {
-      await supabase.from('employee_documents').insert(toInsert);
+        tamanho: d.tamanho || 0,
+        description: 'Transferido automaticamente do Recrutamento'
+      });
     }
   };
 
@@ -670,17 +661,17 @@ export const RecruitmentModule: React.FC<RecruitmentModuleProps> = ({
     }
     try {
       setUploadingEmpDoc(true);
-      const uploaded = await uploadToEmpresaStorage(`employee_${archiveEmpId}`, empDocFile, 'employee-docs');
-      const { error } = await supabase.from('employee_documents').insert({
-        empresa_id: empresaId,
-        employee_id: archiveEmpId,
-        nome: empDocFile.name,
+      const uploaded = await employeeDocumentsService.uploadFile(empresaId, archiveEmpId, empDocFile);
+      await employeeDocumentsService.saveEmployeeDocument({
+        empresaId,
+        employeeId: archiveEmpId,
         tipo: empDocType,
+        fileName: empDocFile.name,
         url: uploaded.url,
         path: uploaded.path,
-        tamanho: empDocFile.size
+        tamanho: empDocFile.size,
+        description: 'Arquivado via Arquivo Digital RH'
       });
-      if (error) throw error;
       setEmpDocFile(null);
       toast.success('Documento arquivado com sucesso no dossier do colaborador!');
       await loadEmployeeArchive(archiveEmpId);
@@ -1231,16 +1222,9 @@ export const RecruitmentModule: React.FC<RecruitmentModuleProps> = ({
                 onChange={(e) => setEmpDocType(e.target.value)}
                 className="w-full border border-zinc-300 px-2.5 py-1.5 text-xs bg-white"
               >
-                <option>Bilhete de Identidade</option>
-                <option>Currículo / CV</option>
-                <option>Cartão do INSS</option>
-                <option>Cartão de Contribuinte (NIF)</option>
-                <option>Contrato de Trabalho</option>
-                <option>Certificado de Habilitações</option>
-                <option>Registo Criminal</option>
-                <option>Atestado Médico</option>
-                <option>Comprovativo Bancário / IBAN</option>
-                <option>Outro Documento RH</option>
+                {IDENTIFICATION_DOC_TYPES.map((dt) => (
+                  <option key={dt} value={dt}>{dt}</option>
+                ))}
               </select>
             </div>
             <div className="md:col-span-2">

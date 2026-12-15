@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Employee, EmployeeDocument } from '../types';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { employeeDocumentsService, IDENTIFICATION_DOC_TYPES, UnifiedEmployeeDoc } from '../services/employeeDocumentsService';
 
 export const EmployeeDocumentsModal = ({ 
   employee, 
@@ -15,29 +16,20 @@ export const EmployeeDocumentsModal = ({
   onRefresh?: () => void;
 }) => {
   const { user } = useAuth();
-  const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
+  const [documents, setDocuments] = useState<UnifiedEmployeeDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
-  const [editingDoc, setEditingDoc] = useState<EmployeeDocument | null>(null);
+  const [editingDoc, setEditingDoc] = useState<UnifiedEmployeeDoc | null>(null);
   
   const [searchDoc, setSearchDoc] = useState('');
   
   const [formData, setFormData] = useState({
-    type: 'Bilhete de identidade',
+    type: IDENTIFICATION_DOC_TYPES[0] as string,
     description: '',
     file: null as File | null
   });
 
-  const docTypes = [
-    'Bilhete de identidade',
-    'Cartão de condução',
-    'Curriculum vitae',
-    'Ocorrência',
-    'Coordenadas bancárias',
-    'Certificado escolar',
-    'Outros documentos',
-    'Foto'
-  ];
+  const docTypes = [...IDENTIFICATION_DOC_TYPES];
 
   useEffect(() => {
     fetchDocuments();
@@ -46,16 +38,11 @@ export const EmployeeDocumentsModal = ({
   const fetchDocuments = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('employee_documents')
-        .select('*')
-        .eq('employee_id', employee.id)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setDocuments(data || []);
+      const data = await employeeDocumentsService.listEmployeeDocuments(user?.empresa_id, employee.id);
+      setDocuments(data);
     } catch (err) {
       console.error('Error fetching docs:', err);
+      setDocuments([]);
     } finally {
       setLoading(false);
     }
@@ -67,76 +54,57 @@ export const EmployeeDocumentsModal = ({
       alert('Selecione um ficheiro.');
       return;
     }
+    if (!user?.empresa_id) {
+      alert('Empresa não identificada na sessão.');
+      return;
+    }
 
     try {
       setUploading(true);
-      let fileUrl = editingDoc?.file_url || '';
-      let fileName = editingDoc?.file_name || '';
+      let fileUrl = editingDoc?.url || editingDoc?.file_url || '';
+      let fileName = editingDoc?.nome || editingDoc?.file_name || '';
+      let filePath = editingDoc?.path || '';
+      let fileSize = editingDoc?.tamanho || 0;
 
       if (formData.file) {
-        const fileExt = formData.file.name.split('.').pop();
-        const filePath = `${user?.empresa_id}/employee_${employee.id}/${Date.now()}.${fileExt}`;
-        
-        const { error: uploadError, data } = await supabase.storage
-          .from('employee-docs')
-          .upload(filePath, formData.file);
-
-        if (uploadError) throw uploadError;
-        
-        const { data: { publicUrl } } = supabase.storage
-          .from('employee-docs')
-          .getPublicUrl(filePath);
-          
-        fileUrl = publicUrl;
+        const up = await employeeDocumentsService.uploadFile(user.empresa_id, employee.id, formData.file);
+        fileUrl = up.url;
+        filePath = up.path;
         fileName = formData.file.name;
+        fileSize = formData.file.size;
       }
 
-      const docData = {
-        employee_id: employee.id,
-        type: formData.type,
-        description: formData.description,
-        file_url: fileUrl,
-        file_name: fileName,
-        status: 'active',
-        empresa_id: user?.empresa_id
-      };
+      await employeeDocumentsService.saveEmployeeDocument({
+        id: editingDoc?.source === 'documentos_empresa' ? editingDoc.id : undefined,
+        empresaId: user.empresa_id,
+        employeeId: employee.id,
+        tipo: formData.type,
+        fileName,
+        url: fileUrl,
+        path: filePath,
+        tamanho: fileSize,
+        description: formData.description
+      });
 
-      if (editingDoc) {
-        const { error } = await supabase
-          .from('employee_documents')
-          .update(docData)
-          .eq('id', editingDoc.id);
-        if (error) throw error;
-        alert('Documento atualizado com sucesso!');
-      } else {
-        const { error } = await supabase
-          .from('employee_documents')
-          .insert([docData]);
-        if (error) throw error;
-        alert('Documento carregado com sucesso!');
-      }
-
-      setFormData({ type: 'Bilhete de identidade', description: '', file: null });
+      alert(editingDoc ? 'Documento atualizado com sucesso!' : 'Documento carregado com sucesso!');
+      setFormData({ type: IDENTIFICATION_DOC_TYPES[0], description: '', file: null });
       setEditingDoc(null);
-      fetchDocuments();
+      await fetchDocuments();
       if (onRefresh) onRefresh();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error uploading doc:', err);
-      alert('Erro ao processar ficheiro.');
+      alert(err?.message || 'Erro ao processar ficheiro.');
     } finally {
       setUploading(false);
     }
   };
 
-  const handleDelete = async (id: string | number) => {
+  const handleDelete = async (doc: UnifiedEmployeeDoc) => {
     if (!confirm('Eliminar permanentemente este documento?')) return;
     try {
-      const { error } = await supabase
-        .from('employee_documents')
-        .delete()
-        .eq('id', id);
-      if (error) throw error;
-      fetchDocuments();
+      await employeeDocumentsService.deleteEmployeeDocument(doc, user?.empresa_id);
+      await fetchDocuments();
+      if (onRefresh) onRefresh();
     } catch (err) {
       console.error('Error deleting doc:', err);
     }
@@ -205,7 +173,7 @@ export const EmployeeDocumentsModal = ({
                   {editingDoc && (
                     <button 
                       type="button" 
-                      onClick={() => { setEditingDoc(null); setFormData({ type: 'Bilhetes de identificação', description: '', file: null }); }}
+                      onClick={() => { setEditingDoc(null); setFormData({ type: IDENTIFICATION_DOC_TYPES[0], description: '', file: null }); }}
                       className="flex-1 py-3 border border-zinc-200 text-[10px] font-black uppercase tracking-widest text-zinc-400 hover:bg-zinc-100 transition-colors"
                     >
                       Cancelar
@@ -240,48 +208,28 @@ export const EmployeeDocumentsModal = ({
 
             {loading ? (
               <div className="p-12 text-center text-zinc-400">Carregando dossier...</div>
-            ) : documents.filter(d => d.type.toLowerCase().includes(searchDoc.toLowerCase()) || d.description?.toLowerCase().includes(searchDoc.toLowerCase())).length === 0 ? (
+            ) : documents.filter(d => (d.tipo || d.type || '').toLowerCase().includes(searchDoc.toLowerCase()) || (d.description || '').toLowerCase().includes(searchDoc.toLowerCase())).length === 0 ? (
               <div className="p-12 text-center border-2 border-dashed border-zinc-100 uppercase text-xs font-bold text-zinc-300">
                 O dossier está vazio. Comece a carregar documentos.
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 overflow-y-auto flex-1 pr-2">
-                {documents.filter(d => d.type.toLowerCase().includes(searchDoc.toLowerCase()) || d.description?.toLowerCase().includes(searchDoc.toLowerCase())).map((doc) => (
+                {documents.filter(d => (d.tipo || d.type || '').toLowerCase().includes(searchDoc.toLowerCase()) || (d.description || '').toLowerCase().includes(searchDoc.toLowerCase())).map((doc) => (
                   <div key={doc.id} className="flex items-center gap-4 p-4 border border-zinc-100 bg-white hover:border-[#003366]/30 transition-all group shadow-sm">
                     <div className="w-10 h-10 bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 group-hover:bg-emerald-600 group-hover:text-white transition-all rounded shadow-sm">
-                      {(() => {
-                        switch(doc.type) {
-                          case 'Bilhete de identidade':
-                          case 'Cartão de condução':
-                            return <CreditCard size={18} />;
-                          case 'Curriculum vitae':
-                            return <FileText size={18} />;
-                          case 'Ocorrência':
-                            return <AlertTriangle size={18} />;
-                          case 'Coordenadas bancárias':
-                            return <Wallet size={18} />;
-                          case 'Certificado escolar':
-                            return <GraduationCap size={18} />;
-                          case 'Outros documentos':
-                            return <File size={18} />;
-                          case 'Foto':
-                            return <Image size={18} />;
-                          default:
-                            return <FileText size={18} />;
-                        }
-                      })()}
+                      <FileText size={18} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="text-[10px] font-black text-[#003366] uppercase truncate tracking-tight">{doc.type}</p>
+                        <p className="text-[10px] font-black text-[#003366] uppercase truncate tracking-tight">{doc.tipo || doc.type}</p>
                         <CheckCircle size={12} className="text-emerald-500" />
                       </div>
                       <p className="text-[10px] font-bold text-zinc-400 uppercase mt-0.5 truncate">{doc.description || 'S/ Descrição'}</p>
-                      <p className="text-[8px] text-zinc-300 font-mono mt-1">{new Date(doc.created_at).toLocaleDateString('pt-AO')} • {doc.file_name}</p>
+                      <p className="text-[8px] text-zinc-300 font-mono mt-1">{doc.created_at ? new Date(doc.created_at).toLocaleDateString('pt-AO') : ''} • {doc.nome || doc.file_name}</p>
                     </div>
                     <div className="flex items-center gap-1">
                       <a 
-                        href={doc.file_url} 
+                        href={doc.url || doc.file_url} 
                         target="_blank" 
                         rel="noreferrer"
                         className="p-2 text-zinc-400 hover:text-[#003366] hover:bg-zinc-50 transition-colors"
@@ -290,8 +238,8 @@ export const EmployeeDocumentsModal = ({
                         <Eye size={16} />
                       </a>
                       <a 
-                        href={doc.file_url} 
-                        download={doc.file_name}
+                        href={doc.url || doc.file_url} 
+                        download={doc.nome || doc.file_name}
                         target="_blank" 
                         rel="noreferrer"
                         className="p-2 text-zinc-400 hover:text-emerald-600 hover:bg-zinc-50 transition-colors"
@@ -302,7 +250,7 @@ export const EmployeeDocumentsModal = ({
                       <button 
                         onClick={() => {
                           setEditingDoc(doc);
-                          setFormData({ type: doc.type, description: doc.description, file: null });
+                          setFormData({ type: doc.tipo || doc.type || IDENTIFICATION_DOC_TYPES[0], description: doc.description || '', file: null });
                         }}
                         className="p-2 text-zinc-400 hover:text-amber-600 hover:bg-zinc-50 transition-colors"
                         title="Editar"
@@ -310,7 +258,7 @@ export const EmployeeDocumentsModal = ({
                         <Edit size={16} />
                       </button>
                       <button 
-                        onClick={() => handleDelete(doc.id)}
+                        onClick={() => handleDelete(doc)}
                         className="p-2 text-zinc-400 hover:text-red-600 hover:bg-zinc-50 transition-colors"
                         title="Eliminar"
                       >
@@ -320,11 +268,14 @@ export const EmployeeDocumentsModal = ({
                         onClick={() => {
                            const printWindow = window.open('', '_blank');
                            if (printWindow) {
-                             const isImage = doc.type === 'Foto' || doc.file_name.match(/\.(jpeg|jpg|gif|png)$/i);
+                             const docUrl = doc.url || doc.file_url || '';
+                             const docName = doc.nome || doc.file_name || '';
+                             const docTypeLabel = doc.tipo || doc.type || 'Documento';
+                             const isImage = docTypeLabel === 'Foto' || docName.match(/\.(jpeg|jpg|gif|png)$/i);
                              printWindow.document.write(`
                                <html>
                                  <head>
-                                   <title>Imprimir Documento - ${doc.type}</title>
+                                   <title>Imprimir Documento - ${docTypeLabel}</title>
                                    <style>
                                      body { margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; background: #fff; font-family: sans-serif; }
                                      img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -333,8 +284,8 @@ export const EmployeeDocumentsModal = ({
                                  </head>
                                  <body>
                                    ${isImage 
-                                     ? `<img src="${doc.file_url}" onload="window.print(); setTimeout(window.close, 1000);" />` 
-                                     : `<iframe src="${doc.file_url}" onload="window.print();"></iframe>`
+                                     ? `<img src="${docUrl}" onload="window.print(); setTimeout(window.close, 1000);" />` 
+                                     : `<iframe src="${docUrl}" onload="window.print();"></iframe>`
                                    }
                                  </body>
                                 </html>

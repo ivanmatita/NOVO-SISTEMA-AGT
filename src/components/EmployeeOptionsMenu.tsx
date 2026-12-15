@@ -250,10 +250,9 @@ export const EmployeeOptionsMenu = ({
                 <button
                   onClick={() => {
                     setAppSelectedEmployee(employee);
+                    setActiveTab('contracts');
                     if (onSetIsContractModalOpen) {
                       onSetIsContractModalOpen(true);
-                    } else {
-                      setActiveTab('contracts');
                     }
                     onClose();
                   }}

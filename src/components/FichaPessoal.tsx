@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Employee } from '../types';
 import { Printer, FileDown } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { employeeDocumentsService } from '../services/employeeDocumentsService';
 
 interface FichaPessoalProps {
   employee: Employee | null;
@@ -33,11 +33,11 @@ export const FichaPessoal = ({ employee, companyName, companyData }: FichaPessoa
         return;
       }
       try {
-        const { data } = await supabase
-          .from('employee_documents')
-          .select('id,nome,tipo,url')
-          .eq('employee_id', employee.id);
-        if (active) setDocs(Array.isArray(data) ? data : []);
+        const list = await employeeDocumentsService.listEmployeeDocuments(
+          companyData?.id || (employee as any)?.empresa_id,
+          employee.id
+        );
+        if (active) setDocs(Array.isArray(list) ? list : []);
       } catch {
         if (active) setDocs([]);
       }
@@ -46,24 +46,24 @@ export const FichaPessoal = ({ employee, companyName, companyData }: FichaPessoa
     return () => {
       active = false;
     };
-  }, [employee?.id]);
+  }, [employee?.id, companyData?.id]);
 
   const checklistStatus = useMemo(() => {
-    const names = (docs || []).map(d => `${d.tipo || ''} ${d.nome || ''}`.toLowerCase());
+    const names = (docs || []).map(d => `${d.tipo || d.type || ''} ${d.nome || d.file_name || ''}`.toLowerCase());
     const hasMatch = (terms: string[]) => names.some(n => terms.some(t => n.includes(t)));
     return {
-      bi: Boolean(employee?.bi) || hasMatch(['bilhete', 'bi', 'identidade']),
-      inss: Boolean(employee?.inss_number || (employee as any)?.inss_number_antigo) || hasMatch(['inss', 'seguranca']),
-      nif: Boolean(employee?.nif) || hasMatch(['contribuinte', 'nif']),
-      atestado: hasMatch(['atestado', 'medico', 'médico']),
-      criminal: hasMatch(['criminal', 'registo']),
-      ficha: hasMatch(['ficha']),
+      bi: hasMatch(['bilhete', 'bi ', 'identidade']) || Boolean(employee?.bi),
       drm: hasMatch(['drm', 'militar']),
-      bancario: Boolean(employee?.iban || employee?.bank_account) || hasMatch(['bancario', 'bancário', 'iban', 'comprovativo']),
+      inss: hasMatch(['cartão da inss', 'cartao da inss', 'inss']) || Boolean(employee?.inss_number || (employee as any)?.inss_number_antigo),
+      bancario: hasMatch(['comprovativo banc', 'iban', 'bancario', 'bancário']) || Boolean(employee?.iban || employee?.bank_account),
+      nif: hasMatch(['constribuinte', 'contribuinte', 'nif']) || Boolean(employee?.nif),
       parecer: hasMatch(['policia', 'polícia', 'parecer']),
+      atestado: hasMatch(['atestado', 'medico', 'médico']),
       curriculum: hasMatch(['curriculum', 'cv']),
-      certificado: Boolean(employee?.academic_level) && hasMatch(['certificado', 'habilitac', 'habilitaç']) || hasMatch(['certificado', 'habilitac']),
-      contrato: Boolean((employee as any)?.contrato_id) || hasMatch(['contrato'])
+      criminal: hasMatch(['criminal', 'registo']),
+      certificado: hasMatch(['certificado', 'habilitaç', 'habilitac']),
+      ficha: hasMatch(['ficha assinada', 'ficha']),
+      contrato: hasMatch(['contrato']) || Boolean((employee as any)?.contrato_id)
     };
   }, [docs, employee]);
 

@@ -12,6 +12,7 @@ interface ContractModalProps {
   employee?: Employee;
   contract?: any; // If editing
   companyData?: CompanyData | null;
+  inlinePage?: boolean;
   onClose: () => void;
   onSuccess?: () => void;
 }
@@ -32,7 +33,7 @@ const CONTRACT_TYPES = [
   "Contrato de Trabalho Temporário"
 ];
 
-const ContractModal = ({ user, employee, contract, companyData, onClose, onSuccess }: ContractModalProps) => {
+const ContractModal = ({ user, employee, contract, companyData, inlinePage = false, onClose, onSuccess }: ContractModalProps) => {
   const isEditing = !!contract;
   const editorRef = useRef<HTMLDivElement>(null);
   // Form Fields - Blank on emit unless editing
@@ -201,27 +202,28 @@ const ContractModal = ({ user, employee, contract, companyData, onClose, onSucce
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
-      <div className="bg-white border-2 border-zinc-900 w-full max-w-7xl max-h-[95vh] flex flex-col shadow-2xl overflow-hidden leading-normal">
+    <div className={inlinePage ? "w-full animate-fade-in" : "fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in"}>
+      <div className={inlinePage ? "bg-white border border-zinc-200 w-full flex flex-col shadow-sm overflow-hidden leading-normal" : "bg-white border-2 border-zinc-900 w-full max-w-7xl max-h-[95vh] flex flex-col shadow-2xl overflow-hidden leading-normal"}>
         
         {/* Header */}
-        <div className="bg-[#003366] text-white p-5 flex justify-between items-center border-b border-zinc-800">
+        <div className={inlinePage ? "bg-white border-b border-zinc-200 px-5 py-3 flex justify-between items-center" : "bg-[#003366] text-white p-5 flex justify-between items-center border-b border-zinc-800"}>
           <div className="flex items-center gap-3">
-            <FileSignature size={22} className="text-white animate-pulse" />
+            <FileSignature size={inlinePage ? 18 : 22} className={inlinePage ? "text-[#003366]" : "text-white animate-pulse"} />
             <div>
-              <h2 className="text-sm font-black uppercase tracking-[0.2em]">
+              <h2 className={inlinePage ? "text-xs font-black uppercase tracking-wider text-[#003366]" : "text-sm font-black uppercase tracking-[0.2em]"}>
                 {isEditing ? `Editar Contrato - ${contract?.employee_name}` : `Emitir Contrato - ${employee?.name}`}
               </h2>
-              <p className="text-[10px] text-white/60 uppercase tracking-widest font-black">Área de Vínculos de Recursos Humanos / LGT</p>
+              <p className={inlinePage ? "text-[10px] text-zinc-500 uppercase font-semibold" : "text-[10px] text-white/60 uppercase tracking-widest font-black"}>Área de Vínculos de Recursos Humanos / LGT</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-white/10 text-white transition-colors">
-            <X size={20} />
+          <button onClick={onClose} className={inlinePage ? "px-3 py-1 border border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[10px] font-bold uppercase flex items-center gap-1 transition-colors" : "p-2 hover:bg-white/10 text-white transition-colors"}>
+            <X size={inlinePage ? 14 : 20} />
+            {inlinePage && <span>Voltar</span>}
           </button>
         </div>
 
         {/* Form panel */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-zinc-50">
+        <div className={inlinePage ? "p-4 space-y-4 bg-zinc-50/40" : "flex-1 overflow-y-auto p-6 space-y-6 bg-zinc-50"}>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             
             {/* LGT Settings Panel - 10 columns divided */}

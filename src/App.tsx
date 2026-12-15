@@ -4714,7 +4714,8 @@ const HRModule = ({
     window.addEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
     return () => window.removeEventListener('sidebar_subtab_select', handleSubTabSelect as EventListener);
   }, []);
-  const [contractView, setContractView] = useState<'list' | 'emit'>('emit');
+  const [contractView, setContractView] = useState<'list' | 'emit' | 'editor'>('emit');
+  const [inlineEditingContract, setInlineEditingContract] = useState<any | null>(null);
   const [professions, setProfessions] = useState<Profession[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [showProfessionForm, setShowProfessionForm] = useState(false);
@@ -4748,7 +4749,7 @@ const HRModule = ({
   const [extinctionReportSearch, setExtinctionReportSearch] = useState('');
   const [payrollAdjustModal, setPayrollAdjustModal] = useState<{
     emp: Employee;
-    focus: 'subAlim' | 'subTrans' | 'outrosSubsidios' | 'acertos' | 'multas';
+    focus: 'subAlim' | 'subTrans' | 'outrosSubsidios' | 'acertos' | 'multas' | 'horasFaltas';
   } | null>(null);
   const [payrollModalPenalty, setPayrollModalPenalty] = useState({
     amount: '',
@@ -4792,7 +4793,7 @@ const HRModule = ({
   const [selectedPayEmployees, setSelectedPayEmployees] = useState<Record<string, boolean>>({});
   const [selectedPayCaixaId, setSelectedPayCaixaId] = useState('');
   const [editingTransferOrder, setEditingTransferOrder] = useState<any | null>(null);
-  const [selectedEmployeesToProcess, setSelectedEmployeesToProcess] = useState<Record<number, boolean>>({});
+  const [selectedEmployeesToProcess, setSelectedEmployeesToProcess] = useState<Record<string, boolean>>({});
   
   
 
@@ -5089,7 +5090,7 @@ const HRModule = ({
   const [nomePai, setNomePai] = useState('');
   const [nomeMae, setNomeMae] = useState('');
 
-  const updatePayrollInput = (empId: number, field: string, value: number) => {
+  const updatePayrollInput = (empId: string | number, field: string, value: number) => {
     setProcessedAttendance(prev => {
       if (prev[`${empId}_${selectedMonth}`]) {
         const next = { ...prev };
@@ -6581,15 +6582,40 @@ const HRModule = ({
         </div>
       </header>
 
-      <div className="flex items-center justify-between no-print">
-        {activeTab !== 'dashboard' && (
-          <button
-            onClick={() => setActiveTab('dashboard')}
-            className="inline-flex items-center gap-1.5 px-3 py-1 bg-zinc-100 hover:bg-[#003366] text-[#003366] hover:text-white text-[10px] font-bold uppercase tracking-wider border border-zinc-300 transition-colors"
-          >
-            <ArrowLeft size={12} /> Painel Recursos Humanos
-          </button>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-2 no-print border-b border-zinc-200 pb-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {activeTab !== 'dashboard' && (
+            <button
+              onClick={() => setActiveTab('dashboard')}
+              className="inline-flex items-center gap-1.5 px-3 py-1 bg-zinc-100 hover:bg-[#003366] text-[#003366] hover:text-white text-[10px] font-bold uppercase tracking-wider border border-zinc-300 transition-colors cursor-pointer"
+            >
+              <ArrowLeft size={12} /> Painel Recursos Humanos
+            </button>
+          )}
+          {[
+            { id: 'list', label: 'Colaboradores' },
+            { id: 'recruitment', label: 'Recrutamento & Seleção' },
+            { id: 'employee_situation', label: 'Situação do Funcionário' },
+            { id: 'attendance_map', label: 'Assiduidade' },
+            { id: 'payroll', label: 'Processamento' },
+            { id: 'contracts', label: 'Contratos' },
+          ].map(q => (
+            <button
+              key={q.id}
+              onClick={() => {
+                if (q.id === 'contracts') setContractView('emit');
+                setActiveTab(q.id);
+              }}
+              className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
+                activeTab === q.id
+                  ? 'bg-[#003366] text-white border-[#003366]'
+                  : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#003366] hover:text-[#003366]'
+              }`}
+            >
+              {q.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="mt-6">
@@ -7058,17 +7084,18 @@ const HRModule = ({
                                     onChange={e => {
                                       const pid = e.target.value;
                                       setProfessionId(pid);
-                                      const prof = professions.find(p => p.id === Number(pid));
+                                      const prof = professions.find(p => String(p.id) === String(pid));
                                       if (prof) {
-                                        setSalary(String(prof.base_salary || 0));
-                                        setRole(prof.name);
+                                        setSalary(String(prof.base_salary ?? (prof as any).salario_base ?? 0));
+                                        setComplementoSalarial(String((prof as any).acerto_salarial ?? 0));
+                                        setRole(prof.name || (prof as any).nome || '');
                                       }
                                     }} 
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-bold"
                                     required
                                   >
                                     <option value="">Seleccione Profissão</option>
-                                    {professions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                                    {professions.map(p => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
                                   </select>
                                 </div>
                                 <div className="space-y-1">
@@ -7096,22 +7123,34 @@ const HRModule = ({
 
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="space-y-1">
-                                  <FormLabel required>Salário Base (AOA)</FormLabel>
+                                  <FormLabel required>
+                                    Salário Base (AOA) {professionId ? '• Automático (Profissão)' : ''}
+                                  </FormLabel>
                                   <input 
                                     type="number" 
                                     value={salary} 
-                                    onChange={e => setSalary(e.target.value)} 
-                                    className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-mono font-bold text-zinc-900" 
+                                    readOnly={Boolean(professionId)}
+                                    onChange={e => { if (!professionId) setSalary(e.target.value); }}
+                                    className={`w-full border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none font-mono font-bold ${
+                                      professionId ? 'bg-zinc-100 text-zinc-700 cursor-not-allowed' : 'bg-zinc-50 text-zinc-900 focus:border-[#003366]'
+                                    }`}
+                                    title={professionId ? 'Carregado automaticamente da profissão registada (não editável)' : ''}
                                     required 
                                   />
                                 </div>
                                 <div className="space-y-1">
-                                  <FormLabel>Complemento Salarial</FormLabel>
+                                  <FormLabel>
+                                    Complemento Salarial {professionId ? '• Automático (Profissão)' : ''}
+                                  </FormLabel>
                                   <input 
                                     type="number" 
                                     value={complementoSalarial} 
-                                    onChange={e => setComplementoSalarial(e.target.value)} 
-                                    className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-mono" 
+                                    readOnly={Boolean(professionId)}
+                                    onChange={e => { if (!professionId) setComplementoSalarial(e.target.value); }}
+                                    className={`w-full border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none font-mono ${
+                                      professionId ? 'bg-zinc-100 text-zinc-700 cursor-not-allowed' : 'bg-zinc-50 focus:border-[#003366]'
+                                    }`}
+                                    title={professionId ? 'Carregado automaticamente da profissão registada (não editável)' : ''}
                                   />
                                 </div>
                                 <div className="space-y-1">
@@ -7865,6 +7904,7 @@ const HRModule = ({
              (e.inss_number_antigo && String(e.inss_number_antigo).trim() && e.inss_number_antigo !== '0000'))
           ).length;
           const groups = [
+            { title: 'Recrutamento, Seleção & Arquivo Digital', ids: ['recruitment', 'employee_situation', 'ficha_pessoal'] },
             { title: 'Pessoal e Cadastro', ids: ['list', 'professions', 'qualificador_ocupacional', 'contracts', 'workstation_management', 'personal_registry'] },
             { title: 'Assiduidade e Salários', ids: ['attendance_map', 'payroll', 'pay_salary', 'salary_receipts', 'transfer_order'] },
             { title: 'Mapas Fiscais e Contabilísticos', ids: ['irt_inss_map', 'inss_registered', 'irt_table', 'maps', 'salary_procedures'] },
@@ -8549,7 +8589,12 @@ const HRModule = ({
                     handleDeleteEmployee={handleDeleteEmployee}
                     handleReadmitEmployee={handleReadmitEmployee}
                     onRefreshHRData={fetchHRData}
-                    onSetIsContractModalOpen={onSetIsContractModalOpen}
+                    onSetIsContractModalOpen={() => {
+            setAppSelectedEmployee(selectedEmployeeForOptions);
+            setInlineEditingContract(null);
+            setContractView('editor');
+            setActiveTab('contracts');
+          }}
                     onOpenDocuments={onOpenDocuments}
                     onOpenFines={onOpenFines}
                     onOpenPayrollAdjust={(empObj, focus) => {
@@ -9302,9 +9347,8 @@ const HRModule = ({
           const periodTitle = `${(monthParts[0] || '').replace('MarÃ§o', 'Março').trim()} de ${(monthParts[1] || fiscalYear).trim()}`;
           const unpaidUnprocessedIds = payrollFiltered
             .filter(emp => !processedAttendance[`${emp.id}_${selectedMonth}`] && attendanceDone[`${emp.id}_${selectedMonth}`])
-            .map(emp => emp.id);
-          const allItemsChecked = payrollFiltered.length > 0 && payrollFiltered.every(emp => !!selectedEmployeesToProcess[emp.id]);
-          const allMagicChecked = payrollFiltered.length > 0 && payrollFiltered.every(emp => !!(payrollInputs[`${emp.id}_${selectedMonth}`]?.magic));
+            .map(emp => String(emp.id));
+          const allItemsChecked = payrollFiltered.length > 0 && payrollFiltered.every(emp => !!selectedEmployeesToProcess[String(emp.id)]);
 
           const rowContexts = payrollFiltered.map((emp, idx) => ({
             emp,
@@ -9315,8 +9359,7 @@ const HRModule = ({
 
           const handleBatchExecute = async () => {
             const chosenIds = Object.keys(selectedEmployeesToProcess)
-              .filter(id => selectedEmployeesToProcess[Number(id)] === true)
-              .map(Number)
+              .filter(id => selectedEmployeesToProcess[id] === true)
               .filter(id => !processedAttendance[`${id}_${selectedMonth}`]);
             const targetIds = chosenIds.length > 0 ? chosenIds : unpaidUnprocessedIds;
             if (targetIds.length === 0) {
@@ -9325,12 +9368,12 @@ const HRModule = ({
             }
             const missingAtt = targetIds.filter(id => !attendanceDone[`${id}_${selectedMonth}`]);
             if (missingAtt.length > 0) {
-              const names = payrollFiltered.filter(e => missingAtt.includes(e.id)).map(e => e.name).slice(0, 3).join(', ');
+              const names = payrollFiltered.filter(e => missingAtt.includes(String(e.id))).map(e => e.name).slice(0, 3).join(', ');
               alert(`Não é possível processar salário sem Assiduidade processada primeiro (${names}${missingAtt.length > 3 ? '...' : ''}). Processe primeiro a Assiduidade.`);
               return;
             }
             const receiptsToSave = rowContexts
-              .filter(r => targetIds.includes(r.emp.id))
+              .filter(r => targetIds.includes(String(r.emp.id)))
               .map(r => r.receipt);
 
             const targetEmpresaId = companyData?.id || user?.empresa_id;
@@ -9354,7 +9397,7 @@ const HRModule = ({
             });
             setProcessedAttendance(nextProcessed);
             setProcessedReceipts(prev => [
-              ...prev.filter(r => !targetIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) || r.period !== selectedMonth),
+              ...prev.filter(r => !targetIds.includes(String(r?.employee?.id ?? r?.employee_id ?? r?.id)) || r.period !== selectedMonth),
               ...receiptsToSave
             ]);
             setIsProcessingComplete(true);
@@ -9362,23 +9405,30 @@ const HRModule = ({
           };
 
           const handleSelectAllToggle = () => {
-            const next: Record<number, boolean> = {};
+            const next: Record<string, boolean> = {};
             if (!allItemsChecked) {
-              payrollFiltered.forEach(emp => { next[emp.id] = true; });
+              payrollFiltered.forEach(emp => { next[String(emp.id)] = true; });
             }
             setSelectedEmployeesToProcess(next);
           };
 
           const handleBatchUnprocess = async () => {
-            const selectedProcIds = Object.keys(selectedEmployeesToProcess)
-              .filter(id => selectedEmployeesToProcess[Number(id)] === true)
-              .map(Number)
-              .filter(id => processedAttendance[`${id}_${selectedMonth}`]);
-            if (selectedProcIds.length === 0) {
-              alert('Marque na coluna Item os colaboradores já processados que deseja desprocessar.');
+            const isEmpProcessed = (empId: string) =>
+              Boolean(processedAttendance[`${empId}_${selectedMonth}`]) ||
+              processedReceipts.some(r => String(r?.employee?.id ?? r?.employee_id ?? r?.id) === String(empId) && r.period === selectedMonth);
+
+            const checkedIds = Object.keys(selectedEmployeesToProcess).filter(id => selectedEmployeesToProcess[id] === true);
+            const selectedProcIds = checkedIds.filter(id => isEmpProcessed(id));
+
+            if (checkedIds.length > 0 && selectedProcIds.length === 0) {
+              alert('Só é possível Desprocessar salários que já estejam processados.');
               return;
             }
-            if (!confirm(`Desprocessar ${selectedProcIds.length} salário(s) em ${selectedMonth}?`)) return;
+            if (selectedProcIds.length === 0) {
+              alert('Marque na coluna Item os colaboradores com salário já processado que deseja desprocessar.');
+              return;
+            }
+            if (!confirm(`Desprocessar ${selectedProcIds.length} salário(s) em ${selectedMonth}? Os salários processados selecionados serão removidos do banco de dados e da lista.`)) return;
             const targetEmpresaId = companyData?.id || user?.empresa_id;
             if (targetEmpresaId) {
               try {
@@ -9395,12 +9445,17 @@ const HRModule = ({
             selectedProcIds.forEach(id => { delete nextProcessed[`${id}_${selectedMonth}`]; });
             setProcessedAttendance(nextProcessed);
             const updatedReceipts = processedReceipts.filter(
-              r => !selectedProcIds.includes(Number(r?.employee?.id ?? r?.employee_id ?? r?.id)) || r.period !== selectedMonth
+              r => !(selectedProcIds.includes(String(r?.employee?.id ?? r?.employee_id ?? r?.id)) && r.period === selectedMonth)
             );
             setProcessedReceipts(updatedReceipts);
+            setSelectedEmployeesToProcess(prev => {
+              const next = { ...prev };
+              selectedProcIds.forEach(id => delete next[id]);
+              return next;
+            });
             const remaining = updatedReceipts.filter(r => r.period === selectedMonth);
             if (remaining.length === 0) setIsProcessingComplete(false);
-            toast.success(`${selectedProcIds.length} salário(s) desprocessado(s) com regresso ao estado anterior!`);
+            toast.success(`${selectedProcIds.length} salário(s) desprocessado(s) e removido(s) com sucesso!`);
           };
 
           return (
@@ -9513,7 +9568,7 @@ const HRModule = ({
                       </th>
                       <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={2}>Sub Isentos</th>
                       <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={3}>Outros Acertos Salariais</th>
-                      <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={4}>Processamento</th>
+                      <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={3}>Processamento</th>
                     </tr>
                     <tr className="bg-white border-b-2 border-zinc-400 text-[9.5px] font-semibold text-zinc-700">
                       <th className="px-1.5 pb-1 text-left font-normal">POSTO</th>
@@ -9554,31 +9609,11 @@ const HRModule = ({
                         <div>Multas</div>
                         <div>Penaliza</div>
                       </th>
-                      <th className="px-1 pb-1 text-center w-10">
-                        <div className="text-[9px] font-semibold text-red-600 leading-none mb-0.5">Magic</div>
-                        <input
-                          type="checkbox"
-                          checked={allMagicChecked}
-                          onChange={(e) => {
-                            const checked = e.target.checked ? 1 : 0;
-                            payrollFiltered.forEach(emp => {
-                              const t = calculateAttendanceTotals(emp.id);
-                              updatePayrollInput(emp.id, 'magic', checked);
-                              if (checked) {
-                                if (Number(emp.subsidy_food || 0) > 0) updatePayrollInput(emp.id, 'alimentacaoDias', t.p || 22);
-                                if (Number(emp.subsidy_transport || 0) > 0) updatePayrollInput(emp.id, 'transporteDias', t.p || 22);
-                              }
-                            });
-                          }}
-                          className="w-3 h-3 accent-zinc-500 cursor-pointer"
-                          title="Aplicar dias trabalhados aos subsídios isentos"
-                        />
-                      </th>
                       <th className="px-1 pb-1 text-center font-normal w-20 leading-tight">
                         <div>Processar</div>
                         <div>Assiduida</div>
                       </th>
-                      <th className="px-1 pb-1 text-center font-normal w-12 leading-tight">
+                      <th className="px-1 pb-1 text-center font-normal w-20 leading-tight">
                         <div>Horas</div>
                         <div>Faltas</div>
                       </th>
@@ -9589,10 +9624,10 @@ const HRModule = ({
                           checked={allItemsChecked}
                           onChange={(e) => {
                             const checked = e.target.checked;
-                            const next: Record<number, boolean> = { ...selectedEmployeesToProcess };
+                            const next: Record<string, boolean> = { ...selectedEmployeesToProcess };
                             payrollFiltered.forEach(emp => {
-                              if (checked) next[emp.id] = true;
-                              else delete next[emp.id];
+                              if (checked) next[String(emp.id)] = true;
+                              else delete next[String(emp.id)];
                             });
                             setSelectedEmployeesToProcess(next);
                           }}
@@ -9604,7 +9639,8 @@ const HRModule = ({
                   </thead>
                   <tbody>
                     {rowContexts.map(({ emp, idx, inputs, attTotals, appliedPenalties, isAttendanceDone, isProcessed, existingProcessed, receipt }) => {
-                      const wsName = workSites.find(ws => String(ws.id) === String(emp.local_trabalho_id))?.title || emp.department || 'Obra Generica';
+                      const matchedWs = workSites.find(ws => String(ws.id) === String(emp.local_trabalho_id));
+                      const wsName = matchedWs?.title || matchedWs?.name || (emp as any).local_trabalho_nome || emp.department || 'Definir Posto';
                       const baseSalary = Number(inputs.salarioBaseOverride ?? emp.salary ?? 0);
                       const compSal = Number(inputs.complementoSalarial ?? emp.complemento_salarial ?? 0);
                       const abonosNet = Number(inputs.abonos || 0) - Number(inputs.adiantamentos || 0);
@@ -9615,9 +9651,11 @@ const HRModule = ({
                       const hasBankOrCaixa = !!(emp.bank_account || emp.iban || emp.bank_name);
                       const titularLabel = hasBankOrCaixa ? ((emp as any).bank_account_holder || emp.name) : '';
                       const caixaOrBankLabel = (emp as any).caixa_name || (emp.bank_name ? emp.bank_name : '');
-                      const faltasHorasLabel = attTotals.fi > 0 || attTotals.hp > 0
-                        ? `${attTotals.hp > 0 ? `${attTotals.hp}h` : ''}${attTotals.hp > 0 && attTotals.fi > 0 ? '/' : ''}${attTotals.fi > 0 ? `${attTotals.fi}d` : ''}`
-                        : '';
+                      const effFj = Number(inputs.faltasJustificadas ?? attTotals.fj ?? 0);
+                      const effFi = Number(inputs.faltasInjustificadas ?? attTotals.fi ?? 0);
+                      const effHe = Number(inputs.horasExtras ?? attTotals.he ?? 0);
+                      const effHp = Number(inputs.horasPerdidas ?? attTotals.hp ?? 0);
+                      const faltasHorasLabel = `${effFj}FJ/${effFi}FI • ${effHe}hE/${effHp}hP`;
                       const rowDisplayNet = isProcessed && existingProcessed?.calculations?.totalNet !== undefined
                         ? Number(existingProcessed.calculations.totalNet)
                         : Number(receipt.calculations.totalNet || 0);
@@ -9801,15 +9839,22 @@ const HRModule = ({
                               </div>
                             )}
                           </td>
-                          <td className="px-1 py-1.5 text-center text-[10px] text-zinc-700">{faltasHorasLabel}</td>
+                          <td
+                            onClick={() => setPayrollAdjustModal({ emp, focus: 'horasFaltas' })}
+                            className="px-1 py-1.5 text-center text-[9.5px] text-[#003366] font-semibold cursor-pointer hover:underline hover:bg-[#003366]/10 leading-tight"
+                            title="Clique para visualizar / editar Faltas e Horas ligadas à Assiduidade e DB"
+                          >
+                            {faltasHorasLabel}
+                          </td>
                           <td className="px-1 py-1.5 text-center">
                             <input
                               type="checkbox"
-                              checked={!!selectedEmployeesToProcess[emp.id]}
+                              checked={!!selectedEmployeesToProcess[String(emp.id)]}
                               onChange={(e) => {
+                                const checked = e.target.checked;
                                 setSelectedEmployeesToProcess(prev => ({
                                   ...prev,
-                                  [emp.id]: e.target.checked
+                                  [String(emp.id)]: checked
                                 }));
                               }}
                               className="w-3.5 h-3.5 accent-red-600 cursor-pointer"
@@ -9820,7 +9865,7 @@ const HRModule = ({
                     })}
                     {rowContexts.length === 0 && (
                       <tr>
-                        <td colSpan={20} className="px-4 py-8 text-center text-zinc-500 text-xs">
+                        <td colSpan={19} className="px-4 py-8 text-center text-zinc-500 text-xs">
                           Nenhum colaborador encontrado para os filtros selecionados.
                         </td>
                       </tr>
@@ -12232,14 +12277,14 @@ const HRModule = ({
             <div className="bg-white border border-zinc-200 px-4 py-3 flex flex-wrap justify-between items-center gap-3">
               <div className="flex gap-1.5 bg-zinc-100 p-1">
                 <button
-                  onClick={() => setContractView('emit')}
-                  className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors ${contractView === 'emit' ? 'bg-[#003366] text-white' : 'text-zinc-600 hover:text-[#003366]'}`}
+                  onClick={() => { setInlineEditingContract(null); setContractView('emit'); }}
+                  className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${contractView === 'emit' ? 'bg-[#003366] text-white' : 'text-zinc-600 hover:text-[#003366]'}`}
                 >
                   Emitir Novo Contrato
                 </button>
                 <button
-                  onClick={() => setContractView('list')}
-                  className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors ${contractView === 'list' ? 'bg-[#003366] text-white' : 'text-zinc-600 hover:text-[#003366]'}`}
+                  onClick={() => { setInlineEditingContract(null); setContractView('list'); }}
+                  className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${contractView === 'list' ? 'bg-[#003366] text-white' : 'text-zinc-600 hover:text-[#003366]'}`}
                 >
                   Contratos Emitidos
                 </button>
@@ -12250,7 +12295,25 @@ const HRModule = ({
               </div>
             </div>
 
-            {contractView === 'emit' ? (
+            {contractView === 'editor' && (appSelectedEmployee || inlineEditingContract) ? (
+              <ContractModal
+                inlinePage
+                user={user}
+                employee={appSelectedEmployee || undefined}
+                contract={inlineEditingContract || undefined}
+                companyData={companyData}
+                onClose={() => {
+                  setInlineEditingContract(null);
+                  setContractView('emit');
+                }}
+                onSuccess={() => {
+                  fetchHRData();
+                  if (onRefetch) onRefetch();
+                  setInlineEditingContract(null);
+                  setContractView('list');
+                }}
+              />
+            ) : contractView === 'emit' ? (
               <div className="bg-white border border-zinc-200 overflow-hidden">
                 <div className="px-4 py-2.5 bg-zinc-50 border-b border-zinc-200 flex justify-between items-center">
                   <span className="text-xs font-bold text-[#003366] uppercase">Colaboradores Activos — Emissão de Contrato</span>
@@ -12260,7 +12323,7 @@ const HRModule = ({
                   <table className="w-full text-left border-collapse text-[11px]">
                     <thead>
                       <tr className="bg-[#003366] text-white uppercase tracking-wider text-[9.5px] font-bold">
-                        <th className="px-3 py-2">ID</th>
+                        <th className="px-3 py-2">Agente / ID</th>
                         <th className="px-3 py-2">Nome Completo</th>
                         <th className="px-3 py-2">Cargo / Profissão</th>
                         <th className="px-3 py-2">NIF</th>
@@ -12272,7 +12335,7 @@ const HRModule = ({
                     <tbody className="divide-y divide-zinc-200">
                       {localEmployees.filter(e => e.status !== 'dismissed').map((emp, idx) => (
                         <tr key={emp.id} className={idx % 2 === 1 ? 'bg-zinc-50' : 'bg-white'}>
-                          <td className="px-3 py-2 font-mono text-zinc-500">#{String(emp.id).padStart(4, '0')}</td>
+                          <td className="px-3 py-2 font-mono text-zinc-500">{emp.agente_no || `#${String(emp.id).slice(0, 8)}`}</td>
                           <td className="px-3 py-2 font-bold text-[#003366]">{emp.name}</td>
                           <td className="px-3 py-2 text-zinc-700">{emp.role || emp.profession_name}</td>
                           <td className="px-3 py-2 font-mono text-zinc-600">{emp.nif || '---'}</td>
@@ -12280,8 +12343,13 @@ const HRModule = ({
                           <td className="px-3 py-2 text-right tabular-nums font-bold text-[#003366]">{formatCurrency(emp.salary)}</td>
                           <td className="px-3 py-2 text-center">
                             <button
-                              onClick={() => { onSetEmployee(emp); onSetIsContractModalOpen(true); }}
-                              className="bg-[#003366] text-white px-3 py-1 text-[9.5px] font-bold uppercase hover:bg-[#002244] inline-flex items-center gap-1"
+                              onClick={() => {
+                                setAppSelectedEmployee(emp);
+                                setInlineEditingContract(null);
+                                if (onSetEmployee) onSetEmployee(emp);
+                                setContractView('editor');
+                              }}
+                              className="bg-[#003366] text-white px-3 py-1 text-[9.5px] font-bold uppercase hover:bg-[#002244] inline-flex items-center gap-1 cursor-pointer"
                             >
                               <FilePlus size={12} /> Emitir Contrato
                             </button>
@@ -12298,10 +12366,15 @@ const HRModule = ({
                   user={user}
                   employees={localEmployees}
                   onSetEmployee={onSetEmployee}
-                  onSetIsContractModalOpen={onSetIsContractModalOpen}
+                  onSetIsContractModalOpen={() => {
+                    setInlineEditingContract(null);
+                    setContractView('emit');
+                  }}
                   onEditContract={(c) => {
-                    if (onSetSelectedContract) onSetSelectedContract(c);
-                    onSetIsContractModalOpen(true);
+                    setInlineEditingContract(c);
+                    const matched = localEmployees.find(e => String(e.id) === String(c?.employee_id || c?.colaborador_id));
+                    if (matched) setAppSelectedEmployee(matched);
+                    setContractView('editor');
                   }}
                 />
               </div>
@@ -12412,7 +12485,12 @@ const HRModule = ({
             selectedMapSubTab={selectedMapSubTab}
             setSelectedMapSubTab={setSelectedMapSubTab}
             onSetEmployee={setAppSelectedEmployee}
-            onSetIsContractModalOpen={onSetIsContractModalOpen}
+            onSetIsContractModalOpen={() => {
+            setAppSelectedEmployee(selectedEmployeeForOptions);
+            setInlineEditingContract(null);
+            setContractView('editor');
+            setActiveTab('contracts');
+          }}
             companyData={companyData}
             companyName={companyName}
             companyNif={companyNif}
@@ -12936,7 +13014,12 @@ const HRModule = ({
             selectedMapSubTab={selectedMapSubTab}
             setSelectedMapSubTab={setSelectedMapSubTab}
             onSetEmployee={onSetEmployee}
-            onSetIsContractModalOpen={onSetIsContractModalOpen}
+            onSetIsContractModalOpen={() => {
+            setAppSelectedEmployee(selectedEmployeeForOptions);
+            setInlineEditingContract(null);
+            setContractView('editor');
+            setActiveTab('contracts');
+          }}
           />
         )}
 
@@ -13363,10 +13446,17 @@ const HRModule = ({
       {/* Global Front Modal for Subsidies, Salary Adjustments & Penalties */}
       {payrollAdjustModal && (() => {
         const mEmp = payrollAdjustModal.emp;
-        const mInputs = payrollInputs[`${mEmp.id}_${selectedMonth}`] || {
+        const mAtt = calculateAttendanceTotals(mEmp.id);
+        const savedM = payrollInputs[`${mEmp.id}_${selectedMonth}`] || {};
+        const mInputs = {
           premios: 0, gratificacoes: 0, abonos: 0, subsidioNatal: 0, alojamento: 0, outrosSubsidios: 0,
           subsidioTransporte: 0, subsidioAlimentacao: 0, adiantamentos: 0, acertos: 0,
-          alimentacaoDias: 0, transporteDias: 0
+          alimentacaoDias: 0, transporteDias: 0,
+          faltasJustificadas: mAtt.fj,
+          faltasInjustificadas: mAtt.fi,
+          horasExtras: mAtt.he,
+          horasPerdidas: mAtt.hp,
+          ...savedM
         };
         const empPenaltiesMonth = (penalties || []).filter((p: any) =>
           String(p.employee_id) === String(mEmp.id)
@@ -13490,6 +13580,54 @@ const HRModule = ({
                   </div>
                 </div>
 
+                {/* Direct Hours & Absences (Linked to Attendance & DB) */}
+                <div className={`p-3 border ${payrollAdjustModal.focus === 'horasFaltas' ? 'border-[#003366] bg-[#003366]/5' : 'border-zinc-200 bg-zinc-50/40'} space-y-2`}>
+                  <div className="text-[10px] font-bold uppercase text-[#003366]">Horas & Faltas (Assiduidade / Banco de Dados)</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div>
+                      <span className="text-[9px] text-zinc-500">Faltas Justificadas (dias)</span>
+                      <input
+                        type="number"
+                        disabled={mLocked}
+                        autoFocus={payrollAdjustModal.focus === 'horasFaltas'}
+                        value={mInputs.faltasJustificadas ?? 0}
+                        onChange={(e) => saveModalInput('faltasJustificadas', Number(e.target.value || 0))}
+                        className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[9px] text-zinc-500">Faltas Injustificadas (dias)</span>
+                      <input
+                        type="number"
+                        disabled={mLocked}
+                        value={mInputs.faltasInjustificadas ?? 0}
+                        onChange={(e) => saveModalInput('faltasInjustificadas', Number(e.target.value || 0))}
+                        className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[9px] text-zinc-500">Horas Extras (HE)</span>
+                      <input
+                        type="number"
+                        disabled={mLocked}
+                        value={mInputs.horasExtras ?? 0}
+                        onChange={(e) => saveModalInput('horasExtras', Number(e.target.value || 0))}
+                        className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[9px] text-zinc-500">Horas Perdidas (HP)</span>
+                      <input
+                        type="number"
+                        disabled={mLocked}
+                        value={mInputs.horasPerdidas ?? 0}
+                        onChange={(e) => saveModalInput('horasPerdidas', Number(e.target.value || 0))}
+                        className="w-full border border-zinc-300 px-2 py-1 text-xs bg-white font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 {/* Direct DB Penalty Registration inside Modal */}
                 <div className={`p-3 border ${payrollAdjustModal.focus === 'multas' ? 'border-red-400 bg-red-50/40' : 'border-zinc-200 bg-zinc-50/40'} space-y-2`}>
                   <div className="text-[10px] font-bold uppercase text-red-700">Multas & Penalizações (Gravar no Banco de Dados)</div>
@@ -13605,7 +13743,12 @@ const HRModule = ({
           handleDeleteEmployee={handleDeleteEmployee}
           handleReadmitEmployee={handleReadmitEmployee}
           onRefreshHRData={fetchHRData}
-          onSetIsContractModalOpen={onSetIsContractModalOpen}
+          onSetIsContractModalOpen={() => {
+            setAppSelectedEmployee(selectedEmployeeForOptions);
+            setInlineEditingContract(null);
+            setContractView('editor');
+            setActiveTab('contracts');
+          }}
           onOpenDocuments={onOpenDocuments}
           onOpenFines={onOpenFines}
           onOpenPayrollAdjust={(empObj, focus) => {

@@ -7903,55 +7903,119 @@ const HRModule = ({
             ((e.inss_number && String(e.inss_number).trim() && e.inss_number !== '0000') ||
              (e.inss_number_antigo && String(e.inss_number_antigo).trim() && e.inss_number_antigo !== '0000'))
           ).length;
-          const groups = [
-            { title: 'Recrutamento, Seleção & Arquivo Digital', ids: ['recruitment', 'employee_situation', 'ficha_pessoal'] },
-            { title: 'Pessoal e Cadastro', ids: ['list', 'professions', 'qualificador_ocupacional', 'contracts', 'workstation_management', 'personal_registry'] },
-            { title: 'Assiduidade e Salários', ids: ['attendance_map', 'payroll', 'pay_salary', 'salary_receipts', 'transfer_order'] },
-            { title: 'Mapas Fiscais e Contabilísticos', ids: ['irt_inss_map', 'inss_registered', 'irt_table', 'maps', 'salary_procedures'] },
-            { title: 'Documentos e Cessação', ids: ['declaracao_servico', 'acordo_confidencialidade', 'labor_extinction', 'extinction_reports', 'colaboradores_demitidos', 'print_list'] }
+          const sections = [
+            {
+              title: 'Recrutamento, Pessoal & Contratos',
+              accent: 'text-[#003366] border-[#003366]/20',
+              dot: 'bg-[#003366]',
+              ids: ['list', 'recruitment', 'employee_situation', 'contracts', 'professions', 'qualificador_ocupacional', 'workstation_management', 'personal_registry']
+            },
+            {
+              title: 'Assiduidade & Processamento Salarial',
+              accent: 'text-emerald-700 border-emerald-200',
+              dot: 'bg-emerald-600',
+              ids: ['attendance_map', 'payroll', 'pay_salary', 'salary_procedures', 'salary_receipts', 'transfer_order']
+            },
+            {
+              title: 'Listas Oficiais, Mapas Fiscais & INSS',
+              accent: 'text-indigo-700 border-indigo-200',
+              dot: 'bg-indigo-600',
+              ids: ['active_employees', 'effective_list', 'inss_registered', 'irt_inss_map', 'irt_table', 'maps', 'print_list']
+            },
+            {
+              title: 'Documentos, Avaliação & Cessação Laboral',
+              accent: 'text-amber-700 border-amber-200',
+              dot: 'bg-amber-600',
+              ids: ['ficha_pessoal', 'declaracao_servico', 'acordo_confidencialidade', 'work_card', 'labor_registration', 'performance_analysis', 'labor_extinction', 'extinction_reports', 'colaboradores_demitidos']
+            }
           ];
+          const cardPalettes = [
+            'bg-sky-50 text-sky-700 border-sky-200 group-hover:bg-sky-600 group-hover:text-white',
+            'bg-emerald-50 text-emerald-700 border-emerald-200 group-hover:bg-emerald-600 group-hover:text-white',
+            'bg-indigo-50 text-indigo-700 border-indigo-200 group-hover:bg-indigo-600 group-hover:text-white',
+            'bg-amber-50 text-amber-700 border-amber-200 group-hover:bg-amber-600 group-hover:text-white',
+            'bg-violet-50 text-violet-700 border-violet-200 group-hover:bg-violet-600 group-hover:text-white',
+            'bg-teal-50 text-teal-700 border-teal-200 group-hover:bg-teal-600 group-hover:text-white',
+            'bg-rose-50 text-rose-700 border-rose-200 group-hover:bg-rose-600 group-hover:text-white',
+            'bg-cyan-50 text-cyan-700 border-cyan-200 group-hover:bg-cyan-600 group-hover:text-white',
+            'bg-orange-50 text-orange-700 border-orange-200 group-hover:bg-orange-600 group-hover:text-white',
+            'bg-blue-50 text-[#003366] border-blue-200 group-hover:bg-[#003366] group-hover:text-white'
+          ];
+          let globalColorIdx = 0;
+
           return (
             <div className="space-y-4">
+              {/* Indicadores Resumo (Leves & Limpos) */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="bg-white border border-zinc-200 p-3.5">
-                  <div className="text-[10px] font-bold uppercase text-zinc-500">Colaboradores Activos</div>
-                  <div className="text-xl font-bold text-[#003366] mt-0.5">{activeEmployees.length} • {inssCount} INSS</div>
+                <div className="bg-white border border-zinc-200/90 border-l-4 border-l-[#003366] p-3.5 shadow-xs flex items-center justify-between">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-zinc-400">Colaboradores Activos</div>
+                    <div className="text-lg font-extrabold text-[#003366] mt-0.5">{activeEmployees.length} <span className="text-xs font-semibold text-emerald-600">• {inssCount} INSS</span></div>
+                  </div>
+                  <div className="w-9 h-9 bg-blue-50 text-[#003366] border border-blue-100 flex items-center justify-center shrink-0"><Users size={16} /></div>
                 </div>
-                <div className="bg-white border border-zinc-200 p-3.5">
-                  <div className="text-[10px] font-bold uppercase text-zinc-500">Processados ({selectedMonth})</div>
-                  <div className="text-xl font-bold text-[#003366] mt-0.5">{monthProcCount} • {formatCurrency(totalNetMonth)}</div>
+                <div className="bg-white border border-zinc-200/90 border-l-4 border-l-emerald-600 p-3.5 shadow-xs flex items-center justify-between">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-zinc-400">Processados ({selectedMonth})</div>
+                    <div className="text-lg font-extrabold text-emerald-700 mt-0.5">{monthProcCount} <span className="text-xs font-semibold text-zinc-600">• {formatCurrency(totalNetMonth)}</span></div>
+                  </div>
+                  <div className="w-9 h-9 bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center shrink-0"><Calculator size={16} /></div>
                 </div>
-                <div className="bg-white border border-zinc-200 p-3.5">
-                  <div className="text-[10px] font-bold uppercase text-zinc-500">Postos de Trabalho</div>
-                  <div className="text-xl font-bold text-[#003366] mt-0.5">{workSites.length}</div>
+                <div className="bg-white border border-zinc-200/90 border-l-4 border-l-amber-500 p-3.5 shadow-xs flex items-center justify-between">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-zinc-400">Postos de Trabalho</div>
+                    <div className="text-lg font-extrabold text-amber-700 mt-0.5">{workSites.length}</div>
+                  </div>
+                  <div className="w-9 h-9 bg-amber-50 text-amber-700 border border-amber-100 flex items-center justify-center shrink-0"><Monitor size={16} /></div>
                 </div>
-                <div className="bg-white border border-zinc-200 p-3.5">
-                  <div className="text-[10px] font-bold uppercase text-zinc-500">Qualificador / Profissões</div>
-                  <div className="text-xl font-bold text-[#003366] mt-0.5">{qualificadores.length} / {professions.length}</div>
+                <div className="bg-white border border-zinc-200/90 border-l-4 border-l-indigo-600 p-3.5 shadow-xs flex items-center justify-between">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-zinc-400">Qualificador / Profissões</div>
+                    <div className="text-lg font-extrabold text-indigo-700 mt-0.5">{qualificadores.length} / {professions.length}</div>
+                  </div>
+                  <div className="w-9 h-9 bg-indigo-50 text-indigo-700 border border-indigo-100 flex items-center justify-center shrink-0"><Layers size={16} /></div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {groups.map(grp => (
-                  <div key={grp.title} className="bg-white border border-zinc-200 p-3.5 space-y-2.5">
-                    <div className="text-xs font-bold text-[#003366] uppercase border-b border-zinc-100 pb-1.5">{grp.title}</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {tabs.filter(t => grp.ids.includes(t.id)).map(tab => (
-                        <button
-                          key={tab.id}
-                          onClick={() => setActiveTab(tab.id)}
-                          className="flex items-center gap-2.5 p-2.5 border border-zinc-200 bg-zinc-50/70 hover:bg-[#003366] hover:text-white hover:border-[#003366] transition-colors text-left group"
-                        >
-                          <div className="text-[#003366] group-hover:text-white shrink-0">{tab.icon}</div>
-                          <div className="min-w-0">
-                            <div className="text-[10px] font-bold uppercase truncate">{tab.label}</div>
-                            <div className="text-[9px] text-zinc-500 group-hover:text-white/80 truncate">{tab.description}</div>
-                          </div>
-                        </button>
-                      ))}
+              {/* Painel Unificado de Secções (Organizado, Leve e Colorido por Acção) */}
+              <div className="bg-white border border-zinc-200/90 p-5 shadow-xs space-y-5">
+                {sections.map((sec) => {
+                  const secTabs = sec.ids
+                    .map(id => tabs.find(t => t.id === id))
+                    .filter((t): t is typeof tabs[number] => Boolean(t));
+                  return (
+                    <div key={sec.title} className="space-y-2.5">
+                      <div className={`flex items-center gap-2 border-b pb-1.5 ${sec.accent}`}>
+                        <span className={`w-2 h-2 rounded-full ${sec.dot}`} />
+                        <h3 className="text-[11px] font-black uppercase tracking-wider">{sec.title}</h3>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        {secTabs.map((tab) => {
+                          const badgePalette = cardPalettes[globalColorIdx % cardPalettes.length];
+                          globalColorIdx += 1;
+                          return (
+                            <button
+                              key={tab.id}
+                              onClick={() => {
+                                if (tab.id === 'contracts') setContractView('emit');
+                                setActiveTab(tab.id);
+                              }}
+                              className="flex items-center gap-3 p-2.5 bg-zinc-50/40 hover:bg-white border border-zinc-200/80 hover:border-[#003366]/40 hover:shadow-sm transition-all text-left group cursor-pointer"
+                            >
+                              <div className={`w-8 h-8 border flex items-center justify-center shrink-0 transition-colors ${badgePalette}`}>
+                                {tab.icon}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[10px] font-bold uppercase text-zinc-800 group-hover:text-[#003366] truncate">{tab.label}</div>
+                                <div className="text-[9px] text-zinc-500 truncate">{tab.description}</div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           );

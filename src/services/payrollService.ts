@@ -102,6 +102,7 @@ export const payrollService = {
         body: JSON.stringify({
           empresa_id,
           colaborador_id: dbColabId,
+          raw_colaborador_id: String(colaborador_id),
           mes_referencia,
           dados_processamento,
           is_processed: true
@@ -110,7 +111,14 @@ export const payrollService = {
       if (res.ok) {
         return await res.json();
       }
-    } catch (apiErr) {
+      if (res.status >= 400 && res.status < 500 && res.status !== 404) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Erro ao validar processamento salarial no servidor.');
+      }
+    } catch (apiErr: any) {
+      if (apiErr?.message && !String(apiErr.message).includes('fetch') && !String(apiErr.message).includes('Network')) {
+        throw apiErr;
+      }
       console.warn('[PayrollService] API /api/secure-rh/payroll indisponível, usando Supabase direto:', apiErr);
     }
 
@@ -163,30 +171,45 @@ export const payrollService = {
       );
       if (res.ok) {
         apiSuccess = true;
+      } else if (res.status >= 400 && res.status < 500 && res.status !== 404) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Não é possível desprocessar este salário.');
       } else {
         const errBody = await res.json().catch(() => ({}));
         console.warn('[PayrollService] API DELETE respondeu erro:', res.status, errBody);
       }
-    } catch (apiErr) {
+    } catch (apiErr: any) {
+      if (apiErr?.message && !String(apiErr.message).includes('fetch') && !String(apiErr.message).includes('Network')) {
+        throw apiErr;
+      }
       console.warn('[PayrollService] Erro ao chamar API DELETE:', apiErr);
     }
 
     // Fallback & double-check direct Supabase delete matching raw or legacy UUIDv5 rows
     try {
-      const { data: rows } = await supabase
-        .from('hr_processamentos')
-        .select('id,colaborador_id,dados_processamento')
-        .eq('empresa_id', empresa_id)
-        .eq('mes_referencia', mes_referencia);
+      const [{ data: ordens }, { data: rows }] = await Promise.all([
+        supabase.from('hr_ordens_transferencia').select('id,ordem_ref,dados_ordem').eq('empresa_id', empresa_id).eq('mes_referencia', mes_referencia),
+        supabase.from('hr_processamentos').select('id,colaborador_id,dados_processamento').eq('empresa_id', empresa_id).eq('mes_referencia', mes_referencia)
+      ]);
 
-      const matchingIds = (rows || [])
-        .filter((row: any) => {
-          const rowColab = String(row.colaborador_id ?? '');
-          const embeddedId = String(row.dados_processamento?.employee?.id ?? row.dados_processamento?.employee_id ?? '');
-          return candidates.includes(rowColab) || candidates.includes(embeddedId);
-        })
-        .map((row: any) => row.id)
-        .filter(Boolean);
+      const linkedOrder = (ordens || []).find((o: any) =>
+        Array.isArray(o?.dados_ordem?.employees) && o.dados_ordem.employees.some((e: any) => candidates.includes(String(e?.id ?? '')))
+      );
+      if (!apiSuccess && linkedOrder) {
+        throw new Error(`Salário já associado à Ordem de Transferência (${linkedOrder.ordem_ref || linkedOrder.id}). Apague primeiro a transferência de salário.`);
+      }
+
+      const matchingRows = (rows || []).filter((row: any) => {
+        const rowColab = String(row.colaborador_id ?? '');
+        const embeddedId = String(row.dados_processamento?.employee?.id ?? row.dados_processamento?.employee_id ?? '');
+        return candidates.includes(rowColab) || candidates.includes(embeddedId);
+      });
+
+      if (!apiSuccess && matchingRows.some((r: any) => ['paid', 'transferido'].includes(String(r.dados_processamento?.status || '').toLowerCase()))) {
+        throw new Error('Não é possível desprocessar este salário porque já foi transferido/pago. Apague primeiro a transferência de salário.');
+      }
+
+      const matchingIds = matchingRows.map((row: any) => row.id).filter(Boolean);
 
       if (matchingIds.length > 0) {
         const { error: delErr } = await supabase

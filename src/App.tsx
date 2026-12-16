@@ -224,6 +224,9 @@ import ColaboradoresDemitidos from './components/ColaboradoresDemitidos';
 import { EmployeeOptionsMenu } from './components/EmployeeOptionsMenu';
 import { FichaPessoal } from './components/FichaPessoal';
 import { RecruitmentModule } from './components/RecruitmentModule';
+import { ProcessedAttendanceListView, ProcessedAttendanceRecord } from './components/ProcessedAttendanceListView';
+import { PerformanceKPIModule } from './components/PerformanceKPIModule';
+import { v5 as uuidv5 } from 'uuid';
 import RegimeExclusaoForm from './components/RegimeExclusaoForm';
 import ImpostoPorContaForm from './components/ImpostoPorContaForm';
 import DeclaracaoAnualForm from './components/DeclaracaoAnualForm';
@@ -4809,13 +4812,43 @@ const HRModule = ({
   const [manualHE, setManualHE] = useState<Record<string, number>>({});
   const [manualHP, setManualHP] = useState<Record<string, number>>({});
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
+  const [showProcessedAttendanceList, setShowProcessedAttendanceList] = useState(false);
+  const [allProcessedAttendances, setAllProcessedAttendances] = useState<ProcessedAttendanceRecord[]>([]);
+  const [loadingAllProcessedAtt, setLoadingAllProcessedAtt] = useState(false);
+
+  const RH_NS_UUID = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
+  const matchesRhEmployeeId = (a: string | number | undefined, b: string | number | undefined) => {
+    const s1 = String(a ?? '').trim();
+    const s2 = String(b ?? '').trim();
+    if (!s1 || !s2) return false;
+    if (s1 === s2) return true;
+    if (!isValidUUID(s1) && uuidv5(s1, RH_NS_UUID) === s2) return true;
+    if (!isValidUUID(s2) && uuidv5(s2, RH_NS_UUID) === s1) return true;
+    return false;
+  };
+
+  const refreshProcessedAttendancesList = async () => {
+    if (!user?.empresa_id) return;
+    setLoadingAllProcessedAtt(true);
+    try {
+      const rows = await attendanceService.getAllProcessedAttendance(user.empresa_id);
+      setAllProcessedAttendances(Array.isArray(rows) ? rows : []);
+    } finally {
+      setLoadingAllProcessedAtt(false);
+    }
+  };
   
   // Load attendance && payroll map from Supabase for the selected month
   useEffect(() => {
     const loadData = async () => {
       if (user?.empresa_id && selectedMonth) {
         try {
-          const data = await attendanceService.getAttendance(user.empresa_id, selectedMonth);
+          const [data, allProcAtt] = await Promise.all([
+            attendanceService.getAttendance(user.empresa_id, selectedMonth),
+            attendanceService.getAllProcessedAttendance(user.empresa_id)
+          ]);
+          setAllProcessedAttendances(Array.isArray(allProcAtt) ? allProcAtt : []);
+
           if (data) {
             const map: Record<string, any> = {};
             const done: Record<string, boolean> = {};
@@ -4825,6 +4858,15 @@ const HRModule = ({
                if (data[empId].is_processed) {
                  done[`${empId}_${selectedMonth}`] = true;
                }
+               // Also map back to local employee raw IDs (in case DB stored deterministic UUIDv5)
+               (Array.isArray(localEmployees) ? localEmployees : []).forEach((le: any) => {
+                 if (matchesRhEmployeeId(le.id, empId)) {
+                   map[String(le.id)] = data[empId].mapa;
+                   if (data[empId].is_processed) {
+                     done[`${le.id}_${selectedMonth}`] = true;
+                   }
+                 }
+               });
             });
             
             setAttendanceMap(map);
@@ -5777,7 +5819,7 @@ const HRModule = ({
     { id: 'active_employees', label: 'TRABALHADORES ATIVOS', icon: <Users size={14} />, description: 'Lista de trabalhadores ativos' },
     { id: 'effective_list', label: 'LISTA EFETIVA', icon: <Users size={14} />, description: 'Lista detalhada de trabalhadores' },
     { id: 'inss_registered', label: 'INSCRITOS NA INSS', icon: <ShieldCheck size={14} />, description: 'Lista oficial de colaboradores inscritos no INSS' },
-    { id: 'salary_procedures', label: 'PROCEDIMENTOS DE SALÁRIO', icon: <FileText size={14} />, description: 'Processamentos feitos e liquidação' },
+    { id: 'salary_procedures', label: 'SALÁRIOS PROCESSADOS', icon: <FileText size={14} />, description: 'Salários processados, recibo duplicado e liquidação' },
     { id: 'payroll', label: 'PROCESSAMENTO', icon: <Calculator size={14} />, description: 'Cálculo de vencimentos e subsídios' },
     { id: 'pay_salary', label: 'PAGAR SALÁRIO', icon: <Wallet size={14} />, description: 'Liquidação de salários processados' },
     { id: 'salary_receipts', label: 'RECIBOS DE SALÁRIO', icon: <FileCheck size={14} />, description: 'Emissão de recibos de vencimento' },
@@ -6582,41 +6624,21 @@ const HRModule = ({
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 no-print border-b border-zinc-200 pb-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {activeTab !== 'dashboard' && (
+      {activeTab !== 'dashboard' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 no-print border-b border-zinc-200 pb-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
-              onClick={() => setActiveTab('dashboard')}
+              onClick={() => {
+                setShowProcessedAttendanceList(false);
+                setActiveTab('dashboard');
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1 bg-zinc-100 hover:bg-[#003366] text-[#003366] hover:text-white text-[10px] font-bold uppercase tracking-wider border border-zinc-300 transition-colors cursor-pointer"
             >
               <ArrowLeft size={12} /> Painel Recursos Humanos
             </button>
-          )}
-          {[
-            { id: 'list', label: 'Colaboradores' },
-            { id: 'recruitment', label: 'Recrutamento & Seleção' },
-            { id: 'employee_situation', label: 'Situação do Funcionário' },
-            { id: 'attendance_map', label: 'Assiduidade' },
-            { id: 'payroll', label: 'Processamento' },
-            { id: 'contracts', label: 'Contratos' },
-          ].map(q => (
-            <button
-              key={q.id}
-              onClick={() => {
-                if (q.id === 'contracts') setContractView('emit');
-                setActiveTab(q.id);
-              }}
-              className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
-                activeTab === q.id
-                  ? 'bg-[#003366] text-white border-[#003366]'
-                  : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#003366] hover:text-[#003366]'
-              }`}
-            >
-              {q.label}
-            </button>
-          ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="mt-6">
         {showForm && (
@@ -7555,8 +7577,8 @@ const HRModule = ({
                     <div className="flex items-center gap-3">
                       {resolvedLogo && <img src={resolvedLogo} alt="Logo" className="h-9 w-auto object-contain border border-zinc-200 bg-white p-0.5" />}
                       <div>
-                        <h3 className="font-bold text-[#003366] uppercase tracking-wider text-xs">Procedimentos de Salário ({filteredProcedures.length})</h3>
-                        <p className="text-[10px] text-zinc-500">{resolvedCompanyName} • NIF: {resolvedCompanyNif} • Somente processamentos registados no banco de dados</p>
+                        <h3 className="font-bold text-[#003366] uppercase tracking-wider text-xs">Salários Processados ({filteredProcedures.length})</h3>
+                        <p className="text-[10px] text-zinc-500">{resolvedCompanyName} • NIF: {resolvedCompanyNif} • Salários processados ligados ao banco de dados</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 no-print">
@@ -7616,9 +7638,54 @@ const HRModule = ({
                               <td className="px-4 py-2.5 no-print">
                                 <div className="flex items-center justify-center gap-1.5">
                                   <button
-                                    onClick={() => setSelectedProcedure(proc)}
-                                    className="p-1.5 text-[#003366] hover:bg-[#003366]/10"
-                                    title="Visualizar Detalhes"
+                                    onClick={() => {
+                                      const empObj = proc.employee || localEmployees.find(e => matchesRhEmployeeId(e.id, proc.employee_id || proc.colaborador_id)) || {
+                                        id: proc.employee_id || proc.colaborador_id || proc.id,
+                                        name: proc.employee_name || 'Colaborador',
+                                        role: proc.employee_role || 'Funcionário',
+                                        salary: Number(proc.employee?.salary || proc.salario_base || 0),
+                                        nif: '',
+                                        inss_number: ''
+                                      };
+                                      const c = proc.calculations || {};
+                                      const base = Number(c.base ?? empObj.salary ?? 0);
+                                      const complemento = Number(c.complemento ?? proc.inputs?.complementoSalarial ?? 0);
+                                      const inssWorker = Number(c.inss_worker ?? c.inss ?? 0);
+                                      const irtVal = Number(c.irt ?? 0);
+                                      const totalGross = Number(c.totalGross ?? base + complemento);
+                                      const totalNet = Number(c.totalNet ?? Math.max(0, totalGross - inssWorker - irtVal));
+                                      setSelectedReceipt({
+                                        ...proc,
+                                        employee: empObj,
+                                        period: proc.period || selectedMonth,
+                                        inputs: proc.inputs || {},
+                                        calculations: {
+                                          base,
+                                          complemento,
+                                          absenceDeduction: Number(c.absenceDeduction ?? 0),
+                                          lostHoursDeduction: Number(c.lostHoursDeduction ?? 0),
+                                          overtimePay: Number(c.overtimePay ?? 0),
+                                          vencBaseIliquido: Number(c.vencBaseIliquido ?? base + complemento),
+                                          subsidioFerias: Number(c.subsidioFerias ?? proc.inputs?.subsidioFerias ?? 0),
+                                          subsidioNatal: Number(c.subsidioNatal ?? proc.inputs?.subsidioNatal ?? 0),
+                                          abonoFamilia: Number(c.abonoFamilia ?? proc.inputs?.abonoFamilia ?? 0),
+                                          subsidioTransporte: Number(c.subsidioTransporte ?? proc.inputs?.subsidioTransporte ?? 0),
+                                          subsidioAlimentacao: Number(c.subsidioAlimentacao ?? proc.inputs?.subsidioAlimentacao ?? 0),
+                                          alojamento: Number(c.alojamento ?? proc.inputs?.alojamento ?? 0),
+                                          outros: Number(c.outros ?? 0),
+                                          appliedPenalties: Number(c.appliedPenalties ?? 0),
+                                          totalGross,
+                                          inss_worker: inssWorker,
+                                          irt: irtVal,
+                                          netAfterTax: Number(c.netAfterTax ?? totalNet),
+                                          abonos: Number(c.abonos ?? proc.inputs?.abonos ?? 0),
+                                          adiantamentos: Number(c.adiantamentos ?? proc.inputs?.adiantamentos ?? 0),
+                                          totalNet,
+                                        }
+                                      });
+                                    }}
+                                    className="p-1.5 text-[#003366] hover:bg-[#003366]/10 cursor-pointer"
+                                    title="Visualizar Recibo de Vencimento Duplicado"
                                   >
                                     <Eye size={14} />
                                   </button>
@@ -8256,6 +8323,17 @@ const HRModule = ({
                                   onClick={async () => {
                                     const empName = receipt.employee?.name || receipt.employee_name || 'este colaborador';
                                     const empId = receipt.employee?.id ?? receipt.employee_id ?? receipt.id;
+                                    const isPaidOrTransferred =
+                                      receipt.status === 'paid' ||
+                                      transferOrders.some(o =>
+                                        o.month === receipt.period &&
+                                        Array.isArray(o.employees) &&
+                                        o.employees.some((oe: any) => matchesRhEmployeeId(oe.id, empId))
+                                      );
+                                    if (isPaidOrTransferred) {
+                                      toast.error(`Não é possível desprocessar o salário de ${empName} porque já existe transferência/pagamento associado. Apague primeiro a Ordem de Transferência.`);
+                                      return;
+                                    }
                                     if (window.confirm(`Tem a certeza que pretende desprocessar o salário de ${empName} para o período ${receipt.period}?`)) {
                                       try {
                                         const targetEmpresaId = companyData?.id || user?.empresa_id;
@@ -8673,6 +8751,74 @@ const HRModule = ({
         })()}
 
         {activeTab === 'attendance_map' && (() => {
+          if (showProcessedAttendanceList) {
+            return (
+              <ProcessedAttendanceListView
+                records={allProcessedAttendances}
+                employees={localEmployees}
+                workSites={workSites}
+                processedReceipts={processedReceipts}
+                transferOrders={transferOrders}
+                companyData={companyData}
+                companyName={companyName}
+                companyNif={companyNif}
+                loading={loadingAllProcessedAtt}
+                onRefresh={refreshProcessedAttendancesList}
+                onBack={() => setShowProcessedAttendanceList(false)}
+                onDeleteAttendance={async (targetEmpId, mesRef) => {
+                  const targetEmpresaId = companyData?.id || user?.empresa_id;
+                  if (!targetEmpresaId) {
+                    toast.error('Empresa não identificada.');
+                    return;
+                  }
+                  const hasTransfer = transferOrders.some(
+                    (o) =>
+                      o.month === mesRef &&
+                      Array.isArray(o.employees) &&
+                      o.employees.some((oe: any) => matchesRhEmployeeId(oe.id, targetEmpId))
+                  );
+                  if (hasTransfer) {
+                    toast.error('Salário já transferido neste mês. Apague primeiro a transferência de salário e depois desprocesse o salário antes de apagar a assiduidade.');
+                    return;
+                  }
+                  const hasPayrollRec = processedReceipts.some(
+                    (r) => matchesRhEmployeeId(r?.employee?.id ?? r?.employee_id, targetEmpId) && r.period === mesRef
+                  );
+                  if (hasPayrollRec) {
+                    toast.error('Não é possível apagar/desprocessar a assiduidade sem desprocessar primeiro o salário deste mês.');
+                    return;
+                  }
+                  if (!confirm(`Confirmar eliminação da assiduidade processada de ${mesRef}?`)) return;
+                  try {
+                    await attendanceService.deleteAttendance(targetEmpresaId, targetEmpId, mesRef);
+                    if (mesRef === selectedMonth) {
+                      setAttendanceDone((prev) => {
+                        const n = { ...prev };
+                        Object.keys(n).forEach((k) => {
+                          if (k.endsWith(`_${mesRef}`) && matchesRhEmployeeId(k.replace(`_${mesRef}`, ''), targetEmpId)) {
+                            delete n[k];
+                          }
+                        });
+                        return n;
+                      });
+                      setAttendanceMap((prev) => {
+                        const n = { ...prev };
+                        Object.keys(n).forEach((k) => {
+                          if (matchesRhEmployeeId(k, targetEmpId)) delete n[k];
+                        });
+                        return n;
+                      });
+                    }
+                    await refreshProcessedAttendancesList();
+                    toast.success('Assiduidade processada apagada com sucesso!');
+                  } catch (err: any) {
+                    toast.error(err?.message || 'Erro ao apagar assiduidade.');
+                  }
+                }}
+              />
+            );
+          }
+
           // Parse month and year from selectedMonth (format: "MÃªs / Ano", e.g. "Janeiro / 2026")
           const parts = selectedMonth.split('/');
           const name = parts[0]?.trim() || '';
@@ -8794,7 +8940,18 @@ const HRModule = ({
                 </div>
 
                 {/* Grid Management Actions */}
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    onClick={() => {
+                      refreshProcessedAttendancesList();
+                      setShowProcessedAttendanceList(true);
+                    }}
+                    className="flex items-center gap-2 px-4 py-2 border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-600 text-indigo-700 hover:text-white rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
+                  >
+                    <ClipboardList size={14} className="stroke-[2.5]" />
+                    <span>Lista de Assiduidade Processada ({allProcessedAttendances.length})</span>
+                  </button>
+
                   <button 
                     onClick={async () => {
                       if (!empId) {
@@ -8923,14 +9080,31 @@ const HRModule = ({
                     <button
                       onClick={async () => {
                         if (!empId) return;
-                        setAttendanceDone(prev => { const n = { ...prev }; delete n[`${empId}_${selectedMonth}`]; return n; });
-                        setPayrollInputs(prev => { const n = { ...prev }; delete n[`${empId}_${selectedMonth}`]; return n; });
+                        const isSalaryProcessed =
+                          !!processedAttendance[`${empId}_${selectedMonth}`] ||
+                          processedReceipts.some(r => matchesRhEmployeeId(r?.employee?.id ?? r?.employee_id, empId) && r.period === selectedMonth);
+                        const isTransferred = transferOrders.some(o =>
+                          o.month === selectedMonth &&
+                          Array.isArray(o.employees) &&
+                          o.employees.some((oe: any) => matchesRhEmployeeId(oe.id, empId))
+                        );
+                        if (isTransferred) {
+                          toast.error('Salário já transferido! Apague primeiro a transferência de salário e desprocesse o salário antes de desprocessar a assiduidade.');
+                          return;
+                        }
+                        if (isSalaryProcessed) {
+                          toast.error('Não é possível desprocessar a assiduidade sem desprocessar primeiro o salário deste colaborador neste mês.');
+                          return;
+                        }
                         if (user?.empresa_id) {
                           try {
                             await attendanceService.setAttendanceProcessed(user.empresa_id, String(empId), selectedMonth, false);
-                            toast.success('Assiduidade desbloqueada.');
-                          } catch {
-                            toast.error('Erro ao desbloquear assiduidade.');
+                            setAttendanceDone(prev => { const n = { ...prev }; delete n[`${empId}_${selectedMonth}`]; return n; });
+                            setPayrollInputs(prev => { const n = { ...prev }; delete n[`${empId}_${selectedMonth}`]; return n; });
+                            await refreshProcessedAttendancesList();
+                            toast.success('Assiduidade desbloqueada com sucesso.');
+                          } catch (err: any) {
+                            toast.error(err?.message || 'Erro ao desbloquear assiduidade.');
                           }
                         }
                       }}
@@ -9022,6 +9196,7 @@ const HRModule = ({
                           setAttendanceDone(nextDone);
                           setPayrollInputs(nextPayroll);
                           setSelectedAttEmployees({});
+                          await refreshProcessedAttendancesList();
                           toast.success(`Assiduidade processada para ${pending.length} colaborador(es)!${alreadyDone.length > 0 ? ` (${alreadyDone.length} já processado(s) ignorado(s))` : ''}`);
                         }}
                         className="bg-[#003366] hover:bg-[#002244] text-white px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
@@ -9371,10 +9546,11 @@ const HRModule = ({
                                   horasExtras: totals.he, horasPerdidas: totals.hp, diasTrabalho: totals.p, diasFolga: totals.d
                                 }
                               }));
+                              await refreshProcessedAttendancesList();
                               toast.success(`Efetividade de ${selectedEmployee.name} processada e confirmada com sucesso!`);
-                            } catch (err) {
+                            } catch (err: any) {
                               console.error(err);
-                              toast.error("Erro ao processar e confirmar efetividade.");
+                              toast.error(err?.message || "Erro ao processar e confirmar efetividade.");
                             }
                           }
                         }}
@@ -9490,6 +9666,15 @@ const HRModule = ({
             }
             if (selectedProcIds.length === 0) {
               alert('Marque na coluna Item os colaboradores com salário já processado que deseja desprocessar.');
+              return;
+            }
+            const paidOrTransferredIds = selectedProcIds.filter(id =>
+              processedReceipts.some(r => matchesRhEmployeeId(r?.employee?.id ?? r?.employee_id ?? r?.id, id) && r.period === selectedMonth && r.status === 'paid') ||
+              transferOrders.some(o => o.month === selectedMonth && Array.isArray(o.employees) && o.employees.some((oe: any) => matchesRhEmployeeId(oe.id, id)))
+            );
+            if (paidOrTransferredIds.length > 0) {
+              const names = payrollFiltered.filter(e => paidOrTransferredIds.includes(String(e.id))).map(e => e.name).slice(0, 3).join(', ');
+              toast.error(`Salário já transferido/pago (${names}${paidOrTransferredIds.length > 3 ? '...' : ''}). Apague primeiro a Ordem de Transferência para poder desprocessar.`);
               return;
             }
             if (!confirm(`Desprocessar ${selectedProcIds.length} salário(s) em ${selectedMonth}? Os salários processados selecionados serão removidos do banco de dados e da lista.`)) return;
@@ -9845,61 +10030,40 @@ const HRModule = ({
                           >
                             {fmtNum(appliedPenalties)}
                           </td>
-                          <td className="px-1 py-1.5 text-center">
-                            <input
-                              type="checkbox"
-                              disabled={isProcessed}
-                              checked={!!inputs.magic}
-                              onChange={(e) => {
-                                const checked = e.target.checked ? 1 : 0;
-                                updatePayrollInput(emp.id, 'magic', checked);
-                                if (checked) {
-                                  if (subFoodRate > 0) {
-                                    const d = attTotals.p || 22;
-                                    updatePayrollInput(emp.id, 'alimentacaoDias', d);
-                                    updatePayrollInput(emp.id, 'subsidioAlimentacao', d * subFoodRate);
-                                  }
-                                  if (subTransRate > 0) {
-                                    const d = attTotals.p || 22;
-                                    updatePayrollInput(emp.id, 'transporteDias', d);
-                                    updatePayrollInput(emp.id, 'subsidioTransporte', d * subTransRate);
-                                  }
-                                }
-                              }}
-                              className="w-3 h-3 accent-zinc-600 cursor-pointer"
-                            />
-                          </td>
                           <td className="px-1.5 py-1.5 text-center leading-tight">
                             {!isAttendanceDone ? (
                               <button
                                 onClick={() => {
+                                  setShowProcessedAttendanceList(false);
                                   setSelectedEmployeeId(emp.id);
                                   setActiveTab('attendance_map');
                                 }}
-                                className="text-red-600 hover:underline font-semibold text-[10.5px] cursor-pointer"
-                                title="Clique para preencher e processar assiduidade"
+                                className="px-2 py-0.5 bg-red-50 text-red-700 border border-red-300 hover:bg-red-600 hover:text-white font-bold text-[9.5px] uppercase transition-colors cursor-pointer"
+                                title="Clique para abrir a Assiduidade e processar este colaborador"
                               >
-                                Incompleto
+                                Não Processado
                               </button>
-                            ) : isProcessed ? (
-                              <div className="flex flex-col items-center">
-                                <span className="font-bold text-zinc-900 tabular-nums text-[10.5px]">{fmtNum(rowDisplayNet)}</span>
-                                <button
-                                  onClick={() => setSelectedReceipt(existingProcessed || receipt)}
-                                  className="text-amber-600 hover:underline font-semibold text-[10px] cursor-pointer"
-                                >
-                                  Consultar
-                                </button>
-                              </div>
                             ) : (
-                              <div className="flex flex-col items-center">
-                                <span className="font-semibold text-zinc-800 tabular-nums text-[10.5px]">{fmtNum(rowDisplayNet)}</span>
-                                <button
-                                  onClick={() => setDraftReceipt({ ...receipt, roundTarget: String(Math.round(rowDisplayNet)) })}
-                                  className="text-amber-700 hover:text-[#003366] hover:underline font-semibold text-[10px] cursor-pointer"
-                                >
-                                  (Prev) Recibo
-                                </button>
+                              <div className="flex flex-col items-center gap-0.5">
+                                <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold text-[9.5px] uppercase">
+                                  Processado
+                                </span>
+                                <span className="font-bold text-zinc-900 tabular-nums text-[10px]">{fmtNum(rowDisplayNet)}</span>
+                                {isProcessed ? (
+                                  <button
+                                    onClick={() => setSelectedReceipt(existingProcessed || receipt)}
+                                    className="text-amber-600 hover:underline font-semibold text-[9.5px] cursor-pointer"
+                                  >
+                                    Consultar
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => setDraftReceipt({ ...receipt, roundTarget: String(Math.round(rowDisplayNet)) })}
+                                    className="text-amber-700 hover:text-[#003366] hover:underline font-semibold text-[9.5px] cursor-pointer"
+                                  >
+                                    (Prev) Recibo
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>
@@ -11829,75 +11993,17 @@ const HRModule = ({
         )}
 
         {activeTab === 'performance_analysis' && (
-          <div className="space-y-6">
-            <div className="bg-white border border-zinc-200 shadow-sm p-8">
-              <div className="flex justify-between items-center mb-10 border-b border-zinc-100 pb-6">
-                <div>
-                   <h2 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Análise de Desempenho e KPI</h2>
-                   <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mt-1">Métricas de produtividade e avaliação contÃ­nua</p>
-                </div>
-                <div className="flex gap-4">
-                  <select className="border border-zinc-200 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-[#003366] bg-zinc-50">
-                    <option>Trimestre 1 - 2026</option>
-                    <option>Trimestre 2 - 2026</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-                {[
-                  { label: 'Assiduidade', val: '98%', color: 'text-emerald-600', icon: Clock },
-                  { label: 'Pontualidade', val: '92%', color: 'text-blue-600', icon: CheckCircle },
-                  { label: 'Superação Metas', val: '105%', color: 'text-[#F27D26]', icon: TrendingUp },
-                  { label: 'Ãndice Avaliação', val: '4.8/5', color: 'text-purple-600', icon: Star }
-                ].map((stat, idx) => (
-                  <div key={idx} className="bg-zinc-50 p-6 border border-zinc-200 text-center space-y-2 group hover:bg-[#003366] transition-all duration-300 cursor-default">
-                    <stat.icon size={20} className="mx-auto text-zinc-300 group-hover:text-white/40" />
-                    <span className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest group-hover:text-white/60">{stat.label}</span>
-                    <span className={`text-2xl font-black ${stat.color} group-hover:text-white`}>{stat.val}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-12 mt-12">
-                <div className="space-y-6">
-                  <h4 className="font-black text-[#003366] uppercase text-xs border-b border-zinc-100 pb-2">EvoluÃ§Ã£o no Ãšltimo Semestre</h4>
-                  <div className="h-64 flex items-end gap-3 px-4">
-                    {[65, 80, 75, 95, 85, 90].map((h, i) => (
-                      <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
-                        <div className="w-full bg-[#003366]/10 group-hover:bg-[#003366]/20 transition-all flex items-end" style={{ height: '100%' }}>
-                           <motion.div 
-                             initial={{ height: 0 }}
-                             animate={{ height: `${h}%` }}
-                             className={`w-full ${i === 3 ? 'bg-[#F27D26]' : 'bg-[#003366]'}`}
-                           />
-                        </div>
-                        <span className="text-[8px] font-black text-zinc-400 uppercase">MÃªs {i+1}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-8">
-                  <h4 className="font-black text-[#003366] uppercase text-xs border-b border-zinc-100 pb-2">Feedback dos Supervisores</h4>
-                  <div className="space-y-4">
-                    {[
-                      { supervisor: 'Dr. Joaquim Silva', date: '12/03/2026', comment: 'Demonstra uma evoluÃ§Ã£o notÃ¡vel na gestão de equipas e resoluÃ§Ã£o de conflitos.' },
-                      { supervisor: 'Eng. Maria AntÃ³nia', date: '15/01/2026', comment: 'Capacidade técnica excelente, mantém os padrÃµes de qualidade exigidos.' }
-                    ].map((f, i) => (
-                      <div key={i} className="bg-zinc-50 p-4 border-l-4 border-[#003366]">
-                        <div className="flex justify-between items-center mb-2">
-                           <span className="text-[10px] font-black text-[#003366] uppercase">{f.supervisor}</span>
-                           <span className="text-[9px] font-bold text-zinc-400">{f.date}</span>
-                        </div>
-                        <p className="text-[11px] text-zinc-600 italic">"{f.comment}"</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <PerformanceKPIModule
+            empresaId={companyData?.id || user?.empresa_id}
+            employees={localEmployees}
+            workSites={workSites}
+            processedAttendances={allProcessedAttendances}
+            penalties={penalties}
+            companyData={companyData}
+            companyName={companyName}
+            companyNif={companyNif}
+            currentUserEmail={user?.email || 'Direcção / RH'}
+          />
         )}
 
         {activeTab === 'workstation_management' && (() => {
@@ -12034,30 +12140,60 @@ const HRModule = ({
 
           return (
             <div className="space-y-4">
-              <div className="bg-white border border-zinc-200 px-4 py-3 flex flex-wrap justify-between items-center gap-3 no-print">
-                <div>
-                  <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wider">Gestão de Postos e Alocação</h3>
-                  <p className="text-[11px] text-zinc-500">Transferência de colaboradores entre locais de trabalho, registos e relatórios</p>
+              <div className="bg-white border border-zinc-200 px-5 py-4 shadow-xs flex flex-wrap justify-between items-center gap-3 no-print">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 bg-sky-50 text-sky-700 border border-sky-200">
+                    <Monitor size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-[#003366] uppercase tracking-wider">Gestão de Postos e Alocação</h3>
+                    <p className="text-[11px] text-zinc-500">Organização de efetivos por local de trabalho, transferências e relatórios em tempo real</p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => setWorkstationView('alocacao')}
-                    className={`px-3 py-1.5 text-[10px] font-bold uppercase ${workstationView === 'alocacao' ? 'bg-[#003366] text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}`}
+                    className={`px-3.5 py-1.5 text-[10px] font-bold uppercase border transition-colors cursor-pointer ${workstationView === 'alocacao' ? 'bg-[#003366] text-white border-[#003366]' : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#003366]'}`}
                   >
                     Alocação & Transferência
                   </button>
                   <button
                     onClick={() => setWorkstationView('registos')}
-                    className={`px-3 py-1.5 text-[10px] font-bold uppercase ${workstationView === 'registos' ? 'bg-[#003366] text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}`}
+                    className={`px-3.5 py-1.5 text-[10px] font-bold uppercase border transition-colors cursor-pointer ${workstationView === 'registos' ? 'bg-[#003366] text-white border-[#003366]' : 'bg-white text-zinc-700 border-zinc-200 hover:border-[#003366]'}`}
                   >
                     Registos & Relatório ({workstationTransfers.length})
                   </button>
                   <button
                     onClick={workstationView === 'alocacao' ? handlePrintOnlyList : handlePrintTransferReport}
-                    className="bg-[#003366] hover:bg-[#002244] text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 cursor-pointer"
                   >
                     <Printer size={12} /> {workstationView === 'alocacao' ? 'Imprimir Lista' : 'Imprimir Relatório'}
                   </button>
+                </div>
+              </div>
+
+              {/* Resumo leve de postos */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 no-print">
+                <div className="bg-white border border-zinc-200 border-l-4 border-l-[#003366] p-3.5 flex items-center justify-between shadow-xs">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-zinc-400">Postos Ativos</span>
+                    <div className="text-lg font-black text-[#003366]">{workSites.length}</div>
+                  </div>
+                  <div className="p-2 bg-sky-50 text-sky-700"><MapPin size={16} /></div>
+                </div>
+                <div className="bg-white border border-zinc-200 border-l-4 border-l-emerald-600 p-3.5 flex items-center justify-between shadow-xs">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-zinc-400">Alocados neste Posto</span>
+                    <div className="text-lg font-black text-emerald-700">{activeWSEmployees.length}</div>
+                  </div>
+                  <div className="p-2 bg-emerald-50 text-emerald-700"><Users size={16} /></div>
+                </div>
+                <div className="bg-white border border-zinc-200 border-l-4 border-l-indigo-600 p-3.5 flex items-center justify-between shadow-xs">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-zinc-400">Movimentações no BD</span>
+                    <div className="text-lg font-black text-indigo-700">{workstationTransfers.length}</div>
+                  </div>
+                  <div className="p-2 bg-indigo-50 text-indigo-700"><Shuffle size={16} /></div>
                 </div>
               </div>
 
@@ -12792,65 +12928,80 @@ const HRModule = ({
 
         {activeTab === 'transfer_order' && (() => {
           const handleEditOrder = async (order: any) => {
-            // Take back to the pay_salary page and roll back receipts of this order of this month back to active status (not paid)
+            // Take back to the pay_salary page and roll back receipts of this order of this month back to processed status (not paid)
+            const targetEmpresaId = companyData?.id || user?.empresa_id;
             const revertingReceipts: any[] = [];
-            setProcessedReceipts(prev => prev.map(rcpt => {
-              if (order.employees.some((s: any) => String(s.id) === String(rcpt.employee.id)) && rcpt.period === order.month) {
-                const revert = { ...rcpt, status: 'processed' };
+            const nextReceipts = processedReceipts.map(rcpt => {
+              if (order.employees.some((s: any) => matchesRhEmployeeId(s.id, rcpt.employee?.id ?? rcpt.employee_id)) && rcpt.period === order.month) {
+                const revert = { ...rcpt, status: 'processed', paymentCaixaId: null, paymentDate: null };
                 revertingReceipts.push(revert);
                 return revert;
               }
               return rcpt;
-            }));
+            });
 
-            // Pre-select these employees in pay_salary selection
+            if (targetEmpresaId) {
+              try {
+                if (order._db_id) {
+                  await pagamentoService.deleteOrdem(order._db_id);
+                }
+                await Promise.all(
+                  revertingReceipts.map(rec =>
+                    payrollService.savePayroll(targetEmpresaId, String(rec.employee?.id || rec.id), order.month, rec)
+                  )
+                );
+              } catch (err: any) {
+                console.error('Erro ao reabrir ordem:', err);
+                toast.error(err?.message || 'Erro ao sincronizar anulação da ordem com o banco de dados.');
+                return;
+              }
+            }
+
+            setProcessedReceipts(nextReceipts);
             const nextSelects: Record<string, boolean> = {};
             order.employees.forEach((s: any) => {
               nextSelects[s.id] = true;
             });
             setSelectedPayEmployees(nextSelects);
             setSelectedPayCaixaId(order.caixaId);
-
-            // Delete order from list
             setTransferOrders(prev => prev.filter(o => o.id !== order.id));
             setActiveTab('pay_salary');
-            
-            if (user?.empresa_id) {
-               if (order._db_id) {
-                  pagamentoService.deleteOrdem(order._db_id).catch(console.error);
-               }
-               Promise.all(revertingReceipts.map(rec => 
-                 payrollService.savePayroll(user.empresa_id, String(rec.employee.id || rec.id), selectedMonth, rec)
-               )).catch(err => console.error('Error reverting receipts:', err));
-            }
-            
-            alert(`A Ordem ${order.id} foi reaberta. Pode corrigir as seleÃ§Ãµes e pagar novamente!`);
+            toast.success(`A Ordem ${order.id} foi reaberta e removida no banco de dados.`);
           };
 
           const handleDeleteOrder = async (order: any) => {
-            if (confirm(`Tem certeza que deseja apagar a Ordem de TransferÃªncia ${order.id}?`)) {
-              const revertingReceipts: any[] = [];
-              setProcessedReceipts(prev => prev.map(rcpt => {
-                if (order.employees.some((s: any) => String(s.id) === String(rcpt.employee.id)) && rcpt.period === order.month) {
-                  const revert = { ...rcpt, status: 'processed' };
-                  revertingReceipts.push(revert);
-                  return revert;
-                }
-                return rcpt;
-              }));
-              setTransferOrders(prev => prev.filter(o => o.id !== order.id));
-              
-              if (user?.empresa_id) {
-                 if (order._db_id) {
-                    pagamentoService.deleteOrdem(order._db_id).catch(console.error);
-                 }
-                 Promise.all(revertingReceipts.map(rec => 
-                   payrollService.savePayroll(user.empresa_id, String(rec.employee.id || rec.id), selectedMonth, rec)
-                 )).catch(err => console.error('Error reverting receipts:', err));
+            if (!confirm(`Tem certeza que deseja apagar a Ordem de Transferência ${order.id}? Após apagar, os salários poderão ser desprocessados ou pagos novamente.`)) return;
+            const targetEmpresaId = companyData?.id || user?.empresa_id;
+            const revertingReceipts: any[] = [];
+            const nextReceipts = processedReceipts.map(rcpt => {
+              if (order.employees.some((s: any) => matchesRhEmployeeId(s.id, rcpt.employee?.id ?? rcpt.employee_id)) && rcpt.period === order.month) {
+                const revert = { ...rcpt, status: 'processed', paymentCaixaId: null, paymentDate: null };
+                revertingReceipts.push(revert);
+                return revert;
               }
-              
-              alert(`Ordem ${order.id} excluÃ­da com sucesso e os vencimentos correspondentes foram redefinidos para pendentes.`);
+              return rcpt;
+            });
+
+            if (targetEmpresaId) {
+              try {
+                if (order._db_id) {
+                  await pagamentoService.deleteOrdem(order._db_id);
+                }
+                await Promise.all(
+                  revertingReceipts.map(rec =>
+                    payrollService.savePayroll(targetEmpresaId, String(rec.employee?.id || rec.id), order.month, rec)
+                  )
+                );
+              } catch (err: any) {
+                console.error('Erro ao apagar ordem:', err);
+                toast.error(err?.message || 'Erro ao apagar Ordem de Transferência no banco de dados.');
+                return;
+              }
             }
+
+            setProcessedReceipts(nextReceipts);
+            setTransferOrders(prev => prev.filter(o => o.id !== order.id));
+            toast.success(`Ordem ${order.id} apagada no banco de dados! Os salários voltaram ao estado processado.`);
           };
 
           return (

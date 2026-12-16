@@ -2,10 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Employee, CompanyData } from '../types';
 import { 
   Bold, Italic, AlignLeft, AlignCenter, AlignRight, AlignJustify, 
-  Trash2, Edit, Check, Lock, FileText, Undo2, Redo2, List, ListOrdered, FileSignature, X
+  Check, FileText, Undo2, Redo2, List, ListOrdered, FileSignature, X, Printer, FileDown
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { contractService } from '../services/contractService';
+import { exportToPDF } from '../lib/exportUtils';
 
 interface ContractModalProps {
   user?: any;
@@ -37,11 +37,11 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
   const isEditing = !!contract;
   const editorRef = useRef<HTMLDivElement>(null);
   // Form Fields - Blank on emit unless editing
-  const [startDate, setStartDate] = useState(contract?.start_date || '');
+  const [startDate, setStartDate] = useState(contract?.start_date || employee?.hired_at?.split('T')[0] || '');
   const [duration, setDuration] = useState<number | ''>(contract?.duration_months !== undefined ? contract.duration_months : '');
-  const [experimentalDays, setExperimentalDays] = useState<number | ''>(contract?.experimental_days !== undefined ? contract.experimental_days : '');
-  const [noticeDays, setNoticeDays] = useState<number | ''>(contract?.notice_days !== undefined ? contract.notice_days : '');
-  const [salary, setSalary] = useState<number | ''>(contract?.salary || '');
+  const [experimentalDays, setExperimentalDays] = useState<number | ''>(contract?.experimental_days !== undefined ? contract.experimental_days : 30);
+  const [noticeDays, setNoticeDays] = useState<number | ''>(contract?.notice_days !== undefined ? contract.notice_days : 30);
+  const [salary, setSalary] = useState<number | ''>(contract?.salary ?? employee?.salary ?? '');
   
   const [repName, setRepName] = useState(contract?.representative_name || '');
   const [repDocType, setRepDocType] = useState(contract?.representative_doc_type || 'Bilhete de identidade');
@@ -54,111 +54,158 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
 
   // Helper template generator
   const getTemplateContent = () => {
-    const cleanRepName = repName || '_________________________________';
-    const cleanRepDocType = repDocType || '_________________________________';
-    const cleanRepDocNum = repDocNum || '_________________________________';
-    const cleanRepNationality = repNationality || '_________________________________';
-    const cleanRepRole = repRole || '_________________________________';
+    const cleanRepName = repName || '________________________';
+    const cleanRepDocType = repDocType || 'Bilhete de Identidade';
+    const cleanRepDocNum = repDocNum || '__________________';
+    const cleanRepNationality = repNationality || 'Angolana';
+    const cleanRepRole = repRole || 'Representante Legal';
 
-    const empName = employee?.name || '_________________________________';
-    const empRole = employee?.role || '_________________________________';
+    const empName = employee?.name || '________________________';
+    const empRole = employee?.role || employee?.profession_name || '________________________';
     const empBirthday = employee?.birth_date && !isNaN(Date.parse(employee.birth_date)) ? new Date(employee.birth_date).toLocaleDateString('pt-AO') : '___/___/______';
-    const empCivil = employee?.marital_status || '_________________________________';
-    const empBi = employee?.bi || '_________________________________';
-    const empAddress = [employee?.rua, employee?.bairro, employee?.municipio_morada || 'Luanda'].filter(Boolean).join(', ') || '_________________________________';
-    const empNif = employee?.nif || empBi || '_________________________________';
+    const empCivil = employee?.marital_status || 'N/D';
+    const empBi = employee?.bi || '__________________';
+    const empAddress = [employee?.rua, employee?.bairro, employee?.municipio_morada || 'Luanda'].filter(Boolean).join(', ') || 'Luanda';
+    const empNif = employee?.nif || empBi || '__________________';
 
-    const baseCompany = companyData?.name || '_________________________________';
-    const companyAddress = companyData?.address || '_________________________________';
-    const companyNif = companyData?.nif || '_________________________________';
+    const baseCompany = (companyData as any)?.nome_empresa || companyData?.name || 'Entidade Empregadora';
+    const companyAddress = (companyData as any)?.endereco || companyData?.address || 'Luanda, Angola';
+    const companyNif = companyData?.nif || '__________________';
+    const companyLogo = (companyData as any)?.logo_url || (companyData as any)?.logo || '';
 
-    const formattedSalary = salary ? Number(salary).toLocaleString('pt-AO', { minimumFractionDigits: 2 }) : '100.000,00';
-    const displayStartDate = startDate && !isNaN(Date.parse(startDate)) ? new Date(startDate).toLocaleDateString('pt-AO') : '20/05/2026';
+    const formattedSalary = salary ? Number(salary).toLocaleString('pt-AO', { minimumFractionDigits: 2 }) : '0,00';
+    const displayStartDate = startDate && !isNaN(Date.parse(startDate)) ? new Date(startDate).toLocaleDateString('pt-AO') : new Date().toLocaleDateString('pt-AO');
     const displayExperimental = experimentalDays !== '' ? experimentalDays : '30';
     const displayNotice = noticeDays !== '' ? noticeDays : '30';
-    const displayDuration = duration !== '' ? duration : '____';
+    const displayDuration = duration !== '' && Number(duration) > 0 ? `${duration} meses` : 'tempo indeterminado';
 
     return `
-      <div style="font-family: 'Inter', sans-serif; line-height: 1.6; color: #000; text-align: justify; font-size: 11px;">
-        <h2 style="text-align: center; font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 0px;">
+      <div style="font-family: 'Inter', Arial, sans-serif; line-height: 1.65; color: #18181b; text-align: justify; font-size: 11px; width: 100%; max-width: 100%; overflow-wrap: break-word; word-break: break-word; box-sizing: border-box;">
+        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #003366; padding-bottom: 10px; margin-bottom: 18px; gap: 12px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            ${companyLogo ? `<img src="${companyLogo}" alt="Logo" style="height: 40px; max-width: 90px; object-fit: contain;" />` : ''}
+            <div style="text-align: left;">
+              <div style="font-weight: 800; font-size: 12px; color: #003366; text-transform: uppercase;">${baseCompany}</div>
+              <div style="font-size: 9.5px; color: #52525b;">NIF: ${companyNif} • ${companyAddress}</div>
+            </div>
+          </div>
+          <div style="text-align: right; font-size: 9.5px; color: #52525b;">
+            <div><strong>Lei Geral do Trabalho</strong></div>
+            <div>Lei nº 12/23 de 27 de Dezembro</div>
+          </div>
+        </div>
+
+        <h2 style="text-align: center; font-size: 13px; font-weight: 800; text-transform: uppercase; color: #003366; margin: 0 0 4px 0;">
           ${selectedType}
         </h2>
-        <p style="text-align: center; font-size: 12px; font-weight: 700; margin-top: 2px; margin-bottom: 25px;">
-          Lei 12/23 de 27 de Dezembro
+        <p style="text-align: center; font-size: 10.5px; font-weight: 600; color: #52525b; margin: 0 0 20px 0;">
+          Lei 12/23 de 27 de Dezembro — República de Angola
         </p>
 
-        <p style="margin-bottom: 5px;">Entre</p>
+        <p style="margin-bottom: 6px;">Entre:</p>
         <p style="margin-bottom: 10px;">
-          <strong>${baseCompany}</strong>, com sede em ANGOLA- ${companyAddress}, contribuinte fiscal Nº ${companyNif}, representada neste acto por ${cleanRepName}, de nacionalidade ${cleanRepNationality}, portador do ${cleanRepDocType} nº ${cleanRepDocNum}, na qualidade de ${cleanRepRole}, com plenos poderes para o acto, adiante designado por <strong>EMPREGADOR</strong>
+          <strong>${baseCompany}</strong>, com sede em Angola — ${companyAddress}, contribuinte fiscal Nº ${companyNif}, representada neste acto por <strong>${cleanRepName}</strong>, de nacionalidade ${cleanRepNationality}, portador do ${cleanRepDocType} nº ${cleanRepDocNum}, na qualidade de ${cleanRepRole}, com plenos poderes para o acto, adiante designado por <strong>EMPREGADOR</strong>;
         </p>
-        <p style="margin-bottom: 5px;">E</p>
-        <p style="margin-bottom: 15px;">
-          <strong>${empName}</strong>, estado civil ${empCivil}, nascido(a) em <strong>${empBirthday}</strong>, residente em ${empAddress}, Titular do Bilhete de Identidade Nº <strong>${empBi}</strong>, emitido em <strong>${displayStartDate}</strong>, pelo arquivo de identificação civil nacional, contribuinte fiscal Nº <strong>${empNif}</strong>, adiante designado por <strong>TRABALHADOR</strong>.
+        <p style="margin-bottom: 6px;">E</p>
+        <p style="margin-bottom: 14px;">
+          <strong>${empName}</strong>, estado civil ${empCivil}, nascido(a) em <strong>${empBirthday}</strong>, residente em ${empAddress}, titular do Bilhete de Identidade Nº <strong>${empBi}</strong>, contribuinte fiscal Nº <strong>${empNif}</strong>, adiante designado por <strong>TRABALHADOR</strong>.
         </p>
         
-        <p style="margin-bottom: 15px;">É celebrado o presente Contrato de Trabalho que se rege pelas disposições da Lei Geral do Trabalho e respectiva Legislação Complementar, Regulamentos Internos, Acordos Colectivos e ainda pelas cláusulas seguintes:</p>
+        <p style="margin-bottom: 14px;">É celebrado o presente Contrato de Trabalho que se rege pelas disposições da Lei Geral do Trabalho e respectiva Legislação Complementar, Regulamentos Internos, Acordos Colectivos e ainda pelas cláusulas seguintes:</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 1:</strong> <i>Das Tarefas do Trabalhador</i><br />
-        A Actividade do trabalhador consiste em trabalhos inerentes á actividade de <strong>${empRole}</strong>, e é prestado em local trabalho Sede da Empresa, por motivos adequados ao interesse da economia nacional e nos limites da Lei, reserva a faculdade de transferir o trabalhador para outro local de trabalho. É objecto do presente contrato a prestação de serviços de, do TRABALHADOR à EMPRESA, de acordo com o Estatuto da ${baseCompany}, Regulamentos da ${baseCompany}, a Lei Geral do Trabalho e estipulado entre as partes.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 1.ª:</strong> <i>Das Tarefas do Trabalhador</i><br />
+        A actividade do trabalhador consiste no desempenho das funções inerentes à categoria de <strong>${empRole}</strong>, prestada nas instalações da empresa ou noutro local designado por conveniência de serviço nos limites da Lei, de acordo com o Estatuto e Regulamentos internos da <strong>${baseCompany}</strong> e com a Lei Geral do Trabalho.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 2:</strong> <i>Categoria Profissional</i><br />
-        Ao <strong>TRABALHADOR</strong> é garantida a ocupação efectiva do posto de trabalho de <strong>${empRole}</strong> pertencentes ao qualificador ocupacional NA e integrado no grupo NA da escala salarial com a categoria ocupacional de NA.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 2.ª:</strong> <i>Categoria Profissional</i><br />
+        Ao <strong>TRABALHADOR</strong> é garantida a ocupação efectiva do posto de trabalho de <strong>${empRole}</strong>, integrado na estrutura salarial e qualificador ocupacional aplicável na empresa.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 3:</strong> <i>Duração do Trabalho</i><br />
-        O periodo normal de trabalho diário é de <strong>8</strong> horas diárias, perfazendo um total de <strong>44</strong> horas semanais.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 3.ª:</strong> <i>Duração do Trabalho</i><br />
+        O período normal de trabalho diário é de <strong>8</strong> horas diárias, perfazendo um total de <strong>44</strong> horas semanais.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 4:</strong> <i>Remuneração do Trabalhador</i><br />
-        O <strong>TRABALHADOR</strong> tem direito a uma remuneração paga mensalmente, sob a forma monetária no valor de <strong>${formattedSalary} AKZ</strong> ( são ), integrado pelos seguintes elementos: gratificações e/ou outros subsídios, a título de subsídio de férias (50%) e de subsídio de Natal (50%) do salário base, nos termos da lei.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 4.ª:</strong> <i>Remuneração do Trabalhador</i><br />
+        O <strong>TRABALHADOR</strong> tem direito a uma remuneração mensal ilíquida no valor de <strong>${formattedSalary} AKZ</strong>, acrescida dos subsídios legais e complementos aplicáveis, incluindo subsídio de férias e subsídio de Natal nos termos da Lei Geral do Trabalho.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 5:</strong> <i>Segurança, higiene e segurança.</i><br />
-        O posto de trabalho obedece as condições de segurança, higiene e saúde no trabalho legalmente exigidas.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 5.ª:</strong> <i>Segurança, Higiene e Saúde no Trabalho</i><br />
+        O posto de trabalho obedece às condições de segurança, higiene e saúde no trabalho legalmente exigidas.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 6:</strong> <i>Duração do Contrato</i><br />
-        O contrato é celebrado por tempo indeterminado, com <strong>inicio em ${displayStartDate}</strong>, com um periodo experimental de ${displayExperimental} dias.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 6.ª:</strong> <i>Duração do Contrato</i><br />
+        O presente contrato é celebrado por <strong>${displayDuration}</strong>, com <strong>início em ${displayStartDate}</strong> e com um período experimental de <strong>${displayExperimental} dias</strong>.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 7:</strong> <i>Confidencialidade</i><br />
-        No acto de assinatura do contrato o trabalhador obriga-se a não divulgar a terceiros ou mesmo em repartições da propria empresa, a natureza do seu trabalho, dados técnicos ou outra informações relevantes a que tiver acesso em função das suas actividades, decorrentes da execução do contrato.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 7.ª:</strong> <i>Confidencialidade</i><br />
+        No acto de assinatura do contrato, o trabalhador obriga-se a não divulgar a terceiros ou em repartições alheias dados técnicos, comerciais ou informações confidenciais da empresa a que tiver acesso durante e após a execução do contrato.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 8:</strong> <i>Da nulidade do Contrato</i><br />
+        <p style="margin-bottom: 11px;"><strong>Cláusula 8.ª:</strong> <i>Alteração e Nulidade do Contrato</i><br />
         O contrato apenas pode ser modificado nas condições previstas na Lei Geral do Trabalho.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 9:</strong> <i>Pré-Aviso de Rescisão</i><br />
-        Ocorrendo algum dos motivos que justifiquem a rescisão com aviso prévio, a parte a quem couber a iniciativa avisa a outra com uma antecedência de ${displayNotice} dias especificando as razões que considera justificativas da rescisao que pretende concretizar, depois de observar os requisitos previstos na Lei Geral do Trabalho.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 9.ª:</strong> <i>Pré-Aviso de Rescisão</i><br />
+        Ocorrendo motivo que justifique a rescisão com aviso prévio, a parte interessada deve notificar a outra com antecedência mínima de <strong>${displayNotice} dias</strong>, indicando os respectivos fundamentos nos termos da Lei Geral do Trabalho.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 10:</strong> <i>Renovação do Contrato</i><br />
-        O contrato cessa no termo do periodo pelo qual foi celebrado e renova-se automaticamente se nenhuma das partes se manifestar.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 10.ª:</strong> <i>Renovação do Contrato</i><br />
+        Nos contratos por tempo determinado, o vínculo cessa no termo do prazo convencionado ou renova-se nos termos permitidos pela legislação aplicável caso nenhuma das partes se oponha.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 11:</strong> <i>Horário de Trabalho</i><br />
-        No momento da celebração do presente contrato, o trabalhador tomou conhecimento do horário de trabalho, regulamento interno e cordo colectivo em vigor na empresa.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 11.ª:</strong> <i>Horário e Regulamento Interno</i><br />
+        No momento da celebração do presente contrato, o trabalhador declara ter tomado conhecimento do horário de trabalho e do regulamento interno em vigor na empresa.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 12:</strong> <i>Trâmites legais</i><br />
-        O presente contrato é reproduzido em três vias, sendo uma para o trabalhador, a outra para a entidade empregadora e a teceira remetida ao Centro de Emprego competente da respectiva área de actividade.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 12.ª:</strong> <i>Trâmites Legais</i><br />
+        O presente contrato é emitido em vias legais destinadas ao trabalhador, à entidade empregadora e ao arquivo/entidades competentes nos termos da Lei.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 13:</strong> <i>Responsabilidade acessória</i><br />
-        O TRABALHADOR deverá ainda, acessoriamente, realizar quaisquer outras tarefas que lhe sejam indicadas, para as quais tenha qualificação ou capacidade bastantes e que tenha afinidade funcional com as que habitualmente correspondem as suas funções normais, sem qualquer prejuízo para a sua posição na EMPRESA.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 13.ª:</strong> <i>Responsabilidade Funcional</i><br />
+        O <strong>TRABALHADOR</strong> compromete-se a cumprir com zelo e diligência todas as tarefas compatíveis com a sua qualificação profissional que lhe forem confiadas pela empresa.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 14:</strong> <i>Responsabilidade Civil</i><br />
-        Findo o presente contrato, seja qual for o motivo ou forma, o segundo outorgante deve devolver, os instrumentos de trabalhos e qualquer outro objeto que seja pertença desta, sob pena de incorrer em responsabilidade criminal e em responsabilidade civil pelos danos causados.</p>
+        <p style="margin-bottom: 11px;"><strong>Cláusula 14.ª:</strong> <i>Devolução de Bens e Responsabilidade Civil</i><br />
+        Findo o presente contrato, seja qual for o motivo, o trabalhador obriga-se a devolver todos os equipamentos, documentos e instrumentos de trabalho pertencentes à empresa.</p>
 
-        <p style="margin-bottom: 12px;"><strong>Cláusula 15:</strong> <i>Da Lei Geral do Trabalho</i><br />
-        Tudo o mais omisso no presente contrato será regido pela Lei Geral do Trabalho ou outra, que regulamente o presente contrato. Em caso de litígio, será elegida a Comarca de Luanda com renúncia a qualquer outra.</p>
+        <p style="margin-bottom: 18px;"><strong>Cláusula 15.ª:</strong> <i>Legislação Subsidiária e Foro</i><br />
+        Tudo o que for omisso no presente contrato será regido pela Lei Geral do Trabalho (Lei 12/23). Em caso de litígio emergente da sua interpretação ou execução, é competente o Tribunal da Comarca correspondente à sede da empresa.</p>
 
-        <p style="margin-top: 40px; margin-bottom: 10px;">O FUNCIONARIO:</p>
-        <div style="border-bottom: 1px solid #ddd; width: 100%; margin-bottom: 40px;"></div>
+        <div style="display: flex; justify-content: space-between; gap: 36px; margin-top: 38px; page-break-inside: avoid;">
+          <div style="flex: 1; text-align: center;">
+            <div style="border-bottom: 1px solid #3f3f46; height: 34px; margin-bottom: 6px;"></div>
+            <div style="font-weight: 700; font-size: 10px; text-transform: uppercase;">O Trabalhador</div>
+            <div style="font-size: 9.5px; color: #52525b;">${empName}</div>
+          </div>
+          <div style="flex: 1; text-align: center;">
+            <div style="border-bottom: 1px solid #3f3f46; height: 34px; margin-bottom: 6px;"></div>
+            <div style="font-weight: 700; font-size: 10px; text-transform: uppercase;">O Empregador</div>
+            <div style="font-size: 9.5px; color: #52525b;">${baseCompany}</div>
+          </div>
+        </div>
 
-        <p style="margin-bottom: 10px;">O EMPREGADOR:</p>
-        <div style="border-bottom: 1px solid #ddd; width: 100%; margin-bottom: 60px;"></div>
-
-        <p style="text-align: right; margin-top: 20px;">Luanda,______ de _______________________ de _________</p>
+        <p style="text-align: right; margin-top: 26px; font-size: 10.5px;">Luanda, ______ de _______________________ de ${new Date().getFullYear()}</p>
       </div>
     `;
   };
 
+  const handlePrintContractOnly = () => {
+    const html = editorRef.current?.innerHTML || '';
+    const win = window.open('', '_blank');
+    if (!win) return;
+    win.document.write(`
+      <html>
+        <head>
+          <title>Contrato de Trabalho - ${employee?.name || contract?.employee_name || 'Colaborador'}</title>
+          <style>
+            @page { size: A4 portrait; margin: 16mm 18mm; }
+            * { box-sizing: border-box !important; max-width: 100% !important; overflow-wrap: break-word !important; word-break: break-word !important; }
+            body { font-family: 'Inter', Arial, sans-serif; color: #18181b; margin: 0; padding: 0; font-size: 11px; line-height: 1.65; }
+            p, div, span { max-width: 100%; overflow-wrap: break-word; word-break: break-word; }
+          </style>
+        </head>
+        <body onload="window.print(); window.close();">
+          ${html}
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
   useEffect(() => {
-    if (!isManualEdit && editorRef.current) {
+    if (isEditing && contract?.content && editorRef.current) {
+      editorRef.current.innerHTML = contract.content;
+    } else if (!isManualEdit && editorRef.current) {
       editorRef.current.innerHTML = getTemplateContent();
     }
-  }, [startDate, duration, experimentalDays, noticeDays, salary, repName, repDocType, repDocNum, repNationality, repRole, selectedType]);
+  }, [startDate, duration, experimentalDays, noticeDays, salary, repName, repDocType, repDocNum, repNationality, repRole, selectedType, isEditing]);
 
   const execCommand = (command: string, value: string = '') => {
     document.execCommand(command, false, value);
@@ -448,19 +495,42 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
           </div>
 
           {/* DOCUMENT EDITOR SECTION */}
-          <div className="bg-white border-2 border-zinc-900 p-4 shadow-sm space-y-3">
-            <div className="flex justify-between items-center border-b border-zinc-200 pb-3">
+          <div className="bg-white border border-zinc-200 p-4 shadow-xs space-y-3">
+            <style>{`
+              #contract-editor-sheet,
+              #contract-editor-sheet * {
+                max-width: 100% !important;
+                box-sizing: border-box !important;
+                overflow-wrap: anywhere !important;
+                word-wrap: break-word !important;
+                word-break: break-word !important;
+              }
+              #contract-editor-sheet p,
+              #contract-editor-sheet li,
+              #contract-editor-sheet div {
+                white-space: normal !important;
+              }
+            `}</style>
+            <div className="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-200 pb-3">
               <span className="text-xs font-black uppercase tracking-widest text-[#003366] flex items-center gap-2">
-                <FileText size={16} /> Contrato de Trabalho
+                <FileText size={16} /> Contrato de Trabalho (Pré-visualização A4 ajustada)
               </span>
               
-              {/* Decorative mini menus */}
-              <div className="flex gap-4 text-[10px] font-bold text-zinc-400 uppercase tracking-widest select-none">
-                <span className="cursor-pointer hover:text-zinc-800">Ficheiro</span>
-                <span className="cursor-pointer hover:text-zinc-800">Editar</span>
-                <span className="cursor-pointer hover:text-zinc-800">Ver</span>
-                <span className="cursor-pointer hover:text-zinc-800">Inserir</span>
-                <span className="cursor-pointer hover:text-zinc-800">Formatar</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrintContractOnly}
+                  className="px-3 py-1 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-bold uppercase flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer size={12} /> Imprimir Contrato
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportToPDF('contract-editor-sheet', `Contrato_${(employee?.name || contract?.employee_name || 'Colaborador').replace(/\s+/g, '_')}.pdf`)}
+                  className="px-3 py-1 bg-zinc-800 hover:bg-black text-white text-[10px] font-bold uppercase flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileDown size={12} /> Baixar PDF
+                </button>
               </div>
             </div>
 
@@ -497,22 +567,22 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
               </div>
             </div>
 
-            {/* Editable Content Frame */}
-            <div className="bg-zinc-200 p-8 flex justify-center max-h-[600px] overflow-y-auto border border-zinc-300 shadow-inner">
+            {/* Editable Content Frame - responsive A4 container with strict word wrap */}
+            <div className="bg-zinc-100 p-3 sm:p-6 flex justify-center max-h-[650px] overflow-y-auto overflow-x-hidden border border-zinc-200">
               <div
+                id="contract-editor-sheet"
                 ref={editorRef}
                 contentEditable
                 onInput={() => setIsManualEdit(true)}
-                className="bg-white border border-zinc-300 shadow-lg outline-none text-zinc-800"
+                className="w-full max-w-[794px] bg-white border border-zinc-300 shadow-sm outline-none text-zinc-800 px-6 sm:px-12 py-8 sm:py-10 min-h-[900px]"
                 style={{
-                  width: '794px',
-                  minHeight: '1123px',
-                  padding: '50px 70px',
                   boxSizing: 'border-box',
                   fontFamily: '"Inter", sans-serif',
                   fontSize: '11.5px',
-                  lineHeight: '1.6',
-                  pageBreakInside: 'avoid'
+                  lineHeight: '1.65',
+                  overflowWrap: 'anywhere',
+                  wordBreak: 'break-word',
+                  overflowX: 'hidden'
                 }}
               />
             </div>

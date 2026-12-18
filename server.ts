@@ -32,6 +32,7 @@ import stockAgentsHandler from "./api/_handlers/stock-agents.js";
 import stockProducaoHandler from "./api/_handlers/stock-producao.js";
 import migracaoHandler from "./api/_handlers/migracao.js";
 import crmHandler from "./api/_handlers/crm.js";
+import { getCompanyBillingSnapshot, ensureBillingThresholdAlerts } from "./api/_billingControl.js";
 
 // ================================================================
 // CARREGAMENTO DE AMBIENTE — SUPORTE MULTI-AMBIENTE
@@ -5819,6 +5820,35 @@ app.use((req, res, next) => {
       const totalValue = Number(req.body.total || 0);
       const counterValue = Number(req.body.counter_value || 0);
       const isForeign = (req.body.currency || 'Kwanza') !== 'Kwanza';
+
+      // CONTROLO TRANSACIONAL DE VOLUME DE FATURAÇÃO POR LICENÇA (Express / Dev parity)
+      const srvKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '';
+      const sbUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+      if (!isDraft && companyId && ['FT', 'FR', 'ND', 'FS', 'VD'].includes(docTypeAbbr) && sbUrl && srvKey) {
+        const srvCfg = { supabaseUrl: sbUrl, serviceRoleKey: srvKey };
+        const srvAuth = `Bearer ${srvKey}`;
+        const preSnapshot = await getCompanyBillingSnapshot(String(companyId), srvCfg, srvAuth);
+        const maxLim = preSnapshot?.limite_faturacao;
+        const currentBilled = Number(preSnapshot?.volume_periodo_licenca || 0);
+        const projectedTotal = currentBilled + Math.max(0, totalValue);
+        if (maxLim !== null && maxLim > 0 && (currentBilled >= maxLim || projectedTotal > maxLim)) {
+          await ensureBillingThresholdAlerts(
+            String(companyId),
+            { ...preSnapshot, alerta_limiar: 'LIMITE_100', percentual_utilizado: Math.max(100, preSnapshot.percentual_utilizado || 100) },
+            srvCfg,
+            srvAuth,
+            'Sistema AGT'
+          );
+          return res.status(403).json({
+            error: 'Limite de faturação da sua licença atingido. Para continuar a emitir documentos fiscais, atualize a sua licença. Consulte os planos disponíveis ou contacte o suporte IMATEC SOFTWARE.',
+            code: 'BILLING_LIMIT_REACHED',
+            volume_faturado: currentBilled,
+            limite_licenca: maxLim,
+            plano_atual: preSnapshot.plano_exibicao,
+            recommended_upgrade: preSnapshot.recommended_upgrade
+          });
+        }
+      }
 
       const hashContent = `${invoice_number}${req.body.client_name || ''}${totalValue}${previousHash}`;
       const hash = crypto.createHash('sha256').update(hashContent).digest('hex');

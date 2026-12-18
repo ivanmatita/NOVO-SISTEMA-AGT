@@ -15511,6 +15511,21 @@ const FinancialModule = ({
   const [type, setType] = useState('expense');
   const [selectedMonthForMap, setSelectedMonthForMap] = useState(new Date().toISOString().slice(0, 7));
   const [selectedMapSubTab, setSelectedMapSubTab] = useState('irt_inss');
+  const [billingConsumo, setBillingConsumo] = useState<any>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!user?.empresa_id) return;
+    fetchWithAuth('/api/licencas/consumo')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (!cancelled && data?.billing_metrics) {
+          setBillingConsumo(data.billing_metrics);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?.empresa_id, issuedDocuments?.length]);
 
   const fetchIssuedDocuments = () => {};
   const fetchTransactions = () => {};
@@ -28008,6 +28023,21 @@ const InvoiceList = ({
   const [movements, setMovements] = useState<WorkSiteMovement[]>([]);
   const [selectedMonthForMap, setSelectedMonthForMap] = useState(new Date().toISOString().slice(0, 7));
   const [selectedMapSubTab, setSelectedMapSubTab] = useState('irt_inss');
+  const [billingConsumo, setBillingConsumo] = useState<any>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!user?.empresa_id) return;
+    fetchWithAuth('/api/licencas/consumo')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (!cancelled && data?.billing_metrics) {
+          setBillingConsumo(data.billing_metrics);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?.empresa_id, issuedDocuments?.length]);
 
   const fetchMovements = async (workSiteId: number) => {
     try {
@@ -28331,6 +28361,43 @@ const InvoiceList = ({
         )}
         {(activeSubTab === 'emitidos' || activeSubTab === 'recebidos' || activeSubTab === 'recibos') && (
           <>
+            {/* Banner em Tempo Real de Limite de Faturação da Licença (80% / 90% / 100%) */}
+            {billingConsumo && billingConsumo.alerta_limiar !== 'NORMAL' && (
+              <div className={`rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs ${
+                billingConsumo.estado_faturacao === 'LIMITE_ATINGIDO'
+                  ? 'bg-rose-50 border-rose-300 text-rose-900'
+                  : billingConsumo.alerta_limiar === 'CRITICO_90'
+                    ? 'bg-orange-50 border-orange-300 text-orange-900'
+                    : 'bg-amber-50 border-amber-300 text-amber-900'
+              }`}>
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-bold">
+                      {billingConsumo.estado_faturacao === 'LIMITE_ATINGIDO'
+                        ? 'Limite de faturação da sua licença atingido. Para continuar a emitir documentos fiscais, atualize a sua licença. Consulte os planos disponíveis ou contacte o suporte IMATEC SOFTWARE.'
+                        : billingConsumo.alerta_limiar === 'CRITICO_90'
+                          ? `Proximidade crítica: utilizou ${billingConsumo.percentual_utilizado}% do limite de faturação da sua licença (${billingConsumo.plano_exibicao}).`
+                          : `Aviso antecipado: utilizou ${billingConsumo.percentual_utilizado}% do limite de faturação da sua licença (${billingConsumo.plano_exibicao}).`}
+                    </div>
+                    <div className="text-[11px] mt-0.5 opacity-90">
+                      Faturado no período: <strong>{Number(billingConsumo.volume_periodo_licenca || 0).toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA</strong> •
+                      Limite: <strong>{billingConsumo.limite_faturacao_formatado}</strong> •
+                      Saldo disponível: <strong>{billingConsumo.licenca_ilimitada ? 'Ilimitado' : `${Number(billingConsumo.saldo_disponivel || 0).toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA`}</strong>.
+                      {billingConsumo.estado_faturacao === 'LIMITE_ATINGIDO' && ' (Consulta, impressão e histórico de documentos já emitidos continuam disponíveis.)'}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('licencas')}
+                  className="bg-[#003366] hover:bg-[#002244] text-white px-3.5 py-1.5 rounded-lg text-[11px] font-bold uppercase cursor-pointer shrink-0"
+                >
+                  Fazer Upgrade de Licença
+                </button>
+              </div>
+            )}
+
             {/* Top Header Section leve */}
             <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
               <div className="space-y-0.5">
@@ -37085,6 +37152,24 @@ function AuthenticatedApp({
           observations: doc.observations
         }
       };
+
+      const posType = String(payload.tipo_documento || '').toUpperCase();
+      const requiresBillingCheck = ['FT', 'FR', 'ND', 'FS', 'VD', 'FATURA', 'FATURA RECIBO', 'FATURA-RECIBO', 'NOTA DE DÉBITO', 'NOTA DE DEBITO', 'FATURA SIMPLIFICADA'].includes(posType);
+      if (requiresBillingCheck && String(payload.estado || '').toUpperCase() !== 'RASCUNHO') {
+        try {
+          const consRes = await fetchWithAuth('/api/licencas/consumo');
+          if (consRes.ok) {
+            const consData = await consRes.json().catch(() => null);
+            const bm = consData?.billing_metrics;
+            if (bm && !bm.licenca_ilimitada && bm.limite_faturacao > 0) {
+              if (!bm.pode_emitir || (bm.volume_periodo_licenca + Math.max(0, payload.total)) > bm.limite_faturacao) {
+                toast.error('Limite de faturação da sua licença atingido. Atualize a sua licença para continuar a emitir.');
+                return;
+              }
+            }
+          }
+        } catch {}
+      }
 
       // 1. Tentar Emissão Segura via RPC do Supabase para Certificação e Sequenciamento Inquebrável
       const rpcPayload = {

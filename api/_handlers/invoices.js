@@ -280,12 +280,14 @@ export default async function handler(req, res) {
       const clientNif = (body.client_nif || body.cliente_nif || body.nif || '999999999').trim();
 
       // CONTROLO TRANSACIONAL DE VOLUME DE FATURAÇÃO POR LICENÇA (FT, FR, ND, FS, VD)
-      const isPositiveBillingDoc = ['FT', 'FR', 'ND', 'FS', 'VD'].includes(docTypeAbbr);
+      // Rascunhos (is_draft === true), Notas de Crédito (NC), Recibos (RC) e Proformas (FP) não são bloqueados pelo teto de emissão positiva.
+      const isPositiveBillingDoc = ['FT', 'FR', 'ND', 'FS', 'VD'].includes(docTypeAbbr) && body.is_draft !== true;
       if (isPositiveBillingDoc) {
         const preSnapshot = await getCompanyBillingSnapshot(companyId, config, authHeader);
         const maxLim = preSnapshot?.limite_faturacao;
-        const projectedTotal = Number(preSnapshot?.volume_periodo_licenca || 0) + Math.max(0, totalVal);
-        if (maxLim !== null && maxLim > 0 && (preSnapshot.volume_periodo_licenca >= maxLim || projectedTotal > maxLim)) {
+        const currentBilled = Number(preSnapshot?.volume_periodo_licenca || 0);
+        const projectedTotal = currentBilled + Math.max(0, totalVal);
+        if (maxLim !== null && maxLim > 0 && (currentBilled >= maxLim || projectedTotal > maxLim)) {
           await ensureBillingThresholdAlerts(
             companyId,
             {
@@ -297,11 +299,18 @@ export default async function handler(req, res) {
             authHeader,
             auth.user?.email || 'Sistema AGT'
           );
+          const fmtAOA = (v) => `${Number(v || 0).toLocaleString('pt-AO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AOA`;
           return res.status(403).json({
-            error: `LIMITE DE FATURAÇÃO ATINGIDO: A licença ${preSnapshot.plano_exibicao} permite até ${maxLim.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA no período contratado (já faturado: ${Number(preSnapshot.volume_periodo_licenca || 0).toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA). Efetue o upgrade da licença para continuar a emitir.`,
+            error: `Limite de faturação da sua licença atingido. Para continuar a emitir documentos fiscais, atualize a sua licença. Consulte os planos disponíveis ou contacte o suporte IMATEC SOFTWARE. (Faturado no período: ${fmtAOA(currentBilled)} / Limite ${preSnapshot.plano_exibicao}: ${fmtAOA(maxLim)})`,
             code: 'BILLING_LIMIT_REACHED',
+            volume_faturado: currentBilled,
+            limite_licenca: maxLim,
+            saldo_disponivel: preSnapshot.saldo_disponivel ?? 0,
+            plano_atual: preSnapshot.plano_exibicao,
             billing: preSnapshot,
-            recommended_upgrade: preSnapshot.recommended_upgrade
+            recommended_upgrade: preSnapshot.recommended_upgrade,
+            available_upgrades: preSnapshot.available_upgrades || [],
+            can_consult_history: true
           });
         }
       }

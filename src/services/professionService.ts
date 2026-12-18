@@ -23,6 +23,9 @@ const normalizeProfession = (item: any): Profession => {
   };
 };
 
+const normProfText = (val?: string | null) =>
+  String(val || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
 export const professionService = {
   async getProfessions(empresa_id: string): Promise<Profession[]> {
     if (!empresa_id) return [];
@@ -67,10 +70,34 @@ export const professionService = {
   async saveProfession(empresa_id: string, payload: Partial<Profession>): Promise<any> {
     if (!empresa_id || !payload) return null;
     const pName = (payload.name || payload.nome || '').trim();
+    if (!pName) {
+      throw new Error('O nome da profissão é obrigatório.');
+    }
     const bSalary = Number(payload.base_salary !== undefined ? payload.base_salary : (payload.salario_base || 0));
     const aSalarial = Number(payload.acerto_salarial || 0);
 
     const { id, ...dataToSave } = payload;
+
+    // Verificação anti-duplicação dentro da empresa
+    try {
+      const { data: existingList } = await supabase
+        .from('professions')
+        .select('id, name, nome')
+        .eq('empresa_id', empresa_id);
+      const dup = (existingList || []).find(
+        (p: any) =>
+          (!id || String(p.id) !== String(id)) &&
+          normProfText(p.name || p.nome) === normProfText(pName)
+      );
+      if (dup) {
+        throw new Error(`Registo duplicado: a profissão "${dup.name || dup.nome}" já está registada nesta empresa.`);
+      }
+    } catch (dupCheckErr: any) {
+      if (dupCheckErr?.message?.startsWith('Registo duplicado:')) {
+        throw dupCheckErr;
+      }
+    }
+
     const finalPayload = {
       ...dataToSave,
       empresa_id,
@@ -145,6 +172,57 @@ export const professionService = {
 
   async deleteProfession(empresa_id: string, id: string): Promise<boolean> {
     if (!empresa_id || !id) return false;
+
+    // Bloquear eliminação se houver funcionários vinculados ou com salários já processados (histórico salarial)
+    const { data: targetProf } = await supabase
+      .from('professions')
+      .select('id, name, nome')
+      .eq('id', id)
+      .eq('empresa_id', empresa_id)
+      .maybeSingle();
+    const targetNameNorm = normProfText(targetProf?.name || targetProf?.nome);
+
+    const { data: linkedEmps } = await supabase
+      .from('colaboradores')
+      .select('id, profession_id, profession_name, role, cargo')
+      .eq('empresa_id', empresa_id);
+
+    const matchingEmpIds = new Set(
+      (linkedEmps || [])
+        .filter((e: any) =>
+          String(e.profession_id || '') === String(id) ||
+          (targetNameNorm && (
+            normProfText(e.profession_name) === targetNameNorm ||
+            normProfText(e.role) === targetNameNorm ||
+            normProfText(e.cargo) === targetNameNorm
+          ))
+        )
+        .map((e: any) => String(e.id))
+    );
+
+    const { data: payrollRows } = await supabase
+      .from('hr_processamentos')
+      .select('id, colaborador_id, dados_processamento')
+      .eq('empresa_id', empresa_id);
+
+    const hasPayrollHistory = (payrollRows || []).some((pr: any) => {
+      const cid = String(pr.colaborador_id ?? pr.dados_processamento?.employee?.id ?? '');
+      const procProfId = String(pr.dados_processamento?.employee?.profession_id ?? '');
+      const procProfNorm = normProfText(
+        pr.dados_processamento?.employee?.profession_name ||
+        pr.dados_processamento?.employee?.role
+      );
+      return matchingEmpIds.has(cid) || procProfId === String(id) || (targetNameNorm && procProfNorm === targetNameNorm);
+    });
+
+    if (hasPayrollHistory) {
+      throw new Error('Não é possível apagar esta profissão porque existem funcionários com salários já processados (histórico salarial registado).');
+    }
+
+    if (matchingEmpIds.size > 0) {
+      throw new Error('Não é possível apagar esta profissão porque existem colaboradores vinculados à mesma.');
+    }
+
     try {
       // 1. Tentar exclusão direta via Supabase
       const { error } = await supabase
@@ -152,27 +230,26 @@ export const professionService = {
         .delete()
         .eq('id', id)
         .eq('empresa_id', empresa_id);
-      
+
       if (!error) return true;
       throw error;
-    } catch (err) {
+    } catch (err: any) {
       console.warn('[ProfessionService] Falha na exclusão direta, usando fallback API segura:', err);
-      try {
-        const session = await authService.getSessionSafe();
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (session?.access_token) {
-          headers['Authorization'] = `Bearer ${session.access_token}`;
-        }
-
-        const res = await fetch(`/api/secure-rh/professions/${id}`, {
-          method: 'DELETE',
-          headers
-        });
-        return res.ok;
-      } catch (apiErr) {
-        console.error('[ProfessionService] Erro ao excluir profissão via API:', apiErr);
-        return false;
+      const session = await authService.getSessionSafe();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (session?.access_token) {
+        headers['Authorization'] = `Bearer ${session.access_token}`;
       }
+
+      const res = await fetch(`/api/secure-rh/professions/${id}`, {
+        method: 'DELETE',
+        headers
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || 'Erro ao apagar profissão.');
+      }
+      return true;
     }
   }
 };

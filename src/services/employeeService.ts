@@ -3,6 +3,10 @@ import { authService } from './authService';
 import { Employee } from '../types';
 import { OperationType, handleSupabaseError } from './dbUtils';
 
+function normEmpVal(val?: string | null): string {
+  return String(val || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
@@ -197,6 +201,31 @@ export const employeeService = {
       const sanitized = sanitizeEmployeePayload(employee);
       console.log('[EmployeeService] Inserindo colaborador:', sanitized.name);
 
+      // Verificação anti-duplicação rigorosa dentro da empresa
+      const { data: existingEmps } = await supabase
+        .from('colaboradores')
+        .select('id, name, nome, bi, nif, inss_number, birth_date, data_nascimento')
+        .eq('empresa_id', employee.empresa_id);
+      if (Array.isArray(existingEmps)) {
+        const normName = normEmpVal(sanitized.name);
+        const normBi = normEmpVal(sanitized.bi);
+        const normNif = normEmpVal(sanitized.nif);
+        const normInss = normEmpVal(sanitized.inss_number);
+        const normDob = normEmpVal(sanitized.birth_date);
+        const dup = existingEmps.find((ex: any) => {
+          if (normBi && normBi !== '0000' && normEmpVal(ex.bi) === normBi) return true;
+          if (normNif && normNif !== '0000' && normEmpVal(ex.nif) === normNif) return true;
+          if (normInss && normInss !== '0000' && normEmpVal(ex.inss_number) === normInss) return true;
+          const exName = normEmpVal(ex.name || ex.nome);
+          const exDob = normEmpVal(ex.birth_date || ex.data_nascimento);
+          if (normName && exName === normName && (!normDob || !exDob || normDob === exDob)) return true;
+          return false;
+        });
+        if (dup) {
+          throw new Error(`Registo duplicado: já existe o colaborador "${dup.name || dup.nome}" com os mesmos dados (Nome/BI/NIF/INSS).`);
+        }
+      }
+
       const { data, error } = await supabase
         .from('colaboradores')
         .insert([sanitized])
@@ -227,6 +256,20 @@ export const employeeService = {
     try {
       const sanitized = sanitizeEmployeePayload(employee);
       console.log('[EmployeeService] Atualizando colaborador ID:', id);
+
+      const isReadmitting = String(employee.status || (employee as any).estado || '').toLowerCase() === 'active';
+      if (!isReadmitting) {
+        const { data: currentEmp } = await supabase
+          .from('colaboradores')
+          .select('id, status, estado, dismissed_at')
+          .eq('id', id)
+          .eq('empresa_id', employee.empresa_id)
+          .maybeSingle();
+        const st = String(currentEmp?.status || currentEmp?.estado || '').toLowerCase();
+        if (currentEmp && (st === 'dismissed' || st === 'demitido' || st === 'inactive' || currentEmp.dismissed_at)) {
+          throw new Error('Colaborador demitido: apenas leitura é permitida. Não é possível alterar registos associados a um colaborador demitido.');
+        }
+      }
 
       const { data, error } = await supabase
         .from('colaboradores')

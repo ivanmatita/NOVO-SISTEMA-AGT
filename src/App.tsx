@@ -227,6 +227,8 @@ import { FichaPessoal } from './components/FichaPessoal';
 import { RecruitmentModule } from './components/RecruitmentModule';
 import { ProcessedAttendanceListView, ProcessedAttendanceRecord } from './components/ProcessedAttendanceListView';
 import { PerformanceKPIModule } from './components/PerformanceKPIModule';
+import { PersonalRegistryModule } from './components/PersonalRegistryModule';
+import { LaborRegistrationModule } from './components/LaborRegistrationModule';
 import { v5 as uuidv5 } from 'uuid';
 import RegimeExclusaoForm from './components/RegimeExclusaoForm';
 import ImpostoPorContaForm from './components/ImpostoPorContaForm';
@@ -4776,19 +4778,28 @@ const HRModule = ({
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [selectedEmployeeForOptions, setSelectedEmployeeForOptions] = useState<Employee | null>(null);
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
-  const [selectedMonthForMap, setSelectedMonthForMap] = useState(new Date().toISOString().slice(0, 7));
+  const currentMonthName = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"][new Date().getMonth()];
+  const [selectedMonth, setSelectedMonth] = useState(`${currentMonthName} / ${fiscalYear}`);
+  const [selectedMonthForMap, setSelectedMonthForMap] = useState(`${currentMonthName} / ${fiscalYear}`);
   const [selectedMapSubTab, setSelectedMapSubTab] = useState('irt_inss');
   const [selectedPaymentCaixa, setSelectedPaymentCaixa] = useState('');
   const [isProcessingComplete, setIsProcessingComplete] = useState(false);
+  const [isSavingProfession, setIsSavingProfession] = useState(false);
+  const [isSubmittingEmployee, setIsSubmittingEmployee] = useState(false);
+  const [isSubmittingExtinction, setIsSubmittingExtinction] = useState(false);
+  const [transferOrderSearch, setTransferOrderSearch] = useState('');
   const [workSites, setWorkSites] = useState<WorkSite[]>([]);
   const companyNif = companyData?.nif || "5000922200";
+
+  const isEmpDismissed = (emp: any) => {
+    const st = String(emp?.status || '').toLowerCase();
+    return st === 'dismissed' || st === 'demitido' || st === 'inactive' || Boolean(emp?.dismissed_at);
+  };
 
   const [openDadosPessoais, setOpenDadosPessoais] = useState(true);
   const [openDadosFiscais, setOpenDadosFiscais] = useState(false);
   const [openDadosProfissionais, setOpenDadosProfissionais] = useState(false);
   const [openOutrosDados, setOpenOutrosDados] = useState(false);
-  const currentMonthName = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"][new Date().getMonth()];
-  const [selectedMonth, setSelectedMonth] = useState(`${currentMonthName} / ${fiscalYear}`);
   const [payrollWorkSiteId, setPayrollWorkSiteId] = useState('');
   const [payrollSearch, setPayrollSearch] = useState('');
   const [paySearch, setPaySearch] = useState('');
@@ -5188,16 +5199,20 @@ const HRModule = ({
     });
   };
 
-  const calculateAttendanceTotals = (empId: number) => {
-    const empAttendance = attendanceMap[empId] || {};
+  const calculateAttendanceTotals = (empId: number, periodOverride?: string) => {
+    const targetPeriod = periodOverride || selectedMonth;
+    const periodAttRec: any = (allProcessedAttendances || []).find(
+      (r: any) => matchesRhEmployeeId(r?.colaborador_id ?? r?.employee_id, empId) && String(r?.mes_referencia ?? r?.period ?? '') === String(targetPeriod)
+    );
+    const empAttendance = (targetPeriod === selectedMonth ? attendanceMap[empId] : undefined) || periodAttRec?.mapa || periodAttRec?.days_map || {};
     let fj = 0, fi = 0, fe = 0, he = 0, hp = 0, p = 0, d = 0;
 
     // Dynamically calculate days in month
-    const parts = selectedMonth.split('/');
+    const parts = targetPeriod.split('/');
     const name = parts[0]?.trim() || '';
     const yr = Number(parts[1]?.trim() || new Date().getFullYear());
     const monthMap: Record<string, number> = {
-      "Janeiro": 0, "Fevereiro": 1, "Março": 2, "Abril": 3, "Maio": 4, "Junho": 5,
+      "Janeiro": 0, "Fevereiro": 1, "Março": 2, "Marco": 2, "Abril": 3, "Maio": 4, "Junho": 5,
       "Julho": 6, "Agosto": 7, "Setembro": 8, "Outubro": 9, "Novembro": 10, "Dezembro": 11
     };
     const mIndex = monthMap[name] !== undefined ? monthMap[name] : new Date().getMonth();
@@ -5221,16 +5236,20 @@ const HRModule = ({
       he += dayHe;
       hp += dayHp;
     }
-    
-    // Override with manual inputs for the current period if they exist
-    const key = `${empId}_${selectedMonth}`;
+
+    // Override with manual inputs for the target period if they exist
+    const key = `${empId}_${targetPeriod}`;
     if (manualHE[key] !== undefined) {
       he = manualHE[key];
+    } else if (periodAttRec && Number(periodAttRec.he_total || 0) > 0 && he === 0) {
+      he = Number(periodAttRec.he_total || 0);
     }
     if (manualHP[key] !== undefined) {
       hp = manualHP[key];
+    } else if (periodAttRec && Number(periodAttRec.hp_total || 0) > 0 && hp === 0) {
+      hp = Number(periodAttRec.hp_total || 0);
     }
-    
+
     return { fj, fi, fe, he, hp, p, d };
   };
 
@@ -5245,7 +5264,7 @@ const HRModule = ({
   }) : [];
 
   // Funcionários ativos para processamentos (Salário, Assiduidade)
-  const activeEmployees = Array.isArray(localEmployees) ? localEmployees.filter(emp => emp.status !== 'dismissed') : [];
+  const activeEmployees = Array.isArray(localEmployees) ? localEmployees.filter(emp => !isEmpDismissed(emp)) : [];
 
   useEffect(() => {
     if (selectedEmployeeId === null && activeEmployees.length > 0) {
@@ -5460,12 +5479,22 @@ const HRModule = ({
   }, [companyData?.id, user?.empresa_id]);
 
   const handleMarkAttendance = async (employeeId: number, status: 'present' | 'absent' | 'late') => {
+    const targetEmp = localEmployees.find(e => String(e.id) === String(employeeId));
+    if (targetEmp && isEmpDismissed(targetEmp)) {
+      toast.error('Colaborador demitido encontra-se em modo somente leitura. Não é permitido registar assiduidade.');
+      return;
+    }
     try {
-      await fetchWithAuth('/api/employees/attendance', {
+      const res = await fetchWithAuth('/api/employees/attendance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ employee_id: employeeId, date: attendanceDate, status })
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        toast.error(errData.error || 'Não foi possível registar a assiduidade.');
+        return;
+      }
       fetchHRData();
     } catch (err) {
       console.error('Error marking attendance:', err);
@@ -5473,12 +5502,22 @@ const HRModule = ({
   };
 
   const handleAddAbsence = async (employeeId: number, startDate: string, endDate: string, reason: string) => {
+    const targetEmp = localEmployees.find(e => String(e.id) === String(employeeId));
+    if (targetEmp && isEmpDismissed(targetEmp)) {
+      toast.error('Colaborador demitido encontra-se em modo somente leitura. Não é permitido registar faltas.');
+      return;
+    }
     try {
-      await fetchWithAuth('/api/employees/absences', {
+      const res = await fetchWithAuth('/api/employees/absences', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ employee_id: employeeId, start_date: startDate, end_date: endDate, reason })
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        toast.error(errData.error || 'Não foi possível registar a falta.');
+        return;
+      }
       fetchHRData();
     } catch (err) {
       console.error('Error adding absence:', err);
@@ -5491,9 +5530,11 @@ const HRModule = ({
       if (user?.empresa_id) {
         await professionService.deleteProfession(user.empresa_id, String(id));
       }
+      toast.success('Profissão eliminada com sucesso!');
       fetchHRData();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error deleting profession:', err);
+      alert(err?.message || 'Não foi possível eliminar a profissão.');
     }
   };
 
@@ -5568,6 +5609,10 @@ const HRModule = ({
   };
 
   const handleEditEmployee = (emp: Employee) => {
+    if (isEmpDismissed(emp)) {
+      toast.error('Colaborador demitido está em modo somente leitura. Utilize Readmitir Colaborador caso pretenda reativar o vínculo.');
+      return;
+    }
     setEditingEmployee(emp);
     setName(emp.name);
     setRole(emp.role);
@@ -5635,7 +5680,31 @@ const HRModule = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (isSubmittingEmployee) return;
+    if (editingEmployee && isEmpDismissed(editingEmployee)) {
+      alert('Colaborador demitido encontra-se em modo somente leitura e não pode ser alterado.');
+      return;
+    }
+    const normTxt = (v: any) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const normDoc = (v: any) => String(v ?? '').trim().replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const cleanName = normTxt(name);
+    const cleanBi = normDoc(bi);
+    const cleanNif = normDoc(nif);
+    const cleanInss = normDoc(inssNumber);
+    const duplicateEmp = (localEmployees || []).find(item => {
+      if (editingEmployee && String(item.id) === String(editingEmployee.id)) return false;
+      if (cleanBi && normDoc(item.bi) === cleanBi) return true;
+      if (cleanNif && normDoc(item.nif) === cleanNif) return true;
+      if (cleanInss && normDoc(item.inss_number) === cleanInss) return true;
+      if (cleanName && normTxt(item.name) === cleanName && String(item.birth_date || '') === String(birthDate || '')) return true;
+      return false;
+    });
+    if (duplicateEmp) {
+      alert(`Registo duplicado detectado com o colaborador existente (${duplicateEmp.name}). Verifique Nome, BI, NIF ou Nº INSS.`);
+      return;
+    }
+    setIsSubmittingEmployee(true);
+
     const combinedAddress = `${casaNo ? 'Casa ' + casaNo + ', ' : ''}${rua ? 'Rua ' + rua + ', ' : ''}${bairro ? 'Bairro ' + bairro + ', ' : ''}${zona ? 'Zona ' + zona + ', ' : ''}${municipioMorada ? municipioMorada + ', ' : ''}${provinciaMorada ? provinciaMorada : ''}`.trim().replace(/,$/, '');
 
     const payload = { 
@@ -5774,10 +5843,16 @@ const HRModule = ({
     } catch (err) {
       console.error('Error submitting employee:', err);
       alert(err instanceof Error ? err.message : 'Erro ao processar pedido');
+    } finally {
+      setIsSubmittingEmployee(false);
     }
   };
 
   const handleProcessPayroll = async (emp: Employee) => {
+    if (isEmpDismissed(emp)) {
+      alert(`O colaborador ${emp.name} está demitido (somente leitura) e não pode ter salário processado.`);
+      return;
+    }
     const inss_worker = emp.salary * 0.03;
     const inss_company = emp.salary * 0.08;
     const irt = calculateIRT(emp.salary - inss_worker);
@@ -5973,10 +6048,11 @@ const HRModule = ({
     return Math.round(((lo + hi) / 2) * 100) / 100;
   };
 
-  const buildEmployeePayrollContext = (emp: any) => {
-    const key = `${emp.id}_${selectedMonth}`;
+  const buildEmployeePayrollContext = (emp: any, periodOverride?: string) => {
+    const targetPeriod = periodOverride || selectedMonth;
+    const key = `${emp.id}_${targetPeriod}`;
     const existingProcessed = processedReceipts.find(
-      r => String(r?.employee?.id ?? r?.employee_id ?? r?.id) === String(emp.id) && r?.period === selectedMonth
+      r => matchesRhEmployeeId(r?.employee?.id ?? r?.employee_id ?? r?.id, emp.id) && r?.period === targetPeriod
     );
     const matchedProf = (professions || []).find(p => String(p.id) === String(emp.profession_id));
     const enrichedEmp = {
@@ -5984,8 +6060,8 @@ const HRModule = ({
       profession_inss_code: matchedProf?.inss_profession || (emp as any).profession_inss_code || emp.profession_name || emp.role
     };
     const stored = { ...(existingProcessed?.inputs || {}), ...(payrollInputs[key] || {}) };
-    const attTotals = calculateAttendanceTotals(emp.id);
-    const parts = selectedMonth.split('/');
+    const attTotals = calculateAttendanceTotals(emp.id, targetPeriod);
+    const parts = targetPeriod.split('/');
     const mName = (parts[0] || '').trim();
     const yr = Number(String(parts[1] || fiscalYear || new Date().getFullYear()).trim());
     const monthNumMap: Record<string, number> = {
@@ -6028,23 +6104,27 @@ const HRModule = ({
     };
     const penaltyMonthStr = `${mmStrMap[mName] || String(mIdx + 1).padStart(2, '0')}/${yr}`;
     const appliedPenalties = penalties
-      .filter(p => String(p.employee_id) === String(emp.id) && p.month === penaltyMonthStr)
+      .filter(p => matchesRhEmployeeId(p.employee_id, emp.id) && p.month === penaltyMonthStr)
       .reduce((acc, p) => acc + Number(p.amount || 0), 0);
 
-    const calculations = computeEmployeePayroll(enrichedEmp, inputs, attTotals, appliedPenalties);
-    const isAttendanceDone = !!attendanceDone[key];
-    const isProcessed = !!processedAttendance[key];
+    const calculations = existingProcessed?.calculations && !payrollInputs[key]
+      ? existingProcessed.calculations
+      : computeEmployeePayroll(enrichedEmp, inputs, attTotals, appliedPenalties);
+    const isAttendanceDone = !!attendanceDone[key] || Boolean((allProcessedAttendances || []).some((r: any) => matchesRhEmployeeId(r?.employee_id, emp.id) && String(r?.period || '') === String(targetPeriod)));
+    const isProcessed = !!processedAttendance[key] || Boolean(existingProcessed);
 
-    const receipt = {
-      id: emp.id,
-      employee: enrichedEmp,
-      inputs,
-      calculations,
-      period: selectedMonth,
-      status: existingProcessed?.status || 'processed',
-      paymentByTransfer: existingProcessed?.paymentByTransfer ?? !!(emp.iban || emp.bank_account),
-      paymentDate: new Date().toLocaleDateString('pt-AO')
-    };
+    const receipt = existingProcessed && !payrollInputs[key]
+      ? existingProcessed
+      : {
+          id: emp.id,
+          employee: enrichedEmp,
+          inputs,
+          calculations,
+          period: targetPeriod,
+          status: existingProcessed?.status || 'processed',
+          paymentByTransfer: existingProcessed?.paymentByTransfer ?? !!(emp.iban || emp.bank_account),
+          paymentDate: existingProcessed?.paymentDate || new Date().toLocaleDateString('pt-AO')
+        };
 
     return { inputs, attTotals, appliedPenalties, calculations, isAttendanceDone, isProcessed, existingProcessed, receipt };
   };
@@ -7457,7 +7537,9 @@ const HRModule = ({
 
                   <div className="flex justify-end gap-3 pt-6 border-t border-zinc-100 bg-zinc-50/50 p-4 -mx-8 -mb-8 mt-8">
                     <button type="button" onClick={() => setShowForm(false)} className="px-6 py-2.5 text-xs font-black text-zinc-400 hover:text-zinc-600 uppercase tracking-widest transition-colors">Cancelar</button>
-                    <button type="submit" className="bg-[#003366] text-white font-black px-10 py-2.5 rounded-none hover:bg-[#002244] transition-all shadow-md uppercase tracking-widest text-xs">Finalizar Registo</button>
+                    <button type="submit" disabled={isSubmittingEmployee} className="bg-[#003366] text-white font-black px-10 py-2.5 rounded-none hover:bg-[#002244] disabled:opacity-50 transition-all shadow-md uppercase tracking-widest text-xs">
+                      {isSubmittingEmployee ? 'A guardar...' : (editingEmployee ? 'Guardar Alterações' : 'Finalizar Registo')}
+                    </button>
                   </div>
                 </form>
               </div>
@@ -7866,10 +7948,65 @@ const HRModule = ({
                 <Users size={14} /> Lista Efetiva de Trabalhadores
               </h3>
               <div className="flex gap-2">
-                <button className="bg-white/10 hover:bg-white/20 text-white px-3 py-1 text-[10px] font-black uppercase tracking-widest flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const win = window.open('', '_blank');
+                    if (!win) return;
+                    const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
+                    const resolvedNif = companyData?.nif || companyNif || '---';
+                    const rows = localEmployees.map((emp, idx) => {
+                      const inss = (emp.salary || 0) * 0.03;
+                      const irt = calculateIRT((emp.salary || 0) - inss);
+                      const net = (emp.salary || 0) - inss - irt;
+                      return `<tr>
+                        <td>${idx + 1}</td>
+                        <td><strong>${emp.name}</strong>${isEmpDismissed(emp) ? ' (DEMITIDO)' : ''}</td>
+                        <td>${emp.bi || '---'}</td>
+                        <td>${emp.nif || '---'}</td>
+                        <td>${emp.role || '---'}</td>
+                        <td>${emp.department || '---'}</td>
+                        <td>${emp.hired_at ? String(emp.hired_at).split('T')[0] : '---'}</td>
+                        <td style="text-align:right;">${formatCurrency(emp.salary || 0)}</td>
+                        <td style="text-align:right;">${formatCurrency(irt)}</td>
+                        <td style="text-align:right;">${formatCurrency(inss)}</td>
+                        <td style="text-align:right;font-weight:bold;">${formatCurrency(net)}</td>
+                      </tr>`;
+                    }).join('');
+                    win.document.write(`<html><head><title>Lista Efetiva de Trabalhadores</title><style>@page{size:A4 landscape;margin:12mm;}body{font-family:Arial,sans-serif;font-size:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}table{width:100%;border-collapse:collapse;margin-top:10px;}th{background:#003366;color:#fff;padding:5px;text-align:left;font-size:8.5px;text-transform:uppercase;}td{border-bottom:1px solid #e4e4e7;padding:4px 5px;}</style></head><body onload="window.print();"><div style="border-bottom:2px solid #003366;padding-bottom:6px;margin-bottom:8px;display:flex;justify-content:space-between;"><div><strong style="font-size:14px;color:#003366;">LISTA EFETIVA DE TRABALHADORES</strong><div style="font-size:10px;color:#52525b;">${resolvedCompany} • NIF: ${resolvedNif}</div></div><div style="font-size:10px;">Data: ${new Date().toLocaleDateString('pt-AO')} • Total: ${localEmployees.length}</div></div><table><thead><tr><th>Nº</th><th>Nome Completo</th><th>BI</th><th>NIF</th><th>Cargo</th><th>Departamento</th><th>Admissão</th><th style="text-align:right;">Salário Base</th><th style="text-align:right;">IRT</th><th style="text-align:right;">INSS</th><th style="text-align:right;">Líquido</th></tr></thead><tbody>${rows}</tbody></table></body></html>`);
+                    win.document.close();
+                  }}
+                  className="bg-white/10 hover:bg-white/20 text-white px-3 py-1 text-[10px] font-black uppercase tracking-widest flex items-center gap-2"
+                >
                   <Printer size={12} /> Imprimir
                 </button>
-                <button className="bg-white/10 hover:bg-white/20 text-white px-3 py-1 text-[10px] font-black uppercase tracking-widest flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const rows = localEmployees.map((emp, idx) => {
+                      const inss = (emp.salary || 0) * 0.03;
+                      const irt = calculateIRT((emp.salary || 0) - inss);
+                      const net = (emp.salary || 0) - inss - irt;
+                      return {
+                        No: idx + 1,
+                        Nome: emp.name,
+                        Estado: isEmpDismissed(emp) ? 'Demitido' : 'Ativo',
+                        NIF: emp.nif || '',
+                        BI: emp.bi || '',
+                        Telefone: emp.phone || '',
+                        Cargo: emp.role || '',
+                        Departamento: emp.department || '',
+                        Admissao: emp.hired_at || '',
+                        SalarioBase: Number(emp.salary || 0),
+                        IRT: irt,
+                        INSS: inss,
+                        Liquido: net
+                      };
+                    });
+                    exportToExcel(rows, 'Lista_Efetiva_Trabalhadores.xlsx', 'ListaEfetiva');
+                  }}
+                  className="bg-white/10 hover:bg-white/20 text-white px-3 py-1 text-[10px] font-black uppercase tracking-widest flex items-center gap-2"
+                >
                   <FileDown size={12} /> Baixar
                 </button>
               </div>
@@ -7944,11 +8081,32 @@ const HRModule = ({
                         <td className="px-4 py-2 border-r border-zinc-200 text-right font-black text-emerald-600">{formatCurrency(net)}</td>
                         <td className="px-4 py-2 text-center">
                           <div className="flex items-center justify-center gap-1">
-                            <button className="p-1 text-[#003366] hover:bg-zinc-100" title="Visualizar">
-                              <Eye size={12} />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const matchingReceipts = processedReceipts.filter(r => matchesRhEmployeeId(r?.employee?.id ?? r?.employee_id ?? r?.id, emp.id));
+                                const currentMonthRcpt = matchingReceipts.find(r => r?.period === selectedMonth) || matchingReceipts[0];
+                                if (!currentMonthRcpt) {
+                                  toast(`O colaborador ${emp.name} ainda não possui recibo de salário processado.`);
+                                  return;
+                                }
+                                setSelectedReceipt(currentMonthRcpt);
+                              }}
+                              className="p-1 text-[#003366] hover:bg-zinc-100 rounded"
+                              title="Visualizar Recibo Oficial de Salário (se processado)"
+                            >
+                              <Eye size={13} />
                             </button>
-                            <button className="p-1 text-zinc-400 hover:text-[#003366] hover:bg-zinc-100" title="Imprimir">
-                              <Printer size={12} />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAppSelectedEmployee(emp);
+                                setActiveTab('ficha_pessoal');
+                              }}
+                              className="p-1 text-zinc-500 hover:text-[#003366] hover:bg-zinc-100 rounded"
+                              title="Abrir / Imprimir Ficha Pessoal Oficial"
+                            >
+                              <Printer size={13} />
                             </button>
                           </div>
                         </td>
@@ -10228,11 +10386,22 @@ const HRModule = ({
                   <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200">
                     <button onClick={() => { setShowProfessionForm(false); setEditingProfession(null); }} className="px-4 py-1.5 border border-zinc-300 text-xs text-zinc-600">Cancelar</button>
                     <button
+                      type="button"
+                      disabled={isSavingProfession}
                       onClick={async () => {
+                        if (isSavingProfession) return;
                         const cProf = companyProfession.trim();
                         if (!cProf) return alert('Preencha o campo Profissão Empresa.');
                         const targetEmpresaId = companyData?.id || user?.empresa_id;
                         if (!targetEmpresaId) return alert('Empresa não identificada.');
+                        const normP = (v: any) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+                        const dupProf = (professions || []).find((p: any) =>
+                          (!editingProfession || String(p.id) !== String(editingProfession.id)) &&
+                          normP(p.name || p.nome) === normP(cProf)
+                        );
+                        if (dupProf) {
+                          return alert(`A profissão "${dupProf.name || dupProf.nome}" já está registada. Não é permitido duplicar profissões.`);
+                        }
                         const payload = {
                           name: cProf,
                           nome: cProf,
@@ -10242,18 +10411,22 @@ const HRModule = ({
                           acerto_salarial: Number(acertoSalarial || 0),
                           empresa_id: targetEmpresaId
                         };
+                        setIsSavingProfession(true);
                         try {
                           await professionService.saveProfession(targetEmpresaId, editingProfession ? { ...payload, id: editingProfession.id } : payload);
                           await fetchHRData();
+                          setInssProfession(''); setCompanyProfession(''); setBaseSalary(''); setAcertoSalarial('');
+                          setEditingProfession(null); setShowProfessionForm(false);
+                          toast.success(editingProfession ? 'Profissão atualizada com sucesso!' : 'Profissão registada com sucesso!');
                         } catch (err: any) {
                           alert(`Erro ao salvar profissão: ${err?.message || 'Erro de rede'}`);
+                        } finally {
+                          setIsSavingProfession(false);
                         }
-                        setInssProfession(''); setCompanyProfession(''); setBaseSalary(''); setAcertoSalarial('');
-                        setEditingProfession(null); setShowProfessionForm(false);
                       }}
-                      className="bg-[#003366] text-white px-5 py-1.5 text-xs font-bold hover:bg-[#002244] flex items-center gap-1"
+                      className="bg-[#003366] text-white px-5 py-1.5 text-xs font-bold hover:bg-[#002244] disabled:opacity-50 flex items-center gap-1"
                     >
-                      <Check size={14} /> {editingProfession ? 'Guardar Alterações' : 'Registar'}
+                      <Check size={14} /> {isSavingProfession ? 'A guardar...' : (editingProfession ? 'Guardar Alterações' : 'Registar')}
                     </button>
                   </div>
                 </motion.div>
@@ -10842,8 +11015,11 @@ const HRModule = ({
           const effectiveDocText = extinctionDocText || buildDefaultTermo(selEmp);
 
           const handleConfirmExtinction = async () => {
+            if (isSubmittingExtinction) return;
             if (!selEmp) return alert('Selecione um colaborador ativo.');
+            if (isEmpDismissed(selEmp)) return alert('Este colaborador já possui vínculo extinto/demitido.');
             if (!confirm(`Confirmar a extinção laboral de ${selEmp.name}?`)) return;
+            setIsSubmittingExtinction(true);
             try {
               const targetEmpresaId = companyData?.id || user?.empresa_id;
               const res = await fetchWithAuth('/api/labor-terminations', {
@@ -10868,29 +11044,42 @@ const HRModule = ({
                   document_html: effectiveDocText
                 })
               });
-              if (!res.ok) throw new Error('Erro ao registar extinção laboral.');
-              const saved = await res.json();
-              setLaborTerminations(prev => [saved, ...prev.filter(x => String(x.employee_id) !== String(selEmp.id))]);
-              setLocalEmployees(prev => prev.map(e => String(e.id) === String(selEmp.id) ? { ...e, status: 'dismissed', dismissed_at: extinctionLastDate } : e));
-              alert('Extinção de vínculo laboral registada e gravada no banco de dados!');
+              const saved = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(saved?.error || 'Erro ao registar extinção laboral.');
+              setLaborTerminations(prev => [saved, ...prev.filter(x => !matchesRhEmployeeId(x.employee_id, selEmp.id))]);
+              setLocalEmployees(prev => prev.map(e => matchesRhEmployeeId(e.id, selEmp.id) ? { ...e, status: 'dismissed', dismissed_at: extinctionLastDate } : e));
+              toast.success('Extinção de vínculo laboral registada e gravada no banco de dados!');
+              await fetchHRData();
               if (onRefetch) onRefetch();
             } catch (err: any) {
               alert(err?.message || 'Erro ao concluir extinção laboral.');
+            } finally {
+              setIsSubmittingExtinction(false);
             }
           };
 
           const handlePrintExtinctionDoc = (title: string, textBody: string, empName: string) => {
             const win = window.open('', '_blank');
             if (!win) return;
+            const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || '';
             const htmlParagraphs = textBody.split(/\n\s*\n/).map(p => `<p style="margin:0 0 14px 0; text-align:justify;">${p.replace(/\n/g, '<br/>')}</p>`).join('');
             win.document.write(`
               <html><head><title>${title}</title>
-              <style>@page { size: A4 portrait; margin: 20mm; } body { font-family: Georgia, serif; color: #18181b; line-height: 1.7; } .hdr { border-bottom: 2px solid #003366; padding-bottom: 10px; margin-bottom: 24px; font-family: sans-serif; }</style>
-              </head><body onload="window.print(); window.close();">
-                <div class="hdr"><div style="font-weight:bold; color:#003366; font-size:14px;">${resolvedCompany}</div><div style="font-size:10px; color:#52525b;">NIF: ${resolvedNif} • Colaborador: ${empName}</div></div>
+              <style>@page { size: A4 portrait; margin: 20mm; } body { font-family: Georgia, serif; color: #18181b; line-height: 1.7; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .hdr { border-bottom: 2px solid #003366; padding-bottom: 10px; margin-bottom: 24px; font-family: sans-serif; display: flex; justify-content: space-between; align-items: center; }</style>
+              </head><body onload="setTimeout(function(){ window.print(); }, 250);">
+                <div class="hdr">
+                  <div style="display:flex;align-items:center;gap:12px;">
+                    ${resolvedLogo ? `<img src="${resolvedLogo}" style="height:40px;object-fit:contain;" />` : ''}
+                    <div>
+                      <div style="font-weight:bold; color:#003366; font-size:14px;">${resolvedCompany}</div>
+                      <div style="font-size:10px; color:#52525b;">NIF: ${resolvedNif} • Colaborador: ${empName}</div>
+                    </div>
+                  </div>
+                  <div style="font-size:10px;color:#52525b;">Data: ${extinctionLastDate}</div>
+                </div>
                 <div>${htmlParagraphs}</div>
                 <div style="margin-top:64px; display:flex; justify-content:space-between; font-family:sans-serif; font-size:11px;">
-                  <div style="text-align:center;"><div style="width:200px; border-top:1px solid #3f3f46; padding-top:4px;">Entidade Empregadora</div></div>
+                  <div style="text-align:center;"><div style="width:200px; border-top:1px solid #3f3f46; padding-top:4px;">Entidade Empregadora (${extinctionOrderedBy || 'Direcção de RH'})</div></div>
                   <div style="text-align:center;"><div style="width:200px; border-top:1px solid #3f3f46; padding-top:4px;">Colaborador (${empName})</div></div>
                 </div>
               </body></html>
@@ -10913,8 +11102,8 @@ const HRModule = ({
             `).join('');
             win.document.write(`
               <html><head><title>Relatório de Extinções Laborais</title>
-              <style>@page { size: A4 portrait; margin: 15mm; } body { font-family: Arial, sans-serif; font-size: 11px; } table { width: 100%; border-collapse: collapse; margin-top: 12px; } th { background: #003366; color: #fff; padding: 6px; text-align: left; font-size: 9.5px; text-transform: uppercase; } td { border-bottom: 1px solid #e4e4e7; padding: 6px; }</style>
-              </head><body onload="window.print(); window.close();">
+              <style>@page { size: A4 portrait; margin: 15mm; } body { font-family: Arial, sans-serif; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; } table { width: 100%; border-collapse: collapse; margin-top: 12px; } th { background: #003366; color: #fff; padding: 6px; text-align: left; font-size: 9.5px; text-transform: uppercase; } td { border-bottom: 1px solid #e4e4e7; padding: 6px; }</style>
+              </head><body onload="setTimeout(function(){ window.print(); }, 250);">
                 <div style="border-bottom:2px solid #003366; padding-bottom:8px; margin-bottom:12px;">
                   <div style="font-size:15px; font-weight:bold; color:#003366;">RELATÓRIO DE EXTINÇÕES DE VÍNCULO LABORAL</div>
                   <div style="font-size:10px; color:#52525b;">${resolvedCompany} • NIF: ${resolvedNif} • Data: ${new Date().toLocaleDateString('pt-AO')}</div>
@@ -11032,6 +11221,14 @@ const HRModule = ({
 
                   <input
                     type="text"
+                    value={extinctionOrderedBy}
+                    onChange={(e) => setExtinctionOrderedBy(e.target.value)}
+                    placeholder="Responsável / Ordenado por..."
+                    className="w-full border border-zinc-300 px-3 py-1.5 text-xs focus:outline-none focus:border-[#003366]"
+                  />
+
+                  <input
+                    type="text"
                     value={extinctionObs}
                     onChange={(e) => setExtinctionObs(e.target.value)}
                     placeholder="Observações..."
@@ -11039,10 +11236,12 @@ const HRModule = ({
                   />
 
                   <button
+                    type="button"
+                    disabled={isSubmittingExtinction || !selEmp}
                     onClick={handleConfirmExtinction}
-                    className="w-full bg-[#003366] hover:bg-[#002244] text-white font-bold py-2.5 uppercase tracking-wider text-xs transition-colors"
+                    className="w-full bg-[#003366] hover:bg-[#002244] disabled:opacity-50 text-white font-bold py-2.5 uppercase tracking-wider text-xs transition-colors"
                   >
-                    Confirmar Extinção e Gravar no Banco
+                    {isSubmittingExtinction ? 'A gravar extinção laboral...' : 'Confirmar Extinção e Gravar no Banco'}
                   </button>
                 </div>
 
@@ -11525,121 +11724,30 @@ const HRModule = ({
           );
         })()}
 
-        {activeTab === 'personal_registry' && (() => {
-          const resolvedCompany = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
-          const resolvedNif = companyData?.nif || companyNif || '---';
-          const resolvedLogo = companyData?.logo_url || companyData?.logotipo || companyData?.logo || '';
-          const qPr = searchTerm.toLowerCase().trim();
-          const filteredPr = localEmployees.filter(emp =>
-            !qPr || (emp.name || '').toLowerCase().includes(qPr) || (emp.role || '').toLowerCase().includes(qPr) || (emp.nif || '').toLowerCase().includes(qPr)
-          );
-          const empPhoto = appSelectedEmployee ? (appSelectedEmployee.image_url || (appSelectedEmployee as any).photo_url || (appSelectedEmployee as any).avatar_url || '') : '';
-          const empWsName = appSelectedEmployee ? ((workSites || []).find(w => String(w.id) === String(appSelectedEmployee.local_trabalho_id))?.title || appSelectedEmployee.department || '---') : '---';
-
-          return (
-            <div className="space-y-4">
-              {!appSelectedEmployee ? (
-                <div className="bg-white border border-zinc-200 shadow-sm p-5 space-y-4">
-                  <div className="flex flex-wrap justify-between items-center gap-3 border-b border-zinc-200 pb-3">
-                    <div className="flex items-center gap-3">
-                      {resolvedLogo && <img src={resolvedLogo} alt="Logo" className="h-9 w-auto object-contain border border-zinc-200 p-0.5" />}
-                      <div>
-                        <h3 className="text-sm font-bold text-[#003366] uppercase">Cadastro Pessoal de Colaboradores</h3>
-                        <p className="text-[11px] text-zinc-500">Selecione um funcionário para consultar ou atualizar o seu dossier completo</p>
-                      </div>
-                    </div>
-                    <div className="relative">
-                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={12} />
-                      <input
-                        type="text"
-                        placeholder="Pesquisar colaborador..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="pl-7 pr-3 py-1.5 border border-zinc-300 text-xs w-56 focus:outline-none focus:border-[#003366]"
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                    {filteredPr.map(emp => {
-                      const ph = emp.image_url || (emp as any).photo_url || (emp as any).avatar_url || '';
-                      return (
-                        <button
-                          key={emp.id}
-                          onClick={() => setAppSelectedEmployee(emp)}
-                          className="bg-zinc-50/70 border border-zinc-200 p-3 flex items-center gap-3 hover:border-[#003366] hover:bg-white transition-all text-left"
-                        >
-                          <div className="w-10 h-10 bg-zinc-200 rounded-full flex items-center justify-center overflow-hidden shrink-0 border border-zinc-300">
-                            {ph ? <img referrerPolicy="no-referrer" src={ph} alt={emp.name} className="w-full h-full object-cover" /> : <UserIcon size={18} className="text-[#003366]" />}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-bold text-[#003366] text-xs truncate">{emp.name}</p>
-                            <p className="text-[10px] text-zinc-500 truncate">{emp.role || 'Sem cargo'}</p>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-white border border-zinc-200 shadow-sm p-6 space-y-5">
-                  <div className="flex justify-between items-center no-print">
-                    <button onClick={() => setAppSelectedEmployee(null)} className="flex items-center gap-1.5 text-zinc-600 hover:text-[#003366] text-xs font-bold uppercase">
-                      <ArrowLeft size={14} /> Selecionar Outro Colaborador
-                    </button>
-                    <div className="flex gap-2">
-                      <button onClick={() => handleEditEmployee(appSelectedEmployee)} className="px-3 py-1.5 border border-[#003366] text-[#003366] hover:bg-[#003366]/5 text-[10px] font-bold uppercase flex items-center gap-1">
-                        <Edit size={12} /> Editar Dados
-                      </button>
-                      <button onClick={() => window.print()} className="px-3 py-1.5 bg-[#003366] text-white text-[10px] font-bold uppercase flex items-center gap-1">
-                        <Printer size={12} /> Imprimir Ficha
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap justify-between items-center gap-4 border-b-2 border-[#003366] pb-4">
-                    <div className="flex items-center gap-4">
-                      <div className="w-16 h-16 bg-zinc-100 border border-zinc-300 overflow-hidden flex items-center justify-center shrink-0">
-                        {empPhoto ? <img referrerPolicy="no-referrer" src={empPhoto} alt={appSelectedEmployee.name} className="w-full h-full object-cover" /> : <UserIcon size={32} className="text-zinc-300" />}
-                      </div>
-                      <div>
-                        <h2 className="text-lg font-black text-[#003366] uppercase">{appSelectedEmployee.name}</h2>
-                        <p className="text-xs font-bold text-zinc-600">{appSelectedEmployee.role || 'Cargo não definido'} • Agente Nº {appSelectedEmployee.agente_no || appSelectedEmployee.id}</p>
-                        <p className="text-[10px] text-zinc-500 mt-0.5">{resolvedCompany} • NIF: {resolvedNif}</p>
-                      </div>
-                    </div>
-                    <span className={`px-3 py-1 text-[10px] font-bold uppercase border ${appSelectedEmployee.status === 'active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
-                      {appSelectedEmployee.status === 'active' ? 'Ativo no Quadro' : 'Inativo'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                    <div className="bg-zinc-50/70 border border-zinc-200 p-4 space-y-2">
-                      <div className="text-[10px] font-bold text-[#003366] uppercase border-b border-zinc-200 pb-1">Identificação Pessoal</div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Data Nascimento:</span><span className="font-mono font-semibold">{appSelectedEmployee.birth_date || '---'}</span></div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Sexo / Estado Civil:</span><span className="font-semibold">{appSelectedEmployee.gender || '---'} / {appSelectedEmployee.marital_status || '---'}</span></div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Documento ({appSelectedEmployee.document_type || 'BI'}):</span><span className="font-mono font-semibold">{appSelectedEmployee.bi || '---'}</span></div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Habilitações:</span><span className="font-semibold">{appSelectedEmployee.academic_level || '---'}</span></div>
-                    </div>
-                    <div className="bg-zinc-50/70 border border-zinc-200 p-4 space-y-2">
-                      <div className="text-[10px] font-bold text-[#003366] uppercase border-b border-zinc-200 pb-1">Fiscal, INSS e Bancário</div>
-                      <div className="flex justify-between"><span className="text-zinc-500">NIF:</span><span className="font-mono font-semibold">{appSelectedEmployee.nif || '---'}</span></div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Nº INSS:</span><span className="font-mono font-semibold">{appSelectedEmployee.inss_number || '---'}</span></div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Banco / Conta:</span><span className="font-semibold">{appSelectedEmployee.bank_name || '---'} • {appSelectedEmployee.bank_account || '---'}</span></div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Telefone / Email:</span><span className="font-semibold truncate max-w-[160px]">{appSelectedEmployee.phone || '---'}</span></div>
-                    </div>
-                    <div className="bg-zinc-50/70 border border-zinc-200 p-4 space-y-2">
-                      <div className="text-[10px] font-bold text-[#003366] uppercase border-b border-zinc-200 pb-1">Vínculo Laboral e Posto</div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Admissão:</span><span className="font-mono font-semibold">{appSelectedEmployee.hired_at || '---'}</span></div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Posto Base:</span><span className="font-semibold text-[#003366]">{empWsName}</span></div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Contrato:</span><span className="font-semibold uppercase">{appSelectedEmployee.contract_type || '---'}</span></div>
-                      <div className="flex justify-between"><span className="text-zinc-500">Salário Base:</span><span className="font-mono font-bold text-[#003366]">{formatCurrency(appSelectedEmployee.salary)}</span></div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })()}
+        {activeTab === 'personal_registry' && (
+          <PersonalRegistryModule
+            empresaId={companyData?.id || user?.empresa_id || ''}
+            companyData={companyData}
+            companyName={companyData?.nome_empresa || companyData?.name || companyName || 'Empresa'}
+            companyNif={companyData?.nif || companyNif || '---'}
+            currentUserEmail={user?.email}
+            employees={localEmployees}
+            selectedEmployee={appSelectedEmployee}
+            onSelectEmployee={setAppSelectedEmployee}
+            workSites={workSites}
+            processedReceipts={processedReceipts}
+            allProcessedAttendances={allProcessedAttendances}
+            absences={absences}
+            penalties={penalties}
+            transferOrders={transferOrders}
+            workstationTransfers={workstationTransfers}
+            onEditEmployee={handleEditEmployee}
+            onQuickPhotoUpload={handleQuickPhotoUpload}
+            uploadingPhotoEmpId={uploadingPhotoEmpId}
+            onOpenOfficialReceipt={(rcpt) => setSelectedReceipt(rcpt)}
+            onRefreshHRData={fetchHRData}
+          />
+        )}
 
         {activeTab === 'work_card' && (
           <div className="space-y-8">
@@ -11905,92 +12013,16 @@ const HRModule = ({
         )}
 
         {activeTab === 'labor_registration' && (
-          <div className="space-y-6">
-            <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden p-8">
-              <div className="flex justify-between items-center mb-10">
-                <div>
-                  <h2 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Registro e Inscrição Laboral</h2>
-                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mt-1">Conformidade com a Lei Geral do Trabalho de Angola</p>
-                </div>
-                <div className="flex gap-2">
-                  <button className="bg-emerald-600 text-white px-4 py-2 text-[10px] font-black uppercase tracking-widest shadow-md flex items-center gap-2">
-                    <Plus size={14} /> Novo Registro
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
-                <div className="border border-zinc-100 p-6 bg-zinc-50/50">
-                  <h3 className="text-xs font-black text-[#003366] uppercase mb-6 flex items-center gap-2 border-b border-zinc-200 pb-2">
-                    <div className="w-1.5 h-1.5 bg-[#F27D26]"></div> Segurança Social (INSS)
-                  </h3>
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Número de Inscrição</label>
-                      <input 
-                        className="w-full bg-white border border-zinc-200 px-4 py-2 text-xs font-bold focus:outline-none" 
-                        defaultValue={appSelectedEmployee?.inss_number || ''}
-                        placeholder="Insira o nº de beneficiário"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Data de Inscrição</label>
-                      <input type="date" className="w-full bg-white border border-zinc-200 px-4 py-2 text-xs font-bold focus:outline-none" />
-                    </div>
-                    <div className="flex items-center gap-3 bg-white p-3 border border-zinc-100">
-                      <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
-                        <Check size={16} />
-                      </div>
-                      <span className="text-[10px] font-black uppercase tracking-tighter">Status: Inscrito Regularmente</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="border border-zinc-100 p-6 bg-zinc-50/50">
-                  <h3 className="text-xs font-black text-[#003366] uppercase mb-6 flex items-center gap-2 border-b border-zinc-200 pb-2">
-                    <div className="w-1.5 h-1.5 bg-blue-600"></div> Centro de Emprego (MAPTSS)
-                  </h3>
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Nº de Cadastro Laboral</label>
-                      <input 
-                        className="w-full bg-white border border-zinc-200 px-4 py-2 text-xs font-bold focus:outline-none" 
-                        placeholder="Nº de Registro no MAPTSS"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Guia de Encaminhamento</label>
-                      <input className="w-full bg-white border border-zinc-200 px-4 py-2 text-xs font-bold focus:outline-none" placeholder="Referência da Guia" />
-                    </div>
-                    <div className="flex items-center gap-3 bg-white p-3 border border-zinc-100">
-                      <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
-                        <FileText size={16} />
-                      </div>
-                      <span className="text-[10px] font-black uppercase tracking-tighter text-blue-800">Processo em Conformidade</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-zinc-50 border border-zinc-200 overflow-hidden">
-                <div className="p-4 bg-white border-b border-zinc-200 flex justify-between items-center">
-                  <h4 className="text-[10px] font-black text-[#003366] uppercase tracking-widest">Documentação Anexa</h4>
-                  <button className="text-[9px] font-black text-blue-600 uppercase">Ver Todos</button>
-                </div>
-                <div className="p-2 grid grid-cols-1 md:grid-cols-3 gap-2">
-                  {['BI / Passaporte', 'Cartão de Residência', 'Certificado Habilitações', 'Registo Criminal', 'Atestado Médico'].map(doc => (
-                    <div key={doc} className="flex items-center justify-between p-3 bg-white border border-zinc-100 hover:bg-zinc-50 cursor-pointer transition-colors group">
-                      <div className="flex items-center gap-3">
-                        <FileText size={14} className="text-zinc-300 group-hover:text-[#003366]" />
-                        <span className="text-[9px] font-bold text-zinc-600 uppercase tracking-tight">{doc}</span>
-                      </div>
-                      <Check size={12} className="text-emerald-500" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+          <LaborRegistrationModule
+            empresaId={companyData?.id || user?.empresa_id || ''}
+            companyData={companyData}
+            companyName={companyData?.nome_empresa || companyData?.name || companyName || 'Empresa'}
+            companyNif={companyData?.nif || companyNif || '---'}
+            employees={localEmployees}
+            selectedEmployee={appSelectedEmployee}
+            onSelectEmployee={setAppSelectedEmployee}
+            onRefreshHRData={fetchHRData}
+          />
         )}
 
         {activeTab === 'performance_analysis' && (
@@ -12687,11 +12719,11 @@ const HRModule = ({
             setSelectedMapSubTab={setSelectedMapSubTab}
             onSetEmployee={setAppSelectedEmployee}
             onSetIsContractModalOpen={() => {
-            setAppSelectedEmployee(selectedEmployeeForOptions);
-            setInlineEditingContract(null);
-            setContractView('editor');
-            setActiveTab('contracts');
-          }}
+              setAppSelectedEmployee(selectedEmployeeForOptions);
+              setInlineEditingContract(null);
+              setContractView('editor');
+              setActiveTab('contracts');
+            }}
             companyData={companyData}
             companyName={companyName}
             companyNif={companyNif}
@@ -12699,6 +12731,9 @@ const HRModule = ({
             workSites={workSites}
             calculateAttendanceTotals={calculateAttendanceTotals}
             buildEmployeePayrollContext={buildEmployeePayrollContext}
+            processedReceipts={processedReceipts}
+            allProcessedAttendances={allProcessedAttendances}
+            matchesRhEmployeeId={matchesRhEmployeeId}
             fiscalYear={fiscalYear}
           />
         )}
@@ -13005,86 +13040,137 @@ const HRModule = ({
             toast.success(`Ordem ${order.id} apagada no banco de dados! Os salários voltaram ao estado processado.`);
           };
 
-          return (
-            <div className="space-y-6 relative">
-              <style dangerouslySetInnerHTML={{ __html: `
-                @media print {
-                  .no-print { display: none !important; }
-                  body * { visibility: hidden; }
-                  .print-content, .print-content * { visibility: visible; }
-                  .print-content { position: absolute; left: 0; top: 0; width: 100%; }
-                }
-              `}} />
+          const qTo = transferOrderSearch.toLowerCase().trim();
+          const filteredTransferOrders = (transferOrders || []).filter((o: any) =>
+            !qTo ||
+            String(o.id || '').toLowerCase().includes(qTo) ||
+            String(o.month || '').toLowerCase().includes(qTo) ||
+            String(o.caixaName || '').toLowerCase().includes(qTo) ||
+            (o.employees || []).some((e: any) => String(e.name || '').toLowerCase().includes(qTo))
+          );
+          const totalTransferSum = filteredTransferOrders.reduce((s: number, o: any) => s + Number(o.totalPaid || 0), 0);
+          const totalTransferBenefs = filteredTransferOrders.reduce((s: number, o: any) => s + Number(o.employeeCount || 0), 0);
 
-              <div className="flex justify-between items-center bg-white p-6 border border-zinc-200 shadow-sm">
+          const handlePrintOrderOnly = (order: any) => {
+            const win = window.open('', '_blank');
+            if (!win) return;
+            const resolvedComp = companyData?.nome_empresa || companyData?.name || companyName || 'Empresa';
+            const resolvedNif = companyData?.nif || companyNif || '---';
+            const rows = (order.employees || []).map((emp: any, idx: number) => `
+              <tr>
+                <td style="text-align:center;">${idx + 1}</td>
+                <td style="font-weight:bold;color:#003366;">${emp.name}</td>
+                <td>${emp.role || '---'}</td>
+                <td style="text-align:right;">${formatCurrency(emp.salary || 0)}</td>
+                <td style="text-align:right;color:#dc2626;">-${formatCurrency(emp.irt || 0)}</td>
+                <td style="text-align:right;color:#dc2626;">-${formatCurrency(emp.inss || 0)}</td>
+                <td>${emp.bankName || '---'}</td>
+                <td style="font-family:monospace;">${emp.iban || '---'}</td>
+                <td style="text-align:right;font-weight:bold;color:#003366;">${formatCurrency(emp.net || 0)}</td>
+              </tr>
+            `).join('');
+            win.document.write(`<html><head><title>Ordem de Transferência ${order.id}</title><style>@page{size:A4 landscape;margin:12mm;}body{font-family:Arial,sans-serif;font-size:10px;color:#18181b;-webkit-print-color-adjust:exact;print-color-adjust:exact;}table{width:100%;border-collapse:collapse;margin-top:12px;}th{background:#003366;color:#fff;padding:6px;text-align:left;font-size:9px;text-transform:uppercase;}td{border-bottom:1px solid #e4e4e7;padding:5px 6px;}</style></head><body onload="setTimeout(function(){ window.print(); }, 250);"><div style="display:flex;justify-content:space-between;border-bottom:2px solid #003366;padding-bottom:8px;margin-bottom:12px;"><div><div style="font-size:14px;font-weight:bold;color:#003366;">ORDEM DE TRANSFERÊNCIA COLECTIVA BANCÁRIA</div><div style="font-size:10px;color:#52525b;">${resolvedComp} • NIF: ${resolvedNif} • Caixa: ${order.caixaName || '---'}</div></div><div style="text-align:right;"><div style="font-size:13px;font-weight:bold;color:#003366;">${order.id}</div><div style="font-size:10px;color:#52525b;">Período: ${order.month} • ${new Date(order.date).toLocaleDateString('pt-AO')}</div></div></div><table><thead><tr><th>Nº</th><th>Colaborador</th><th>Cargo</th><th style="text-align:right;">Base</th><th style="text-align:right;">IRT</th><th style="text-align:right;">INSS</th><th>Banco</th><th>IBAN</th><th style="text-align:right;">Líquido</th></tr></thead><tbody>${rows}</tbody><tfoot><tr style="background:#f4f4f5;font-weight:bold;"><td colspan="8" style="text-align:right;">TOTAL DO LOTE (${order.employeeCount} BENEFICIÁRIOS):</td><td style="text-align:right;color:#003366;">${formatCurrency(order.totalPaid || 0)}</td></tr></tfoot></table></body></html>`);
+            win.document.close();
+          };
+
+          return (
+            <div className="space-y-4 relative">
+              <div className="flex flex-wrap justify-between items-center gap-3 bg-white px-5 py-4 border border-zinc-200">
                 <div>
-                  <h3 className="text-lg font-black text-[#003366] uppercase tracking-wider">ORDEM DE TRANSFERÊNCIA BANCÁRIA</h3>
-                  <p className="text-xs text-zinc-400 font-bold uppercase mt-1">Controle operacional e emissão de lotes de pagamento</p>
+                  <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wide">Ordem de Transferência Bancária</h3>
+                  <p className="text-[11px] text-zinc-500 mt-0.5">Gestão e emissão de lotes de liquidação salarial</p>
                 </div>
-                <button 
-                  onClick={() => setActiveTab('pay_salary')}
-                  className="bg-[#003366] hover:bg-[#002244] text-white px-5 py-2 text-xs font-black uppercase tracking-widest flex items-center gap-2 transition-all shadow-md"
-                >
-                  <Plus size={14} /> Novo Pagamento
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={13} />
+                    <input
+                      type="text"
+                      value={transferOrderSearch}
+                      onChange={(e) => setTransferOrderSearch(e.target.value)}
+                      placeholder="Pesquisar ordem, mês ou colaborador..."
+                      className="pl-8 pr-3 py-1.5 border border-zinc-300 text-xs w-56 focus:outline-none focus:border-[#003366]"
+                    />
+                  </div>
+                  <button
+                    onClick={() => setActiveTab('pay_salary')}
+                    className="bg-[#003366] hover:bg-[#002244] text-white px-4 py-1.5 text-[11px] font-bold uppercase flex items-center gap-1.5 transition-colors"
+                  >
+                    <Plus size={13} /> Novo Pagamento
+                  </button>
+                </div>
               </div>
 
-              {transferOrders.length === 0 ? (
-                <div className="p-12 text-center text-zinc-400 font-bold uppercase tracking-widest bg-zinc-50 border border-zinc-200">
-                  Nenhuma ordem de transferência gerada ainda. Vá para a página "Pagar Salário" para processar liquidações!
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="bg-white border border-zinc-200 px-4 py-3">
+                  <div className="text-[10px] font-semibold uppercase text-zinc-400">Lotes Emitidos</div>
+                  <div className="text-lg font-bold text-[#003366]">{filteredTransferOrders.length}</div>
+                </div>
+                <div className="bg-white border border-zinc-200 px-4 py-3">
+                  <div className="text-[10px] font-semibold uppercase text-zinc-400">Beneficiários Liquidados</div>
+                  <div className="text-lg font-bold text-zinc-800">{totalTransferBenefs}</div>
+                </div>
+                <div className="bg-white border border-zinc-200 px-4 py-3">
+                  <div className="text-[10px] font-semibold uppercase text-zinc-400">Montante Transferido</div>
+                  <div className="text-lg font-bold text-emerald-700 font-mono">{formatCurrency(totalTransferSum)}</div>
+                </div>
+              </div>
+
+              {filteredTransferOrders.length === 0 ? (
+                <div className="p-10 text-center text-zinc-500 text-xs bg-white border border-zinc-200">
+                  Nenhuma ordem de transferência encontrada. Aceda a <strong className="text-[#003366]">Pagar Salário</strong> para liquidar salários processados.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-6">
-                  <div className="bg-white border border-zinc-200 overflow-hidden shadow-sm shadow-[#000000]/5">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="bg-[#1e293b] text-white text-[9px] uppercase tracking-widest font-black">
-                            <th className="px-6 py-4 border-r border-white/10">Nº ORDEM</th>
-                            <th className="px-6 py-4 border-r border-white/10 text-center">DATA</th>
-                            <th className="px-6 py-4 border-r border-white/10 text-center">MÊS DE REF.</th>
-                            <th className="px-6 py-4 border-r border-white/10">CAIXA UTILIZADO</th>
-                            <th className="px-6 py-4 border-r border-white/10 text-center">QUANTIDADE DE FUNCIONÁRIOS</th>
-                            <th className="px-6 py-4 border-r border-white/10 text-right">MONTANTE TOTAL</th>
-                            <th className="px-6 py-4 text-center">OPÇÕES</th>
+                <div className="bg-white border border-zinc-200 overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-wider font-bold">
+                          <th className="px-4 py-2.5">Nº Ordem</th>
+                          <th className="px-4 py-2.5 text-center">Data</th>
+                          <th className="px-4 py-2.5 text-center">Período</th>
+                          <th className="px-4 py-2.5">Caixa / Banco</th>
+                          <th className="px-4 py-2.5 text-center">Colaboradores</th>
+                          <th className="px-4 py-2.5 text-right">Montante Total</th>
+                          <th className="px-4 py-2.5 text-center">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {filteredTransferOrders.map((order: any) => (
+                          <tr key={order.id} className="hover:bg-zinc-50 text-zinc-700">
+                            <td className="px-4 py-2.5 font-bold text-[#003366]">{order.id}</td>
+                            <td className="px-4 py-2.5 text-center font-mono text-[11px]">{new Date(order.date).toLocaleDateString('pt-AO')}</td>
+                            <td className="px-4 py-2.5 text-center text-[11px] font-semibold text-zinc-600">{order.month}</td>
+                            <td className="px-4 py-2.5 text-[11px]">{order.caixaName}</td>
+                            <td className="px-4 py-2.5 text-center font-semibold">{order.employeeCount}</td>
+                            <td className="px-4 py-2.5 text-right font-mono text-emerald-700 font-bold">{formatCurrency(order.totalPaid)}</td>
+                            <td className="px-4 py-2.5 text-center">
+                              <div className="flex items-center justify-center gap-1.5">
+                                <button
+                                  onClick={() => setPrintingOrder(order)}
+                                  className="px-2.5 py-1 border border-[#003366] text-[#003366] hover:bg-[#003366]/5 text-[10px] font-bold uppercase flex items-center gap-1"
+                                >
+                                  <Printer size={11} /> Ver / Imprimir
+                                </button>
+                                <button
+                                  onClick={() => handleEditOrder(order)}
+                                  className="px-2 py-1 border border-zinc-300 text-zinc-700 hover:bg-zinc-100 text-[10px] font-semibold uppercase"
+                                  title="Editar"
+                                >
+                                  <Edit size={11} />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteOrder(order)}
+                                  className="px-2 py-1 border border-red-200 text-red-600 hover:bg-red-50 text-[10px] font-semibold uppercase"
+                                  title="Apagar"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              </div>
+                            </td>
                           </tr>
-                        </thead>
-                        <tbody className="divide-y divide-zinc-200">
-                          {transferOrders.map(order => (
-                            <tr key={order.id} className="hover:bg-zinc-50 text-[11px] font-medium text-zinc-700">
-                              <td className="px-6 py-4 border-r border-zinc-200 font-black text-[#003366]">{order.id}</td>
-                              <td className="px-6 py-4 border-r border-zinc-200 text-center font-mono font-bold">{new Date(order.date).toLocaleDateString('pt-AO')}</td>
-                              <td className="px-6 py-4 border-r border-zinc-200 text-center font-bold uppercase text-zinc-500">{order.month}</td>
-                              <td className="px-6 py-4 border-r border-zinc-200 font-bold uppercase text-zinc-600">{order.caixaName}</td>
-                              <td className="px-6 py-4 border-r border-zinc-200 text-center font-black text-zinc-600">{order.employeeCount} colabs.</td>
-                              <td className="px-6 py-4 border-r border-zinc-200 text-right font-mono text-emerald-600 font-black">{formatCurrency(order.totalPaid)}</td>
-                              <td className="px-6 py-4 text-center">
-                                <div className="flex items-center justify-center gap-2">
-                                  <button 
-                                    onClick={() => setPrintingOrder(order)}
-                                    className="bg-emerald-600 text-white px-3 py-1.5 text-[9px] font-black uppercase tracking-widest hover:bg-emerald-700 flex items-center gap-1"
-                                  >
-                                    <Printer size={10} /> Imprimir
-                                  </button>
-                                  <button 
-                                    onClick={() => handleEditOrder(order)}
-                                    className="bg-sky-600 text-white px-3 py-1.5 text-[9px] font-black uppercase tracking-widest hover:bg-sky-700 flex items-center gap-1"
-                                  >
-                                    <Edit size={10} /> Editar
-                                  </button>
-                                  <button 
-                                    onClick={() => handleDeleteOrder(order)}
-                                    className="bg-red-600 text-white px-3 py-1.5 text-[9px] font-black uppercase tracking-widest hover:bg-red-700 flex items-center gap-1"
-                                  >
-                                    <Trash2 size={10} /> Apagar
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               )}
@@ -13098,7 +13184,7 @@ const HRModule = ({
                       </h4>
                       <div className="flex flex-wrap gap-2">
                         <button
-                          onClick={() => handlePrint('print-order-content')}
+                          onClick={() => handlePrintOrderOnly(printingOrder)}
                           className="bg-white/15 hover:bg-white/25 text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1"
                         >
                           <Printer size={12} /> Imprimir
@@ -13223,19 +13309,30 @@ const HRModule = ({
         })()}
 
         {activeTab === 'maps' && (
-          <MapaSalarios 
+          <MapaSalarios
             localEmployees={localEmployees}
             selectedMonthForMap={selectedMonthForMap}
             setSelectedMonthForMap={setSelectedMonthForMap}
             selectedMapSubTab={selectedMapSubTab}
             setSelectedMapSubTab={setSelectedMapSubTab}
-            onSetEmployee={onSetEmployee}
+            onSetEmployee={setAppSelectedEmployee}
             onSetIsContractModalOpen={() => {
-            setAppSelectedEmployee(selectedEmployeeForOptions);
-            setInlineEditingContract(null);
-            setContractView('editor');
-            setActiveTab('contracts');
-          }}
+              setAppSelectedEmployee(selectedEmployeeForOptions);
+              setInlineEditingContract(null);
+              setContractView('editor');
+              setActiveTab('contracts');
+            }}
+            companyData={companyData}
+            companyName={companyName}
+            companyNif={companyNif}
+            professions={professions}
+            workSites={workSites}
+            calculateAttendanceTotals={calculateAttendanceTotals}
+            buildEmployeePayrollContext={buildEmployeePayrollContext}
+            processedReceipts={processedReceipts}
+            allProcessedAttendances={allProcessedAttendances}
+            matchesRhEmployeeId={matchesRhEmployeeId}
+            fiscalYear={fiscalYear}
           />
         )}
 
@@ -13677,8 +13774,13 @@ const HRModule = ({
         const empPenaltiesMonth = (penalties || []).filter((p: any) =>
           String(p.employee_id) === String(mEmp.id)
         );
-        const mLocked = !!processedAttendance[`${mEmp.id}_${selectedMonth}`];
+        const mDismissed = isEmpDismissed(mEmp);
+        const mLocked = mDismissed || !!processedAttendance[`${mEmp.id}_${selectedMonth}`];
         const saveModalInput = (field: string, value: number) => {
+          if (mDismissed) {
+            toast.error('Colaborador demitido em modo somente leitura.');
+            return;
+          }
           updatePayrollInput(mEmp.id, field, value);
         };
         const targetEmpresaId = companyData?.id || user?.empresa_id || '';
@@ -13695,7 +13797,7 @@ const HRModule = ({
               <div className="p-5 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
                 {mLocked && (
                   <div className="bg-amber-50 border border-amber-300 px-3 py-2 text-[11px] text-amber-800 font-semibold">
-                    Salário já processado neste mês. Desprocesse primeiro se desejar alterar valores.
+                    {mDismissed ? 'Colaborador demitido (somente leitura) — alterações bloqueadas.' : 'Salário já processado neste mês. Desprocesse primeiro se desejar alterar valores.'}
                   </div>
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -17799,6 +17901,9 @@ const MapaSalarios = ({
   workSites = [],
   calculateAttendanceTotals,
   buildEmployeePayrollContext,
+  processedReceipts = [],
+  allProcessedAttendances = [],
+  matchesRhEmployeeId,
   fiscalYear
 }: {
   localEmployees: Employee[];
@@ -17813,8 +17918,11 @@ const MapaSalarios = ({
   companyNif?: string;
   professions?: Profession[];
   workSites?: WorkSite[];
-  calculateAttendanceTotals?: (empId: number) => { fj: number; fi: number; fe: number; he: number; hp: number; p: number; d: number };
-  buildEmployeePayrollContext?: (emp: any) => any;
+  calculateAttendanceTotals?: (empId: number, periodOverride?: string) => { fj: number; fi: number; fe: number; he: number; hp: number; p: number; d: number };
+  buildEmployeePayrollContext?: (emp: any, periodOverride?: string) => any;
+  processedReceipts?: any[];
+  allProcessedAttendances?: any[];
+  matchesRhEmployeeId?: (a: any, b: any) => boolean;
   fiscalYear?: string;
 }) => {
   const [anexoGuias, setAnexoGuias] = useState(false);
@@ -17842,12 +17950,22 @@ const MapaSalarios = ({
   const realCompanyInss = companyData?.inss_number || companyData?.numero_inss || '---';
   const realCompanyLogo = companyData?.logo_url || companyData?.logo || '';
   const periodParts = String(selectedMonthForMap || '').split('/');
-  const yrLabel = String(periodParts[1] || fiscalYear || new Date().getFullYear()).trim();
+  const yrLabel = /^\d{4}$/.test(String(periodParts[1] || '').trim())
+    ? String(periodParts[1]).trim()
+    : String(fiscalYear || new Date().getFullYear());
   const mLabel = (periodParts[0] || '').replace('Março', 'Março').trim();
   const periodFormatted = mLabel ? `${mLabel} de ${yrLabel}` : selectedMonthForMap;
 
+  const isIdMatch = (a: any, b: any) =>
+    matchesRhEmployeeId ? matchesRhEmployeeId(a, b) : String(a ?? '') === String(b ?? '');
+
+  const periodReceipts = (processedReceipts || []).filter((r: any) => String(r?.period || '') === String(selectedMonthForMap));
+  const periodAttendances = (allProcessedAttendances || []).filter((r: any) => String(r?.mes_referencia ?? r?.period ?? '') === String(selectedMonthForMap));
+
   const filteredEmployees = (localEmployees || []).filter(emp => {
-    if (emp.status === 'dismissed') return false;
+    const hasPayrollInPeriod = periodReceipts.some((r: any) => isIdMatch(r?.employee?.id ?? r?.employee_id ?? r?.id, emp.id));
+    const hasAttInPeriod = periodAttendances.some((r: any) => isIdMatch(r?.colaborador_id ?? r?.employee_id, emp.id));
+    if (emp.status === 'dismissed' && !hasPayrollInPeriod && !hasAttInPeriod) return false;
     const matchWs = !mapWorkSiteId || String(emp.local_trabalho_id) === String(mapWorkSiteId);
     const q = mapSearch.toLowerCase().trim();
     const matchQ = !q || (emp.name || '').toLowerCase().includes(q) || (emp.nif || '').toLowerCase().includes(q) || (emp.role || '').toLowerCase().includes(q);
@@ -17855,7 +17973,7 @@ const MapaSalarios = ({
   });
 
   const rowsWithPayroll = filteredEmployees.map((emp, idx) => {
-    const ctx = buildEmployeePayrollContext ? buildEmployeePayrollContext(emp) : null;
+    const ctx = buildEmployeePayrollContext ? buildEmployeePayrollContext(emp, selectedMonthForMap) : null;
     const calc = ctx?.receipt?.calculations || ctx?.calculations || {
       base: Number(emp.salary || 0),
       complemento: Number(emp.complemento_salarial || 0),
@@ -17882,7 +18000,7 @@ const MapaSalarios = ({
       totalNet: Number(emp.salary || 0)
     };
     const inputs = ctx?.inputs || {};
-    const attTotals = ctx?.attTotals || (calculateAttendanceTotals ? calculateAttendanceTotals(emp.id) : { fj: 0, fi: 0, fe: 0, he: 0, hp: 0, p: 22, d: 8 });
+    const attTotals = ctx?.attTotals || (calculateAttendanceTotals ? calculateAttendanceTotals(emp.id, selectedMonthForMap) : { fj: 0, fi: 0, fe: 0, he: 0, hp: 0, p: 22, d: 8 });
     const matchedProf = (professions || []).find(p => String(p.id) === String(emp.profession_id));
     const profInssCode = matchedProf?.inss_profession || (emp as any).profession_inss_code || emp.profession_name || emp.role || '---';
     const wsName = (workSites || []).find(w => String(w.id) === String(emp.local_trabalho_id))?.title || emp.department || '---';
@@ -18435,6 +18553,40 @@ const MapaSalarios = ({
     }
   };
 
+  const handlePrintMapOnly = () => {
+    const area = document.getElementById('salary-map-area');
+    if (!area) return;
+    const clone = area.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('.no-print').forEach((el) => el.remove());
+    const tabTitle = mapTabs.find(t => t.id === selectedMapSubTab)?.label || 'MAPA OFICIAL';
+    const orientation = selectedMapSubTab === 'efetividade' ? 'portrait' : 'landscape';
+    const win = window.open('', '_blank');
+    if (!win) return;
+    win.document.write(`
+      <html>
+        <head>
+          <title>${tabTitle} — ${periodFormatted}</title>
+          <script src="https://cdn.tailwindcss.com"></script>
+          <style>
+            @page { size: A4 ${orientation}; margin: 8mm; }
+            body { font-family: Arial, sans-serif; color: #18181b; background: #fff; margin: 0; padding: 6px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .no-print { display: none !important; }
+            table { width: 100% !important; border-collapse: collapse !important; font-size: 8.5px !important; }
+            th, td { page-break-inside: avoid; }
+          </style>
+        </head>
+        <body onload="setTimeout(function(){ window.print(); }, 450);">
+          <div style="margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #d4d4d8;padding-bottom:4px;font-size:10px;">
+            <strong style="color:#003366;">${tabTitle}</strong>
+            <span>${realCompanyName} • NIF: ${realCompanyNif} • ${periodFormatted}</span>
+          </div>
+          ${clone.innerHTML}
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
   return (
     <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
       <div className="px-4 py-2.5 border-b border-zinc-200 bg-zinc-50 flex flex-wrap justify-between items-center gap-3 no-print">
@@ -18443,8 +18595,10 @@ const MapaSalarios = ({
             <Map size={16} />
           </div>
           <div>
-            <h3 className="font-bold text-[#003366] uppercase tracking-wider text-xs">Mapa Geral IRT e INSS</h3>
-            <p className="text-[10px] text-zinc-500">Dados reais de colaboradores, assiduidade e processamento</p>
+            <h3 className="font-bold text-[#003366] uppercase tracking-wider text-xs">{mapTabs.find(t => t.id === selectedMapSubTab)?.label || 'Mapa Geral IRT e INSS'}</h3>
+            <p className="text-[10px] text-zinc-500">
+              Período: <strong>{periodFormatted}</strong> • {periodReceipts.length} salário(s) processado(s) • {periodAttendances.length} assiduidade(s) no banco
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -18481,10 +18635,11 @@ const MapaSalarios = ({
           />
 
           <button
-            onClick={() => window.print()}
+            type="button"
+            onClick={handlePrintMapOnly}
             className="bg-[#003366] text-white px-3 py-1 text-[10px] font-bold uppercase flex items-center gap-1 hover:bg-[#002244]"
           >
-            <Printer size={12} /> Imprimir
+            <Printer size={12} /> Imprimir Lista
           </button>
           <button
             onClick={downloadPDF}

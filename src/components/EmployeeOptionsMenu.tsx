@@ -201,10 +201,16 @@ export const EmployeeOptionsMenu = ({
             <span className={`inline-block mt-0.5 px-1.5 py-0.5 text-[8px] font-black uppercase ${
               isDismissed ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
             }`}>
-              {isDismissed ? 'Contrato Extinto' : 'Activo no Quadro'}
+              {isDismissed ? 'Demitido — Somente Leitura' : 'Activo no Quadro'}
             </span>
           </div>
         </div>
+
+        {isDismissed && (
+          <div className="px-4 py-2 bg-red-50 border-b border-red-200 text-[10px] text-red-700 font-semibold">
+            Modo Somente Leitura: colaborador demitido. Apenas consulta de dados e readmissão são permitidas.
+          </div>
+        )}
 
         {/* Drawer Body */}
         <div className="flex-1 overflow-y-auto py-1">
@@ -225,259 +231,11 @@ export const EmployeeOptionsMenu = ({
                   </div>
                   <div className="min-w-0">
                     <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Ver Ficha Pessoal</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Dossier e dados completos</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Dossier e dados completos (Leitura)</p>
                   </div>
                 </button>
 
-                {/* Editar Cadastro */}
-                <button
-                  onClick={() => {
-                    handleEditEmployee(employee);
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
-                    <Edit size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Editar Cadastro</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Alterar informações e foto</p>
-                  </div>
-                </button>
-
-                {/* Emitir Contrato */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    setActiveTab('contracts');
-                    if (onSetIsContractModalOpen) {
-                      onSetIsContractModalOpen(true);
-                    }
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
-                    <FileSignature size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Emitir Contrato</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Gerar vínculo laboral</p>
-                  </div>
-                </button>
-
-                {/* Situação do Funcionário */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    setActiveTab('employee_situation');
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-[#003366]/10 text-[#003366] border border-[#003366]/20 shrink-0">
-                    <Activity size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Situação do Funcionário</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Resumo salarial, subsídios, acertos e multas</p>
-                  </div>
-                </button>
-
-                {/* SUB ALIM */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    if (onOpenPayrollAdjust) {
-                      onOpenPayrollAdjust(employee, 'subAlim');
-                    } else {
-                      setActiveTab('payroll');
-                    }
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                    <Utensils size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Subsídio Alimentação (SUB ALIM)</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Definir dias e valor de alimentação no mês</p>
-                  </div>
-                </button>
-
-                {/* SUB TRANS */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    if (onOpenPayrollAdjust) {
-                      onOpenPayrollAdjust(employee, 'subTrans');
-                    } else {
-                      setActiveTab('payroll');
-                    }
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-sky-50 text-sky-700 border border-sky-200 shrink-0">
-                    <Bus size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Subsídio Transporte (SUB TRANS)</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Definir dias e valor de transporte no mês</p>
-                  </div>
-                </button>
-
-                {/* Outros Subsídios */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    if (onOpenPayrollAdjust) {
-                      onOpenPayrollAdjust(employee, 'outrosSubsidios');
-                    } else {
-                      setActiveTab('payroll');
-                    }
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
-                    <Gift size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Outros Subsídios</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Prémios, gratificações e subsídios extras</p>
-                  </div>
-                </button>
-
-                {/* Acertos Salariais */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    if (onOpenPayrollAdjust) {
-                      onOpenPayrollAdjust(employee, 'acertos');
-                    } else {
-                      setActiveTab('payroll');
-                    }
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
-                    <SlidersHorizontal size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Acertos Salariais</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Registar acertos e compensações salariais</p>
-                  </div>
-                </button>
-
-                {/* Adiantamento */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    if (onOpenPayrollAdjust) {
-                      onOpenPayrollAdjust(employee, 'acertos');
-                    } else {
-                      setActiveTab('payroll');
-                    }
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
-                    <Wallet size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Processamento & Adiantamento</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Processar vencimento ou adiantamento mensal</p>
-                  </div>
-                </button>
-
-                {/* Fardas / Posto */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    setActiveTab('workstation_management');
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
-                    <Shirt size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Gestão de Posto</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Posto de trabalho e transferências</p>
-                  </div>
-                </button>
-
-                {/* Multas / Penalização */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    if (onOpenPayrollAdjust) {
-                      onOpenPayrollAdjust(employee, 'multas');
-                    } else if (onOpenFines) {
-                      onOpenFines(employee);
-                    } else {
-                      setActiveTab('payroll');
-                    }
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-red-50 text-red-600 border border-red-200 shrink-0">
-                    <Ban size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Multas e Penalizações</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Registar multa ou desconto disciplinar no DB</p>
-                  </div>
-                </button>
-
-                {/* Upload Documentos */}
-                <button
-                  onClick={() => {
-                    if (onOpenDocuments) {
-                      onOpenDocuments(employee);
-                    } else {
-                      setAppSelectedEmployee(employee);
-                      setActiveTab('personal_registry');
-                    }
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
-                    <FolderUp size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Upload Documentos</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Dossier anexado do colaborador</p>
-                  </div>
-                </button>
-
-                {/* Assiduidade */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    setActiveTab('attendance_map');
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
-                    <ClipboardList size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Assiduidade / Ocorrências</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Presenças, faltas e horas</p>
-                  </div>
-                </button>
-
-                {/* Cadastro Geral */}
+                {/* Cadastro Geral (Leitura) */}
                 <button
                   onClick={() => {
                     setAppSelectedEmployee(employee);
@@ -490,12 +248,264 @@ export const EmployeeOptionsMenu = ({
                     <UserCheck size={14} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Cadastro Geral</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Controlo de dados individuais</p>
+                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Cadastro Pessoal</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Registos, salários, faltas e ocorrências</p>
                   </div>
                 </button>
 
-                {/* Declaração de Serviço */}
+                {!isDismissed && (
+                  <>
+                    {/* Editar Cadastro */}
+                    <button
+                      onClick={() => {
+                        handleEditEmployee(employee);
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
+                        <Edit size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Editar Cadastro</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Alterar informações e foto</p>
+                      </div>
+                    </button>
+
+                    {/* Emitir Contrato */}
+                    <button
+                      onClick={() => {
+                        setAppSelectedEmployee(employee);
+                        setActiveTab('contracts');
+                        if (onSetIsContractModalOpen) {
+                          onSetIsContractModalOpen(true);
+                        }
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
+                        <FileSignature size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Emitir Contrato</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Gerar vínculo laboral</p>
+                      </div>
+                    </button>
+
+                    {/* Situação do Funcionário */}
+                    <button
+                      onClick={() => {
+                        setAppSelectedEmployee(employee);
+                        setActiveTab('employee_situation');
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-[#003366]/10 text-[#003366] border border-[#003366]/20 shrink-0">
+                        <Activity size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Situação do Funcionário</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Resumo salarial, subsídios, acertos e multas</p>
+                      </div>
+                    </button>
+
+                    {/* SUB ALIM */}
+                    <button
+                      onClick={() => {
+                        setAppSelectedEmployee(employee);
+                        if (onOpenPayrollAdjust) {
+                          onOpenPayrollAdjust(employee, 'subAlim');
+                        } else {
+                          setActiveTab('payroll');
+                        }
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                        <Utensils size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Subsídio Alimentação (SUB ALIM)</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Definir dias e valor de alimentação no mês</p>
+                      </div>
+                    </button>
+
+                    {/* SUB TRANS */}
+                    <button
+                      onClick={() => {
+                        setAppSelectedEmployee(employee);
+                        if (onOpenPayrollAdjust) {
+                          onOpenPayrollAdjust(employee, 'subTrans');
+                        } else {
+                          setActiveTab('payroll');
+                        }
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-sky-50 text-sky-700 border border-sky-200 shrink-0">
+                        <Bus size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Subsídio Transporte (SUB TRANS)</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Definir dias e valor de transporte no mês</p>
+                      </div>
+                    </button>
+
+                    {/* Outros Subsídios */}
+                    <button
+                      onClick={() => {
+                        setAppSelectedEmployee(employee);
+                        if (onOpenPayrollAdjust) {
+                          onOpenPayrollAdjust(employee, 'outrosSubsidios');
+                        } else {
+                          setActiveTab('payroll');
+                        }
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                        <Gift size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Outros Subsídios</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Prémios, gratificações e subsídios extras</p>
+                      </div>
+                    </button>
+
+                    {/* Acertos Salariais */}
+                    <button
+                      onClick={() => {
+                        setAppSelectedEmployee(employee);
+                        if (onOpenPayrollAdjust) {
+                          onOpenPayrollAdjust(employee, 'acertos');
+                        } else {
+                          setActiveTab('payroll');
+                        }
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                        <SlidersHorizontal size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Acertos Salariais</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Registar acertos e compensações salariais</p>
+                      </div>
+                    </button>
+
+                    {/* Adiantamento */}
+                    <button
+                      onClick={() => {
+                        setAppSelectedEmployee(employee);
+                        if (onOpenPayrollAdjust) {
+                          onOpenPayrollAdjust(employee, 'acertos');
+                        } else {
+                          setActiveTab('payroll');
+                        }
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
+                        <Wallet size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Processamento & Adiantamento</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Processar vencimento ou adiantamento mensal</p>
+                      </div>
+                    </button>
+
+                    {/* Fardas / Posto */}
+                    <button
+                      onClick={() => {
+                        setAppSelectedEmployee(employee);
+                        setActiveTab('workstation_management');
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
+                        <Shirt size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Gestão de Posto</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Posto de trabalho e transferências</p>
+                      </div>
+                    </button>
+
+                    {/* Multas / Penalização */}
+                    <button
+                      onClick={() => {
+                        setAppSelectedEmployee(employee);
+                        if (onOpenPayrollAdjust) {
+                          onOpenPayrollAdjust(employee, 'multas');
+                        } else if (onOpenFines) {
+                          onOpenFines(employee);
+                        } else {
+                          setActiveTab('payroll');
+                        }
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-red-50 text-red-600 border border-red-200 shrink-0">
+                        <Ban size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Multas e Penalizações</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Registar multa ou desconto disciplinar no DB</p>
+                      </div>
+                    </button>
+
+                    {/* Upload Documentos */}
+                    <button
+                      onClick={() => {
+                        if (onOpenDocuments) {
+                          onOpenDocuments(employee);
+                        } else {
+                          setAppSelectedEmployee(employee);
+                          setActiveTab('personal_registry');
+                        }
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
+                        <FolderUp size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Upload Documentos</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Dossier anexado do colaborador</p>
+                      </div>
+                    </button>
+
+                    {/* Assiduidade */}
+                    <button
+                      onClick={() => {
+                        setAppSelectedEmployee(employee);
+                        setActiveTab('attendance_map');
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
+                        <ClipboardList size={14} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Assiduidade / Ocorrências</p>
+                        <p className="text-[9px] text-zinc-400 uppercase truncate">Presenças, faltas e horas</p>
+                      </div>
+                    </button>
+                  </>
+                )}
+
+                {/* Declaração de Serviço (Leitura/Impressão) */}
                 <button
                   onClick={() => {
                     setAppSelectedEmployee(employee);
@@ -509,27 +519,28 @@ export const EmployeeOptionsMenu = ({
                   </div>
                   <div className="min-w-0">
                     <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Declaração de Serviço</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Emitir documento editável</p>
+                    <p className="text-[9px] text-zinc-400 uppercase truncate">Consultar / Imprimir declaração</p>
                   </div>
                 </button>
 
-                {/* Acordo de Confidencialidade */}
-                <button
-                  onClick={() => {
-                    setAppSelectedEmployee(employee);
-                    setActiveTab('acordo_confidencialidade');
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
-                    <ShieldCheck size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Confidencialidade</p>
-                    <p className="text-[9px] text-zinc-400 uppercase truncate">Acordo de sigilo profissional</p>
-                  </div>
-                </button>
+                {!isDismissed && (
+                  <button
+                    onClick={() => {
+                      setAppSelectedEmployee(employee);
+                      setActiveTab('acordo_confidencialidade');
+                      onClose();
+                    }}
+                    className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50/50 transition-colors text-left border-b border-zinc-100 group cursor-pointer"
+                  >
+                    <div className="w-8 h-8 flex items-center justify-center bg-zinc-100 text-[#003366] border border-zinc-200 shrink-0">
+                      <ShieldCheck size={14} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-black text-zinc-800 group-hover:text-[#003366]">Confidencialidade</p>
+                      <p className="text-[9px] text-zinc-400 uppercase truncate">Acordo de sigilo profissional</p>
+                    </div>
+                  </button>
+                )}
 
                 {/* Demitir ou Readmitir (sem botão Eliminar) */}
                 {!isDismissed ? (

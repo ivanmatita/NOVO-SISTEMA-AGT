@@ -71,6 +71,40 @@ async function getAttendanceRowsForEmployeeMonth(config, authHeader, empresaId, 
   return (Array.isArray(rows) ? rows : []).filter(r => matchSet.has(String(r.colaborador_id ?? '')));
 }
 
+function normalizeRhText(val) {
+  return String(val || '').trim().replace(/\s+/g, ' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function isEmployeeDismissedRecord(emp) {
+  if (!emp) return false;
+  const st = String(emp.status || emp.estado || '').trim().toLowerCase();
+  return st === 'dismissed' || st === 'demitido' || st === 'inactive' || emp.is_blocked === true || Boolean(emp.dismissed_at);
+}
+
+async function assertEmployeeActiveForWrite(config, authHeader, empresaId, employeeId) {
+  if (!employeeId) return { ok: true, emp: null };
+  try {
+    const res = await fetch(
+      `${config.supabaseUrl}/rest/v1/colaboradores?empresa_id=eq.${empresaId}&id=eq.${encodeURIComponent(String(employeeId))}&limit=1`,
+      { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+    );
+    if (!res.ok) return { ok: true, emp: null };
+    const rows = await res.json().catch(() => []);
+    const emp = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+    if (emp && isEmployeeDismissedRecord(emp)) {
+      return {
+        ok: false,
+        emp,
+        status: 403,
+        error: 'Colaborador demitido/inactivo: apenas visualização de leitura é permitida. Não é possível processar salários ou registar alterações.'
+      };
+    }
+    return { ok: true, emp };
+  } catch {
+    return { ok: true, emp: null };
+  }
+}
+
 export default async function handler(req, res) {
   setCORS(res);
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -78,7 +112,7 @@ export default async function handler(req, res) {
   try {
     const auth = await authenticateRequest(req);
     if (!auth.authenticated) {
-      return res.status(401).json({ error: 'Não autenticado' });
+      return res.status(auth.blocked ? 403 : 401).json({ error: auth.message || 'Não autenticado' });
     }
 
     const config = getEnvConfig(req);
@@ -140,6 +174,8 @@ export default async function handler(req, res) {
       if (req.method === 'POST') {
         const b = req.body || {};
         if (!b.employee_id) return res.status(400).json({ error: 'employee_id obrigatório.' });
+        const empCheck = await assertEmployeeActiveForWrite(config, authHeader, targetEmpresaId, b.employee_id);
+        if (!empCheck.ok) return res.status(empCheck.status).json({ error: empCheck.error, code: 'EMPLOYEE_DISMISSED_READONLY' });
         const docKey = `${b.employee_id}::${b.period || '2026'}`;
         if (b.id) {
           const patchRes = await fetch(
@@ -225,6 +261,8 @@ export default async function handler(req, res) {
         if (!employeeId || !month) {
           return res.status(400).json({ error: 'employee_id e month são obrigatórios.' });
         }
+        const empCheck = await assertEmployeeActiveForWrite(config, authHeader, targetEmpresaId, employeeId);
+        if (!empCheck.ok) return res.status(empCheck.status).json({ error: empCheck.error, code: 'EMPLOYEE_DISMISSED_READONLY' });
         const docKey = `${employeeId}::${month}`;
         const existingRes = await fetch(
           `${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&tipo=eq.rh_payroll_inputs&titulo_documento=eq.${encodeURIComponent(docKey)}`,
@@ -304,6 +342,8 @@ export default async function handler(req, res) {
       if (req.method === 'POST') {
         const payload = { ...(req.body || {}), empresa_id: targetEmpresaId };
         delete payload.id;
+        const empCheck = await assertEmployeeActiveForWrite(config, authHeader, targetEmpresaId, payload.employee_id);
+        if (!empCheck.ok) return res.status(empCheck.status).json({ error: empCheck.error, code: 'EMPLOYEE_DISMISSED_READONLY' });
         const insertRes = await fetch(`${config.supabaseUrl}/rest/v1/employee_penalties`, {
           method: 'POST',
           headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
@@ -401,6 +441,8 @@ export default async function handler(req, res) {
         if (!b.employee_id || !b.to_worksite_id) {
           return res.status(400).json({ error: 'Colaborador e posto de destino são obrigatórios.' });
         }
+        const empCheck = await assertEmployeeActiveForWrite(config, authHeader, targetEmpresaId, b.employee_id);
+        if (!empCheck.ok) return res.status(empCheck.status).json({ error: empCheck.error, code: 'EMPLOYEE_DISMISSED_READONLY' });
         const updEmp = await fetch(`${config.supabaseUrl}/rest/v1/colaboradores?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(b.employee_id))}`, {
           method: 'PATCH',
           headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
@@ -588,6 +630,9 @@ export default async function handler(req, res) {
 
       if (req.method === 'POST') {
         const body = req.body || {};
+        const targetAbsEmpId = body.employee_id || body.colaborador_id;
+        const empCheck = await assertEmployeeActiveForWrite(config, authHeader, targetEmpresaId, targetAbsEmpId);
+        if (!empCheck.ok) return res.status(empCheck.status).json({ error: empCheck.error, code: 'EMPLOYEE_DISMISSED_READONLY' });
         try {
           const insertRes = await fetch(`${config.supabaseUrl}/rest/v1/employee_absences`, {
             method: 'POST',
@@ -615,23 +660,159 @@ export default async function handler(req, res) {
     // ──────────────────────────────────────────────────────────────────────────
     if (isLaborTerminations) {
       if (req.method === 'GET') {
+        const results = [];
+        const seenEmp = new Set();
         try {
           const fetchRes = await fetch(`${config.supabaseUrl}/rest/v1/labor_terminations?empresa_id=eq.${targetEmpresaId}&order=created_at.desc`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           });
           if (fetchRes.ok) {
             const ltData = await fetchRes.json();
-            return res.status(200).json(Array.isArray(ltData) ? ltData : []);
+            if (Array.isArray(ltData)) {
+              for (const row of ltData) {
+                if (row?.employee_id) seenEmp.add(String(row.employee_id));
+                results.push(row);
+              }
+            }
           }
-        } catch (e) {
-          console.warn('[SecureRH] labor_terminations fallback to []');
-        }
-        return res.status(200).json([]);
+        } catch (e) {}
+        try {
+          const docRes = await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa?empresa_id=eq.${targetEmpresaId}&tipo=eq.labor_termination&order=created_at.desc`, {
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+          });
+          if (docRes.ok) {
+            const docRows = await docRes.json();
+            for (const r of (Array.isArray(docRows) ? docRows : [])) {
+              try {
+                const parsed = JSON.parse(r.descricao || '{}');
+                const eid = String(parsed.employee_id || r.titulo_documento || '');
+                if (!eid || !seenEmp.has(eid)) {
+                  if (eid) seenEmp.add(eid);
+                  results.push({ ...parsed, id: parsed.id || r.id, empresa_id: targetEmpresaId, created_at: r.created_at });
+                }
+              } catch {}
+            }
+          }
+        } catch (e) {}
+        try {
+          const disRes = await fetch(`${config.supabaseUrl}/rest/v1/colaboradores?empresa_id=eq.${targetEmpresaId}&status=eq.dismissed&select=id,name,nome,role,cargo,salary,salario,dismissed_at,dismissal_reason,dismissal_ordered_by,dismissal_observations`, {
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+          });
+          if (disRes.ok) {
+            const disRows = await disRes.json();
+            for (const d of (Array.isArray(disRows) ? disRows : [])) {
+              if (!seenEmp.has(String(d.id))) {
+                seenEmp.add(String(d.id));
+                results.push({
+                  id: `LT-${d.id}`,
+                  empresa_id: targetEmpresaId,
+                  employee_id: d.id,
+                  employee_name: d.name || d.nome || 'Colaborador',
+                  employee_role: d.role || d.cargo || '---',
+                  salary: Number(d.salary ?? d.salario ?? 0),
+                  dismissal_date: d.dismissed_at || '',
+                  last_work_date: d.dismissed_at || '',
+                  reason: d.dismissal_reason || 'Extinção Laboral',
+                  ordered_by: d.dismissal_ordered_by || 'Direcção de RH',
+                  observations: d.dismissal_observations || '',
+                  indemnity_total: 0,
+                  created_at: d.dismissed_at || new Date().toISOString()
+                });
+              }
+            }
+          }
+        } catch (e) {}
+        return res.status(200).json(results);
       }
 
       if (req.method === 'POST') {
         const body = req.body || {};
-        return res.status(200).json({ success: true, ...body });
+        const empId = body.employee_id;
+        if (!empId) {
+          return res.status(400).json({ error: 'Colaborador obrigatório para extinção laboral.' });
+        }
+        const empCheck = await assertEmployeeActiveForWrite(config, authHeader, targetEmpresaId, empId);
+        if (!empCheck.ok) {
+          return res.status(409).json({ error: 'Este colaborador já se encontra demitido com processo de extinção registado.' });
+        }
+        const dismissalDate = body.dismissal_date || body.last_work_date || new Date().toISOString().split('T')[0];
+        const reasonVal = body.reason || 'Mútuo Acordo';
+        const orderedByVal = body.ordered_by || auth.email || 'Direcção de RH';
+        const obsVal = body.observations || '';
+
+        const patchEmpRes = await fetch(
+          `${config.supabaseUrl}/rest/v1/colaboradores?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(empId))}`,
+          {
+            method: 'PATCH',
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+            body: JSON.stringify({
+              status: 'dismissed',
+              estado: 'dismissed',
+              dismissed_at: dismissalDate,
+              data_saida: dismissalDate,
+              dismissal_reason: reasonVal,
+              motivo_saida: reasonVal,
+              dismissal_ordered_by: orderedByVal,
+              dismissal_observations: obsVal,
+              updated_at: new Date().toISOString()
+            })
+          }
+        );
+        if (!patchEmpRes.ok) {
+          const errJson = await patchEmpRes.json().catch(() => ({}));
+          return res.status(400).json({ error: errJson.message || 'Erro ao actualizar estado do colaborador para demitido.' });
+        }
+
+        const terminationPayload = {
+          empresa_id: targetEmpresaId,
+          employee_id: String(empId),
+          employee_name: body.employee_name || empCheck.emp?.name || empCheck.emp?.nome || 'Colaborador',
+          employee_role: body.employee_role || empCheck.emp?.role || empCheck.emp?.cargo || '---',
+          salary: Number(body.salary ?? empCheck.emp?.salary ?? 0),
+          reason: reasonVal,
+          dismissal_date: dismissalDate,
+          last_work_date: body.last_work_date || dismissalDate,
+          checklist: Array.isArray(body.checklist) ? body.checklist : [],
+          proportional_salary: Number(body.proportional_salary || 0),
+          unused_vacation: Number(body.unused_vacation || 0),
+          holiday_bonus: Number(body.holiday_bonus || 0),
+          indemnity_total: Number(body.indemnity_total || 0),
+          ordered_by: orderedByVal,
+          observations: obsVal,
+          document_html: body.document_html || '',
+          created_at: new Date().toISOString()
+        };
+
+        const insLt = await fetch(`${config.supabaseUrl}/rest/v1/labor_terminations`, {
+          method: 'POST',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify([terminationPayload])
+        });
+        if (insLt.ok) {
+          const saved = await insLt.json().catch(() => []);
+          return res.status(201).json(Array.isArray(saved) ? saved[0] : saved);
+        }
+
+        const docIns = await fetch(`${config.supabaseUrl}/rest/v1/documentos_empresa`, {
+          method: 'POST',
+          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+          body: JSON.stringify([{
+            empresa_id: targetEmpresaId,
+            tipo: 'labor_termination',
+            titulo_documento: String(empId),
+            nome: `${terminationPayload.employee_name} - ${reasonVal}`,
+            descricao: JSON.stringify(terminationPayload),
+            data_emissao: dismissalDate,
+            ativo: true
+          }])
+        });
+        if (docIns.ok) {
+          const savedDoc = await docIns.json().catch(() => []);
+          const row = Array.isArray(savedDoc) ? savedDoc[0] : savedDoc;
+          return res.status(201).json({ ...terminationPayload, id: row?.id || `LT-${empId}` });
+        }
+
+        return res.status(201).json({ ...terminationPayload, id: `LT-${empId}` });
       }
     }
 
@@ -692,6 +873,35 @@ export default async function handler(req, res) {
           return res.status(400).json({ error: 'O nome do colaborador é obrigatório.' });
         }
 
+        // Anti-duplicação rigorosa dentro da empresa
+        const existingEmpsRes = await fetch(
+          `${config.supabaseUrl}/rest/v1/colaboradores?empresa_id=eq.${targetEmpresaId}&select=id,name,nome,bi,nif,inss_number,birth_date,data_nascimento`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+        );
+        if (existingEmpsRes.ok) {
+          const existingEmps = await existingEmpsRes.json().catch(() => []);
+          const normBi = normalizeRhText(body.bi);
+          const normNif = normalizeRhText(body.nif);
+          const normInss = normalizeRhText(body.inss_number);
+          const normName = normalizeRhText(empName);
+          const normDob = normalizeRhText(body.birth_date || body.data_nascimento);
+          const dup = (Array.isArray(existingEmps) ? existingEmps : []).find(ex => {
+            if (normBi && normBi !== '0000' && normalizeRhText(ex.bi) === normBi) return true;
+            if (normNif && normNif !== '0000' && normalizeRhText(ex.nif) === normNif) return true;
+            if (normInss && normInss !== '0000' && normalizeRhText(ex.inss_number) === normInss) return true;
+            const exName = normalizeRhText(ex.name || ex.nome);
+            const exDob = normalizeRhText(ex.birth_date || ex.data_nascimento);
+            if (normName && exName === normName && (!normDob || !exDob || normDob === exDob)) return true;
+            return false;
+          });
+          if (dup) {
+            return res.status(409).json({
+              error: `Registo duplicado bloqueado: já existe o colaborador "${dup.name || dup.nome}" com os mesmos dados (Nome/BI/NIF/INSS).`,
+              code: 'DUPLICATE_EMPLOYEE'
+            });
+          }
+        }
+
         const salaryVal = Number(body.salary || body.salario || 0);
 
         const payload = {
@@ -743,6 +953,11 @@ export default async function handler(req, res) {
         }
 
         const body = req.body || {};
+        const isReadmitting = String(body.status || body.estado || '').toLowerCase() === 'active';
+        if (!isReadmitting) {
+          const empCheck = await assertEmployeeActiveForWrite(config, authHeader, targetEmpresaId, targetId);
+          if (!empCheck.ok) return res.status(empCheck.status).json({ error: empCheck.error, code: 'EMPLOYEE_DISMISSED_READONLY' });
+        }
         const empName = (body.name || body.nome || '').trim();
         const salaryVal = body.salary !== undefined || body.salario !== undefined ? Number(body.salary ?? body.salario) : undefined;
 
@@ -815,6 +1030,11 @@ export default async function handler(req, res) {
 
       if (req.method === 'POST') {
         const { colaborador_id, raw_colaborador_id, mes_referencia, dados_processamento, is_processed = true } = req.body || {};
+        const empIdToCheck = colaborador_id || req.body?.employee_id;
+        if (empIdToCheck) {
+          const empCheck = await assertEmployeeActiveForWrite(config, authHeader, targetEmpresaId, empIdToCheck);
+          if (!empCheck.ok) return res.status(empCheck.status).json({ error: empCheck.error, code: 'EMPLOYEE_DISMISSED_READONLY' });
+        }
         if (!colaborador_id || !mes_referencia) {
           return res.status(400).json({ error: 'colaborador_id e mes_referencia são obrigatórios.' });
         }
@@ -957,6 +1177,11 @@ export default async function handler(req, res) {
 
       if (req.method === 'POST') {
         const { colaborador_id, raw_colaborador_id, mes_referencia, mapa, is_processed } = req.body || {};
+        const attEmpIdToCheck = colaborador_id || req.body?.employee_id;
+        if (attEmpIdToCheck) {
+          const empCheck = await assertEmployeeActiveForWrite(config, authHeader, targetEmpresaId, attEmpIdToCheck);
+          if (!empCheck.ok) return res.status(empCheck.status).json({ error: empCheck.error, code: 'EMPLOYEE_DISMISSED_READONLY' });
+        }
         if (!colaborador_id || !mes_referencia) {
           return res.status(400).json({ error: 'colaborador_id e mes_referencia são obrigatórios.' });
         }
@@ -1132,6 +1357,23 @@ export default async function handler(req, res) {
           return res.status(400).json({ error: 'O nome da profissão é obrigatório.' });
         }
 
+        const existingProfRes = await fetch(
+          `${config.supabaseUrl}/rest/v1/professions?empresa_id=eq.${targetEmpresaId}&select=id,name,nome`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+        );
+        if (existingProfRes.ok) {
+          const existingProfs = await existingProfRes.json().catch(() => []);
+          const dupProf = (Array.isArray(existingProfs) ? existingProfs : []).find(
+            p => normalizeRhText(p.name || p.nome) === normalizeRhText(pName)
+          );
+          if (dupProf) {
+            return res.status(409).json({
+              error: `Não é possível duplicar: já existe uma profissão registada com o nome "${dupProf.name || dupProf.nome}".`,
+              code: 'DUPLICATE_PROFESSION'
+            });
+          }
+        }
+
         const baseSalary = Number(body.base_salary || body.salario_base || 0);
         const acertoSalarial = Number(body.acerto_salarial || 0);
 
@@ -1167,13 +1409,13 @@ export default async function handler(req, res) {
           return res.status(400).json({ error: created.message || 'Erro ao criar profissão' });
         }
 
-        const saved = Array.isArray(created) ? created[0] : created;
+        const saved = (Array.isArray(created) ? created[0] : created) || {};
         return res.status(201).json({
           ...saved,
-          name: saved.name || saved.nome || pName,
-          nome: saved.nome || saved.name || pName,
-          base_salary: Number(saved.base_salary || saved.salario_base || baseSalary),
-          salario_base: Number(saved.salario_base || saved.base_salary || baseSalary)
+          name: saved?.name || saved?.nome || pName,
+          nome: saved?.nome || saved?.name || pName,
+          base_salary: Number(saved?.base_salary ?? saved?.salario_base ?? baseSalary),
+          salario_base: Number(saved?.salario_base ?? saved?.base_salary ?? baseSalary)
         });
       }
 
@@ -1186,6 +1428,24 @@ export default async function handler(req, res) {
 
         const body = req.body || {};
         const pName = (body.name || body.nome || '').trim();
+        if (pName) {
+          const existingProfRes = await fetch(
+            `${config.supabaseUrl}/rest/v1/professions?empresa_id=eq.${targetEmpresaId}&select=id,name,nome`,
+            { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+          );
+          if (existingProfRes.ok) {
+            const existingProfs = await existingProfRes.json().catch(() => []);
+            const dupProf = (Array.isArray(existingProfs) ? existingProfs : []).find(
+              p => String(p.id) !== String(targetId) && normalizeRhText(p.name || p.nome) === normalizeRhText(pName)
+            );
+            if (dupProf) {
+              return res.status(409).json({
+                error: `Não é possível duplicar: já existe outra profissão registada com o nome "${dupProf.name || dupProf.nome}".`,
+                code: 'DUPLICATE_PROFESSION'
+              });
+            }
+          }
+        }
         const baseSalary = body.base_salary !== undefined || body.salario_base !== undefined 
           ? Number(body.base_salary || body.salario_base || 0) 
           : undefined;
@@ -1228,6 +1488,63 @@ export default async function handler(req, res) {
         const targetId = professionId || req.body?.id;
         if (!targetId) {
           return res.status(400).json({ error: 'ID da profissão é obrigatório para exclusão.' });
+        }
+
+        // Bloquear eliminação de profissão vinculada a funcionários com salários processados ou histórico
+        const profFetch = await fetch(
+          `${config.supabaseUrl}/rest/v1/professions?empresa_id=eq.${targetEmpresaId}&id=eq.${encodeURIComponent(String(targetId))}&limit=1`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+        );
+        const profRows = profFetch.ok ? await profFetch.json().catch(() => []) : [];
+        const targetProf = Array.isArray(profRows) && profRows[0] ? profRows[0] : null;
+        const targetProfNorm = normalizeRhText(targetProf?.name || targetProf?.nome || '');
+
+        const empFetch = await fetch(
+          `${config.supabaseUrl}/rest/v1/colaboradores?empresa_id=eq.${targetEmpresaId}&select=id,profession_id,role,cargo,profession_name`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+        );
+        const empRows = empFetch.ok ? await empFetch.json().catch(() => []) : [];
+        const linkedEmpIds = new Set(
+          (Array.isArray(empRows) ? empRows : [])
+            .filter(e =>
+              String(e.profession_id || '') === String(targetId) ||
+              (targetProfNorm && (
+                normalizeRhText(e.profession_name) === targetProfNorm ||
+                normalizeRhText(e.role) === targetProfNorm ||
+                normalizeRhText(e.cargo) === targetProfNorm
+              ))
+            )
+            .map(e => String(e.id))
+        );
+
+        const procFetch = await fetch(
+          `${config.supabaseUrl}/rest/v1/hr_processamentos?empresa_id=eq.${targetEmpresaId}&select=id,colaborador_id,is_processed,dados_processamento`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+        );
+        const procRows = procFetch.ok ? await procFetch.json().catch(() => []) : [];
+        const hasProcessedHistory = (Array.isArray(procRows) ? procRows : []).some(pr => {
+          const cid = String(pr.colaborador_id ?? pr.dados_processamento?.employee?.id ?? '');
+          const procProfId = String(pr.dados_processamento?.employee?.profession_id ?? '');
+          const procProfNorm = normalizeRhText(
+            pr.dados_processamento?.employee?.profession_name ||
+            pr.dados_processamento?.employee?.role ||
+            ''
+          );
+          return linkedEmpIds.has(cid) || procProfId === String(targetId) || (targetProfNorm && procProfNorm === targetProfNorm);
+        });
+
+        if (hasProcessedHistory) {
+          return res.status(409).json({
+            error: 'Não é possível apagar esta profissão porque existem funcionários com salários já processados ou histórico salarial associado.',
+            code: 'PROFESSION_HAS_PAYROLL_HISTORY'
+          });
+        }
+
+        if (linkedEmpIds.size > 0) {
+          return res.status(409).json({
+            error: 'Não é possível apagar esta profissão porque existem colaboradores vinculados à mesma.',
+            code: 'PROFESSION_HAS_EMPLOYEES'
+          });
         }
 
         const deleteRes = await fetch(`${config.supabaseUrl}/rest/v1/professions?empresa_id=eq.${targetEmpresaId}&id=eq.${targetId}`, {

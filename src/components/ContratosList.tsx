@@ -160,142 +160,141 @@ const ContratosList = ({ user, employees, onSetEmployee, onSetIsContractModalOpe
   };
 
   return (
-    <div className="space-y-6">
-      
-      {/* Title block */}
-      <div className="flex justify-between items-center no-print">
-        <div className="flex items-center gap-4">
-          <div className="bg-[#003366] p-3 shadow-lg">
-            <FileText size={24} className="text-white animate-pulse" />
+    <div className="space-y-4">
+      {/* Header leve e limpo */}
+      <div className="bg-white border border-zinc-200 px-5 py-3.5 flex flex-wrap justify-between items-center gap-3 no-print">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 bg-[#003366]/10 border border-[#003366]/20 flex items-center justify-center text-[#003366]">
+            <FileText size={18} />
           </div>
           <div>
-            <h2 className="text-xl font-black text-[#003366] uppercase tracking-[0.2em]">Gestão de Vínculos Laborais</h2>
-            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest">Base Geral de Contratos e Acordos de Colaboradores</p>
+            <h2 className="text-sm font-bold text-[#003366] uppercase tracking-wider">Contratos Emitidos</h2>
+            <p className="text-[11px] text-zinc-500">Base de vínculos laborais activos e histórico documental</p>
           </div>
         </div>
-        <button 
+        <button
           onClick={() => {
             onSetEmployee(null);
             onSetIsContractModalOpen(true);
           }}
-          className="bg-[#003366] text-white px-6 py-2.5 text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:bg-black transition-all shadow-lg"
+          className="bg-[#003366] hover:bg-[#002244] text-white px-4 py-2 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
         >
-          <Plus size={16} /> Novo Contrato
+          <Plus size={14} /> Novo Contrato
         </button>
       </div>
 
-      {/* Filter and stats banner */}
-      <div className="bg-white border border-zinc-200 shadow-sm p-4 flex flex-col md:flex-row gap-4 items-center justify-between no-print">
-        <div className="flex items-center gap-3 w-full md:max-w-md border border-zinc-200 p-2 bg-zinc-50">
-          <Search size={16} className="text-zinc-400" />
-          <input 
-            type="text" 
-            placeholder="Pesquisar por colaborador ou tipo..." 
-            className="outline-none bg-transparent w-full text-xs font-bold uppercase tracking-widest text-[#003366]"
+      {/* Filter and stats bar */}
+      <div className="bg-white border border-zinc-200 px-4 py-2.5 flex flex-col sm:flex-row gap-3 items-center justify-between no-print">
+        <div className="flex items-center gap-2 w-full sm:max-w-md border border-zinc-200 px-3 py-1.5 bg-zinc-50/70">
+          <Search size={14} className="text-zinc-400" />
+          <input
+            type="text"
+            placeholder="Pesquisar por colaborador, tipo ou outorgante..."
+            className="outline-none bg-transparent w-full text-xs text-[#003366] placeholder:text-zinc-400"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        
-        <div className="text-[10px] font-black uppercase tracking-widest text-[#003366] bg-zinc-50 px-4 py-2 border border-zinc-200">
-          Total de Contratos Ativos: <span className="font-bold text-sm ml-1 text-emerald-600">{contracts.length}</span>
+
+        <div className="text-[11px] font-semibold text-zinc-600 bg-zinc-50 px-3 py-1.5 border border-zinc-200">
+          Contratos registados: <span className="font-bold text-[#003366] ml-1">{filteredContracts.length}</span>
         </div>
       </div>
 
       {/* Contracts table */}
-      <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
-        <div className="p-4 bg-zinc-50 border-b border-zinc-200 flex justify-between items-center">
-          <span className="text-xs font-black uppercase tracking-wider text-zinc-600">Lista Geral de Contratos</span>
-          <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest font-mono">Imutabilidade LGT / AGT</span>
-        </div>
-
+      <div className="bg-white border border-zinc-200 overflow-x-auto">
         {loading ? (
-          <div className="p-20 text-center text-zinc-400 uppercase font-black text-xs tracking-widest animate-pulse">
-            Carregando Vínculos Laborais...
-          </div>
+          <div className="p-12 text-center text-zinc-400 text-xs">A carregar vínculos laborais...</div>
         ) : (
-          <table className="w-full text-left border-collapse min-w-[700px]">
+          <table className="w-full text-left border-collapse min-w-[700px] text-xs">
             <thead>
-              <tr className="bg-[#003366] text-white text-[10px] font-black uppercase tracking-[0.2em]">
-                <th className="px-6 py-4">Colaborador / ID</th>
-                <th className="px-6 py-4">Tipo de Contrato</th>
-                <th className="px-6 py-4">Admissão / Outorgante</th>
-                <th className="px-6 py-4 text-right">Salário Contratual</th>
-                <th className="px-6 py-4 text-center">Estado</th>
-                <th className="px-6 py-4 text-center">Ações</th>
+              <tr className="bg-[#003366] text-white text-[10px] font-bold uppercase tracking-wider">
+                <th className="px-4 py-2.5">Colaborador</th>
+                <th className="px-4 py-2.5">Tipo de Contrato</th>
+                <th className="px-4 py-2.5">Data / Outorgante</th>
+                <th className="px-4 py-2.5 text-right">Salário Contratual</th>
+                <th className="px-4 py-2.5 text-center">Estado</th>
+                <th className="px-4 py-2.5 text-center">Acções</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200 text-xs text-zinc-700">
+            <tbody className="divide-y divide-zinc-100 text-zinc-700">
               {filteredContracts.length > 0 ? (
-                filteredContracts.map((c) => (
-                  <tr key={c.id} className="hover:bg-zinc-50 transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 bg-zinc-100 flex items-center justify-center text-[#003366] border border-zinc-200 font-bold uppercase">
-                          {c.employee_name ? c.employee_name.substring(0, 2).toUpperCase() : 'CO'}
+                filteredContracts.map((c, idx) => {
+                  const empMatch = (employees || []).find(e => String(e.id) === String(c.employee_id));
+                  const isEmpDismissed = empMatch?.status === 'dismissed';
+                  return (
+                    <tr key={c.id} className={`${idx % 2 === 1 ? 'bg-zinc-50/50' : 'bg-white'} hover:bg-blue-50/30 transition-colors`}>
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 bg-[#003366]/10 flex items-center justify-center text-[#003366] text-[10px] font-bold uppercase shrink-0">
+                            {c.employee_name ? c.employee_name.substring(0, 2).toUpperCase() : 'CO'}
+                          </div>
+                          <div>
+                            <p className="font-bold text-[#003366]">{c.employee_name || empMatch?.name || '---'}</p>
+                            <p className="text-[10px] text-zinc-400 font-mono">ID: {String(c.employee_id || '').slice(0, 8)}</p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="font-black text-[#003366] uppercase">{c.employee_name}</p>
-                          <p className="text-[9px] text-zinc-400 font-bold uppercase">ID: {c.employee_id || '999'}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="bg-zinc-100 border border-zinc-200 text-[#003366] px-2.5 py-1 text-[9px] font-black uppercase tracking-widest w-fit block">
-                        {c.contract_type}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-1.5 font-mono text-zinc-600">
-                          <Calendar size={12} className="text-zinc-400" />
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span className="bg-zinc-100 border border-zinc-200 text-zinc-700 px-2 py-0.5 text-[10px] font-semibold">
+                          {c.contract_type}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-600">
+                          <Calendar size={11} className="text-zinc-400" />
                           <span>{new Date(c.start_date || c.created_at).toLocaleDateString('pt-PT')}</span>
                         </div>
-                        <p className="text-[9px] text-zinc-400 font-black uppercase">Outorgado por: {c.representative_name}</p>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-right font-bold text-zinc-600 font-mono">
-                      {formatCurrency(c.salary || 100000)}
-                    </td>
-                    <td className="px-6 py-4 text-center">
-                      <span className="bg-emerald-50 text-emerald-600 border border-emerald-100 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-widest">
-                        Ativo
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-center">
-                      <div className="flex justify-center items-center gap-2">
-                        <button 
-                          onClick={() => handlePrint(c)}
-                          className="p-1.5 bg-zinc-600 text-white hover:bg-black transition-all shadow-sm"
-                          title="Imprimir Contrato A4"
-                        >
-                          <Printer size={14} />
-                        </button>
-                        <button 
-                          onClick={() => onEditContract(c)}
-                          className="p-1.5 bg-[#003366] text-white hover:bg-black transition-all shadow-sm"
-                          title="Editar Contrato"
-                        >
-                          <Edit size={14} />
-                        </button>
-                        <button 
-                          onClick={() => handleDelete(c.id)}
-                          className="p-1.5 bg-red-600 text-white hover:bg-red-700 transition-all shadow-sm"
-                          title="Anular/Apagar Contrato"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                        <p className="text-[10px] text-zinc-400">Por: {c.representative_name || 'Direcção'}</p>
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono font-bold text-[#003366]">
+                        {formatCurrency(Number(c.salary || 0))}
+                      </td>
+                      <td className="px-4 py-2.5 text-center">
+                        <span className={`px-2 py-0.5 text-[10px] font-bold uppercase border ${
+                          isEmpDismissed
+                            ? 'bg-red-50 text-red-700 border-red-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}>
+                          {isEmpDismissed ? 'Extinto' : 'Activo'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-center">
+                        <div className="flex justify-center items-center gap-1.5">
+                          <button
+                            onClick={() => handlePrint(c)}
+                            className="p-1.5 border border-zinc-200 text-zinc-700 hover:bg-[#003366] hover:text-white transition-colors cursor-pointer"
+                            title="Imprimir Contrato A4"
+                          >
+                            <Printer size={13} />
+                          </button>
+                          {!isEmpDismissed && (
+                            <>
+                              <button
+                                onClick={() => onEditContract(c)}
+                                className="p-1.5 border border-[#003366]/30 text-[#003366] hover:bg-[#003366] hover:text-white transition-colors cursor-pointer"
+                                title="Editar Contrato"
+                              >
+                                <Edit size={13} />
+                              </button>
+                              <button
+                                onClick={() => handleDelete(c.id)}
+                                className="p-1.5 border border-red-200 text-red-600 hover:bg-red-600 hover:text-white transition-colors cursor-pointer"
+                                title="Anular/Apagar Contrato"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan={6} className="px-6 py-16 text-center">
-                    <div className="flex flex-col items-center gap-3 text-zinc-400 uppercase tracking-[0.2em]">
-                      <FileCheck size={40} className="text-zinc-300 animate-bounce" />
-                      <p className="text-[10px] font-black">Nenhum vínculo contratual emitido</p>
-                    </div>
+                  <td colSpan={6} className="px-4 py-12 text-center text-zinc-400">
+                    Nenhum vínculo contratual emitido até ao momento.
                   </td>
                 </tr>
               )}
@@ -303,7 +302,6 @@ const ContratosList = ({ user, employees, onSetEmployee, onSetIsContractModalOpe
           </table>
         )}
       </div>
-
     </div>
   );
 };

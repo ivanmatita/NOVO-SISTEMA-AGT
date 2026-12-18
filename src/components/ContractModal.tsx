@@ -212,7 +212,14 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
     setIsManualEdit(true);
   };
 
+  const [isSaving, setIsSaving] = useState(false);
+
   const handleSave = async () => {
+    if (isSaving) return;
+    if (employee?.status === 'dismissed') {
+      alert('Colaborador demitido (modo somente leitura): não é possível emitir ou alterar contratos.');
+      return;
+    }
     const htmlContent = editorRef.current?.innerHTML || '';
     const payload = {
       id: contract?.id || null,
@@ -239,42 +246,45 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
         alert('Erro: Empresa não identificada.');
         return;
       }
+      setIsSaving(true);
       await contractService.saveContract(user.empresa_id, payload);
       if (onSuccess) onSuccess();
       onClose();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Error saving contract info:', e);
-      alert('Erro de ligação ao servidor.');
+      alert(e?.message || 'Erro de ligação ao servidor.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
   return (
-    <div className={inlinePage ? "w-full animate-fade-in" : "fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in"}>
-      <div className={inlinePage ? "bg-white border border-zinc-200 w-full flex flex-col shadow-sm overflow-hidden leading-normal" : "bg-white border-2 border-zinc-900 w-full max-w-7xl max-h-[95vh] flex flex-col shadow-2xl overflow-hidden leading-normal"}>
+    <div className={inlinePage ? "w-full animate-fade-in" : "fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in"}>
+      <div className={inlinePage ? "bg-white border border-zinc-200 w-full flex flex-col overflow-hidden leading-normal" : "bg-white border border-zinc-300 w-full max-w-6xl max-h-[95vh] flex flex-col shadow-xl overflow-hidden leading-normal"}>
         
         {/* Header */}
-        <div className={inlinePage ? "bg-white border-b border-zinc-200 px-5 py-3 flex justify-between items-center" : "bg-[#003366] text-white p-5 flex justify-between items-center border-b border-zinc-800"}>
+        <div className={inlinePage ? "bg-white border-b border-zinc-200 px-5 py-3 flex justify-between items-center" : "bg-[#003366] text-white px-5 py-3.5 flex justify-between items-center"}>
           <div className="flex items-center gap-3">
-            <FileSignature size={inlinePage ? 18 : 22} className={inlinePage ? "text-[#003366]" : "text-white animate-pulse"} />
+            <FileSignature size={18} className={inlinePage ? "text-[#003366]" : "text-white"} />
             <div>
-              <h2 className={inlinePage ? "text-xs font-black uppercase tracking-wider text-[#003366]" : "text-sm font-black uppercase tracking-[0.2em]"}>
-                {isEditing ? `Editar Contrato - ${contract?.employee_name}` : `Emitir Contrato - ${employee?.name}`}
+              <h2 className={inlinePage ? "text-xs font-bold uppercase tracking-wider text-[#003366]" : "text-xs font-bold uppercase tracking-wider"}>
+                {isEditing ? `Editar Contrato — ${contract?.employee_name}` : `Emitir Contrato — ${employee?.name || 'Colaborador'}`}
               </h2>
-              <p className={inlinePage ? "text-[10px] text-zinc-500 uppercase font-semibold" : "text-[10px] text-white/60 uppercase tracking-widest font-black"}>Área de Vínculos de Recursos Humanos / LGT</p>
+              <p className={inlinePage ? "text-[10.5px] text-zinc-500" : "text-[10.5px] text-white/75"}>Vínculos Laborais • Lei Geral do Trabalho (Lei 12/23)</p>
             </div>
           </div>
-          <button onClick={onClose} className={inlinePage ? "px-3 py-1 border border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[10px] font-bold uppercase flex items-center gap-1 transition-colors" : "p-2 hover:bg-white/10 text-white transition-colors"}>
-            <X size={inlinePage ? 14 : 20} />
+          <button onClick={onClose} className={inlinePage ? "px-3 py-1 border border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 text-[10px] font-bold uppercase flex items-center gap-1 transition-colors cursor-pointer" : "p-1.5 hover:bg-white/10 text-white transition-colors cursor-pointer"}>
+            <X size={15} />
             {inlinePage && <span>Voltar</span>}
           </button>
         </div>
 
         {/* Form panel */}
-        <div className={inlinePage ? "p-4 space-y-4 bg-zinc-50/40" : "flex-1 overflow-y-auto p-6 space-y-6 bg-zinc-50"}>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className={inlinePage ? "p-4 space-y-4 bg-zinc-50/30" : "flex-1 overflow-y-auto p-5 space-y-5 bg-zinc-50/40"}>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             
-            {/* LGT Settings Panel - 10 columns divided */}
-            <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-6 bg-white border border-zinc-200 p-6 shadow-sm">
+            {/* LGT Settings Panel */}
+            <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-4 bg-white border border-zinc-200 p-4">
               
               {/* INTERVENIENTES */}
               <div className="space-y-4">
@@ -590,20 +600,21 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
         </div>
 
         {/* Action button bar */}
-        <div className="bg-zinc-100 p-4 border-t border-zinc-300 flex justify-end gap-3 no-print">
-          <button 
-            onClick={onClose} 
-            className="px-6 py-2 border border-zinc-400 bg-white text-zinc-700 hover:bg-zinc-50 font-black text-[10px] uppercase tracking-widest transition-all rounded-none"
+        <div className="bg-zinc-50 px-4 py-3 border-t border-zinc-200 flex justify-end gap-2.5 no-print">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100 font-bold text-[10px] uppercase tracking-wider transition-colors cursor-pointer"
           >
             Cancelar
           </button>
-          
-          <button 
-            onClick={handleSave} 
-            className="px-8 py-2 bg-emerald-600 text-white hover:bg-emerald-700 font-black text-[10px] uppercase tracking-widest transition-all flex items-center gap-2 rounded-none shadow-md"
+
+          <button
+            onClick={handleSave}
+            disabled={isSaving}
+            className="px-5 py-2 bg-[#003366] text-white hover:bg-[#002244] disabled:bg-zinc-400 font-bold text-[10px] uppercase tracking-wider transition-colors flex items-center gap-1.5 cursor-pointer"
           >
-            <Check size={16} />
-            Li e confirmo emissão do contrato
+            <Check size={14} />
+            {isSaving ? 'A guardar...' : 'Confirmar e Emitir Contrato'}
           </button>
         </div>
 

@@ -27,6 +27,37 @@ export const contractService = {
     if (!empresa_id || !payload) return;
     try {
       const { id, ...dataToSave } = payload;
+      const targetEmpId = dataToSave.employee_id || null;
+
+      if (targetEmpId) {
+        const { data: empRow } = await supabase
+          .from('colaboradores')
+          .select('id, status, dismissed_at')
+          .eq('empresa_id', empresa_id)
+          .eq('id', targetEmpId)
+          .maybeSingle();
+        if (empRow && (empRow.status === 'dismissed' || empRow.status === 'inactive' || empRow.dismissed_at)) {
+          throw new Error('Não é possível emitir ou alterar contratos de um colaborador demitido (modo somente leitura).');
+        }
+      }
+
+      if (!id && targetEmpId) {
+        const startNorm = String(dataToSave.start_date || '').trim();
+        const typeNorm = String(dataToSave.contract_type || 'efetivo').trim().toLowerCase();
+        const { data: existingContracts } = await supabase
+          .from('hr_contratos')
+          .select('id, colaborador_id, tipo_contrato, data_inicio, status')
+          .eq('empresa_id', empresa_id)
+          .eq('colaborador_id', targetEmpId);
+        const dup = (existingContracts || []).find((c: any) =>
+          String(c.status || 'ativo').toLowerCase() === 'ativo' &&
+          String(c.tipo_contrato || '').trim().toLowerCase() === typeNorm &&
+          String(c.data_inicio || '').trim() === startNorm
+        );
+        if (dup) {
+          throw new Error('Registo duplicado: já existe um contrato activo deste tipo e data de início para este colaborador.');
+        }
+      }
       
       // Map frontend fields to database columns
       // Ensure salary is a valid number

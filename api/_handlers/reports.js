@@ -14,11 +14,18 @@ export default async function handler(req, res) {
 
   try {
     const auth = await authenticateRequest(req);
+    if (!auth.authenticated) {
+      return res.status(auth.blocked ? 403 : 401).json({ error: auth.message || 'Não autenticado' });
+    }
     const config = getEnvConfig(req);
     const supabase = getAdminClient(req);
 
     const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-    const queryEmpresaId = urlObj.searchParams.get('empresa_id') || auth.user?.empresa_id || auth.user?.company_id;
+    const requestedEmpresaId = urlObj.searchParams.get('empresa_id') || null;
+    if (requestedEmpresaId && !auth.isSuperAdmin && auth.empresa_id && String(requestedEmpresaId) !== String(auth.empresa_id)) {
+      return res.status(403).json({ error: 'Acesso negado: violação de isolamento multi-empresa.' });
+    }
+    const queryEmpresaId = (auth.isSuperAdmin && requestedEmpresaId) ? requestedEmpresaId : auth.empresa_id;
     const year = Number(urlObj.searchParams.get('year') || urlObj.searchParams.get('ano')) || new Date().getFullYear();
 
     if (!queryEmpresaId) {

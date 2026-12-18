@@ -88,31 +88,57 @@ export async function authenticateRequest(req) {
       return { authenticated: false, user: null, perfil: null, empresa_id: null, isSuperAdmin: false, error: 'USER_NOT_FOUND', message: 'Utilizador nao encontrado' };
     }
 
-    const perfilFilter = user.email
-      ? `id.eq.${user.id},user_id.eq.${user.id},email.eq.${encodeURIComponent(user.email)}`
-      : `id.eq.${user.id},user_id.eq.${user.id}`;
-
-    const perfilRes = await fetch(
-      `${resolvedUrl}/rest/v1/perfis?or=(${perfilFilter})&select=*&limit=1`,
+    // 1. Procurar perfil estritamente pelo UID autenticado primeiro (evita colisão por e-mail)
+    const uidFilter = `id.eq.${user.id},user_id.eq.${user.id}`;
+    let perfilRes = await fetch(
+      `${resolvedUrl}/rest/v1/perfis?or=(${uidFilter})&select=*&limit=1`,
       { headers: { 'apikey': resolvedServiceKey, 'Authorization': `Bearer ${resolvedServiceKey}`, 'Content-Type': 'application/json' } }
     );
+    let perfis = await perfilRes.json();
+    let perfil = Array.isArray(perfis) && perfis.length > 0 ? perfis[0] : null;
 
-    const perfis = await perfilRes.json();
-    const perfil = Array.isArray(perfis) && perfis.length > 0 ? perfis[0] : null;
+    if (!perfil && user.email && user.email_confirmed_at) {
+      perfilRes = await fetch(
+        `${resolvedUrl}/rest/v1/perfis?email=eq.${encodeURIComponent(user.email)}&select=*&limit=1`,
+        { headers: { 'apikey': resolvedServiceKey, 'Authorization': `Bearer ${resolvedServiceKey}`, 'Content-Type': 'application/json' } }
+      );
+      perfis = await perfilRes.json();
+      perfil = Array.isArray(perfis) && perfis.length > 0 ? perfis[0] : null;
+    }
+
+    // Bloqueio global estrito: utilizador inactivo/bloqueado nunca é considerado autenticado nas rotas internas
+    if (perfil && (perfil.ativo === false || perfil.is_active === false)) {
+      return {
+        authenticated: false,
+        blocked: true,
+        user: null,
+        perfil: null,
+        empresa_id: null,
+        isSuperAdmin: false,
+        isGlobalSuperAdmin: false,
+        isCompanyAdmin: false,
+        error: 'CONTA_BLOQUEADA',
+        message: 'O seu acesso foi bloqueado. Contacte o administrador da sua empresa.'
+      };
+    }
 
     const role = (perfil?.role || user?.app_metadata?.role || user?.user_metadata?.role || 'user').toLowerCase();
 
-    // Obter empresa_id a partir do perfil, metadados ou dono da empresa
+    // Obter empresa_id a partir do perfil ou dono da empresa (prioridade por auth_user_id)
     let empresa_id = perfil?.empresa_id || perfil?.company_id || user?.app_metadata?.empresa_id || user?.user_metadata?.empresa_id || null;
     if (!empresa_id) {
-      const empFilter = user.email
-        ? `auth_user_id.eq.${user.id},email.eq.${encodeURIComponent(user.email)}`
-        : `auth_user_id.eq.${user.id}`;
-      const empRes = await fetch(
-        `${resolvedUrl}/rest/v1/empresas?or=(${empFilter})&select=id&limit=1`,
+      let empRes = await fetch(
+        `${resolvedUrl}/rest/v1/empresas?auth_user_id=eq.${user.id}&select=id&limit=1`,
         { headers: { 'apikey': resolvedServiceKey, 'Authorization': `Bearer ${resolvedServiceKey}` } }
       );
-      const emps = await empRes.json();
+      let emps = await empRes.json();
+      if ((!Array.isArray(emps) || emps.length === 0) && user.email && user.email_confirmed_at) {
+        empRes = await fetch(
+          `${resolvedUrl}/rest/v1/empresas?email=eq.${encodeURIComponent(user.email)}&select=id&limit=1`,
+          { headers: { 'apikey': resolvedServiceKey, 'Authorization': `Bearer ${resolvedServiceKey}` } }
+        );
+        emps = await empRes.json();
+      }
       if (Array.isArray(emps) && emps.length > 0) empresa_id = emps[0].id;
     }
 

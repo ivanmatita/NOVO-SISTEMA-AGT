@@ -461,13 +461,12 @@ export default async function handler(req, res) {
 
       const findPerfil = async (url, serviceKey, uname) => {
         const hdrs = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+        // Priorizar correspondência exata ou case-insensitive em username antes de qualquer fallback
         const queries = [
           `${url}/rest/v1/perfis?username=eq.${encodeURIComponent(uname)}&select=email,username,ativo,is_active&limit=1`,
           `${url}/rest/v1/perfis?username=ilike.${encodeURIComponent(uname)}&select=email,username,ativo,is_active&limit=1`,
           `${url}/rest/v1/system_users?username=eq.${encodeURIComponent(uname)}&select=email,username,ativo&limit=1`,
           `${url}/rest/v1/system_users?username=ilike.${encodeURIComponent(uname)}&select=email,username,ativo&limit=1`,
-          `${url}/rest/v1/perfis?email=ilike.${encodeURIComponent(uname + '@%')}&select=email,username,ativo,is_active&limit=1`,
-          `${url}/rest/v1/system_users?email=ilike.${encodeURIComponent(uname + '@%')}&select=email,username,ativo&limit=1`,
         ];
         for (const queryUrl of queries) {
           const r = await fetch(queryUrl, { headers: hdrs }).catch(() => null);

@@ -241,7 +241,10 @@ export default async function handler(req, res) {
         queryEmpresaId = req.headers?.['x-empresa-id'] || req.query?.empresa_id || null;
       }
 
-      const targetEmpresaId = queryEmpresaId || auth.empresa_id;
+      if (!auth.isSuperAdmin && queryEmpresaId && auth.empresa_id && String(queryEmpresaId) !== String(auth.empresa_id)) {
+        return res.status(403).json({ success: false, error: 'Acesso negado: violação de isolamento multi-empresa.' });
+      }
+      const targetEmpresaId = auth.isSuperAdmin ? (queryEmpresaId || auth.empresa_id) : auth.empresa_id;
 
       let fetchUrl = '';
       if (targetEmpresaId) {

@@ -264,7 +264,7 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
-    doc.text('Relatorio Resumo de Centro de Custos', 148, 14, { align: 'center' });
+    doc.text('Relatório Resumo de Centro de Custos', 148, 14, { align: 'center' });
 
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
@@ -292,7 +292,7 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
     ]);
 
     tableRows.push([
-      'Totais\nAcumulados\ndo Periodo',
+      'Totais\nAcumulados\ndo Período',
       '',
       '',
       '',
@@ -307,7 +307,7 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
 
     autoTable(doc, {
       startY: 34,
-      head: [['Nº', 'Status', 'Abertura Registro', 'Operador', 'Inicio', 'Fecho', 'Centro de Custo', 'Cliente', 'Debito', 'Credito', 'Saldo']],
+      head: [['Nº', 'Status', 'Abertura Registo', 'Operador', 'Início', 'Fecho', 'Centro de Custo', 'Cliente', 'Débito', 'Crédito', 'Saldo']],
       body: tableRows,
       theme: 'plain',
       styles: { fontSize: 7, cellPadding: 2 },
@@ -458,7 +458,7 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
           <div className="max-w-6xl mx-auto space-y-4">
             <div className="text-center space-y-1">
               <h2 className="text-base font-bold text-slate-900 tracking-tight">
-                Relatorio Resumo de Centro de Custos
+                Relatório Resumo de Centro de Custos
               </h2>
               <div className="flex justify-end">
                 <span className="text-[11px] text-slate-600">Listagem emitida em {dataListagem}</span>
@@ -478,14 +478,14 @@ export const GestaoFinanceiraModule: React.FC<GestaoFinanceiraProps> = ({
                   <tr className="border-b border-slate-300 text-slate-900 font-bold">
                     <th className="py-2 px-1 text-center w-8">Nº</th>
                     <th className="py-2 px-2 text-center w-20">Status</th>
-                    <th className="py-2 px-3 text-left w-36">Abertura Registro</th>
+                    <th className="py-2 px-3 text-left w-36">Abertura Registo</th>
                     <th className="py-2 px-2 text-center w-20">Operador</th>
-                    <th className="py-2 px-1 text-center w-12">Inicio</th>
+                    <th className="py-2 px-1 text-center w-12">Início</th>
                     <th className="py-2 px-1 text-center w-12">Fecho</th>
                     <th className="py-2 px-3 text-left">Centro de Custo</th>
                     <th className="py-2 px-2 text-center w-24">Cliente</th>
-                    <th className="py-2 px-3 text-right w-36">Debito</th>
-                    <th className="py-2 px-3 text-right w-36">Credito</th>
+                    <th className="py-2 px-3 text-right w-36">Débito</th>
+                    <th className="py-2 px-3 text-right w-36">Crédito</th>
                     <th className="py-2 px-3 text-right w-36">Saldo</th>
                   </tr>
                 </thead>

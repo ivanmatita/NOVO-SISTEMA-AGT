@@ -251,7 +251,7 @@ export const MigrarMovimentosModule: React.FC<MigrarMovimentosProps> = ({
 
         <div className="space-y-3">
           <div className="flex items-center justify-between border-b border-slate-800 pb-1 mb-2">
-            <span className="font-bold text-slate-800 uppercase">Periodo Contabilistico</span>
+            <span className="font-bold text-slate-800 uppercase">Período Contabilístico</span>
           </div>
 
           <div className="flex items-center gap-2 pt-2">
@@ -287,13 +287,13 @@ export const MigrarMovimentosModule: React.FC<MigrarMovimentosProps> = ({
           <thead>
             <tr className="border-b border-slate-800 text-slate-900 font-bold">
               <th className="py-1 px-2 text-center w-10">Num</th>
-              <th className="py-1 px-3 text-left w-28">Diario</th>
+              <th className="py-1 px-3 text-left w-28">Diário</th>
               <th className="py-1 px-3 text-left w-28">Mov Nº</th>
               <th className="py-1 px-3 text-center w-24">Data Valor</th>
               <th className="py-1 px-3 text-center w-28">Data Documento</th>
               <th className="py-1 px-4 text-left">Descrição do Movimento</th>
               <th className="py-1 px-3 text-right w-28">Débito</th>
-              <th className="py-1 px-3 text-right w-28">Credito</th>
+              <th className="py-1 px-3 text-right w-28">Crédito</th>
               <th className="py-1 px-2 text-center w-10">
                 <input
                   type="checkbox"

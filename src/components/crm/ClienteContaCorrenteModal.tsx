@@ -563,7 +563,7 @@ export const ClienteContaCorrenteModal: React.FC<ClienteContaCorrenteModalProps>
                   <div className="text-slate-500 font-normal">OriginatingOn</div>
                 </th>
                 <th className="py-1.5 px-2">
-                  <div>Descricao</div>
+                  <div>Descrição</div>
                   <div className="text-slate-500 font-normal">Doc. Suporte</div>
                 </th>
                 <th className="py-1.5 px-2 text-right">Crédito</th>
@@ -571,10 +571,10 @@ export const ClienteContaCorrenteModal: React.FC<ClienteContaCorrenteModalProps>
                 <th className="py-1.5 px-2 text-right">Saldo</th>
               </tr>
 
-              {/* Linha Resumo: Acumulados do Periodo */}
+              {/* Linha Resumo: Acumulados do Período */}
               <tr className="border-b-2 border-slate-800 text-xs font-black text-slate-900">
                 <td colSpan={5} className="py-2 px-2 text-right tracking-wider uppercase font-sans">
-                  Acumulados do Periodo
+                  Acumulados do Período
                 </td>
                 <td className="py-2 px-2 text-right font-mono border-t border-slate-800">
                   {formatCurrency(totalCredito)}

@@ -46,7 +46,7 @@ const MONTH_MAP: Record<string, number> = {
 
 function computeMapSummary(mapa: Record<string, any> = {}, mesRef: string) {
   const parts = String(mesRef || '').split('/');
-  const mName = (parts[0] || '').replace('MarÃ§o', 'Março').trim();
+  const mName = (parts[0] || '').replace('Março', 'Março').trim();
   const yr = Number(parts[1]?.trim() || new Date().getFullYear());
   const mIdx = MONTH_MAP[mName] !== undefined ? MONTH_MAP[mName] : 0;
   const days = new Date(yr, mIdx + 1, 0).getDate() || 30;
@@ -114,7 +114,7 @@ export const ProcessedAttendanceListView: React.FC<ProcessedAttendanceListViewPr
         role: matchedEmp?.role || (matchedEmp as any)?.profession_name || '---',
         biOrNif: matchedEmp?.bi || matchedEmp?.nif || '---',
         worksite: ws?.title || ws?.name || (matchedEmp as any)?.local_trabalho_nome || 'Sede',
-        mesRef: String(rec.mes_referencia || '').replace('MarÃ§o', 'Março'),
+        mesRef: String(rec.mes_referencia || '').replace('Março', 'Março'),
         updatedAt: rec.updated_at ? String(rec.updated_at).split('T')[0] : '---',
         summary,
         hasPayroll: !!payrollRec,

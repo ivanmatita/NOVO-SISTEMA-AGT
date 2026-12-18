@@ -525,9 +525,9 @@ export const FichaPessoal = ({ employee, companyName, companyData }: FichaPessoa
                   <tr className="font-bold text-left">
                     <th>Profissão</th>
                     <th>Categ Carta Condução</th>
-                    <th>Ultima Empresa Serviço</th>
+                    <th>Última Empresa de Serviço</th>
                     <th>Tempo Serviço</th>
-                    <th>Motivo da Saida</th>
+                    <th>Motivo da Saída</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -565,7 +565,7 @@ export const FichaPessoal = ({ employee, companyName, companyData }: FichaPessoa
                     <th>Data de Admissão</th>
                     <th>Data de Fim</th>
                     <th>Categoria Profissional</th>
-                    <th className="r text-right">Salario Base</th>
+                    <th className="r text-right">Salário Base</th>
                     <th className="r text-right">Transp/dia</th>
                     <th className="r text-right">Aliment/dia</th>
                     <th className="r text-right">Alojamento/mês</th>

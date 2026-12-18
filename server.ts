@@ -820,7 +820,54 @@ app.use((req, res, next) => {
     next();
   });
 
-  // --- API Routes (Robust Mock) ---
+  // --- Security Middleware Global para rotas /api/* ---
+  app.use('/api', async (req, res, next) => {
+    if (req.method === 'OPTIONS') return next();
+    const fullPath = (`/api${req.path || ''}`).replace(/\/+$/, '') || '/api';
+
+    const isPublicRoute =
+      fullPath === '/api/health' ||
+      fullPath === '/api/health/supabase' ||
+      fullPath === '/api/auth/login' ||
+      fullPath === '/api/auth/register-saas' ||
+      (fullPath === '/api/planos' && req.method === 'GET') ||
+      (fullPath === '/api/agro/weather' && req.method === 'GET') ||
+      (fullPath === '/api/agt/webhook' && req.method === 'POST') ||
+      (fullPath === '/api/user-activities/heartbeat' && req.method === 'POST');
+
+    if (isPublicRoute) return next();
+
+    const authCtx = await getAuthUserContext(req);
+    if (!authCtx) {
+      return res.status(401).json({ error: 'Sessão expirada ou utilizador não autenticado.' });
+    }
+    if (authCtx.isBlocked) {
+      return res.status(403).json({ error: 'Acesso bloqueado. Contacte o administrador da sua empresa.' });
+    }
+
+    const isSuperOnly =
+      fullPath.startsWith('/api/admin/') ||
+      fullPath === '/api/migrate-ativo' ||
+      fullPath === '/api/run-fix' ||
+      fullPath === '/api/exec-sql';
+    if (isSuperOnly && !(await isSuperAdmin(req))) {
+      return res.status(403).json({ error: 'Acesso restrito ao SuperAdmin.' });
+    }
+
+    const reqEmpresaId =
+      (req.query?.empresa_id as string) ||
+      (req.body && typeof req.body === 'object' ? (req.body as any).empresa_id : null) ||
+      (req.headers['x-target-empresa-id'] as string) ||
+      null;
+
+    if (reqEmpresaId && !(await isSuperAdmin(req)) && authCtx.empresaId && String(reqEmpresaId) !== String(authCtx.empresaId)) {
+      return res.status(403).json({ error: 'Acesso negado: violação de isolamento multi-empresa.' });
+    }
+
+    next();
+  });
+
+  // --- API Routes ---
 
   // --- Tenancy Repair & Admin Tools ---
   app.post("/api/admin/repair-tenancy", async (req, res) => {
@@ -2962,24 +3009,20 @@ app.use((req, res, next) => {
       }
   });
 
-  app.post("/api/login-local", (req, res) => {
-
-    const { identifier, password } = req.body;
-    // Simples bypass local: se for 'admin' ou tiver um email, permitimos com o demoUser
-    const demoUser = {
-      id: '00000000-0000-0000-0000-000000000000',
-      username: identifier === 'admin' ? 'Administrador Demo' : identifier.split('@')[0],
-      email: identifier.includes('@') ? identifier : 'demo@empresa.com',
-      company_id: '11111111-1111-1111-1111-111111111111',
-      role: 'admin',
-      created_at: new Date().toISOString()
-    };
-    res.json(demoUser);
+  app.post("/api/login-local", (_req, res) => {
+    return res.status(403).json({
+      error: "Login local de demonstração desativado por segurança. Utilize a autenticação oficial.",
+      code: "LOCAL_DEMO_DISABLED"
+    });
   });
 
   // Reports - Integrated with Supabase for SaaS Profit & Loss
   app.get("/api/reports/profit-loss", async (req, res) => {
-    const { empresa_id } = req.query;
+    const authCtx = await getAuthUserContext(req);
+    if (!authCtx) return res.status(401).json({ error: "Sessão expirada ou utilizador não autenticado." });
+    const tenantRes = await resolveTenantEmpresaId(req, (req.query.empresa_id as string) || null, authCtx);
+    if (tenantRes.error) return res.status(tenantRes.status || 403).json({ error: tenantRes.error });
+    const empresa_id = tenantRes.empresaId || authCtx.empresaId;
     const year = Number(req.query.year) || new Date().getFullYear();
     
     let docs = issuedDocuments;

@@ -275,9 +275,12 @@ const POSPage = ({
   const [selectedCategory, setSelectedCategory] = useState('Todos os Produtos');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [onlyInStock, setOnlyInStock] = useState(true);
+  const tenantScopeId = companyData?.id || user?.empresa_id || user?.company_id || '';
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
-    const saved = localStorage.getItem('pos_favorite_ids');
-    return saved ? JSON.parse(saved) : [];
+    try {
+      const saved = tenantScopeId ? localStorage.getItem(`pos_favorite_ids_${tenantScopeId}`) : null;
+      return saved ? JSON.parse(saved) : [];
+    } catch { return []; }
   });
   const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -326,7 +329,7 @@ const POSPage = ({
       if (hash.includes('activity=hotelaria') || hash.includes('hotelaria')) return 'Hotelaria';
       if (hash.includes('activity=restaurante') || hash.includes('restaurante')) return 'Restaurante / Bar';
       if (hash.includes('activity=lojas') || hash.includes('lojas')) return 'Lojas';
-      const saved = localStorage.getItem('pos_active_section');
+      const saved = tenantScopeId ? localStorage.getItem(`pos_active_section_${tenantScopeId}`) : null;
       if (saved) return saved;
     }
     return 'Comércio';
@@ -339,8 +342,8 @@ const POSPage = ({
 
   const setBusinessSection = (sec: string) => {
     setBusinessSectionState(sec);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('pos_active_section', sec);
+    if (typeof window !== 'undefined' && tenantScopeId) {
+      localStorage.setItem(`pos_active_section_${tenantScopeId}`, sec);
     }
   };
 
@@ -492,11 +495,12 @@ const POSPage = ({
 
   // Operator / User switching & POS Configuration
   const [operators, setOperators] = useState<Array<{ id: string; name: string; role: string; pin?: string }>>(() => {
-    const saved = localStorage.getItem('pos_operators');
-    return saved ? JSON.parse(saved) : [
-      { id: 'op1', name: user?.nome || user?.name || 'Operador Principal', role: 'Administrador / Caixa', pin: '1234' },
-      { id: 'op2', name: 'Atendente POS 1', role: 'Operador de Caixa', pin: '0000' },
-      { id: 'op3', name: 'Supervisor Turno', role: 'Gerente', pin: '9999' }
+    try {
+      const saved = tenantScopeId ? localStorage.getItem(`pos_operators_${tenantScopeId}`) : null;
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [
+      { id: 'op1', name: user?.nome || user?.name || 'Operador Principal', role: 'Administrador / Caixa', pin: '1234' }
     ];
   });
   const [activeOperator, setActiveOperator] = useState<string>(user?.nome || user?.name || 'Operador Principal');
@@ -541,21 +545,24 @@ const POSPage = ({
     initial_balance: 0,
     series_id: ''
   });
+  const defaultPosConfig = {
+    terminalName: 'POS-01',
+    defaultSeries: '1',
+    defaultSection: 'Comércio',
+    paperFormat: 'P80',
+    autoPrint: true,
+    soundBeep: true,
+    requireClient: false,
+    maxDiscount: 20,
+    allowPriceOverride: true,
+    headerMessage: 'Obrigado pela preferência!',
+    footerMessage: 'Conserve este documento. Volte sempre!'
+  };
   const [posConfig, setPosConfig] = useState(() => {
-    const saved = localStorage.getItem('pos_config');
-    return saved ? JSON.parse(saved) : {
-      terminalName: 'POS-01',
-      defaultSeries: '1',
-      defaultSection: 'Comércio',
-      paperFormat: 'P80',
-      autoPrint: true,
-      soundBeep: true,
-      requireClient: false,
-      maxDiscount: 20,
-      allowPriceOverride: true,
-      headerMessage: 'Obrigado pela preferência!',
-      footerMessage: 'Conserve este documento. Volte sempre!'
-    };
+    try {
+      const saved = tenantScopeId ? localStorage.getItem(`pos_config_${tenantScopeId}`) : null;
+      return saved ? JSON.parse(saved) : defaultPosConfig;
+    } catch { return defaultPosConfig; }
   });
 
   // Suspended Sales
@@ -627,14 +634,16 @@ const POSPage = ({
   const safeProducts = Array.isArray(products) ? products : [];
   const categories = ['Todos os Produtos', ...Array.from(new Set(safeProducts.map(p => p?.category || (p as any)?.tipologia).filter(Boolean)))];
 
-  // Save operators and config to localStorage
+  // Save operators and config scoped per company
   useEffect(() => {
-    localStorage.setItem('pos_operators', JSON.stringify(operators));
-  }, [operators]);
+    if (!tenantScopeId) return;
+    try { localStorage.setItem(`pos_operators_${tenantScopeId}`, JSON.stringify(operators)); } catch {}
+  }, [operators, tenantScopeId]);
 
   useEffect(() => {
-    localStorage.setItem('pos_config', JSON.stringify(posConfig));
-  }, [posConfig]);
+    if (!tenantScopeId) return;
+    try { localStorage.setItem(`pos_config_${tenantScopeId}`, JSON.stringify(posConfig)); } catch {}
+  }, [posConfig, tenantScopeId]);
 
   // Totals calculations
   const safeCart = Array.isArray(cart) ? cart : [];
@@ -3809,7 +3818,9 @@ const POSPage = ({
                       operator_user_id: configFormData.operator_user_id
                     };
                     setPosConfig(updatedPosConfig);
-                    localStorage.setItem('pos_config', JSON.stringify(updatedPosConfig));
+                    if (tenantScopeId) {
+                      try { localStorage.setItem(`pos_config_${tenantScopeId}`, JSON.stringify(updatedPosConfig)); } catch {}
+                    }
 
                     // Ativar a actividade selecionada no ecrã de vendas
                     const actMap: Record<string, string> = {

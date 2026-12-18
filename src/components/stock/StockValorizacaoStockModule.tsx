@@ -267,7 +267,7 @@ export const StockValorizacaoStockModule: React.FC<StockValorizacaoStockModulePr
               <th className={thCls} rowSpan={2}>Fornecedor</th>
               <th className={thCls} rowSpan={2}>DataValidade</th>
               <th className={thCls} rowSpan={2}>Descrição</th>
-              <th className={thCls} rowSpan={2}>Numero Serie</th>
+              <th className={thCls} rowSpan={2}>Número de Série</th>
               <th
                 colSpan={3}
                 className="px-2 py-1 text-center text-[10px] font-bold text-[#003366] border-b border-zinc-300"

@@ -59,6 +59,7 @@ import {
 import { professionService } from './services/professionService';
 import { fornecedorService } from './services/fornecedorService';
 import { useAuth } from './contexts/AuthContext';
+import { POST_LOGIN_REDIRECT_KEY } from './services/authService';
 import { useExercise } from './contexts/ExerciseContext';
 import { useMedia } from './hooks/useMedia';
 import { useCaixas } from './hooks/useCaixas';
@@ -279,15 +280,15 @@ const isValidUUID = (id: any): boolean => {
   return regex.test(id);
 };
 
-const CATEGORIES = ['Mercadoria', 'Serviço', 'Matéria-prima', 'ConsumÃ­vel', 'Equipamento', 'Outro'];
+const CATEGORIES = ['Mercadoria', 'Serviço', 'Matéria-prima', 'Consumível', 'Equipamento', 'Outro'];
 const ALL_TAXES = [
-  "IVA Isento Artigo 14Âº NÂº2 a) do CIVA",
-  "IVA Isento Artigo 14Âº NÂº2 b) do CIVA",
-  "IVA Isento Artigo 16Âº NÂº1 a) do CIVA",
-  "IVA Isento Artigo 16Âº NÂº1 b) do CIVA",
-  "IVA Isento Artigo 16Âº NÂº1 c) do CIVA",
-  "IVA Isento Artigo 16Âº NÂº1 d) do CIVA",
-  "IVA Isento Artigo 16Âº NÂº1 e) do CIVA",
+  "IVA Isento Artigo 14º Nº2 a) do CIVA",
+  "IVA Isento Artigo 14º Nº2 b) do CIVA",
+  "IVA Isento Artigo 16º Nº1 a) do CIVA",
+  "IVA Isento Artigo 16º Nº1 b) do CIVA",
+  "IVA Isento Artigo 16º Nº1 c) do CIVA",
+  "IVA Isento Artigo 16º Nº1 d) do CIVA",
+  "IVA Isento Artigo 16º Nº1 e) do CIVA",
   "IVA - Regime Simplificado",
   "IVA - Regime de Exclusão",
   "IVA - 7%",
@@ -301,41 +302,41 @@ const ALL_TAXES = [
   "IS Verba 23.3 1%",
   "IS Verba 16.2.1 0.2%",
   "IS Verba 16.1.4 0.1%",
-  "IVA Isento Artigo 15Âº 1 a) do CIVA",
-  "IVA Isento Artigo 15Âº 1 b) do CIVA",
-  "IVA Isento Artigo 15Âº 1 c) do CIVA",
-  "IVA Isento Artigo 15Âº 1 d) do CIVA",
-  "IVA Isento Artigo 15Âº 1 e) do CIVA",
-  "IVA Isento Artigo 15Âº 1 f) do CIVA",
-  "IVA Isento Artigo 15Âº 1 g) do CIVA",
-  "IVA Isento Artigo 15Âº 1 h) do CIVA",
-  "IVA Isento Artigo 15Âº 1 i) do CIVA",
+  "IVA Isento Artigo 15º 1 a) do CIVA",
+  "IVA Isento Artigo 15º 1 b) do CIVA",
+  "IVA Isento Artigo 15º 1 c) do CIVA",
+  "IVA Isento Artigo 15º 1 d) do CIVA",
+  "IVA Isento Artigo 15º 1 e) do CIVA",
+  "IVA Isento Artigo 15º 1 f) do CIVA",
+  "IVA Isento Artigo 15º 1 g) do CIVA",
+  "IVA Isento Artigo 15º 1 h) do CIVA",
+  "IVA Isento Artigo 15º 1 i) do CIVA",
   "IVA Normal 14%",
-  "Despacho Instrutivo NÂº6",
+  "Despacho Instrutivo Nº6",
   "Transmissão Não Sujeita - SME",
   "Transmissão Não Sujeita - SANIDADE",
   "Transmissão Não Sujeita - CAPITANIA",
   "IVA 2% - Reg Esp Cabinda",
   "IVA - 23%",
   "IVA - 5%",
-  "IVA Isento Artigo 12Âº a) do CIVA",
-  "IVA Isento Artigo 12Âº b) do CIVA",
-  "IVA Isento Artigo 12Âº c) do CIVA",
-  "IVA Isento Artigo 12Âº d) do CIVA",
-  "IVA Isento Artigo 12Âº e) do CIVA",
-  "IVA Isento Artigo 12Âº f) do CIVA",
-  "IVA Isento Artigo 12Âº g) do CIVA",
-  "IVA Isento Artigo 12Âº h) do CIVA",
-  "IVA Isento Artigo 12Âº i) do CIVA",
-  "IVA Isento Artigo 12Âº J) do CIVA",
-  "IVA Isento Artigo 12Âº K) do CIVA",
-  "IVA Isento Artigo 12Âº l) do CIVA",
-  "IVA Isento Artigo 12Âº m)",
-  "IVA Isento Artigo 12Âº n) do CIVA",
-  "IVA Isento Artigo 12Âº o) do CIVA",
+  "IVA Isento Artigo 12º a) do CIVA",
+  "IVA Isento Artigo 12º b) do CIVA",
+  "IVA Isento Artigo 12º c) do CIVA",
+  "IVA Isento Artigo 12º d) do CIVA",
+  "IVA Isento Artigo 12º e) do CIVA",
+  "IVA Isento Artigo 12º f) do CIVA",
+  "IVA Isento Artigo 12º g) do CIVA",
+  "IVA Isento Artigo 12º h) do CIVA",
+  "IVA Isento Artigo 12º i) do CIVA",
+  "IVA Isento Artigo 12º J) do CIVA",
+  "IVA Isento Artigo 12º K) do CIVA",
+  "IVA Isento Artigo 12º l) do CIVA",
+  "IVA Isento Artigo 12º m)",
+  "IVA Isento Artigo 12º n) do CIVA",
+  "IVA Isento Artigo 12º o) do CIVA",
   "Transmissão de bens e serviço não sujeita",
   "IVA - Regime transitório",
-  "IVA - Regime de não SujeiÃ§Ã£o"
+  "IVA - Regime de não Sujeição"
 ];
 
 const formatCurrency = (value: number | string | null | undefined) => {
@@ -354,7 +355,7 @@ const formatDate = (date: any) => {
 const writeValorPorExtenso = (n: number) => {
   if (n === 0) return 'Zero Kwanzas';
   
-  const unidades = ['', 'um', 'dois', 'trÃªs', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'];
+  const unidades = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'];
   const dezena_10 = ['dez', 'onze', 'doze', 'treze', 'catorze', 'quinze', 'dezasseis', 'dezassete', 'dezoito', 'dezanove'];
   const dezenas = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
   const centenas = ['', 'cem', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
@@ -386,11 +387,11 @@ const writeValorPorExtenso = (n: number) => {
   let result = '';
   
   const scales = [
-    { label: [' quintilhÃ£o', ' quintilhÃµes'], value: 1e18 },
-    { label: [' quatrilhÃ£o', ' quatrilhÃµes'], value: 1e15 },
-    { label: [' triliÃ£o', ' triliÃµes'], value: 1e12 },
-    { label: [' biliÃ£o', ' biliÃµes'], value: 1e9 },
-    { label: [' milhÃ£o', ' milhÃµes'], value: 1e6 },
+    { label: [' quintilhão', ' quintilhões'], value: 1e18 },
+    { label: [' quatrilhão', ' quatrilhões'], value: 1e15 },
+    { label: [' trilião', ' triliões'], value: 1e12 },
+    { label: [' bilião', ' biliões'], value: 1e9 },
+    { label: [' milhão', ' milhões'], value: 1e6 },
     { label: [' mil', ' mil'], value: 1e3 }
   ];
 
@@ -416,7 +417,7 @@ const writeValorPorExtenso = (n: number) => {
   result += (integerPart === 1 ? ' Kwanza' : ' Kwanzas');
   
   if (centsPart > 0) {
-    result += ' e ' + convertGroup(centsPart) + (centsPart === 1 ? ' cÃªntimo' : ' cÃªntimos');
+    result += ' e ' + convertGroup(centsPart) + (centsPart === 1 ? ' cêntimo' : ' cêntimos');
   }
   
   return result.charAt(0).toUpperCase() + result.slice(1);
@@ -489,7 +490,7 @@ const PrintP89 = ({ sale, clientName }: { sale: any, clientName?: string }) => {
       </div>
       
       <div className="text-center mt-6 text-[8px]">
-        <p>Obrigado pela sua preferÃªncia!</p>
+        <p>Obrigado pela sua preferência!</p>
         <p>Processado por computador</p>
       </div>
     </div>
@@ -1508,19 +1509,19 @@ const WorkSiteRegistration = ({ workSite, onBack }: { workSite: WorkSite, onBack
             <h3 className="text-sm font-black text-[#003366] uppercase tracking-widest border-l-4 border-[#003366] pl-3">Informações Gerais</h3>
             <div className="grid grid-cols-2 gap-6 bg-zinc-50/50 p-6 border border-zinc-100">
               <div className="space-y-1">
-                <p className="text-[10px] font-bold text-zinc-400 uppercase">TÃ­tulo do Projecto</p>
+                <p className="text-[10px] font-bold text-zinc-400 uppercase">Título do Projecto</p>
                 <p className="font-bold text-zinc-800 text-lg">{workSite.title}</p>
               </div>
               <div className="space-y-1">
-                <p className="text-[10px] font-bold text-zinc-400 uppercase">Cliente ResponsÃ¡vel</p>
+                <p className="text-[10px] font-bold text-zinc-400 uppercase">Cliente Responsável</p>
                 <p className="font-bold text-zinc-800">{workSite.client_name}</p>
               </div>
               <div className="space-y-1">
-                <p className="text-[10px] font-bold text-zinc-400 uppercase">Localização / EndereÃ§o</p>
+                <p className="text-[10px] font-bold text-zinc-400 uppercase">Localização / Endereço</p>
                 <p className="font-medium text-zinc-600">{workSite.location}</p>
               </div>
               <div className="space-y-1">
-                <p className="text-[10px] font-bold text-zinc-400 uppercase">Contacto de EmergÃªncia</p>
+                <p className="text-[10px] font-bold text-zinc-400 uppercase">Contacto de Emergência</p>
                 <p className="font-bold text-zinc-800">{workSite.contact}</p>
               </div>
             </div>
@@ -1571,7 +1572,7 @@ const WorkSiteRegistration = ({ workSite, onBack }: { workSite: WorkSite, onBack
                 </div>
               </div>
               <div className="bg-white border border-zinc-200 p-6">
-                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2">Média DiÃ¡ria</p>
+                <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2">Média Diária</p>
                 <div className="flex items-baseline gap-2">
                   <span className="text-2xl font-black text-zinc-800">{workSite.staff_per_day}</span>
                   <span className="text-xs font-bold uppercase text-zinc-400">Pessoas/Dia</span>
@@ -1607,7 +1608,7 @@ const WorkSiteRegistration = ({ workSite, onBack }: { workSite: WorkSite, onBack
           onClick={onBack}
           className="flex items-center gap-2 bg-zinc-100 text-zinc-600 px-6 py-3 font-bold text-sm hover:bg-zinc-200 transition-all"
         >
-          Voltar Ã  Lista
+          Voltar à Lista
         </button>
       </div>
 
@@ -1615,7 +1616,7 @@ const WorkSiteRegistration = ({ workSite, onBack }: { workSite: WorkSite, onBack
       <div className="pt-20 grid grid-cols-2 gap-20 text-center">
         <div className="space-y-8">
           <div className="border-b border-zinc-300 pb-2"></div>
-          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">ResponsÃ¡vel pelo Cadastro</p>
+          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Responsável pelo Cadastro</p>
         </div>
         <div className="space-y-8">
           <div className="border-b border-zinc-300 pb-2"></div>
@@ -1652,7 +1653,7 @@ const WorkSiteMovementForm = ({ onBack, onSuccess, movements = [] }: { onBack: (
             <input type="date" value={date} onChange={e => setDate(e.target.value)} required className="w-full border border-zinc-300 rounded-none px-3 py-2 text-sm" />
           </div>
           <div className="space-y-1">
-            <label className="text-[10px] font-bold text-zinc-400 uppercase">NÂº Documento</label>
+            <label className="text-[10px] font-bold text-zinc-400 uppercase">Nº Documento</label>
             <input type="text" value={docNo} onChange={e => setDocNo(e.target.value)} placeholder="Ex: FT-2026/001" className="w-full border border-zinc-300 rounded-none px-3 py-2 text-sm" />
           </div>
         </div>
@@ -1762,7 +1763,7 @@ const WorkSiteForm = ({ clients, onBack, onSuccess, initialData }: { clients: Cl
         </select>
       </div>
       <div className="space-y-1">
-        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Titulo da Obra/Serviço *</label>
+        <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Título da Obra/Serviço *</label>
         <input 
           type="text" value={title} onChange={e => setTitle(e.target.value)} required
           placeholder="Digite o título da obra ou serviço"
@@ -2004,7 +2005,7 @@ const InvoiceDetail = ({
               <th className="py-4">Descrição</th>
               <th className="py-4 text-center">Qtd</th>
               <th className="py-4 text-center">Desc.</th>
-              <th className="py-4 text-right">PreÃ§o Un.</th>
+              <th className="py-4 text-right">Preço Un.</th>
               <th className="py-4 text-right">Total</th>
             </tr>
           </thead>
@@ -2043,7 +2044,7 @@ const InvoiceDetail = ({
             <div>
               <p className="font-bold uppercase tracking-widest text-zinc-400 mb-1">Rastreabilidade Fiscal:</p>
               <p className="font-mono text-[8px] break-all bg-zinc-50 p-1 border border-zinc-100">{invoice.hash_documento || invoice.hash || '---'}</p>
-              {invoice.codigo_validacao && <p className="mt-1 font-black text-[#003366]">CÃ³d. Validação: {invoice.codigo_validacao}</p>}
+              {invoice.codigo_validacao && <p className="mt-1 font-black text-[#003366]">Cód. Validação: {invoice.codigo_validacao}</p>}
               <p className="mt-1">Certificação: {invoice.is_certified ? 'CERTIFICADO' : 'PENDENTE'}</p>
             </div>
             
@@ -2081,7 +2082,7 @@ const InvoiceDetail = ({
           <div className="flex justify-end">
             <div className="w-64 space-y-2">
               <div className="flex justify-between text-xs text-zinc-500">
-                <span>Total IlÃ­quido</span>
+                <span>Total Ilíquido</span>
                 <span>{formatCurrency(subtotalRaw)}</span>
               </div>
               {lineDiscountsTotal > 0 && (
@@ -2108,7 +2109,7 @@ const InvoiceDetail = ({
               )}
               {(invoice.retencao_fonte_total || 0) > 0 && (
                 <div className="flex justify-between text-xs text-blue-600 font-bold">
-                  <span>RetenÃ§Ã£o na Fonte (6,5%)</span>
+                  <span>Retenção na Fonte (6,5%)</span>
                   <span>- {formatCurrency(invoice.retencao_fonte_total)}</span>
                 </div>
               )}
@@ -2130,11 +2131,11 @@ const InvoiceDetail = ({
           </div>
         </div>
 
-        {/* SecÃ§Ã£o de Certificação AGT no Documento Aberto */}
+        {/* Secção de Certificação AGT no Documento Aberto */}
         <div className="pt-6 border-t border-zinc-100 mt-8 relative z-10">
           <div className="bg-zinc-50 p-6 border border-zinc-200">
             <p className="text-[10px] font-black text-zinc-800 tracking-widest uppercase mb-4 text-center border-b border-zinc-200 pb-2">
-              SISTEMA VALIDADO PELA AGT â€” DECLARAÃ‡ÃƒO DE CONFORMIDADE FISCAL
+              SISTEMA VALIDADO PELA AGT — DECLARAÇÃO DE CONFORMIDADE FISCAL
             </p>
             
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs font-mono text-zinc-650 my-4">
@@ -2160,10 +2161,10 @@ const InvoiceDetail = ({
 
             <div className="space-y-2 text-[9px] text-zinc-500 font-sans leading-relaxed border-t border-zinc-200 pt-3">
               <p>
-                <strong>âœ“ Processamento:</strong> Processado por programa validado nÂº 101/AGT/2026 - Gesforma.
+                <strong>✓ Processamento:</strong> Processado por programa validado nº 101/AGT/2026 - Gesforma.
               </p>
               <p>
-                <strong>âœ“ Encadeamento:</strong> Imutabilidade fiscal garantida por algoritmo de encadeamento criptogrÃ¡fico SHA-256 da série fiscal <span className="font-mono text-zinc-700 font-bold">{invoice.serie || 'S1'}</span>.
+                <strong>✓ Encadeamento:</strong> Imutabilidade fiscal garantida por algoritmo de encadeamento criptográfico SHA-256 da série fiscal <span className="font-mono text-zinc-700 font-bold">{invoice.serie || 'S1'}</span>.
               </p>
               {(invoice.hash || invoice.hash_documento || invoice.hash_fiscal) && (
                 <div className="mt-2 p-2 bg-white border border-zinc-100 font-mono text-[8.5px] break-all select-all">
@@ -2190,7 +2191,7 @@ const InvoiceDetail = ({
               />
             )}
           </div>
-          <p>Obrigado pela sua preferÃªncia!</p>
+          <p>Obrigado pela sua preferência!</p>
           <p className="mt-1">{companyFooter}</p>
         </div>
       </div>
@@ -2221,8 +2222,8 @@ const ClientAccount = ({ client, documents, onBack }: {
       const isFT = type === 'FT' || type.includes('FATURA');
       const isFR = type === 'FR' || type.includes('FATURA-RECIBO');
       const isRC = type === 'RC' || type === 'RE' || type.includes('RECIBO');
-      const isNC = type === 'NC' || type.includes('CRÃ‰DITO') || type.includes('CREDITO');
-      const isND = type === 'ND' || type.includes('DÃ‰BITO') || type.includes('DEBITO');
+      const isNC = type === 'NC' || type.includes('CRÉDITO') || type.includes('CREDITO');
+      const isND = type === 'ND' || type.includes('DÉBITO') || type.includes('DEBITO');
       const isDraft = type === 'DRAFT';
 
       if (isSupplier) {
@@ -2266,7 +2267,7 @@ const ClientAccount = ({ client, documents, onBack }: {
   const saldoAtual = initialBalance + totalDebito - totalCredito;
 
   const handleExportXLSX = () => {
-    const headers = ['Data', 'Documento', 'URN', 'Doc NÂº', 'Descrição', 'Crédito', 'Débito', 'Saldo'];
+    const headers = ['Data', 'Documento', 'URN', 'Doc Nº', 'Descrição', 'Crédito', 'Débito', 'Saldo'];
     let runningSaldo = initialBalance;
     const rows = filteredMovements.map(m => {
       runningSaldo += (m.debito - m.credito);
@@ -2314,7 +2315,7 @@ const ClientAccount = ({ client, documents, onBack }: {
                 <p className="text-zinc-800">{new Date().toLocaleString()}</p>
               </div>
               <div>
-                <p className="font-bold text-zinc-400 uppercase">NÂº Contribuinte</p>
+                <p className="font-bold text-zinc-400 uppercase">Nº Contribuinte</p>
                 <p className="text-zinc-800 font-mono">{client.contribuinte || 'N/A'}</p>
               </div>
             </div>
@@ -2363,7 +2364,7 @@ const ClientAccount = ({ client, documents, onBack }: {
                 <th className="px-4 py-3">Data Valor<br/>Data Documento</th>
                 <th className="px-4 py-3">File Interno<br/>File Cliente</th>
                 <th className="px-4 py-3">URN<br/>EndService</th>
-                <th className="px-4 py-3">Doc NÂº<br/>OriginatingOn</th>
+                <th className="px-4 py-3">Doc Nº<br/>OriginatingOn</th>
                 <th className="px-4 py-3">Descrição<br/>Doc. Suporte</th>
                 <th className="px-4 py-3 text-right">Crédito</th>
                 <th className="px-4 py-3 text-right">Débito</th>
@@ -2395,7 +2396,7 @@ const ClientAccount = ({ client, documents, onBack }: {
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-zinc-200 font-black text-xs">
-                <td colSpan={5} className="px-4 py-6 text-right uppercase tracking-widest text-zinc-400">Acumulados do PerÃ­odo</td>
+                <td colSpan={5} className="px-4 py-6 text-right uppercase tracking-widest text-zinc-400">Acumulados do Período</td>
                 <td className="px-4 py-6 text-right text-emerald-600 border-b-2 border-zinc-200">{formatCurrency(totalCredito)}</td>
                 <td className="px-4 py-6 text-right text-red-600 border-b-2 border-zinc-200">{formatCurrency(totalDebito)}</td>
                 <td className="px-4 py-6 text-right text-[#003366] bg-zinc-50">{formatCurrency(saldoAtual)}</td>
@@ -2405,7 +2406,7 @@ const ClientAccount = ({ client, documents, onBack }: {
         </div>
 
         {filteredMovements.length === 0 && (
-          <div className="p-12 text-center text-zinc-400 text-sm italic">Nenhum movimento encontrado no perÃ­odo selecionado.</div>
+          <div className="p-12 text-center text-zinc-400 text-sm italic">Nenhum movimento encontrado no período selecionado.</div>
         )}
 
         <div className="flex justify-between items-center pt-8 border-t border-zinc-100">
@@ -2460,11 +2461,11 @@ const ClientList = ({ clients, issuedDocuments, onRefresh, onViewAccount }: {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || name.trim() === '') {
-      alert('Por favor, preencha o campo Nome do Cliente. Ã‰ um campo obrigatório.');
+      alert('Por favor, preencha o campo Nome do Cliente. É um campo obrigatório.');
       return;
     }
     if (!nif || nif.trim() === '') {
-      alert('Por favor, preencha o campo NIF/Contribuinte. Ã‰ um campo obrigatório.');
+      alert('Por favor, preencha o campo NIF/Contribuinte. É um campo obrigatório.');
       return;
     }
     if (nif && nif.trim() !== '') {
@@ -2473,7 +2474,7 @@ const ClientList = ({ clients, issuedDocuments, onRefresh, onViewAccount }: {
         String(c.id) !== String(selectedClient?.id)
       );
       if (isDuplicateNif) {
-        alert('AtenÃ§Ã£o: JÃ¡ existe um cliente registado com este NIF. Não são permitidos NIFs duplicados.');
+        alert('Atenção: Já existe um cliente registado com este NIF. Não são permitidos NIFs duplicados.');
         return;
       }
     }
@@ -2483,13 +2484,13 @@ const ClientList = ({ clients, issuedDocuments, onRefresh, onViewAccount }: {
         String(c.id) !== String(selectedClient?.id)
       );
       if (isDuplicateName) {
-        alert('AtenÃ§Ã£o: JÃ¡ existe um cliente registado com este mesmo Nome. Não são permitidos registos duplicados.');
+        alert('Atenção: Já existe um cliente registado com este mesmo Nome. Não são permitidos registos duplicados.');
         return;
       }
     }
     
     if (nif && !validateAngolaNIF(nif)) {
-      alert('O NIF inserido é invÃ¡lido segundo as regras da AGT Angola. Deve conter 10 dÃ­gitos e começar com 1, 2, 3, 4 ou 5.');
+      alert('O NIF inserido é inválido segundo as regras da AGT Angola. Deve conter 10 dígitos e começar com 1, 2, 3, 4 ou 5.');
       return;
     }
 
@@ -2535,10 +2536,10 @@ const ClientList = ({ clients, issuedDocuments, onRefresh, onViewAccount }: {
     }
   };
 
-  // â›” Eliminação fÃ­sica de clientes BLOQUEADA por conformidade fiscal.
+  // ⛔ Eliminação física de clientes BLOQUEADA por conformidade fiscal.
   // Para desativar um cliente, usar updateCliente com { activo: false }.
   const handleDelete = (_id: number | string) => {
-    alert('A eliminação de clientes estÃ¡ desativada por conformidade fiscal e integridade de dados.\n\nPara desativar este cliente, edite o registo e altere o estado para "Inactivo".');
+    alert('A eliminação de clientes está desativada por conformidade fiscal e integridade de dados.\n\nPara desativar este cliente, edite o registo e altere o estado para "Inactivo".');
   };
 
   const resetForm = () => {
@@ -2676,7 +2677,7 @@ const ClientList = ({ clients, issuedDocuments, onRefresh, onViewAccount }: {
               <div className="p-4 border-b border-zinc-100 flex items-center justify-between bg-zinc-50/50">
                 <h3 className="font-bold text-[#003366] flex items-center gap-2 uppercase tracking-widest text-xs">
                   <Settings size={16} />
-                  OpÃ§Ãµes do Cliente
+                  Opções do Cliente
                 </h3>
                 <button 
                   onClick={() => setShowOptionsModal(null)}
@@ -2796,7 +2797,7 @@ const ClientList = ({ clients, issuedDocuments, onRefresh, onViewAccount }: {
                       onClick={async () => {
                         const val = (document.getElementById('initial_balance_input') as HTMLInputElement).value;
                         try {
-                          if (!user?.empresa_id) throw new Error("UsuÃ¡rio sem empresa");
+                          if (!user?.empresa_id) throw new Error("Usuário sem empresa");
                           
                           await clienteService.updateCliente(showInitialBalanceModal.id!, {
                             saldo_inicial: Number(val),
@@ -2930,7 +2931,7 @@ const ClientList = ({ clients, issuedDocuments, onRefresh, onViewAccount }: {
                     <button 
                       onClick={() => setShowOptionsModal(client)}
                       className="text-zinc-400 hover:text-[#003366] p-1.5 hover:bg-zinc-100 transition-all"
-                      title="OpÃ§Ãµes"
+                      title="Opções"
                     >
                       <Settings size={18} />
                     </button>
@@ -3407,7 +3408,7 @@ const PERMISSION_EQUIVALENTS: Record<string, string[]> = {
   secretary: ['secretary', 'secretaria', 'secretaria beta', 'secretaria_beta'],
   pos: ['pos', 'ponto_venda', 'ponto de venda'],
   contracts: ['contracts', 'contratos'],
-  electronic_invoices: ['electronic_invoices', 'faturacao_electronica', 'faturação electrÃ³nica', 'faturação eletrÃ³nica', 'faturacao electronica'],
+  electronic_invoices: ['electronic_invoices', 'faturacao_electronica', 'faturação electrónica', 'faturação eletrónica', 'faturacao electronica'],
   security: ['security', 'seguranca', 'segurança', 'segurança gestão privada', 'segurança gestão', 'seguranca gestao privada'],
   specialized: ['specialized', 'gestao_especializada', 'gestão especializada'],
   archive: ['archive', 'arquivo'],
@@ -3415,18 +3416,18 @@ const PERMISSION_EQUIVALENTS: Record<string, string[]> = {
   invoices: ['invoices', 'vendas'],
   drafts: ['drafts', 'rascunhos', 'rascunhos (drafts)', 'rascunhos drafts'],
   suppliers: ['suppliers', 'compras'],
-  products: ['products', 'produtos', 'stocks', 'inventÃ¡rio', 'stocks & inventÃ¡rio', 'inventario'],
+  products: ['products', 'produtos', 'stocks', 'inventário', 'stocks & inventário', 'inventario'],
   financial: ['financial', 'financas', 'finanças'],
   accounting: ['accounting', 'contabilidade'],
   hr: ['hr', 'rh', 'recursos_humanos', 'recursos humanos'],
   reports: ['reports', 'relatorios', 'relatórios'],
   licencas: ['licencas', 'licenças', 'gestao_licencas', 'gestão de licenças', 'gestao licencas'],
   empresa: ['empresa', 'documento_da_empresa', 'documento da empresa', 'dados_empresa', 'dados da empresa'],
-  agrobusiness: ['agrobusiness', 'agronegocio', 'agronegÃ³cio'],
+  agrobusiness: ['agrobusiness', 'agronegocio', 'agronegócio'],
   church: ['church', 'igreja', 'gestao_de_igreja', 'gestão de igreja'],
-  stand_automovel: ['stand_automovel', 'stand', 'stand automÃ³vel', 'stand automovel', 'veiculos'],
+  stand_automovel: ['stand_automovel', 'stand', 'stand automóvel', 'stand automovel', 'veiculos'],
   farmacia: ['farmacia', 'farmácia', 'gestao_farmacia', 'gestão de farmácia', 'medicamentos'],
-  settings: ['settings', 'definicoes', 'definiÃ§Ãµes', 'configuracao', 'configuração']
+  settings: ['settings', 'definicoes', 'definições', 'configuracao', 'configuração']
 };
 
 const mapPermissionAreasFromDB = (dbAreas: any): string[] => {
@@ -3494,7 +3495,7 @@ const isPublicMiniSite = (): boolean => {
   return search.includes('site=') || hash.startsWith('#/site/') || hash.startsWith('#site/') || path.startsWith('/site/');
 };
 
-// ??? REQUISITO SUPREMO: Verificaï¿½ï¿½o rigorosa e infalï¿½vel de Administrador Autorizado da IMATEC
+// ??? REQUISITO SUPREMO: Verificação rigorosa e infalível de Administrador Autorizado da IMATEC
 const isImatecAuthorizedAdmin = (user: any, companyData?: any): boolean => {
   if (!user) return false;
   const userEmail = String(user.email || '').toLowerCase().trim();
@@ -3506,7 +3507,7 @@ const isImatecAuthorizedAdmin = (user: any, companyData?: any): boolean => {
   const isImatecCompany = currentNif === '5002123665' || user?.empresa_id === '2ebafa88-9a6e-4243-b127-b146410815eb';
   
   if (!isImatecCompany) {
-    // Empresas clientes NUNCA tï¿½m acesso ao CRM global, independentemente do cargo
+    // Empresas clientes NUNCA têm acesso ao CRM global, independentemente do cargo
     return false;
   }
 
@@ -4026,7 +4027,7 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
               );
               return isSuper || isStagingAdmin;
             }
-            // Ã rea selecionada = aparece no menu. Ã rea NÃƒO selecionada = NÃƒO aparece no menu!
+            // Ã rea selecionada = aparece no menu. Ã rea NÃO selecionada = NÃO aparece no menu!
             return hasModulePermission(user, item.id);
           }).map((item) => {
             const hasSub = SIDEBAR_SUBMENUS[item.id] && SIDEBAR_SUBMENUS[item.id].length > 0;
@@ -4268,7 +4269,7 @@ const Dashboard = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="bg-white border border-zinc-200 p-6 rounded-none shadow-sm">
-          <h3 className="font-bold text-[#003366] mb-6">Faturação por PerÃ­odo</h3>
+          <h3 className="font-bold text-[#003366] mb-6">Faturação por Período</h3>
           <div className="h-[400px] w-full min-h-[400px]">
             <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={400}>
               <LineChart data={salesData}>
@@ -4316,7 +4317,7 @@ const Dashboard = ({
 
         <div className="bg-white border border-zinc-200 rounded-none overflow-hidden shadow-sm lg:col-span-2">
           <div className="p-5 border-b border-zinc-100 flex justify-between items-center bg-zinc-50/50">
-            <h3 className="font-bold text-[#003366]">Ãšltimas Faturas</h3>
+            <h3 className="font-bold text-[#003366]">Últimas Faturas</h3>
             <button className="text-[#003366] text-xs font-bold hover:underline">Ver todas</button>
           </div>
           <div className="divide-y divide-zinc-100">
@@ -4350,37 +4351,37 @@ const Dashboard = ({
 const INSS_PROFESSIONS = [
   "Administrador de Empresas", "Advogado", "Agente de Viagens", "Agricultor", "Ajudante de Cozinha", "Almoxarife", 
   "Analista de Sistemas", "Arquitecto", "Arquivista", "Assistente Administrativo", "Assistente Social", "Auditor", 
-  "Auxiliar de Enfermagem", "Auxiliar de Escritório", "Auxiliar de Limpeza", "Auxiliar de Manutenção", "BancÃ¡rio", 
-  "Barbeiro", "BibliotecÃ¡rio", "BiÃ³logo", "Bombeiro", "Caixa", "Canalizador", "Carpinteiro", "Chef de Cozinha", 
+  "Auxiliar de Enfermagem", "Auxiliar de Escritório", "Auxiliar de Limpeza", "Auxiliar de Manutenção", "Bancário", 
+  "Barbeiro", "Bibliotecário", "Biólogo", "Bombeiro", "Caixa", "Canalizador", "Carpinteiro", "Chef de Cozinha", 
   "Cobrador", "Comercial", "Contabilista", "Copeiro", "Costureira", "Cozinheiro", "Desenhador", "Digitador", 
   "Director Comercial", "Director de Recursos Humanos", "Director Financeiro", "Director Geral", "Director Técnico", 
   "Economista", "Electricista de Auto", "Electricista de Instalações", "Empregada Doméstica", "Enfermeiro Geral", 
-  "Enfermeiro Especialista", "Engenheiro Civil", "Engenheiro de Minas", "Engenheiro de PetrÃ³leos", 
-  "Engenheiro de Telecomunicações", "Engenheiro Electrotécnico", "Engenheiro InformÃ¡tico", "Engenheiro MecÃ¢nico", 
-  "Engenheiro QuÃ­mico", "EscriturÃ¡rio", "EstatÃ­stico", "FarmacÃªutico", "Fiel de Armazém", "Fisioterapeuta", 
-  "FotÃ³grafo", "GeÃ³logo", "Gerente de Loja", "Gestor de Projectos", "Guarda-Nocturno", "InformÃ¡tico", "Inspector", 
-  "Instrumentista", "Jardineiro", "Jornalista", "Juiz", "Laborante", "MecÃ¢nico de Auto", "MecÃ¢nico de Pesados", 
+  "Enfermeiro Especialista", "Engenheiro Civil", "Engenheiro de Minas", "Engenheiro de Petróleos", 
+  "Engenheiro de Telecomunicações", "Engenheiro Electrotécnico", "Engenheiro Informático", "Engenheiro Mecânico", 
+  "Engenheiro Químico", "Escriturário", "Estatístico", "Farmacêutico", "Fiel de Armazém", "Fisioterapeuta", 
+  "Fotógrafo", "Geólogo", "Gerente de Loja", "Gestor de Projectos", "Guarda-Nocturno", "Informático", "Inspector", 
+  "Instrumentista", "Jardineiro", "Jornalista", "Juiz", "Laborante", "Mecânico de Auto", "Mecânico de Pesados", 
   "Médico Especialista", "Médico Geral", "Mensageiro", "Mestre de Obras", "Montador", "Motorista de Ligeiros", 
   "Motorista de Pesados", "Nutricionista", "Oficial Administrativo", "Operador de Caixa", "Operador de Computadores", 
-  "Operador de MÃ¡quinas", "Padeiro", "Pastelheiro", "Pedreiro", "Pintor", "Porteiro", "Professor do Ensino PrimÃ¡rio", 
-  "Professor do Ensino SecundÃ¡rio", "Professor UniversitÃ¡rio", "PsicÃ³logo", "Recepcionista", "Redactor", "Reparador", 
-  "SecretÃ¡ria Executiva", "SecretÃ¡ria de Direção", "Serralheiro", "Servente", "SociÃ³logo", "Soldador", 
-  "Técnico de Contabilidade", "Técnico de DiagnÃ³stico", "Técnico de InformÃ¡tica", "Técnico de Laboratório", 
+  "Operador de Máquinas", "Padeiro", "Pastelheiro", "Pedreiro", "Pintor", "Porteiro", "Professor do Ensino Primário", 
+  "Professor do Ensino Secundário", "Professor Universitário", "Psicólogo", "Recepcionista", "Redactor", "Reparador", 
+  "Secretária Executiva", "Secretária de Direção", "Serralheiro", "Servente", "Sociólogo", "Soldador", 
+  "Técnico de Contabilidade", "Técnico de Diagnóstico", "Técnico de Informática", "Técnico de Laboratório", 
   "Técnico de Marketing", "Técnico de Recursos Humanos", "Técnico de Seguros", "Técnico de Som", "Técnico de Vendas", 
-  "Tesoureiro", "TopÃ³grafo", "Traductor", "Vendedor", "VeterinÃ¡rio", "Vigilante", "Zelador"
+  "Tesoureiro", "Topógrafo", "Traductor", "Vendedor", "Veterinário", "Vigilante", "Zelador"
 ];
 
 const PROVINCIAS_ANGOLA = [
   'Bengo', 'Benguela', 'Bié', 'Cabinda', 'Cuando Cubango', 'Cuanza Norte', 
-  'Cuanza Sul', 'Cunene', 'Huambo', 'HuÃ­la', 'Luanda', 'Lunda Norte', 
-  'Lunda Sul', 'Malanje', 'Moxico', 'Namibe', 'UÃ­ge', 'Zaire'
+  'Cuanza Sul', 'Cunene', 'Huambo', 'Huíla', 'Luanda', 'Lunda Norte', 
+  'Lunda Sul', 'Malanje', 'Moxico', 'Namibe', 'Uíge', 'Zaire'
 ];
 
 const MUNICIPADOS_ANGOLA: Record<string, string[]> = {
   'Luanda': ['Luanda', 'Belas', 'Talatona', 'Viana', 'Cacuaco', 'Cazenga', 'Quiçama', 'Icolo e Bengo'],
-  'Benguela': ['Benguela', 'Lobito', 'Catumbela', 'BaÃ­a Farta', 'Bocoio', 'Balombo', 'Caimbambo', 'ChongorÃ³i', 'Ganda', 'Cubal'],
-  'Huambo': ['Huambo', 'CaÃ¡la', 'Eculica', 'Bailundo', 'Catchiungo', 'Londuimbale', 'Longonjo', 'Mungo', 'Tchicala-Tcholoanga', 'Tchindjenje', 'Ucuma'],
-  'HuÃ­la': ['Lubango', 'Chibia', 'Caconda', 'Caluquembe', 'Chiange', 'Chicomba', 'Chipindo', 'Gambos', 'Humpata', 'Jamba', 'Kuvango', 'Matala', 'Quilengues', 'Quipungo'],
+  'Benguela': ['Benguela', 'Lobito', 'Catumbela', 'Baía Farta', 'Bocoio', 'Balombo', 'Caimbambo', 'Chongorói', 'Ganda', 'Cubal'],
+  'Huambo': ['Huambo', 'Caála', 'Eculica', 'Bailundo', 'Catchiungo', 'Londuimbale', 'Longonjo', 'Mungo', 'Tchicala-Tcholoanga', 'Tchindjenje', 'Ucuma'],
+  'Huíla': ['Lubango', 'Chibia', 'Caconda', 'Caluquembe', 'Chiange', 'Chicomba', 'Chipindo', 'Gambos', 'Humpata', 'Jamba', 'Kuvango', 'Matala', 'Quilengues', 'Quipungo'],
   'Cabinda': ['Cabinda', 'Cacongo', 'Buco-Zau', 'Belize'],
 };
 
@@ -4402,7 +4403,7 @@ const ReadmitModal = ({ show, onClose, target, data, onChange, onSubmit }: {
       >
         <div className="bg-emerald-600 text-white p-6 flex justify-between items-center">
           <h3 className="font-black uppercase tracking-widest flex items-center gap-2">
-            <UserCheck size={20} /> FormuÃ¡rio de Readmissão
+            <UserCheck size={20} /> Formuário de Readmissão
           </h3>
           <button onClick={onClose} className="hover:bg-white/10 p-2">
             <X size={20} className="text-white" />
@@ -4425,7 +4426,7 @@ const ReadmitModal = ({ show, onClose, target, data, onChange, onSubmit }: {
               <input 
                 type="text" 
                 className="w-full border border-zinc-200 p-3 text-sm focus:outline-none focus:border-emerald-600 font-sans"
-                placeholder="Nome do responsÃ¡vel"
+                placeholder="Nome do responsável"
                 value={data.orderedBy}
                 onChange={e => onChange({...data, orderedBy: e.target.value})}
               />
@@ -4492,10 +4493,10 @@ const OrdemTransferencia = ({ employee, hasReceipts, processedReceipts, companyN
   const downloadExcel = () => {
     const data = processedReceipts.map((rcpt, index) => ({
       '#': index + 1,
-      'BeneficiÃ¡rio': rcpt.employee?.name || rcpt.employee_name || 'Colaborador',
+      'Beneficiário': rcpt.employee?.name || rcpt.employee_name || 'Colaborador',
       'Banco': rcpt.employee?.bank_name || 'BFA',
       'IBAN': rcpt.employee?.iban || '---',
-      'Valor LÃ­quido': rcpt.calculations?.totalNet || 0
+      'Valor Líquido': rcpt.calculations?.totalNet || 0
     }));
     exportToExcel(data, `Ordem_Transferencia_${selectedMonth.replace(/\//g, '_')}.xlsx`, 'Transferencias');
   };
@@ -4503,7 +4504,7 @@ const OrdemTransferencia = ({ employee, hasReceipts, processedReceipts, companyN
   if (!hasReceipts && !employee) {
     return (
       <div className="p-12 text-center text-zinc-400 font-bold uppercase tracking-widest bg-zinc-50 border border-zinc-200">
-        Nenhum salário processado ainda. Processe os salários na página anterior para gerar a lista de ordens de transferÃªncia bancÃ¡ria!
+        Nenhum salário processado ainda. Processe os salários na página anterior para gerar a lista de ordens de transferência bancária!
       </div>
     );
   }
@@ -4517,7 +4518,7 @@ const OrdemTransferencia = ({ employee, hasReceipts, processedReceipts, companyN
           </div>
           <div>
             <h2 className="text-2xl font-black uppercase tracking-[0.2em]">
-              {hasReceipts ? 'Ordem Colectiva de TransferÃªncias' : 'Ordem de TransferÃªncia'}
+              {hasReceipts ? 'Ordem Colectiva de Transferências' : 'Ordem de Transferência'}
             </h2>
             <p className="text-xs text-white/60 uppercase tracking-widest font-bold">
               {hasReceipts ? `Processamento de Vencimentos • ${selectedMonth}` : 'Pagamento de Vencimentos'}
@@ -4553,14 +4554,14 @@ const OrdemTransferencia = ({ employee, hasReceipts, processedReceipts, companyN
             <div className="space-y-1">
               <p className="text-sm font-black text-[#003366] uppercase">{companyName}</p>
               <p className="text-xs text-zinc-500 font-bold">NIF: 5000123456</p>
-              <p className="text-xs text-zinc-500 font-bold">Conta Principal BancÃ¡ria: {iban ? 'AO06 ' + iban.substring(4) : 'AO06 0000 0000 1234 5678 9012 3'}</p>
+              <p className="text-xs text-zinc-500 font-bold">Conta Principal Bancária: {iban ? 'AO06 ' + iban.substring(4) : 'AO06 0000 0000 1234 5678 9012 3'}</p>
             </div>
           </div>
           <div className="space-y-4">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-zinc-400 border-b border-zinc-100 pb-2">ParÃ¢metros de Lote</h3>
+            <h3 className="text-[10px] font-black uppercase tracking-widest text-zinc-400 border-b border-zinc-100 pb-2">Parâmetros de Lote</h3>
             <div className="space-y-1">
               <p className="text-sm font-black text-zinc-700 uppercase">Banco Ordenante: {bankName || 'BANCO BFA'}</p>
-              <p className="text-xs text-zinc-500 font-bold">Data de InstruÃ§Ã£o: {new Date().toLocaleDateString('pt-AO')}</p>
+              <p className="text-xs text-zinc-500 font-bold">Data de Instrução: {new Date().toLocaleDateString('pt-AO')}</p>
               <p className="text-xs text-zinc-500 font-bold">Ref de Lote: OT-COLECTIVA-{new Date().getFullYear()}-{new Date().getMonth() + 1}</p>
             </div>
           </div>
@@ -4569,17 +4570,17 @@ const OrdemTransferencia = ({ employee, hasReceipts, processedReceipts, companyN
         {hasReceipts ? (
           <div className="space-y-6">
             <h3 className="text-[10px] font-black uppercase tracking-widest text-[#003366] border-b-2 border-[#003366] pb-2">
-              RELAÃ‡ÃƒO NOMINAL DOS BENEFICIÃRIOS DOS CRÃ‰DITOS SALARIAIS
+              RELAÇÃO NOMINAL DOS BENEFICIÁRIOS DOS CRÉDITOS SALARIAIS
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse border border-zinc-200">
                 <thead>
                   <tr className="bg-zinc-100 font-black uppercase text-[9px] tracking-wider text-zinc-600 border-b border-zinc-200">
                     <th className="px-3 py-3 border-r border-zinc-200 w-10">#</th>
-                    <th className="px-3 py-3 border-r border-zinc-200 text-left">BeneficiÃ¡rio (Nome)</th>
-                    <th className="px-3 py-3 border-r border-zinc-200 text-left">Banco DestinatÃ¡rio</th>
+                    <th className="px-3 py-3 border-r border-zinc-200 text-left">Beneficiário (Nome)</th>
+                    <th className="px-3 py-3 border-r border-zinc-200 text-left">Banco Destinatário</th>
                     <th className="px-3 py-3 border-r border-zinc-200 text-left font-mono">IBAN / Conta</th>
-                    <th className="px-3 py-3 text-right border-r border-zinc-200">Montante LÃ­quido</th>
+                    <th className="px-3 py-3 text-right border-r border-zinc-200">Montante Líquido</th>
                     <th className="px-3 py-3 text-center no-print">Ações</th>
                   </tr>
                 </thead>
@@ -4594,7 +4595,7 @@ const OrdemTransferencia = ({ employee, hasReceipts, processedReceipts, companyN
                       <td className="px-3 py-2 text-center no-print">
                         <button 
                           onClick={() => {
-                            if (confirm('Tem a certeza que deseja remover este registo da ordem de transferÃªncia?')) {
+                            if (confirm('Tem a certeza que deseja remover este registo da ordem de transferência?')) {
                               const empId = rcpt.employee?.id ?? rcpt.employee_id ?? rcpt.id;
                               setProcessedReceipts((prev: any[]) => prev.filter(p => (p.id || p.employee?.id || p.employee_id) !== (rcpt.id || empId)));
                             }
@@ -4768,7 +4769,7 @@ const HRModule = ({
   const [readmitTarget, setReadmitTarget] = useState<Employee | null>(null);
   const [readmitData, setReadmitData] = useState({
     date: new Date().toISOString().split('T')[0],
-    reason: 'Fim do perÃ­odo de suspensão / Recontratação',
+    reason: 'Fim do período de suspensão / Recontratação',
     orderedBy: '',
     observations: ''
   });
@@ -4786,7 +4787,7 @@ const HRModule = ({
   const [openDadosFiscais, setOpenDadosFiscais] = useState(false);
   const [openDadosProfissionais, setOpenDadosProfissionais] = useState(false);
   const [openOutrosDados, setOpenOutrosDados] = useState(false);
-  const currentMonthName = ["Janeiro", "Fevereiro", "MarÃ§o", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"][new Date().getMonth()];
+  const currentMonthName = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"][new Date().getMonth()];
   const [selectedMonth, setSelectedMonth] = useState(`${currentMonthName} / ${fiscalYear}`);
   const [payrollWorkSiteId, setPayrollWorkSiteId] = useState('');
   const [payrollSearch, setPayrollSearch] = useState('');
@@ -4893,7 +4894,7 @@ const HRModule = ({
                const employeeObj = pData.employee || matchedEmp || {
                  id: item.colaborador_id || 0,
                  name: item.colaborador_nome || matchedEmp?.name || 'Colaborador',
-                 role: item.colaborador_cargo || matchedEmp?.role || 'FuncionÃ¡rio',
+                 role: item.colaborador_cargo || matchedEmp?.role || 'Funcionário',
                  salary: Number(item.salario_base || matchedEmp?.salary || 0),
                  nif: matchedEmp?.nif || '',
                  iban: matchedEmp?.iban || '',
@@ -4940,7 +4941,7 @@ const HRModule = ({
             setPayrollInputs(prev => ({ ...savedInputsMap, ...prev }));
           }
 
-          // LOAD ORDENS DE TRANSFERÃŠNCIA
+          // LOAD ORDENS DE TRANSFERÊNCIA
           const ordens = await pagamentoService.getOrdens(user.empresa_id);
           if (ordens) {
             setTransferOrders(ordens);
@@ -5018,7 +5019,7 @@ const HRModule = ({
         body: JSON.stringify(dismissData)
       });
       if (res.ok) {
-        alert('FuncionÃ¡rio demitido com sucesso!');
+        alert('Funcionário demitido com sucesso!');
         setShowDismissForm(false);
         setShowOptionsMenu(false);
         fetchHRData();
@@ -5062,12 +5063,12 @@ const HRModule = ({
         body: JSON.stringify({ date, reason, orderedBy, observations })
       });
       if (res.ok) {
-        alert('FuncionÃ¡rio readmitido com sucesso! O mesmo jÃ¡ estÃ¡ desbloqueado no sistema.');
+        alert('Funcionário readmitido com sucesso! O mesmo já está desbloqueado no sistema.');
         fetchHRData();
       }
     } catch (err) {
       console.error('Error readmitting employee:', err);
-      alert('Ocorreu um erro ao tentar readmitir o funcionÃ¡rio.');
+      alert('Ocorreu um erro ao tentar readmitir o funcionário.');
     }
   };
 
@@ -5196,7 +5197,7 @@ const HRModule = ({
     const name = parts[0]?.trim() || '';
     const yr = Number(parts[1]?.trim() || new Date().getFullYear());
     const monthMap: Record<string, number> = {
-      "Janeiro": 0, "Fevereiro": 1, "MarÃ§o": 2, "Abril": 3, "Maio": 4, "Junho": 5,
+      "Janeiro": 0, "Fevereiro": 1, "Março": 2, "Abril": 3, "Maio": 4, "Junho": 5,
       "Julho": 6, "Agosto": 7, "Setembro": 8, "Outubro": 9, "Novembro": 10, "Dezembro": 11
     };
     const mIndex = monthMap[name] !== undefined ? monthMap[name] : new Date().getMonth();
@@ -5239,11 +5240,11 @@ const HRModule = ({
       (emp.profession_name || '').toLowerCase().includes((searchTerm || '').toLowerCase()) ||
       (emp.department || '').toLowerCase().includes((searchTerm || '').toLowerCase());
     
-    // Na lista geral de funcionÃ¡rios, mostramos todos, mas com indicação visual para os demitidos
+    // Na lista geral de funcionários, mostramos todos, mas com indicação visual para os demitidos
     return searchMatch;
   }) : [];
 
-  // FuncionÃ¡rios ativos para processamentos (Salário, Assiduidade)
+  // Funcionários ativos para processamentos (Salário, Assiduidade)
   const activeEmployees = Array.isArray(localEmployees) ? localEmployees.filter(emp => emp.status !== 'dismissed') : [];
 
   useEffect(() => {
@@ -5331,7 +5332,7 @@ const HRModule = ({
       return;
     }
 
-    // 1. CARREGAMENTO IMEDIATO DE PROFISSÃ•ES
+    // 1. CARREGAMENTO IMEDIATO DE PROFISSÕES
     try {
       let pList: Profession[] = [];
       try {
@@ -5342,7 +5343,7 @@ const HRModule = ({
       }
       setProfessions(Array.isArray(pList) ? pList : []);
     } catch (profErr) {
-      console.error('[HRModule] Erro ao carregar profissÃµes:', profErr);
+      console.error('[HRModule] Erro ao carregar profissões:', profErr);
     }
 
     // 2. CARREGAMENTO IMEDIATO DE COLABORADORES
@@ -5373,7 +5374,7 @@ const HRModule = ({
       console.error('[HRModule] Erro ao carregar colaboradores:', empErr);
     }
 
-    // 3. CARREGAMENTO RESILIENTE DE ASSIDUIDADE, AUSÃŠNCIAS E RESCISÃ•ES
+    // 3. CARREGAMENTO RESILIENTE DE ASSIDUIDADE, AUSÊNCIAS E RESCISÕES
     try {
       const att = await fetchJson(`/api/employees/attendance?date=${attendanceDate}&empresa_id=${targetEmpresaId}`).catch(() => []);
       setAttendance(Array.isArray(att) ? att : []);
@@ -5769,7 +5770,7 @@ const HRModule = ({
       await fetchHRData();
       onRefetch?.();
       
-      alert(editingEmployee ? 'FuncionÃ¡rio atualizado com sucesso!' : 'FuncionÃ¡rio registado com sucesso!');
+      alert(editingEmployee ? 'Funcionário atualizado com sucesso!' : 'Funcionário registado com sucesso!');
     } catch (err) {
       console.error('Error submitting employee:', err);
       alert(err instanceof Error ? err.message : 'Erro ao processar pedido');
@@ -5988,7 +5989,7 @@ const HRModule = ({
     const mName = (parts[0] || '').trim();
     const yr = Number(String(parts[1] || fiscalYear || new Date().getFullYear()).trim());
     const monthNumMap: Record<string, number> = {
-      Janeiro: 0, Fevereiro: 1, Março: 2, 'MarÃ§o': 2, Abril: 3, Maio: 4, Junho: 5,
+      Janeiro: 0, Fevereiro: 1, Março: 2, Marco: 2, Abril: 3, Maio: 4, Junho: 5,
       Julho: 6, Agosto: 7, Setembro: 8, Outubro: 9, Novembro: 10, Dezembro: 11
     };
     const mIdx = monthNumMap[mName] !== undefined ? monthNumMap[mName] : new Date().getMonth();
@@ -6022,7 +6023,7 @@ const HRModule = ({
     };
 
     const mmStrMap: Record<string, string> = {
-      Janeiro: '01', Fevereiro: '02', Março: '03', 'MarÃ§o': '03', Abril: '04', Maio: '05', Junho: '06',
+      Janeiro: '01', Fevereiro: '02', Março: '03', Marco: '03', Abril: '04', Maio: '05', Junho: '06',
       Julho: '07', Agosto: '08', Setembro: '09', Outubro: '10', Novembro: '11', Dezembro: '12'
     };
     const penaltyMonthStr = `${mmStrMap[mName] || String(mIdx + 1).padStart(2, '0')}/${yr}`;
@@ -6053,7 +6054,7 @@ const HRModule = ({
     const drInputs = draftReceipt.inputs || {};
     const fmtNum = (v: number) => Number(v || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const periodParts = String(draftReceipt.period || selectedMonth).split('/');
-    const periodFormatted = `${(periodParts[0] || '').replace('MarÃ§o', 'Março').trim()} de ${(periodParts[1] || fiscalYear).trim()}`;
+    const periodFormatted = `${(periodParts[0] || '').replace('Março', 'Março').trim()} de ${(periodParts[1] || fiscalYear).trim()}`;
     const attTotals = calculateAttendanceTotals(emp.id);
     const appliedPenalties = Number(draftReceipt.calculations?.appliedPenalties || 0);
     const calc = computeEmployeePayroll(emp, drInputs, attTotals, appliedPenalties);
@@ -6193,14 +6194,14 @@ const HRModule = ({
 
             <div className="grid grid-cols-12 items-center pt-0.5">
               <div className="col-span-2 font-semibold text-zinc-600">05</div>
-              <div className="col-span-7 text-center font-semibold">Total de Vencimento Base Iliquido (01+02-03+04)</div>
+              <div className="col-span-7 text-center font-semibold">Total de Vencimento Base Ilíquido (01+02-03+04)</div>
               <div className="col-span-3 text-right pr-2 font-bold text-[#003366] tabular-nums">{fmtNum(calc.vencBaseIliquido)}</div>
             </div>
 
-            <div className="pt-1 font-bold text-[#003366] pl-4">Subsidios</div>
+            <div className="pt-1 font-bold text-[#003366] pl-4">Subsídios</div>
 
             <div className="grid grid-cols-12 items-center">
-              <div className="col-span-8"><span className="inline-block w-6 text-zinc-500">06</span> Subsidio de Férias</div>
+              <div className="col-span-8"><span className="inline-block w-6 text-zinc-500">06</span> Subsídio de Férias</div>
               <div className="col-span-1 text-center">Vg</div>
               <div className="col-span-3">
                 <input
@@ -6213,7 +6214,7 @@ const HRModule = ({
             </div>
 
             <div className="grid grid-cols-12 items-center">
-              <div className="col-span-8"><span className="inline-block w-6 text-zinc-500">07</span> Subsidio de Natal</div>
+              <div className="col-span-8"><span className="inline-block w-6 text-zinc-500">07</span> Subsídio de Natal</div>
               <div className="col-span-1 text-center">Vg</div>
               <div className="col-span-3">
                 <input
@@ -6226,7 +6227,7 @@ const HRModule = ({
             </div>
 
             <div className="grid grid-cols-12 items-center">
-              <div className="col-span-8 pl-6">Abono de Familia (Isento até 50000 akz)</div>
+              <div className="col-span-8 pl-6">Abono de Família (Isento até 50000 akz)</div>
               <div className="col-span-1 text-center">Vg</div>
               <div className="col-span-3">
                 <input
@@ -6239,19 +6240,19 @@ const HRModule = ({
             </div>
 
             <div className="grid grid-cols-12 items-center">
-              <div className="col-span-8"><span className="inline-block w-6 text-zinc-500">08</span> Subsidio Transporte</div>
+              <div className="col-span-8"><span className="inline-block w-6 text-zinc-500">08</span> Subsídio de Transporte</div>
               <div className="col-span-1 text-center tabular-nums">{Number(drInputs.transporteDias || 0)}</div>
               <div className="col-span-3 text-right pr-2 tabular-nums">{fmtNum(calc.subsidioTransporte)}</div>
             </div>
 
             <div className="grid grid-cols-12 items-center">
-              <div className="col-span-8"><span className="inline-block w-6 text-zinc-500">09</span> Subsidio Alimentação</div>
+              <div className="col-span-8"><span className="inline-block w-6 text-zinc-500">09</span> Subsídio de Alimentação</div>
               <div className="col-span-1 text-center tabular-nums">{Number(drInputs.alimentacaoDias || 0)}</div>
               <div className="col-span-3 text-right pr-2 tabular-nums">{fmtNum(calc.subsidioAlimentacao)}</div>
             </div>
 
             <div className="grid grid-cols-12 items-center">
-              <div className="col-span-8"><span className="inline-block w-6 text-zinc-500">10</span> Subsidio Alojamento</div>
+              <div className="col-span-8"><span className="inline-block w-6 text-zinc-500">10</span> Subsídio de Alojamento</div>
               <div className="col-span-1 text-center">Vg</div>
               <div className="col-span-3">
                 <input
@@ -6282,7 +6283,7 @@ const HRModule = ({
             </div>
 
             <div className="grid grid-cols-12 items-center pt-0.5">
-              <div className="col-span-9 text-right pr-4">Vencimento Liquido depois de Impostos [ 13]-[14]-[15]</div>
+              <div className="col-span-9 text-right pr-4">Vencimento Líquido depois de Impostos [ 13]-[14]-[15]</div>
               <div className="col-span-3 text-right pr-2 font-semibold tabular-nums">{fmtNum(calc.netAfterTax)}</div>
             </div>
 
@@ -6362,7 +6363,7 @@ const HRModule = ({
                     />
                   </label>
                   <label className="flex flex-col items-center cursor-pointer">
-                    <span>NAO</span>
+                    <span>NÃO</span>
                     <input
                       type="radio"
                       name="draftTransferRadio"
@@ -6390,7 +6391,7 @@ const HRModule = ({
     const calc = computeEmployeePayroll(emp, recInputs, attTotals, appliedPenalties);
     const fmtNum = (v: number) => Number(v || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const periodParts = String(selectedReceipt.period || selectedMonth).split('/');
-    const periodFormatted = `${(periodParts[0] || '').replace('MarÃ§o', 'Março').trim()} de ${String(periodParts[1] || fiscalYear).trim()}`;
+    const periodFormatted = `${(periodParts[0] || '').replace('Março', 'Março').trim()} de ${String(periodParts[1] || fiscalYear).trim()}`;
     const realCompanyName = companyData?.nome_empresa || companyData?.name || companyName || '';
     const realCompanyNif = companyData?.nif || companyNif || '';
     const realCompanyLogo = companyData?.logo_url || companyData?.logo || '';
@@ -6659,7 +6660,7 @@ const HRModule = ({
               <div className="p-4 border-b border-zinc-100 flex items-center justify-between bg-[#003366] text-white">
                 <h3 className="font-bold flex items-center gap-2 uppercase tracking-widest text-sm">
                   <UserPlus size={18} />
-                  Registar Novo FuncionÃ¡rio
+                  Registar Novo Funcionário
                 </h3>
                 <button onClick={() => setShowForm(false)} className="text-white/80 hover:text-white">
                   <X size={20} />
@@ -6703,7 +6704,7 @@ const HRModule = ({
 
                     return (
                       <>
-                        {/* Header Info Banner: Data de Admissão, Agente NÂº & Photo */}
+                        {/* Header Info Banner: Data de Admissão, Agente Nº & Photo */}
                         <div className="flex flex-col md:flex-row shadow-sm border border-zinc-200 p-6 bg-zinc-50/50 gap-6 items-center">
                           {/* Image Upload Block */}
                           <div className="relative group shrink-0">
@@ -6736,12 +6737,12 @@ const HRModule = ({
                               />
                             </div>
                             <div className="space-y-1 block">
-                              <FormLabel>Agente NÂº</FormLabel>
+                              <FormLabel>Agente Nº</FormLabel>
                               <input 
                                 value={agenteNo} 
                                 onChange={e => setAgenteNo(e.target.value)} 
                                 className="w-full bg-white border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-mono text-zinc-700 font-bold" 
-                                placeholder="Indique NÂº de Agente" 
+                                placeholder="Indique Nº de Agente" 
                               />
                             </div>
                           </div>
@@ -6754,19 +6755,19 @@ const HRModule = ({
                             onClick={() => setOpenDadosPessoais(!openDadosPessoais)}
                             className="w-full flex justify-between items-center px-6 py-3.5 bg-zinc-50 border-b border-zinc-200 text-[#003366] font-black text-xs uppercase tracking-widest"
                           >
-                            <span className="flex items-center gap-2">Dados Pessoais do FuncionÃ¡rio</span>
+                            <span className="flex items-center gap-2">Dados Pessoais do Funcionário</span>
                             {openDadosPessoais ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                           </button>
                           {openDadosPessoais && (
                             <div className="p-6 space-y-4">
                               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                                 <div className="space-y-1 md:col-span-2">
-                                  <FormLabel required>Nome do FuncionÃ¡rio</FormLabel>
+                                  <FormLabel required>Nome do Funcionário</FormLabel>
                                   <input 
                                     value={name} 
                                     onChange={e => setName(e.target.value)} 
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-bold text-zinc-800" 
-                                    placeholder="Nome completo do funcionÃ¡rio"
+                                    placeholder="Nome completo do funcionário"
                                     required 
                                   />
                                 </div>
@@ -6808,17 +6809,17 @@ const HRModule = ({
                                     <option value="OR">Orçamento (OR)</option>
                                     <option value="BI">BI (Bilhete de Identidade)</option>
                                     <option value="Passaporte">Passaporte</option>
-                                    <option value="CartÃ£o de Residente">CartÃ£o de Residente</option>
+                                    <option value="Cartão de Residente">Cartão de Residente</option>
                                     <option value="Outro">Outro</option>
                                   </select>
                                 </div>
                                 <div className="space-y-1">
-                                  <FormLabel required>NÂº de Documento</FormLabel>
+                                  <FormLabel required>Nº de Documento</FormLabel>
                                   <input 
                                     data-emp-field="bi" value={bi} 
                                     onChange={e => setBi(e.target.value)} 
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-bold font-mono" 
-                                    placeholder="NÂº de identificação do documento"
+                                    placeholder="Nº de identificação do documento"
                                     required 
                                   />
                                 </div>
@@ -6865,7 +6866,7 @@ const HRModule = ({
                                     <option value="Solteiro(a)">Solteiro(a)</option>
                                     <option value="Casado(a)">Casado(a)</option>
                                     <option value="Divorciado(a)">Divorciado(a)</option>
-                                    <option value="ViÃºvo(a)">ViÃºvo(a)</option>
+                                    <option value="Viúvo(a)">Viúvo(a)</option>
                                   </select>
                                 </div>
                               </div>
@@ -6881,13 +6882,13 @@ const HRModule = ({
                                   />
                                 </div>
                                 <div className="space-y-1">
-                                  <FormLabel>ProvÃ­ncia (Nascimento)</FormLabel>
+                                  <FormLabel>Província (Nascimento)</FormLabel>
                                   <select 
                                     value={provinciaNascimento} 
                                     onChange={e => setProvinciaNascimento(e.target.value)} 
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]"
                                   >
-                                    <option value="">Seleccione ProvÃ­ncia</option>
+                                    <option value="">Seleccione Província</option>
                                     {PROVINCIAS_ANGOLA.map((p) => (
                                       <option key={p} value={p}>{p}</option>
                                     ))}
@@ -6915,12 +6916,12 @@ const HRModule = ({
                                   />
                                 </div>
                                 <div className="space-y-1">
-                                  <FormLabel>Nome da MÃ£e</FormLabel>
+                                  <FormLabel>Nome da Mãe</FormLabel>
                                   <input 
                                     value={nomeMae} 
                                     onChange={e => setNomeMae(e.target.value)} 
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" 
-                                    placeholder="Nome completo da mÃ£e" 
+                                    placeholder="Nome completo da mãe" 
                                   />
                                 </div>
                               </div>
@@ -6952,12 +6953,12 @@ const HRModule = ({
                                   />
                                 </div>
                                 <div className="space-y-1">
-                                  <FormLabel required>RepartiÃ§Ã£o Fiscal</FormLabel>
+                                  <FormLabel required>Repartição Fiscal</FormLabel>
                                   <input 
                                     value={reparticaoFiscal} 
                                     onChange={e => setReparticaoFiscal(e.target.value)} 
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" 
-                                    placeholder="Ex: RepartiÃ§Ã£o Fiscal de Luanda"
+                                    placeholder="Ex: Repartição Fiscal de Luanda"
                                     required 
                                   />
                                 </div>
@@ -6965,22 +6966,22 @@ const HRModule = ({
 
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-1">
-                                  <FormLabel required>NÂº de Segurança Social (INSS)</FormLabel>
+                                  <FormLabel required>Nº de Segurança Social (INSS)</FormLabel>
                                   <input 
                                     data-emp-field="inssNumber" value={inssNumber} 
                                     onChange={e => setInssNumber(e.target.value)} 
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-bold font-mono" 
-                                    placeholder="NÂº de INSS do funcionÃ¡rio"
+                                    placeholder="Nº de INSS do funcionário"
                                     required 
                                   />
                                 </div>
                                 <div className="space-y-1">
-                                  <FormLabel required info tooltip="Número de inscriÃ§Ã£o INSS anterior do funcionÃ¡rio">NÂº de INSS Antigo</FormLabel>
+                                  <FormLabel required info tooltip="Número de inscrição INSS anterior do funcionário">Nº de INSS Antigo</FormLabel>
                                   <input 
                                     value={inssNumberAntigo} 
                                     onChange={e => setInssNumberAntigo(e.target.value)} 
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-mono text-zinc-500" 
-                                    placeholder="NÂº de INSS Antigo"
+                                    placeholder="Nº de INSS Antigo"
                                     required 
                                   />
                                 </div>
@@ -6991,7 +6992,7 @@ const HRModule = ({
                                 <h5 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3 font-bold">Local Predominante da Actividade Laboral</h5>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                   <div className="space-y-1">
-                                    <FormLabel required>ProvÃ­ncia (Trabalho)</FormLabel>
+                                    <FormLabel required>Província (Trabalho)</FormLabel>
                                     <select 
                                       value={provinciaTrabalho} 
                                       onChange={e => {
@@ -7001,14 +7002,14 @@ const HRModule = ({
                                       className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-bold"
                                       required
                                     >
-                                      <option value="">Seleccione ProvÃ­ncia</option>
+                                      <option value="">Seleccione Província</option>
                                       {PROVINCIAS_ANGOLA.map((p) => (
                                         <option key={p} value={p}>{p}</option>
                                       ))}
                                     </select>
                                   </div>
                                   <div className="space-y-1">
-                                    <FormLabel required>MunicÃ­pio (Trabalho)</FormLabel>
+                                    <FormLabel required>Município (Trabalho)</FormLabel>
                                     {getMunicipalities(provinciaTrabalho).length > 0 ? (
                                       <select
                                         value={municipioTrabalho}
@@ -7016,7 +7017,7 @@ const HRModule = ({
                                         className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]"
                                         required
                                       >
-                                        <option value="">Seleccione MunicÃ­pio</option>
+                                        <option value="">Seleccione Município</option>
                                         {getMunicipalities(provinciaTrabalho).map((mun) => (
                                           <option key={mun} value={mun}>{mun}</option>
                                         ))}
@@ -7026,7 +7027,7 @@ const HRModule = ({
                                         value={municipioTrabalho}
                                         onChange={(e) => setMunicipioTrabalho(e.target.value)}
                                         className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366] font-bold text-zinc-600"
-                                        placeholder={provinciaTrabalho ? "Introduza o MunicÃ­pio" : "Aguarda SelecÃ§Ã£o de Provincia"}
+                                        placeholder={provinciaTrabalho ? "Introduza o Município" : "Aguarda Selecção de Provincia"}
                                         disabled={!provinciaTrabalho}
                                         required
                                       />
@@ -7137,8 +7138,8 @@ const HRModule = ({
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]"
                                   >
                                     <option value="efetivo">Efetivo</option>
-                                    <option value="temporario">TemporÃ¡rio</option>
-                                    <option value="estagiario">EstagiÃ¡rio</option>
+                                    <option value="temporario">Temporário</option>
+                                    <option value="estagiario">Estagiário</option>
                                   </select>
                                 </div>
                               </div>
@@ -7206,13 +7207,13 @@ const HRModule = ({
 
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-1">
-                                  <FormLabel>Habilitações LiterÃ¡rias</FormLabel>
+                                  <FormLabel>Habilitações Literárias</FormLabel>
                                   <select 
                                     value={academicLevel} 
                                     onChange={e => setAcademicLevel(e.target.value)} 
                                     className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]"
                                   >
-                                    <option value="Ensino PrimÃ¡rio">Ensino PrimÃ¡rio</option>
+                                    <option value="Ensino Primário">Ensino Primário</option>
                                     <option value="Ensino Básico">Ensino Básico</option>
                                     <option value="Ensino Médio">Ensino Médio</option>
                                     <option value="Licenciatura">Licenciatura</option>
@@ -7288,12 +7289,12 @@ const HRModule = ({
                                 <h5 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3 border-b border-zinc-100 pb-1 font-bold">Dados da Morada do Funcionario</h5>
                                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                                   <div className="space-y-1">
-                                    <FormLabel>Casa NÂº</FormLabel>
+                                    <FormLabel>Casa Nº</FormLabel>
                                     <input 
                                       value={casaNo} 
                                       onChange={e => setCasaNo(e.target.value)} 
                                       className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" 
-                                      placeholder="NÂº da residÃªncia" 
+                                      placeholder="Nº da residência" 
                                     />
                                   </div>
                                   <div className="space-y-1">
@@ -7327,7 +7328,7 @@ const HRModule = ({
 
                                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-4">
                                   <div className="space-y-1">
-                                    <FormLabel>ProvÃ­ncia (Morada)</FormLabel>
+                                    <FormLabel>Província (Morada)</FormLabel>
                                     <select 
                                       value={provinciaMorada} 
                                       onChange={e => {
@@ -7336,21 +7337,21 @@ const HRModule = ({
                                       }}
                                       className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]"
                                     >
-                                      <option value="">Seleccione ProvÃ­ncia</option>
+                                      <option value="">Seleccione Província</option>
                                       {PROVINCIAS_ANGOLA.map((p) => (
                                         <option key={p} value={p}>{p}</option>
                                       ))}
                                     </select>
                                   </div>
                                   <div className="space-y-1">
-                                    <FormLabel>MunicÃ­pio (Morada)</FormLabel>
+                                    <FormLabel>Município (Morada)</FormLabel>
                                     {getMunicipalities(provinciaMorada).length > 0 ? (
                                       <select
                                         value={municipioMorada}
                                         onChange={(e) => setMunicipioMorada(e.target.value)}
                                         className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]"
                                       >
-                                        <option value="">Seleccione MunicÃ­pio</option>
+                                        <option value="">Seleccione Município</option>
                                         {getMunicipalities(provinciaMorada).map((mun) => (
                                           <option key={mun} value={mun}>{mun}</option>
                                         ))}
@@ -7360,13 +7361,13 @@ const HRModule = ({
                                         value={municipioMorada}
                                         onChange={(e) => setMunicipioMorada(e.target.value)}
                                         className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]"
-                                        placeholder={provinciaMorada ? "Introduza o MunicÃ­pio" : "Selecione ProvÃ­ncia"}
+                                        placeholder={provinciaMorada ? "Introduza o Município" : "Selecione Província"}
                                         disabled={!provinciaMorada}
                                       />
                                     )}
                                   </div>
                                   <div className="space-y-1">
-                                    <FormLabel>CÃ³digo Postal</FormLabel>
+                                    <FormLabel>Código Postal</FormLabel>
                                     <input 
                                       value={codigoPostal} 
                                       onChange={e => setCodigoPostal(e.target.value)} 
@@ -7375,7 +7376,7 @@ const HRModule = ({
                                     />
                                   </div>
                                   <div className="space-y-1">
-                                    <FormLabel>PaÃ­s</FormLabel>
+                                    <FormLabel>País</FormLabel>
                                     <select 
                                       value={pais} 
                                       onChange={e => setPais(e.target.value)} 
@@ -7384,8 +7385,8 @@ const HRModule = ({
                                       <option value="AO">Angola (AO)</option>
                                       <option value="PT">Portugal (PT)</option>
                                       <option value="BR">Brasil (BR)</option>
-                                      <option value="ZM">ZÃ¢mbia (ZM)</option>
-                                      <option value="NA">NamÃ­bia (NA)</option>
+                                      <option value="ZM">Zâmbia (ZM)</option>
+                                      <option value="NA">Namíbia (NA)</option>
                                       <option value="CD">Congo (CD)</option>
                                     </select>
                                   </div>
@@ -7394,10 +7395,10 @@ const HRModule = ({
 
                               {/* Contact & Banking Segment */}
                               <div className="pt-2">
-                                <h5 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3 border-b border-zinc-100 pb-1 font-bold">Contacto e Conta BancÃ¡ria</h5>
+                                <h5 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-3 border-b border-zinc-100 pb-1 font-bold">Contacto e Conta Bancária</h5>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                   <div className="space-y-1">
-                                    <FormLabel>Contacto TelefÃ³nico</FormLabel>
+                                    <FormLabel>Contacto Telefónico</FormLabel>
                                     <input 
                                       value={phone} 
                                       onChange={e => setPhone(e.target.value)} 
@@ -7428,7 +7429,7 @@ const HRModule = ({
                                     />
                                   </div>
                                   <div className="space-y-1">
-                                    <FormLabel>Conta BancÃ¡ria</FormLabel>
+                                    <FormLabel>Conta Bancária</FormLabel>
                                     <input 
                                       value={bankAccount} 
                                       onChange={e => setBankAccount(e.target.value)} 
@@ -7896,7 +7897,7 @@ const HRModule = ({
                     <th className="px-4 py-2 border-r border-zinc-200 text-right">Salário Base</th>
                     <th className="px-4 py-2 border-r border-zinc-200 text-right">IRT</th>
                     <th className="px-4 py-2 border-r border-zinc-200 text-right">INSS</th>
-                    <th className="px-4 py-2 border-r border-zinc-200 text-right">LÃ­quido</th>
+                    <th className="px-4 py-2 border-r border-zinc-200 text-right">Líquido</th>
                     <th className="px-4 py-2 text-center">Ações</th>
                   </tr>
                 </thead>
@@ -8135,8 +8136,8 @@ const HRModule = ({
                                     <div style="display: flex; justify-content: space-between; margin-bottom: 15px;">
                                         <div>Profissão: ${employee.role || '---'}</div>
                                         <div style="text-align: right;">
-                                            NIF NÂº: ${employee.nif || '---'}<br/>
-                                            INSS NÂº: ${employee.inss_number || '---'}
+                                            NIF Nº: ${employee.nif || '---'}<br/>
+                                            INSS Nº: ${employee.inss_number || '---'}
                                         </div>
                                     </div>
 
@@ -8167,14 +8168,14 @@ const HRModule = ({
                                             </tr>
 
                                             <tr>
-                                                <td colspan="4" style="padding: 6px 0 2px 0; font-weight: bold;">Subsidios</td>
+                                                <td colspan="4" style="padding: 6px 0 2px 0; font-weight: bold;">Subsídios</td>
                                             </tr>
-                                            ${inputs.subsidioAlimentacao ? `<tr><td style="padding: 2px 0;">10</td><td style="padding: 2px 0;">SubsÃ­dio de Alimentação</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.subsidioAlimentacao)}</td></tr>` : ''}
-                                            ${inputs.subsidioTransporte ? `<tr><td style="padding: 2px 0;">11</td><td style="padding: 2px 0;">SubsÃ­dio de Transporte</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.subsidioTransporte)}</td></tr>` : ''}
-                                            ${inputs.alojamento ? `<tr><td style="padding: 2px 0;">12</td><td style="padding: 2px 0;">SubsÃ­dio de Alojamento</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.alojamento)}</td></tr>` : ''}
+                                            ${inputs.subsidioAlimentacao ? `<tr><td style="padding: 2px 0;">10</td><td style="padding: 2px 0;">Subsídio de Alimentação</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.subsidioAlimentacao)}</td></tr>` : ''}
+                                            ${inputs.subsidioTransporte ? `<tr><td style="padding: 2px 0;">11</td><td style="padding: 2px 0;">Subsídio de Transporte</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.subsidioTransporte)}</td></tr>` : ''}
+                                            ${inputs.alojamento ? `<tr><td style="padding: 2px 0;">12</td><td style="padding: 2px 0;">Subsídio de Alojamento</td><td style="text-align: center; padding: 2px 0;">---</td><td style="text-align: right; padding: 2px 0;">${fCurrency(inputs.alojamento)}</td></tr>` : ''}
                                             <tr>
                                                 <td></td>
-                                                <td style="padding: 4px 0; font-weight: bold;">[08+09+10+11+12+13+14] Total de Subsidios</td>
+                                                <td style="padding: 4px 0; font-weight: bold;">[08+09+10+11+12+13+14] Total de Subsídios</td>
                                                 <td></td>
                                                 <td style="text-align: right; padding: 4px 0; font-weight: bold;">${fCurrency((inputs.subsidioAlimentacao||0) + (inputs.subsidioTransporte||0) + (inputs.alojamento||0))}</td>
                                             </tr>
@@ -8274,11 +8275,11 @@ const HRModule = ({
                             className="accent-[#003366]"
                           />
                         </th>
-                        <th className="px-6 py-4">FuncionÃ¡rio</th>
+                        <th className="px-6 py-4">Funcionário</th>
                         <th className="px-6 py-4">Cargo</th>
-                        <th className="px-6 py-4">PerÃ­odo</th>
+                        <th className="px-6 py-4">Período</th>
                         <th className="px-6 py-4 text-right">Vencimento Base</th>
-                        <th className="px-6 py-4 text-right">Total LÃ­quido</th>
+                        <th className="px-6 py-4 text-right">Total Líquido</th>
                         <th className="px-6 py-4 text-center">Ações</th>
                       </tr>
                     </thead>
@@ -8286,7 +8287,7 @@ const HRModule = ({
                       {processedReceipts.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="px-6 py-12 text-center text-zinc-400 text-xs uppercase font-bold">
-                            Nenhum recibo processado. VÃ¡ para a aba "PROCESSAMENTO" e clique em "EXECUTAR".
+                            Nenhum recibo processado. Vá para a aba "PROCESSAMENTO" e clique em "EXECUTAR".
                           </td>
                         </tr>
                       ) : (
@@ -8307,7 +8308,7 @@ const HRModule = ({
                               />
                             </td>
                             <td className="px-6 py-4 uppercase">{receipt.employee?.name || receipt.employee_name || 'Colaborador'}</td>
-                            <td className="px-6 py-4 uppercase text-zinc-400">{receipt.employee?.role || receipt.employee_role || 'FuncionÃ¡rio'}</td>
+                            <td className="px-6 py-4 uppercase text-zinc-400">{receipt.employee?.role || receipt.employee_role || 'Funcionário'}</td>
                             <td className="px-6 py-4 uppercase">{receipt.period}</td>
                             <td className="px-6 py-4 text-right font-mono">{Number(receipt.employee?.salary || 0).toLocaleString('pt-AO', { style: 'currency', currency: 'AOA' })}</td>
                             <td className="px-6 py-4 text-right font-mono text-[#16A34A]">{Number(receipt.calculations?.totalNet || 0).toLocaleString('pt-AO', { style: 'currency', currency: 'AOA' })}</td>
@@ -8408,7 +8409,7 @@ const HRModule = ({
                     <th className="px-6 py-4 text-right">Salário Base</th>
                     <th className="px-6 py-4 text-right">INSS</th>
                     <th className="px-6 py-4 text-right">IRT</th>
-                    <th className="px-6 py-4 text-right">Salário LÃ­quido</th>
+                    <th className="px-6 py-4 text-right">Salário Líquido</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
@@ -8819,12 +8820,12 @@ const HRModule = ({
             );
           }
 
-          // Parse month and year from selectedMonth (format: "MÃªs / Ano", e.g. "Janeiro / 2026")
+          // Parse month and year from selectedMonth (format: "Mês / Ano", e.g. "Janeiro / 2026")
           const parts = selectedMonth.split('/');
           const name = parts[0]?.trim() || '';
           const yr = Number(parts[1]?.trim() || new Date().getFullYear());
           const monthMap: Record<string, number> = {
-            "Janeiro": 0, "Fevereiro": 1, "MarÃ§o": 2, "Abril": 3, "Maio": 4, "Junho": 5,
+            "Janeiro": 0, "Fevereiro": 1, "Março": 2, "Abril": 3, "Maio": 4, "Junho": 5,
             "Julho": 6, "Agosto": 7, "Setembro": 8, "Outubro": 9, "Novembro": 10, "Dezembro": 11
           };
           const mIndex = monthMap[name] !== undefined ? monthMap[name] : new Date().getMonth();
@@ -8887,7 +8888,7 @@ const HRModule = ({
                 <div 
                   onClick={() => {
                     if (isLocked) {
-                      toast.error("Esta assiduidade estÃ¡ bloqueada (jÃ¡ processada).");
+                      toast.error("Esta assiduidade está bloqueada (já processada).");
                       return;
                     }
                     handleSelectStatus(day, targetStatus);
@@ -8923,7 +8924,7 @@ const HRModule = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-3.5 h-3.5 bg-blue-500 rounded-full border border-blue-600/20 block shadow-sm"></span>
-                    <span className="text-xs font-black text-zinc-600 tracking-wide uppercase">SERVIÃ‡O</span>
+                    <span className="text-xs font-black text-zinc-600 tracking-wide uppercase">SERVIÇO</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-3.5 h-3.5 bg-purple-500 rounded-full border border-purple-600/20 block shadow-sm"></span>
@@ -8935,7 +8936,7 @@ const HRModule = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-3.5 h-3.5 bg-amber-500 rounded-full border border-amber-600/20 block shadow-sm"></span>
-                    <span className="text-xs font-black text-zinc-600 tracking-wide uppercase">FÃ‰RIAS</span>
+                    <span className="text-xs font-black text-zinc-600 tracking-wide uppercase">FÉRIAS</span>
                   </div>
                 </div>
 
@@ -8959,10 +8960,10 @@ const HRModule = ({
                         return;
                       }
                       if (attendanceDone[`${empId}_${selectedMonth}`]) {
-                        toast.error("Esta assiduidade estÃ¡ bloqueada (jÃ¡ processada).");
+                        toast.error("Esta assiduidade está bloqueada (já processada).");
                         return;
                       }
-                      if (!confirm("Tem certeza que deseja limpar toda a grelha deste colaborador para este mÃªs?")) return;
+                      if (!confirm("Tem certeza que deseja limpar toda a grelha deste colaborador para este mês?")) return;
 
                       const newMap = {};
                       setAttendanceMap(prev => ({
@@ -8993,7 +8994,7 @@ const HRModule = ({
                         return;
                       }
                       if (attendanceDone[`${empId}_${selectedMonth}`]) {
-                        toast.error("Esta assiduidade estÃ¡ bloqueada (jÃ¡ processada).");
+                        toast.error("Esta assiduidade está bloqueada (já processada).");
                         return;
                       }
                       
@@ -9004,7 +9005,7 @@ const HRModule = ({
                         if (wDay === 0 || wDay === 6) {
                           newMap[d] = 'D'; // FOLGA
                         } else {
-                          newMap[d] = 'P'; // SERVIÃ‡O
+                          newMap[d] = 'P'; // SERVIÇO
                         }
                         newMap[d + '_he'] = 0;
                         newMap[d + '_hp'] = 0;
@@ -9215,7 +9216,7 @@ const HRModule = ({
                 </div>
               </div>
 
-              {/* Attendance Grid Card â€” all days visible without scroll */}
+              {/* Attendance Grid Card — all days visible without scroll */}
               {selectedEmployee ? (
                 <div className="bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden">
                   {/* Grid Header */}
@@ -9223,7 +9224,7 @@ const HRModule = ({
                     <div>
                       <h3 className="text-[10px] font-black text-white uppercase tracking-widest">Mapa Mensal de Atividade</h3>
                       <p className="text-[9px] font-semibold text-blue-200 uppercase tracking-tight mt-0.5">
-                        {selectedEmployee.name} Â· {selectedEmployee.role}
+                        {selectedEmployee.name} · {selectedEmployee.role}
                       </p>
                     </div>
                     <div className="flex gap-2 flex-wrap">
@@ -9242,7 +9243,7 @@ const HRModule = ({
                     </div>
                   </div>
 
-                  {/* Non-scrolling grid â€” table-fixed fits all days */}
+                  {/* Non-scrolling grid — table-fixed fits all days */}
                   <div className="w-full">
                     <table className="w-full text-left border-collapse table-fixed">
                       <thead>
@@ -9252,7 +9253,7 @@ const HRModule = ({
                             Categoria
                           </th>
                           
-                          {/* Day columns â€” no fixed width, flex-fills remaining space */}
+                          {/* Day columns — no fixed width, flex-fills remaining space */}
                           {daysArray.map(day => {
                             const dt = new Date(yr, mIndex, day);
                             const daysOfWeek = ["D", "S", "T", "Q", "Q", "S", "S"];
@@ -9301,7 +9302,7 @@ const HRModule = ({
                             return (
                               <td key={day} className={`py-1.5 text-center border-r border-zinc-100 ${isWeekend ? 'bg-orange-50/20' : ''}`}>
                                 <div 
-                                  onClick={() => { if (isLocked) { toast.error("Esta assiduidade estÃ¡ bloqueada."); return; } handleSelectStatus(day, 'D'); }}
+                                  onClick={() => { if (isLocked) { toast.error("Esta assiduidade está bloqueada."); return; } handleSelectStatus(day, 'D'); }}
                                   className={`w-4 h-4 rounded-full border m-auto flex items-center justify-center transition-all duration-150 cursor-pointer ${ isSelected ? 'border-emerald-500 bg-emerald-500' : 'border-zinc-200 hover:border-emerald-300 bg-white' }`}
                                 >
                                   {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
@@ -9312,12 +9313,12 @@ const HRModule = ({
                           <td className="py-1.5 border-l border-zinc-200 bg-zinc-800 text-white text-center font-black text-[8px]">{countFolga}</td>
                         </tr>
 
-                        {/* 2. SERVIÃ‡O Row */}
+                        {/* 2. SERVIÇO Row */}
                         <tr className="hover:bg-blue-50/20 transition-colors">
                           <td className="py-1.5 px-2 border-r border-zinc-200 bg-white z-10">
                             <div className="flex items-center gap-1.5">
                               <span className="w-2 h-2 bg-blue-500 rounded-full shrink-0"></span>
-                              <span className="text-[7.5px] font-black text-zinc-600 uppercase tracking-wide">SERVIÃ‡O</span>
+                              <span className="text-[7.5px] font-black text-zinc-600 uppercase tracking-wide">SERVIÇO</span>
                             </div>
                           </td>
                           {daysArray.map(day => {
@@ -9329,7 +9330,7 @@ const HRModule = ({
                             return (
                               <td key={day} className={`py-1.5 text-center border-r border-zinc-100 ${isWeekend ? 'bg-orange-50/20' : ''}`}>
                                 <div 
-                                  onClick={() => { if (isLocked) { toast.error("Esta assiduidade estÃ¡ bloqueada."); return; } handleSelectStatus(day, 'P'); }}
+                                  onClick={() => { if (isLocked) { toast.error("Esta assiduidade está bloqueada."); return; } handleSelectStatus(day, 'P'); }}
                                   className={`w-4 h-4 rounded-full border m-auto flex items-center justify-center transition-all duration-150 cursor-pointer ${ isSelected ? 'border-blue-500 bg-blue-500' : 'border-zinc-200 hover:border-blue-300 bg-white' }`}
                                 >
                                   {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
@@ -9357,7 +9358,7 @@ const HRModule = ({
                             return (
                               <td key={day} className={`py-1.5 text-center border-r border-zinc-100 ${isWeekend ? 'bg-orange-50/20' : ''}`}>
                                 <div 
-                                  onClick={() => { if (isLocked) { toast.error("Esta assiduidade estÃ¡ bloqueada."); return; } handleSelectStatus(day, 'FJ'); }}
+                                  onClick={() => { if (isLocked) { toast.error("Esta assiduidade está bloqueada."); return; } handleSelectStatus(day, 'FJ'); }}
                                   className={`w-4 h-4 rounded-full border m-auto flex items-center justify-center transition-all duration-150 cursor-pointer ${ isSelected ? 'border-purple-500 bg-purple-500' : 'border-zinc-200 hover:border-purple-300 bg-white' }`}
                                 >
                                   {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
@@ -9385,7 +9386,7 @@ const HRModule = ({
                             return (
                               <td key={day} className={`py-1.5 text-center border-r border-zinc-100 ${isWeekend ? 'bg-orange-50/20' : ''}`}>
                                 <div 
-                                  onClick={() => { if (isLocked) { toast.error("Esta assiduidade estÃ¡ bloqueada."); return; } handleSelectStatus(day, 'FI'); }}
+                                  onClick={() => { if (isLocked) { toast.error("Esta assiduidade está bloqueada."); return; } handleSelectStatus(day, 'FI'); }}
                                   className={`w-4 h-4 rounded-full border m-auto flex items-center justify-center transition-all duration-150 cursor-pointer ${ isSelected ? 'border-red-500 bg-red-500' : 'border-zinc-200 hover:border-red-300 bg-white' }`}
                                 >
                                   {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
@@ -9396,12 +9397,12 @@ const HRModule = ({
                           <td className="py-1.5 border-l border-zinc-200 bg-zinc-800 text-white text-center font-black text-[8px]">{countInjustificada}</td>
                         </tr>
 
-                        {/* 5. FÃ‰RIAS Row */}
+                        {/* 5. FÉRIAS Row */}
                         <tr className="hover:bg-amber-50/20 transition-colors">
                           <td className="py-1.5 px-2 border-r border-zinc-200 bg-white z-10">
                             <div className="flex items-center gap-1.5">
                               <span className="w-2 h-2 bg-amber-500 rounded-full shrink-0"></span>
-                              <span className="text-[7.5px] font-black text-zinc-600 uppercase tracking-wide">FÃ‰RIAS</span>
+                              <span className="text-[7.5px] font-black text-zinc-600 uppercase tracking-wide">FÉRIAS</span>
                             </div>
                           </td>
                           {daysArray.map(day => {
@@ -9413,7 +9414,7 @@ const HRModule = ({
                             return (
                               <td key={day} className={`py-1.5 text-center border-r border-zinc-100 ${isWeekend ? 'bg-orange-50/20' : ''}`}>
                                 <div 
-                                  onClick={() => { if (isLocked) { toast.error("Esta assiduidade estÃ¡ bloqueada."); return; } handleSelectStatus(day, 'FE'); }}
+                                  onClick={() => { if (isLocked) { toast.error("Esta assiduidade está bloqueada."); return; } handleSelectStatus(day, 'FE'); }}
                                   className={`w-4 h-4 rounded-full border m-auto flex items-center justify-center transition-all duration-150 cursor-pointer ${ isSelected ? 'border-amber-500 bg-amber-500' : 'border-zinc-200 hover:border-amber-300 bg-white' }`}
                                 >
                                   {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
@@ -9515,7 +9516,7 @@ const HRModule = ({
                       <div className="text-[8px] font-black text-zinc-400 uppercase tracking-widest leading-none">Estado de Validação</div>
                       <div className={`text-[10px] font-black uppercase tracking-wide mt-1 leading-none ${attendanceDone[`${empId}_${selectedMonth}`] ? 'text-amber-600' : 'text-emerald-600'}`}>
                         {attendanceDone[`${empId}_${selectedMonth}`] 
-                          ? "Processo jÃ¡ concluÃ­do e bloqueado" 
+                          ? "Processo já concluído e bloqueado" 
                           : "Processo pronto para faturamento"}
                       </div>
                     </div>
@@ -9584,7 +9585,7 @@ const HRModule = ({
             return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : clean;
           };
           const monthParts = selectedMonth.split('/');
-          const periodTitle = `${(monthParts[0] || '').replace('MarÃ§o', 'Março').trim()} de ${(monthParts[1] || fiscalYear).trim()}`;
+          const periodTitle = `${(monthParts[0] || '').replace('Março', 'Março').trim()} de ${(monthParts[1] || fiscalYear).trim()}`;
           const unpaidUnprocessedIds = payrollFiltered
             .filter(emp => !processedAttendance[`${emp.id}_${selectedMonth}`] && attendanceDone[`${emp.id}_${selectedMonth}`])
             .map(emp => String(emp.id));
@@ -9835,7 +9836,7 @@ const HRModule = ({
                         <div>Abonos</div>
                         <div>Adianta</div>
                       </th>
-                      <th className="px-1 pb-1 text-center font-normal w-14">Ferias</th>
+                      <th className="px-1 pb-1 text-center font-normal w-14">Férias</th>
                       <th className="px-1 pb-1 text-center font-normal w-14">Natal</th>
                       <th className="px-1 pb-1 text-center font-normal w-14">Alojamento</th>
                       <th className="px-1 pb-1 text-center font-normal w-12 leading-tight">
@@ -9848,7 +9849,7 @@ const HRModule = ({
                       </th>
                       <th className="px-1 pb-1 text-right font-normal w-14 leading-tight">
                         <div>Outros</div>
-                        <div>Subsidios</div>
+                        <div>Subsídios</div>
                       </th>
                       <th className="px-1 pb-1 text-right font-normal w-14 leading-tight">
                         <div>Acertos</div>
@@ -10327,7 +10328,7 @@ const HRModule = ({
         {activeTab === 'attendance' && (
           <div className="bg-white border border-zinc-200 rounded-none overflow-hidden shadow-sm">
             <div className="p-6 border-b border-zinc-100 flex justify-between items-center">
-              <h3 className="font-bold text-[#003366]">Efetividade DiÃ¡ria</h3>
+              <h3 className="font-bold text-[#003366]">Efetividade Diária</h3>
               <input 
                 type="date" 
                 value={attendanceDate}
@@ -10338,7 +10339,7 @@ const HRModule = ({
             <table className="w-full text-left">
               <thead>
                 <tr className="bg-zinc-50 text-[10px] font-bold uppercase text-zinc-400">
-                  <th className="px-6 py-4">FuncionÃ¡rio</th>
+                  <th className="px-6 py-4">Funcionário</th>
                   <th className="px-6 py-4">Estado Atual</th>
                   <th className="px-6 py-4 text-right">Ações</th>
                 </tr>
@@ -10411,14 +10412,14 @@ const HRModule = ({
                   }
                 }} className="space-y-4">
                   <div>
-                    <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-1">FuncionÃ¡rio</label>
+                    <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-1">Funcionário</label>
                     <select name="employee" className="w-full border border-zinc-200 px-3 py-2 text-xs font-bold text-[#003366]">
                       <option value="">Selecionar...</option>
                       {activeEmployees.map(emp => <option key={emp.id} value={emp.id}>{emp.name}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-1">InÃ­cio</label>
+                    <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-1">Início</label>
                     <input type="date" name="start" className="w-full border border-zinc-200 px-3 py-2 text-xs" />
                   </div>
                   <div>
@@ -10438,8 +10439,8 @@ const HRModule = ({
                 <table className="w-full text-left">
                   <thead>
                     <tr className="bg-zinc-50 text-[10px] font-bold uppercase text-zinc-400">
-                      <th className="px-6 py-4">FuncionÃ¡rio</th>
-                      <th className="px-6 py-4">PerÃ­odo</th>
+                      <th className="px-6 py-4">Funcionário</th>
+                      <th className="px-6 py-4">Período</th>
                       <th className="px-6 py-4">Motivo</th>
                     </tr>
                   </thead>
@@ -10510,12 +10511,12 @@ const HRModule = ({
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-wider font-bold">
-                            <th className="px-6 py-4">FuncionÃ¡rio</th>
+                            <th className="px-6 py-4">Funcionário</th>
                             <th className="px-6 py-4">Cargo</th>
                             <th className="px-6 py-4 text-right">Salário Base</th>
                             <th className="px-6 py-4 text-right">INSS (3%)</th>
                             <th className="px-6 py-4 text-right">IRT</th>
-                            <th className="px-6 py-4 text-right">Salário LÃ­quido</th>
+                            <th className="px-6 py-4 text-right">Salário Líquido</th>
                             <th className="px-6 py-4 text-right">INSS Emp. (8%)</th>
                             <th className="px-6 py-4 text-right">Custo Total</th>
                           </tr>
@@ -10571,7 +10572,7 @@ const HRModule = ({
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-wider font-bold">
-                            <th className="px-6 py-4">FuncionÃ¡rio</th>
+                            <th className="px-6 py-4">Funcionário</th>
                             <th className="px-6 py-4 text-right">Salário Base</th>
                             <th className="px-6 py-4 text-right">Segurado (3%)</th>
                             <th className="px-6 py-4 text-right">Empresa (8%)</th>
@@ -10612,10 +10613,10 @@ const HRModule = ({
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-wider font-bold">
-                            <th className="px-6 py-4">FuncionÃ¡rio</th>
+                            <th className="px-6 py-4">Funcionário</th>
                             <th className="px-6 py-4 text-right">Salário Bruto</th>
                             <th className="px-6 py-4 text-right">INSS (3%)</th>
-                            <th className="px-6 py-4 text-right">Matéria ColectÃ¡vel</th>
+                            <th className="px-6 py-4 text-right">Matéria Colectável</th>
                             <th className="px-6 py-4 text-right">IRT Devido</th>
                           </tr>
                         </thead>
@@ -10674,7 +10675,7 @@ const HRModule = ({
                             <span className="text-red-500">-{formatCurrency(calculateIRT(emp.salary * 0.97))}</span>
                           </div>
                           <div className="pt-2 border-t border-zinc-50 flex justify-between font-bold text-[#003366]">
-                            <span>LÃ­quido a Receber</span>
+                            <span>Líquido a Receber</span>
                             <span>{formatCurrency(emp.salary - (emp.salary * 0.03) - calculateIRT(emp.salary * 0.97))}</span>
                           </div>
                         </div>
@@ -10725,7 +10726,7 @@ const HRModule = ({
                   onClick={() => setAppSelectedEmployee(null)}
                   className="flex items-center gap-2 text-zinc-500 hover:text-[#003366] transition-colors font-bold text-xs uppercase tracking-widest"
                 >
-                  <ArrowLeft size={14} /> Voltar Ã  SeleÃ§Ã£o
+                  <ArrowLeft size={14} /> Voltar à Seleção
                 </button>
                 <FichaPessoal employee={appSelectedEmployee} companyName={companyName} companyData={companyData} />
               </div>
@@ -10802,7 +10803,7 @@ const HRModule = ({
                   onClick={() => setAppSelectedEmployee(null)}
                   className="flex items-center gap-2 text-zinc-500 hover:text-[#003366] transition-colors font-bold text-xs uppercase tracking-widest"
                 >
-                  <ArrowLeft size={14} /> Voltar Ã  SeleÃ§Ã£o
+                  <ArrowLeft size={14} /> Voltar à Seleção
                 </button>
                 <AcordoConfidencialidade employee={appSelectedEmployee} companyName={companyName} />
               </div>
@@ -11644,7 +11645,7 @@ const HRModule = ({
           <div className="space-y-8">
             <div className="bg-white border border-zinc-200 p-6 flex flex-col md:flex-row justify-between items-center gap-4 no-print">
                <div>
-                  <h3 className="text-xl font-black text-[#003366] uppercase tracking-tighter">CartÃµes de Colaborador</h3>
+                  <h3 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Cartões de Colaborador</h3>
                   <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest mt-1">Identificação profissional e acesso operacional</p>
                </div>
                <div className="flex items-center gap-4 w-full md:w-auto">
@@ -11703,7 +11704,7 @@ const HRModule = ({
                            <div className="flex items-center gap-1">
                               <span className="text-[7.5px] font-black text-[#003366] tracking-widest uppercase bg-[#003366]/5 px-1 py-0.5">{companyData?.nome_empresa || companyData?.name || companyName}</span>
                            </div>
-                           <span className="text-[8px] font-mono font-black text-[#F27D26]">NÂº {1000 + emp.id}</span>
+                           <span className="text-[8px] font-mono font-black text-[#F27D26]">Nº {1000 + emp.id}</span>
                         </div>
                         
                         <div className="space-y-0.5">
@@ -11750,7 +11751,7 @@ const HRModule = ({
                              printWindow.document.write(`
                                <html>
                                  <head>
-                                   <title>Imprimir CartÃ£o - ${emp.name}</title>
+                                   <title>Imprimir Cartão - ${emp.name}</title>
                                    <style>
                                      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap');
                                      body { 
@@ -11784,7 +11785,7 @@ const HRModule = ({
                                          <div>
                                             <div style="display: flex; justify-content: space-between; font-size: 8px; margin-bottom: 4px;">
                                                <span style="color: #003366; font-weight: 950; background-color: rgba(0,51,102,0.05); padding: 2px 4px;">${companyData?.nome_empresa || companyData?.name || companyName}</span>
-                                               <span style="color: #F27D26; font-weight: 950; font-family: monospace;">NÂº ${1000 + emp.id}</span>
+                                               <span style="color: #F27D26; font-weight: 950; font-family: monospace;">Nº ${1000 + emp.id}</span>
                                             </div>
                                             <div style="margin-top: 4px;">
                                                <div style="font-size: 14px; font-weight: 900; color: #003366; text-transform: uppercase;">${emp.name}</div>
@@ -11852,7 +11853,7 @@ const HRModule = ({
                              <div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '8px', marginBottom: '4px' }}>
                                    <span style={{ color: '#003366', fontWeight: '950', backgroundColor: 'rgba(0,51,102,0.05)', padding: '2px 4px' }}>TEC_SYS_ERP</span>
-                                   <span style={{ color: '#F27D26', fontWeight: '950', fontFamily: 'monospace' }}>NÂº {1000 + emp.id}</span>
+                                   <span style={{ color: '#F27D26', fontWeight: '950', fontFamily: 'monospace' }}>Nº {1000 + emp.id}</span>
                                 </div>
                                 <div style={{ marginTop: '4px' }}>
                                    <div style={{ fontSize: '14px', fontWeight: '900', color: '#003366', textTransform: 'uppercase' }}>{emp.name}</div>
@@ -11888,7 +11889,7 @@ const HRModule = ({
                            </div>
                          </div>
                          <div style={{ height: '28px', backgroundColor: '#003366', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', marginTop: 'auto' }}>
-                            <span style={{ color: 'rgba(255,255,255,0.75)', fontSize: '6.5px', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.5px' }}>CartÃ£o de Identidade Profissional • GRUPO TECNOSYS</span>
+                            <span style={{ color: 'rgba(255,255,255,0.75)', fontSize: '6.5px', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Cartão de Identidade Profissional • GRUPO TECNOSYS</span>
                             <div style={{ display: 'flex', gap: '4px' }}>
                                <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#F27D26' }}></div>
                                <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#10b981' }}></div>
@@ -11908,7 +11909,7 @@ const HRModule = ({
             <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden p-8">
               <div className="flex justify-between items-center mb-10">
                 <div>
-                  <h2 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Registro e InscriÃ§Ã£o Laboral</h2>
+                  <h2 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Registro e Inscrição Laboral</h2>
                   <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mt-1">Conformidade com a Lei Geral do Trabalho de Angola</p>
                 </div>
                 <div className="flex gap-2">
@@ -11925,15 +11926,15 @@ const HRModule = ({
                   </h3>
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Número de InscriÃ§Ã£o</label>
+                      <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Número de Inscrição</label>
                       <input 
                         className="w-full bg-white border border-zinc-200 px-4 py-2 text-xs font-bold focus:outline-none" 
                         defaultValue={appSelectedEmployee?.inss_number || ''}
-                        placeholder="Insira o nÂº de beneficiÃ¡rio"
+                        placeholder="Insira o nº de beneficiário"
                       />
                     </div>
                     <div>
-                      <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Data de InscriÃ§Ã£o</label>
+                      <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Data de Inscrição</label>
                       <input type="date" className="w-full bg-white border border-zinc-200 px-4 py-2 text-xs font-bold focus:outline-none" />
                     </div>
                     <div className="flex items-center gap-3 bg-white p-3 border border-zinc-100">
@@ -11951,15 +11952,15 @@ const HRModule = ({
                   </h3>
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">NÂº de Cadastro Laboral</label>
+                      <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Nº de Cadastro Laboral</label>
                       <input 
                         className="w-full bg-white border border-zinc-200 px-4 py-2 text-xs font-bold focus:outline-none" 
-                        placeholder="NÂº de Registro no MAPTSS"
+                        placeholder="Nº de Registro no MAPTSS"
                       />
                     </div>
                     <div>
                       <label className="block text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-1.5">Guia de Encaminhamento</label>
-                      <input className="w-full bg-white border border-zinc-200 px-4 py-2 text-xs font-bold focus:outline-none" placeholder="ReferÃªncia da Guia" />
+                      <input className="w-full bg-white border border-zinc-200 px-4 py-2 text-xs font-bold focus:outline-none" placeholder="Referência da Guia" />
                     </div>
                     <div className="flex items-center gap-3 bg-white p-3 border border-zinc-100">
                       <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
@@ -11977,7 +11978,7 @@ const HRModule = ({
                   <button className="text-[9px] font-black text-blue-600 uppercase">Ver Todos</button>
                 </div>
                 <div className="p-2 grid grid-cols-1 md:grid-cols-3 gap-2">
-                  {['BI / Passaporte', 'CartÃ£o de ResidÃªncia', 'Certificado Habilitações', 'Registo Criminal', 'Atestado Médico'].map(doc => (
+                  {['BI / Passaporte', 'Cartão de Residência', 'Certificado Habilitações', 'Registo Criminal', 'Atestado Médico'].map(doc => (
                     <div key={doc} className="flex items-center justify-between p-3 bg-white border border-zinc-100 hover:bg-zinc-50 cursor-pointer transition-colors group">
                       <div className="flex items-center gap-3">
                         <FileText size={14} className="text-zinc-300 group-hover:text-[#003366]" />
@@ -12591,7 +12592,7 @@ const HRModule = ({
               <table className="w-full text-left border-collapse text-[11px]">
                 <thead>
                   <tr className="bg-zinc-50 font-black uppercase tracking-widest text-zinc-400">
-                    <th className="px-4 py-3 border-b">FuncionÃ¡rio</th>
+                    <th className="px-4 py-3 border-b">Funcionário</th>
                     <th className="px-4 py-3 border-b">Cargo Anterior</th>
                     <th className="px-4 py-3 border-b">Data Demissão</th>
                     <th className="px-4 py-3 border-b">Estado</th>
@@ -12631,15 +12632,15 @@ const HRModule = ({
         {activeTab === 'irt_table' && (
           <div className="bg-white border border-zinc-200 p-8 space-y-6">
             <div className="border-b border-zinc-100 pb-4">
-              <h3 className="text-lg font-black text-[#003366] uppercase tracking-[0.1em]">EscalÃµes de IRT (Imposto sobre o Rendimento de Trabalho - Grupo A)</h3>
-              <p className="text-xs text-zinc-500 font-medium mt-1">Conforme a Lei nÂº 28/20 de 22 de Julho / Legislação AGT RepÃºblica de Angola</p>
+              <h3 className="text-lg font-black text-[#003366] uppercase tracking-[0.1em]">Escalões de IRT (Imposto sobre o Rendimento de Trabalho - Grupo A)</h3>
+              <p className="text-xs text-zinc-500 font-medium mt-1">Conforme a Lei nº 28/20 de 22 de Julho / Legislação AGT República de Angola</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-[11px]">
                 <thead>
                   <tr className="bg-[#003366] text-white font-black uppercase tracking-widest">
                     <th className="px-4 py-3 border-b">Escalão</th>
-                    <th className="px-4 py-3 border-b">Matéria ColectÃ¡vel (Kz)</th>
+                    <th className="px-4 py-3 border-b">Matéria Colectável (Kz)</th>
                     <th className="px-4 py-3 border-b text-right">Parcela Fixa (Kz)</th>
                     <th className="px-4 py-3 border-b text-center">Taxa (%)</th>
                     <th className="px-4 py-3 border-b text-right">Excesso de (Kz)</th>
@@ -13017,7 +13018,7 @@ const HRModule = ({
 
               <div className="flex justify-between items-center bg-white p-6 border border-zinc-200 shadow-sm">
                 <div>
-                  <h3 className="text-lg font-black text-[#003366] uppercase tracking-wider">ORDEM DE TRANSFERÃŠNCIA BANCÃRIA</h3>
+                  <h3 className="text-lg font-black text-[#003366] uppercase tracking-wider">ORDEM DE TRANSFERÊNCIA BANCÁRIA</h3>
                   <p className="text-xs text-zinc-400 font-bold uppercase mt-1">Controle operacional e emissão de lotes de pagamento</p>
                 </div>
                 <button 
@@ -13030,7 +13031,7 @@ const HRModule = ({
 
               {transferOrders.length === 0 ? (
                 <div className="p-12 text-center text-zinc-400 font-bold uppercase tracking-widest bg-zinc-50 border border-zinc-200">
-                  Nenhuma ordem de transferÃªncia gerada ainda. VÃ¡ para a página "Pagar Salário" para processar liquidações!
+                  Nenhuma ordem de transferência gerada ainda. Vá para a página "Pagar Salário" para processar liquidações!
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-6">
@@ -13039,13 +13040,13 @@ const HRModule = ({
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-[#1e293b] text-white text-[9px] uppercase tracking-widest font-black">
-                            <th className="px-6 py-4 border-r border-white/10">NÂº ORDEM</th>
+                            <th className="px-6 py-4 border-r border-white/10">Nº ORDEM</th>
                             <th className="px-6 py-4 border-r border-white/10 text-center">DATA</th>
-                            <th className="px-6 py-4 border-r border-white/10 text-center">MÃŠS DE REF.</th>
+                            <th className="px-6 py-4 border-r border-white/10 text-center">MÊS DE REF.</th>
                             <th className="px-6 py-4 border-r border-white/10">CAIXA UTILIZADO</th>
-                            <th className="px-6 py-4 border-r border-white/10 text-center">QUANTIDADE DE FUNCIONÃRIOS</th>
+                            <th className="px-6 py-4 border-r border-white/10 text-center">QUANTIDADE DE FUNCIONÁRIOS</th>
                             <th className="px-6 py-4 border-r border-white/10 text-right">MONTANTE TOTAL</th>
-                            <th className="px-6 py-4 text-center">OPÃ‡Ã•ES</th>
+                            <th className="px-6 py-4 text-center">OPÇÕES</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-200">
@@ -13272,17 +13273,17 @@ const HRModule = ({
                     <span className="text-3xl font-black text-emerald-700">04</span>
                   </div>
                   <div className="bg-amber-50 border border-amber-100 p-6 text-center">
-                    <span className="block text-[10px] font-black uppercase tracking-widest text-amber-600 mb-2">AdvertÃªncias Verbais</span>
+                    <span className="block text-[10px] font-black uppercase tracking-widest text-amber-600 mb-2">Advertências Verbais</span>
                     <span className="text-3xl font-black text-amber-700">01</span>
                   </div>
                   <div className="bg-red-50 border border-red-100 p-6 text-center">
-                    <span className="block text-[10px] font-black uppercase tracking-widest text-red-600 mb-2">AdvertÃªncias Escritas</span>
+                    <span className="block text-[10px] font-black uppercase tracking-widest text-red-600 mb-2">Advertências Escritas</span>
                     <span className="text-3xl font-black text-red-700">00</span>
                   </div>
                 </div>
 
                 <div className="space-y-4">
-                  <h4 className="font-black text-[#003366] uppercase tracking-widest text-xs border-b border-zinc-100 pb-2">Histórico de OcorrÃªncias</h4>
+                  <h4 className="font-black text-[#003366] uppercase tracking-widest text-xs border-b border-zinc-100 pb-2">Histórico de Ocorrências</h4>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-[10px]">
                       <thead>
@@ -13290,15 +13291,15 @@ const HRModule = ({
                           <th className="px-4 py-3 border-b border-zinc-200">Data</th>
                           <th className="px-4 py-3 border-b border-zinc-200">Tipo</th>
                           <th className="px-4 py-3 border-b border-zinc-200">Descrição</th>
-                          <th className="px-4 py-3 border-b border-zinc-200">ResponsÃ¡vel</th>
+                          <th className="px-4 py-3 border-b border-zinc-200">Responsável</th>
                           <th className="px-4 py-3 border-b border-zinc-200 text-center">Ações</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
                         {[
                           { date: '15/03/2026', type: 'Elogio', desc: 'Excelente desempenho no projeto trimestral.', resp: 'Admin' },
-                          { date: '02/02/2026', type: 'AdvertÃªncia Verbal', desc: 'Atrasos recorrentes na entrada.', resp: 'Supervisor' },
-                          { date: '10/01/2026', type: 'Mérito', desc: 'Colaborador do mÃªs de Janeiro.', resp: 'DireÃ§Ã£o' },
+                          { date: '02/02/2026', type: 'Advertência Verbal', desc: 'Atrasos recorrentes na entrada.', resp: 'Supervisor' },
+                          { date: '10/01/2026', type: 'Mérito', desc: 'Colaborador do mês de Janeiro.', resp: 'Direção' },
                         ].map((item, idx) => (
                           <tr key={idx} className="hover:bg-zinc-50 transition-colors">
                             <td className="px-4 py-3 font-bold text-zinc-500">{item.date}</td>
@@ -13350,7 +13351,7 @@ const HRModule = ({
               <div className="p-8">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   <div className="space-y-4">
-                    <h4 className="font-black text-[#003366] uppercase tracking-widest text-xs border-b border-zinc-100 pb-2">Detalhes da TransferÃªncia</h4>
+                    <h4 className="font-black text-[#003366] uppercase tracking-widest text-xs border-b border-zinc-100 pb-2">Detalhes da Transferência</h4>
                     <div className="space-y-4">
                       <div>
                         <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Novo Departamento:</label>
@@ -13367,7 +13368,7 @@ const HRModule = ({
                         <input type="text" className="w-full border border-zinc-200 px-4 py-2 text-xs focus:outline-none focus:border-[#003366]" placeholder="Ex: Gestor de Projetos" />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Data de InÃ­cio:</label>
+                        <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Data de Início:</label>
                         <input type="date" className="w-full border border-zinc-200 px-4 py-2 text-xs focus:outline-none focus:border-[#003366]" />
                       </div>
                     </div>
@@ -13409,7 +13410,7 @@ const HRModule = ({
                   {appSelectedEmployee?.image_url ? <img src={appSelectedEmployee.image_url} className="w-full h-full object-cover" /> : <UserIcon size={32} />}
                 </div>
                 <div>
-                  <h3 className="text-xl font-black uppercase tracking-widest">Funções e AtribuiÃ§Ãµes</h3>
+                  <h3 className="text-xl font-black uppercase tracking-widest">Funções e Atribuições</h3>
                   <p className="text-xs text-white/60 uppercase tracking-tighter font-bold">{appSelectedEmployee?.name} • {appSelectedEmployee?.role}</p>
                 </div>
               </div>
@@ -13422,7 +13423,7 @@ const HRModule = ({
                         <div className="w-2 h-2 bg-[#F27D26]"></div> Descrição do Cargo
                       </h4>
                       <p className="text-xs text-zinc-600 leading-relaxed italic border-l-2 border-zinc-100 pl-4">
-                        ResponsÃ¡vel pela coordenação e execução das atividades administrativas da unidade, garantindo a conformidade com os processos internos e a eficiÃªncia operacional.
+                        Responsável pela coordenação e execução das atividades administrativas da unidade, garantindo a conformidade com os processos internos e a eficiência operacional.
                       </p>
                     </div>
 
@@ -13432,7 +13433,7 @@ const HRModule = ({
                       </h4>
                       <ul className="space-y-3">
                         {[
-                          'Gestão de documentos e arquivos fÃ­sicos/digitais.',
+                          'Gestão de documentos e arquivos físicos/digitais.',
                           'Coordenação de fluxos de caixa e pequenos pagamentos.',
                           'Supervisão da equipe de apoio administrativo.',
                           'Elaboração de relatórios mensais de desempenho.',
@@ -13450,7 +13451,7 @@ const HRModule = ({
                   <div className="space-y-6">
                     <div>
                       <h4 className="font-black text-[#003366] uppercase tracking-widest text-[10px] mb-4 flex items-center gap-2">
-                        <div className="w-2 h-2 bg-[#F27D26]"></div> Competências NecessÃ¡rias
+                        <div className="w-2 h-2 bg-[#F27D26]"></div> Competências Necessárias
                       </h4>
                       <div className="flex flex-wrap gap-2">
                         {['Liderança', 'Organização', 'Comunicação Assertiva', 'Domínio de Excel', 'Gestão de Tempo'].map((comp, idx) => (
@@ -13466,7 +13467,7 @@ const HRModule = ({
                       <div className="space-y-4">
                         <div>
                           <div className="flex justify-between text-[9px] font-black uppercase tracking-widest mb-1">
-                            <span>EficiÃªncia Operacional</span>
+                            <span>Eficiência Operacional</span>
                             <span>85%</span>
                           </div>
                           <div className="w-full h-1 bg-zinc-200">
@@ -13475,7 +13476,7 @@ const HRModule = ({
                         </div>
                         <div>
                           <div className="flex justify-between text-[9px] font-black uppercase tracking-widest mb-1">
-                            <span>ReduÃ§Ã£o de Custos</span>
+                            <span>Redução de Custos</span>
                             <span>60%</span>
                           </div>
                           <div className="w-full h-1 bg-zinc-200">
@@ -13875,7 +13876,7 @@ const HRModule = ({
                         try {
                           const partsM = selectedMonth.split('/');
                           const yrStr = String(partsM[1] || fiscalYear).trim();
-                          const mIdxP = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"].findIndex(x => x.toLowerCase() === (partsM[0] || '').replace('MarÃ§o','Março').trim().toLowerCase());
+                          const mIdxP = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"].findIndex(x => x.toLowerCase() === (partsM[0] || '').replace('Março','Março').trim().toLowerCase());
                           const mFormatted = `${String((mIdxP >= 0 ? mIdxP : new Date().getMonth()) + 1).padStart(2, '0')}/${yrStr}`;
                           const res = await fetchWithAuth('/api/employees/penalties', {
                             method: 'POST',
@@ -14110,7 +14111,7 @@ const CertifyModal = ({ document, onConfirm, onClose }: {
         <h3 className="text-xl font-bold text-[#003366] mb-2">Certificar Documento</h3>
         <p className="text-zinc-500 text-sm mb-8">
           A certificação do documento <span className="font-bold text-zinc-800">{document.numero_documento}</span> é um processo <span className="text-red-600 font-bold uppercase">irreversível</span>. 
-          ApÃ³s a certificação, o documento serÃ¡ trancado e não poderÃ¡ ser editado ou apagado.
+          Após a certificação, o documento será trancado e não poderá ser editado ou apagado.
         </p>
         <div className="flex flex-col gap-3">
           <button 
@@ -14139,7 +14140,7 @@ const ProfitLossReport = ({ fiscalYear, empresa_id, companyData }: { fiscalYear:
   const [loading, setLoading] = useState(true);
 
   const months = [
-    'Janeiro', 'Fevereiro', 'MarÃ§o', 'Abril', 'Maio', 'Junho',
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
   ];
 
@@ -14206,7 +14207,7 @@ const ProfitLossReport = ({ fiscalYear, empresa_id, companyData }: { fiscalYear:
             if (isNaN(dt.getTime())) return false;
             if (dt.getFullYear() !== yearToFetch || (dt.getMonth() + 1) !== monthNum) return false;
             const tp = (d.tipo_documento || '').toUpperCase();
-            return !tp.includes('CRÃ‰DITO') && !tp.includes('CREDITO') && tp !== 'NC' && d.status !== 'anulado';
+            return !tp.includes('CRÉDITO') && !tp.includes('CREDITO') && tp !== 'NC' && d.status !== 'anulado';
           });
 
           let factC = 0, impRec = 0;
@@ -14328,7 +14329,7 @@ const ProfitLossReport = ({ fiscalYear, empresa_id, companyData }: { fiscalYear:
           <p className="text-[10px] text-zinc-400 uppercase tracking-widest font-bold">Movimentos Gerais Gestão Proveitos/Custos (Ordenados por Data Valor )</p>
         </div>
         <div className="text-right">
-          <p className="text-xs font-bold text-zinc-500">ExercÃ­cio de {fiscalYear}</p>
+          <p className="text-xs font-bold text-zinc-500">Exercício de {fiscalYear}</p>
           <div className="flex gap-2 mt-2">
             <button className="p-1.5 hover:bg-zinc-100 rounded-none border border-zinc-200 text-zinc-400">
               <FileSpreadsheet size={16} />
@@ -14343,13 +14344,13 @@ const ProfitLossReport = ({ fiscalYear, empresa_id, companyData }: { fiscalYear:
         </div>
       </div>
 
-      {/* Mensagem obrigatÃ³ria caso o exercÃ­cio selecionado não possua dados */}
+      {/* Mensagem obrigatória caso o exercício selecionado não possua dados */}
       {!hasDataForSelectedYear && (
         <div className="p-4 bg-amber-50 border border-amber-200 rounded-none flex items-center gap-3 text-amber-800">
           <AlertCircle size={20} className="text-amber-600 flex-shrink-0" />
           <div>
-            <p className="font-bold text-xs">Não existem dados para o exercÃ­cio seleccionado.</p>
-            <p className="text-[11px] text-amber-700">Não foram localizadas faturas emitidas ou compras registadas no exercÃ­cio fiscal de {fiscalYear}.</p>
+            <p className="font-bold text-xs">Não existem dados para o exercício seleccionado.</p>
+            <p className="text-[11px] text-amber-700">Não foram localizadas faturas emitidas ou compras registadas no exercício fiscal de {fiscalYear}.</p>
           </div>
         </div>
       )}
@@ -14421,7 +14422,7 @@ const ProfitLossReport = ({ fiscalYear, empresa_id, companyData }: { fiscalYear:
             <td className="text-right py-2 px-1 font-bold text-zinc-700">{formatValue(totals.ivaSuportado)}</td>
           </tr>
           <tr>
-            <td className="py-2 font-medium text-zinc-700 italic text-blue-800">Salarios(c)</td>
+            <td className="py-2 font-medium text-zinc-700 italic text-blue-800">Salários(c)</td>
             { months.map((_, idx) => <td key={idx} className="text-right py-2 px-1 text-blue-800 italic">{formatValue(getMonthValue(idx, 'salarios'))}</td>) }
             <td className="text-right py-2 px-1 font-bold text-blue-900 italic">{formatValue(totals.salarios)}</td>
           </tr>
@@ -14448,10 +14449,10 @@ const ProfitLossReport = ({ fiscalYear, empresa_id, companyData }: { fiscalYear:
       <div className="grid grid-cols-1 md:grid-cols-2 gap-12 pt-8 border-t border-zinc-100">
         <div className="space-y-4">
           <p className="text-[9px] text-zinc-400 leading-relaxed italic">
-            Obs: Imposto Industrial Previsional (Pode dferir do imposto real a pagar. Não contempla os impostos jÃ¡ pagos e considera as facturas não aceites fiscalmente)
+            Obs: Imposto Industrial Previsional (Pode dferir do imposto real a pagar. Não contempla os impostos já pagos e considera as facturas não aceites fiscalmente)
           </p>
           <p className="text-[9px] text-zinc-400 leading-relaxed italic">
-            O Imposto previsional Contab pode dferir do imposto real a pagar . Não contempla os impostos jÃ¡ pagos e considera apenas os custos aceites fiscalmente.
+            O Imposto previsional Contab pode dferir do imposto real a pagar . Não contempla os impostos já pagos e considera apenas os custos aceites fiscalmente.
           </p>
           <div className="pt-8">
             <h4 className="text-[10px] font-black text-zinc-800 uppercase tracking-widest mb-4">GRAFICO COMPARATIVO DE RECEITAS E CUSTOS</h4>
@@ -14526,7 +14527,7 @@ const RetencaoFonteModule = ({ issuedDocuments }: { issuedDocuments: IssuedDocum
       // Robust date field selection
       const actualDate = doc.date || doc.data_emissao || doc.createdAt;
       
-      // 1. Filter by RetenÃ§Ã£o (must be > 0)
+      // 1. Filter by Retenção (must be > 0)
       const isRetencao = isPurchase 
         ? ((doc.retencao_fonte_total || 0) > 0 || (doc.irt_retido || 0) > 0)
         : ((doc.retencao_fonte_total || 0) > 0 || (doc.items && doc.items.some((i: any) => (i.retencao_fonte || 0) > 0)));
@@ -14564,13 +14565,13 @@ const RetencaoFonteModule = ({ issuedDocuments }: { issuedDocuments: IssuedDocum
           onClick={() => setActiveTab('receber')}
           className={`pb-3 px-2 text-sm font-bold transition-all border-b-2 uppercase tracking-wider ${activeTab === 'receber' ? 'border-[#003366] text-[#003366]' : 'border-transparent text-zinc-400 hover:text-zinc-600'}`}
         >
-          RetenÃ§Ã£o a Receber (Vendas)
+          Retenção a Receber (Vendas)
         </button>
         <button
           onClick={() => setActiveTab('pagar')}
           className={`pb-3 px-2 text-sm font-bold transition-all border-b-2 uppercase tracking-wider ${activeTab === 'pagar' ? 'border-[#003366] text-[#003366]' : 'border-transparent text-zinc-400 hover:text-zinc-600'}`}
         >
-          RetenÃ§Ã£o a Pagar (Compras/Despesas)
+          Retenção a Pagar (Compras/Despesas)
         </button>
       </div>
 
@@ -14648,7 +14649,7 @@ const RetencaoFonteModule = ({ issuedDocuments }: { issuedDocuments: IssuedDocum
                 <th className="px-6 py-4 whitespace-nowrap">Data</th>
                 <th className="px-6 py-4 whitespace-nowrap">Documento</th>
                 <th className="px-6 py-4">Entidade</th>
-                <th className="px-6 py-4 whitespace-nowrap">{activeTab === 'receber' ? 'Base IncidÃªncia' : 'Natureza'}</th>
+                <th className="px-6 py-4 whitespace-nowrap">{activeTab === 'receber' ? 'Base Incidência' : 'Natureza'}</th>
                 <th className="px-6 py-4 text-right whitespace-nowrap">Valor Retido (6,5%)</th>
               </tr>
             </thead>
@@ -14667,7 +14668,7 @@ const RetencaoFonteModule = ({ issuedDocuments }: { issuedDocuments: IssuedDocum
                     </tr>
                   )
                 }) : (
-                  <tr><td colSpan={5} className="py-12 text-center text-zinc-400 font-medium">Nenhuma retenÃ§Ã£o a receber encontrada.</td></tr>
+                  <tr><td colSpan={5} className="py-12 text-center text-zinc-400 font-medium">Nenhuma retenção a receber encontrada.</td></tr>
                 )
               ) : (
                 aPagar.length > 0 ? aPagar.map((doc, idx) => (
@@ -14679,7 +14680,7 @@ const RetencaoFonteModule = ({ issuedDocuments }: { issuedDocuments: IssuedDocum
                     <td className="px-6 py-4 text-right font-black text-red-600">{new Intl.NumberFormat('pt-AO', { style: 'currency', currency: 'AOA' }).format(doc.retencao_fonte_total || doc.irt_retido || 0)}</td>
                   </tr>
                 )) : (
-                  <tr><td colSpan={5} className="py-12 text-center text-zinc-400 font-medium">Nenhuma retenÃ§Ã£o a pagar encontrada.</td></tr>
+                  <tr><td colSpan={5} className="py-12 text-center text-zinc-400 font-medium">Nenhuma retenção a pagar encontrada.</td></tr>
                 )
               )}
             </tbody>
@@ -14918,11 +14919,11 @@ const OtherMovements = ({ transactions, onRefresh, caixas, user }: { transaction
                     <option value="">Selecionar...</option>
                     {caixas.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                     <option value="TPA">TPA</option>
-                    <option value="TransferÃªncia">TransferÃªncia</option>
+                    <option value="Transferência">Transferência</option>
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">ReferÃªncia (Doc nÂº)</label>
+                  <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Referência (Doc nº)</label>
                   <input 
                     value={reference}
                     onChange={(e) => setReference(e.target.value)}
@@ -14956,7 +14957,7 @@ const OtherMovements = ({ transactions, onRefresh, caixas, user }: { transaction
 
 
 // ============================================================
-// MAPAS MOVIMENTO ANUAL â€” MÃ“DULO OFICIAL COM DETALHE MENSAL, IMPRESSÃƒO E PDF
+// MAPAS MOVIMENTO ANUAL — MÓDULO OFICIAL COM DETALHE MENSAL, IMPRESSÃO E PDF
 // ============================================================
 const AnnualMovementModule = ({ 
   fiscalYear, 
@@ -14975,7 +14976,7 @@ const AnnualMovementModule = ({
   const [loadingMonth, setLoadingMonth] = useState(false);
 
   const monthNames = [
-    'Janeiro', 'Fevereiro', 'MarÃ§o', 'Abril', 'Maio', 'Junho',
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
   ];
   const monthAbbr = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -15010,7 +15011,7 @@ const AnnualMovementModule = ({
           if (isNaN(dt.getTime())) return false;
           if (dt.getFullYear() !== yearNum || (dt.getMonth() + 1) !== mNum) return false;
           const tp = (d.tipo_documento || '').toUpperCase();
-          return !tp.includes('CRÃ‰DITO') && !tp.includes('CREDITO') && tp !== 'NC' && d.status !== 'anulado';
+          return !tp.includes('CRÉDITO') && !tp.includes('CREDITO') && tp !== 'NC' && d.status !== 'anulado';
         });
 
         const mCompras = compras.filter(c => {
@@ -15093,7 +15094,7 @@ const AnnualMovementModule = ({
         tipo: c.tipo_documento || 'Compra / Despesa',
         natureza: 'saida',
         entidade: c.fornecedor_nome || 'Fornecedor',
-        descricao: (c.items?.[0]?.description || c.items?.[0]?.descricao || c.itens?.[0]?.descricao || 'AquisiÃ§Ã£o de Mercadorias / Serviços'),
+        descricao: (c.items?.[0]?.description || c.items?.[0]?.descricao || c.itens?.[0]?.descricao || 'Aquisição de Mercadorias / Serviços'),
         imposto: Number(c.tax || c.iva || (Number(c.total || 0) * 0.14)),
         total: Number(c.total || c.valor_total || 0)
       }));
@@ -15134,8 +15135,8 @@ const AnnualMovementModule = ({
 
       doc.setFontSize(9);
       doc.setFont('helvetica', 'normal');
-      doc.text(`NIF: ${nif} | ExercÃ­cio Fiscal: ${fiscalYear}`, 14, 21);
-      doc.text(`MAPA DE MOVIMENTOS MENSAIS â€” ${selectedMonthInfo.name.toUpperCase()} ${fiscalYear}`, 14, 27);
+      doc.text(`NIF: ${nif} | Exercício Fiscal: ${fiscalYear}`, 14, 21);
+      doc.text(`MAPA DE MOVIMENTOS MENSAIS — ${selectedMonthInfo.name.toUpperCase()} ${fiscalYear}`, 14, 27);
 
       doc.setDrawColor(0, 51, 102);
       doc.setLineWidth(0.5);
@@ -15145,7 +15146,7 @@ const AnnualMovementModule = ({
       doc.setFontSize(9);
       doc.text(`Total Vendas: ${selectedMonthInfo.vendas.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} Kz`, 14, 36);
       doc.text(`Total Compras: ${selectedMonthInfo.compras.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} Kz`, 75, 36);
-      doc.text(`Saldo LÃ­quido: ${selectedMonthInfo.saldo.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} Kz`, 140, 36);
+      doc.text(`Saldo Líquido: ${selectedMonthInfo.saldo.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} Kz`, 140, 36);
 
       const tableRows = monthMovements.map(m => [
         new Date(m.data).toLocaleDateString('pt-PT'),
@@ -15184,8 +15185,8 @@ const AnnualMovementModule = ({
       <div className="bg-white border border-zinc-200 p-6 shadow-sm">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 border-b border-zinc-100">
           <div>
-            <h2 className="text-xl font-black text-[#003366] uppercase tracking-tight">Mapas Movimento Anual por MÃªs</h2>
-            <p className="text-xs text-zinc-500 font-medium">ExercÃ­cio Fiscal {fiscalYear} • Clique em qualquer mÃªs para abrir o mapa detalhado com cálculos e documentos</p>
+            <h2 className="text-xl font-black text-[#003366] uppercase tracking-tight">Mapas Movimento Anual por Mês</h2>
+            <p className="text-xs text-zinc-500 font-medium">Exercício Fiscal {fiscalYear} • Clique em qualquer mês para abrir o mapa detalhado com cálculos e documentos</p>
           </div>
           <div className="flex gap-4 items-center">
             <span className="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-black uppercase tracking-wider border border-emerald-200">
@@ -15205,7 +15206,7 @@ const AnnualMovementModule = ({
             <p className="text-xl font-black text-red-600">{totalAnualCompras.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} Kz</p>
           </div>
           <div className="bg-[#003366] p-4 text-white">
-            <p className="text-[10px] font-black text-white/60 uppercase tracking-widest mb-1">Saldo LÃ­quido Anual</p>
+            <p className="text-[10px] font-black text-white/60 uppercase tracking-widest mb-1">Saldo Líquido Anual</p>
             <p className="text-xl font-black">{saldoAnual.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} Kz</p>
           </div>
         </div>
@@ -15214,12 +15215,12 @@ const AnnualMovementModule = ({
       {/* Grid de 12 Meses */}
       <div className="bg-white border border-zinc-200 p-6 shadow-sm">
         <h3 className="text-sm font-black text-[#003366] uppercase tracking-wider mb-6 flex items-center justify-between">
-          <span>Selecione o MÃªs para Abrir o Mapa Detalhado</span>
-          <span className="text-xs text-zinc-400 font-normal">12 Meses do ExercÃ­cio {fiscalYear}</span>
+          <span>Selecione o Mês para Abrir o Mapa Detalhado</span>
+          <span className="text-xs text-zinc-400 font-normal">12 Meses do Exercício {fiscalYear}</span>
         </h3>
 
         {loading ? (
-          <div className="p-12 text-center text-zinc-400 italic">Carregando dados dos meses do exercÃ­cio {fiscalYear}...</div>
+          <div className="p-12 text-center text-zinc-400 italic">Carregando dados dos meses do exercício {fiscalYear}...</div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {monthlyData.map((m) => {
@@ -15257,7 +15258,7 @@ const AnnualMovementModule = ({
                   </div>
 
                   <div className="mt-3 text-[10px] font-bold text-[#003366] opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 uppercase tracking-widest">
-                    <span>Abrir Mapa do MÃªs</span> &rarr;
+                    <span>Abrir Mapa do Mês</span> &rarr;
                   </div>
                 </button>
               );
@@ -15299,9 +15300,9 @@ const AnnualMovementModule = ({
               </div>
             </div>
 
-            {/* ConteÃºdo do Mapa */}
+            {/* Conteúdo do Mapa */}
             <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-              {/* KPIs do MÃªs */}
+              {/* KPIs do Mês */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-emerald-50 border border-emerald-200 p-4">
                   <p className="text-[10px] font-black text-emerald-700 uppercase tracking-widest mb-1">Total Vendas / Entradas</p>
@@ -15314,11 +15315,11 @@ const AnnualMovementModule = ({
                   <p className="text-[10px] text-red-600 mt-1">{monthMovements.filter(m => m.natureza === 'saida').length} documentos registados</p>
                 </div>
                 <div className="bg-blue-50 border border-blue-200 p-4">
-                  <p className="text-[10px] font-black text-[#003366] uppercase tracking-widest mb-1">Saldo LÃ­quido do MÃªs</p>
+                  <p className="text-[10px] font-black text-[#003366] uppercase tracking-widest mb-1">Saldo Líquido do Mês</p>
                   <p className={`text-xl font-black ${selectedMonthInfo.saldo >= 0 ? 'text-[#003366]' : 'text-red-700'}`}>
                     {selectedMonthInfo.saldo.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} Kz
                   </p>
-                  <p className="text-[10px] text-zinc-500 mt-1">Margem Operacional do perÃ­odo</p>
+                  <p className="text-[10px] text-zinc-500 mt-1">Margem Operacional do período</p>
                 </div>
               </div>
 
@@ -15326,7 +15327,7 @@ const AnnualMovementModule = ({
               <div className="border border-zinc-200 overflow-hidden shadow-sm">
                 <div className="bg-zinc-100 px-4 py-3 border-b border-zinc-200 flex justify-between items-center">
                   <h4 className="text-xs font-black text-zinc-800 uppercase tracking-wider">
-                    Discriminação dos Movimentos â€” {selectedMonthInfo.name} {fiscalYear}
+                    Discriminação dos Movimentos — {selectedMonthInfo.name} {fiscalYear}
                   </h4>
                   <span className="text-[10px] font-bold text-zinc-500 uppercase">
                     Total de {monthMovements.length} Registos Reais
@@ -15334,16 +15335,16 @@ const AnnualMovementModule = ({
                 </div>
 
                 {loadingMonth ? (
-                  <div className="p-12 text-center text-zinc-400 italic">Carregando movimentos do mÃªs...</div>
+                  <div className="p-12 text-center text-zinc-400 italic">Carregando movimentos do mês...</div>
                 ) : monthMovements.length === 0 ? (
-                  <div className="p-12 text-center text-zinc-400 italic">Nenhum movimento registado neste mÃªs para o exercÃ­cio {fiscalYear}.</div>
+                  <div className="p-12 text-center text-zinc-400 italic">Nenhum movimento registado neste mês para o exercício {fiscalYear}.</div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
                         <tr className="bg-zinc-50 text-zinc-500 uppercase text-[10px] border-b border-zinc-200">
                           <th className="px-4 py-2.5 font-bold">Data</th>
-                          <th className="px-4 py-2.5 font-bold">NÂº Documento</th>
+                          <th className="px-4 py-2.5 font-bold">Nº Documento</th>
                           <th className="px-4 py-2.5 font-bold">Tipo</th>
                           <th className="px-4 py-2.5 font-bold">Entidade</th>
                           <th className="px-4 py-2.5 font-bold">Descrição</th>
@@ -15382,7 +15383,7 @@ const AnnualMovementModule = ({
                       </tbody>
                       <tfoot>
                         <tr className="bg-zinc-100 border-t-2 border-zinc-300 font-black text-zinc-900">
-                          <td colSpan={5} className="px-4 py-3 uppercase text-right">Totais do MÃªs:</td>
+                          <td colSpan={5} className="px-4 py-3 uppercase text-right">Totais do Mês:</td>
                           <td className="px-4 py-3 text-center text-xs">
                             <span className="text-emerald-700">+{selectedMonthInfo.vendas.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</span> / <span className="text-red-700">-{selectedMonthInfo.compras.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}</span>
                           </td>
@@ -15399,7 +15400,7 @@ const AnnualMovementModule = ({
 
             {/* Footer Modal */}
             <div className="bg-zinc-50 border-t border-zinc-200 p-4 flex justify-between items-center text-xs text-zinc-500">
-              <span>ExercÃ­cio Fiscal {fiscalYear} • Dados Oficiais do Banco de Dados</span>
+              <span>Exercício Fiscal {fiscalYear} • Dados Oficiais do Banco de Dados</span>
               <button 
                 onClick={() => setSelectedMonth(null)} 
                 className="px-5 py-2 bg-[#003366] text-white font-bold uppercase tracking-wider hover:bg-[#002244] transition-colors"
@@ -15498,12 +15499,12 @@ const FinancialModule = ({
     { id: 'caixa', label: 'Sessões de Caixas', icon: Wallet, description: 'Gestão de fluxos financeiros e conciliação' },
     { id: 'irt_inss_map', label: 'Mapa Geral IRT/INSS', icon: Calculator, description: 'Relatório consolidado de encargos sociais' },
     { id: 'profit-loss-report', label: 'Relatório Gestão Proveitos/Custos', icon: FileText, description: 'Análise detalhada de proveitos e custos mensais' },
-    { id: 'sales-reports', label: 'Relatórios de Vendas', icon: BarChart3, description: 'Movimentos de faturas, devoluÃ§Ãµes e anulações' },
+    { id: 'sales-reports', label: 'Relatórios de Vendas', icon: BarChart3, description: 'Movimentos de faturas, devoluções e anulações' },
     { id: 'cost-revenue', label: 'Mapas Custos Proveitos', icon: TrendingUp, description: 'Análise de rentabilidade e margens' },
-    { id: 'annual-movement', label: 'Mapas Movimento Anual', icon: History, description: 'EvoluÃ§Ã£o financeira ao longo do ano' },
+    { id: 'annual-movement', label: 'Mapas Movimento Anual', icon: History, description: 'Evolução financeira ao longo do ano' },
     { id: 'supplier-maps', label: 'Mapas Fornecedores', icon: Truck, description: 'Movimentação e pendentes de fornecedores' },
     { id: 'other-movements', label: 'Outras Movimento', icon: Layers, description: 'Registos financeiros diversos' },
-    { id: 'retencao-fonte', label: 'RetenÃ§Ã£o na Fonte', icon: Percent, description: 'Mapas de retenÃ§Ã£o a pagar e a receber' },
+    { id: 'retencao-fonte', label: 'Retenção na Fonte', icon: Percent, description: 'Mapas de retenção a pagar e a receber' },
   ];
 
   if (activeSubTab === 'menu') {
@@ -15515,10 +15516,10 @@ const FinancialModule = ({
             <h2 className="text-2xl font-bold text-[#003366] tracking-tight">Gestão Financeira</h2>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              ExercÃ­cio {fiscalYear} Ativo
+              Exercício {fiscalYear} Ativo
             </span>
           </div>
-          <p className="text-zinc-500 text-sm">Selecione uma secÃ§Ã£o para visualizar relatórios e mapas financeiros.</p>
+          <p className="text-zinc-500 text-sm">Selecione uma secção para visualizar relatórios e mapas financeiros.</p>
         </header>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -15905,9 +15906,9 @@ const IssuedDocumentsList = ({ documents, onAction, onCertify, onViewDetail, isD
                       let badge = null;
                       if (tp === 'RC' || tp.includes('RECIBO')) {
                         badge = <span className="inline-block text-[9px] font-bold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 mr-1.5 rounded uppercase">RC</span>;
-                      } else if (tp === 'NC' || tp.includes('CRÃ‰DITO') || tp.includes('CREDITO')) {
+                      } else if (tp === 'NC' || tp.includes('CRÉDITO') || tp.includes('CREDITO')) {
                         badge = <span className="inline-block text-[9px] font-bold bg-orange-100 text-orange-700 px-1.5 py-0.5 mr-1.5 rounded uppercase">NC</span>;
-                      } else if (tp === 'ND' || tp.includes('DÃ‰BITO') || tp.includes('DEBITO')) {
+                      } else if (tp === 'ND' || tp.includes('DÉBITO') || tp.includes('DEBITO')) {
                         badge = <span className="inline-block text-[9px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 mr-1.5 rounded uppercase">ND</span>;
                       }
                       return badge;
@@ -16382,7 +16383,7 @@ const POSManagementView = ({
           <p className="text-2xl font-bold text-[#003366]">12</p>
         </div>
         <div className="bg-zinc-50 p-6 border border-zinc-200">
-          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Ãšltima Atividade</p>
+          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">Última Atividade</p>
           <p className="text-2xl font-bold text-emerald-600">Hoje</p>
         </div>
         <div className="bg-zinc-50 p-6 border border-zinc-200">
@@ -16410,7 +16411,7 @@ const POSManagementView = ({
             <thead>
               <tr className="bg-[#003366] text-white text-[11px] uppercase tracking-wider font-bold">
                 <th className="px-6 py-4">Data</th>
-                <th className="px-6 py-4">ReferÃªncia</th>
+                <th className="px-6 py-4">Referência</th>
                 <th className="px-6 py-4">Descrição</th>
                 <th className="px-6 py-4 text-right">Valor / Info</th>
                 <th className="px-6 py-4 text-right">Ações</th>
@@ -16531,14 +16532,14 @@ const SpecializedManagementModule = ({ activeTab, setActiveTab, companyData, use
 
   if (activeModule === 'literacy') return (
     <div>
-      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">â† Voltar para Gestão Especializada</button>
+      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">← Voltar para Gestão Especializada</button>
       <LiteracyModule />
     </div>
   );
 
   if (activeModule === 'school') return (
     <div>
-      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">â† Voltar para Gestão Especializada</button>
+      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">← Voltar para Gestão Especializada</button>
       <SchoolModule
         empresaId={companyData?.id || user?.empresa_id}
         user={user}
@@ -16554,28 +16555,28 @@ const SpecializedManagementModule = ({ activeTab, setActiveTab, companyData, use
   
   if (activeModule === 'restaurant') return (
     <div>
-      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">â† Voltar para Gestão Especializada</button>
+      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">← Voltar para Gestão Especializada</button>
       <RestaurantModule />
     </div>
   );
 
   if (activeModule === 'hotel') return (
     <div>
-      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">â† Voltar para Gestão Especializada</button>
+      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">← Voltar para Gestão Especializada</button>
       <HotelModule />
     </div>
   );
 
   if (activeModule === 'fleet') return (
     <div>
-      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">â† Voltar para Gestão Especializada</button>
+      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">← Voltar para Gestão Especializada</button>
       <FleetManagementModule />
     </div>
   );
 
   if (activeModule === 'projects') return (
     <div>
-      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">â† Voltar para Gestão Especializada</button>
+      <button onClick={() => setActiveModule(null)} className="mb-4 text-[#003366] font-bold text-xs uppercase hover:underline flex items-center gap-1">← Voltar para Gestão Especializada</button>
       <ProjectManagementModule />
     </div>
   );
@@ -16583,7 +16584,7 @@ const SpecializedManagementModule = ({ activeTab, setActiveTab, companyData, use
   return (
     <div className="space-y-8">
       <header>
-        <Breadcrumbs paths={['Home', 'Ãrea Reservada', 'Gestão Especializada']} />
+        <Breadcrumbs paths={['Home', 'Área Reservada', 'Gestão Especializada']} />
         <h2 className="text-2xl font-bold text-[#003366] tracking-tight">Gestão Especializada</h2>
         <p className="text-zinc-500 text-sm">Módulos de ERP focados para gerir fluxos de trabalho do seu setor.</p>
       </header>
@@ -16593,9 +16594,9 @@ const SpecializedManagementModule = ({ activeTab, setActiveTab, companyData, use
           { id: 'restaurant', label: 'Restaurante / Bar', desc: 'Gestão de mesas, pedidos Cozinha/Bar e Ementa.', icon: Utensils, img: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&q=80&w=800' },
           { id: 'hotel', label: 'Hotelaria / Alojamento', desc: 'Check-in, Reservas, Quartos e Housekeeping.', icon: Bed, img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&q=80&w=800' },
           { id: 'literacy', label: 'Literacia Financeira e Fiscal', desc: 'Biblioteca de conhecimentos fiscais angolanos.', icon: BookOpen, img: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&q=80&w=800' },
-          { id: 'inventory', label: 'InventÃ¡rio / Stock', desc: 'Controlo de stock e mÃºltiplos armazéns.', icon: Package, img: 'https://images.unsplash.com/photo-1493946747813-f3023c53d18e?auto=format&fit=crop&q=80&w=800' },
+          { id: 'inventory', label: 'Inventário / Stock', desc: 'Controlo de stock e múltiplos armazéns.', icon: Package, img: 'https://images.unsplash.com/photo-1493946747813-f3023c53d18e?auto=format&fit=crop&q=80&w=800' },
           { id: 'projects', label: 'Gestão de Projetos', desc: 'Acompanhamento de tarefas e prazos.', icon: Layers, img: 'https://images.unsplash.com/photo-1542621315-24ed26ac729f?auto=format&fit=crop&q=80&w=800' },
-          { id: 'fleet', label: 'Gestão de Frotas', desc: 'Manutenção e custos de veÃ­culos.', icon: Truck, img: 'https://images.unsplash.com/photo-1510903117032-f1596c327647?auto=format&fit=crop&q=80&w=800' },
+          { id: 'fleet', label: 'Gestão de Frotas', desc: 'Manutenção e custos de veículos.', icon: Truck, img: 'https://images.unsplash.com/photo-1510903117032-f1596c327647?auto=format&fit=crop&q=80&w=800' },
         ].map((m) => (
           <div key={m.id} 
             onClick={() => setActiveModule(m.id)}
@@ -16721,7 +16722,7 @@ const UsersSettings = () => {
     if (parsedSavedAreas.length > 0) {
       setPermissionAreas(parsedSavedAreas);
     } else if (isAdmin && (rawAreas === null || rawAreas === undefined)) {
-      // Se é admin e NÃƒO tem nenhuma restriÃ§Ã£o gravada no banco, pré-selecionar todas
+      // Se é admin e NÃO tem nenhuma restrição gravada no banco, pré-selecionar todas
       setPermissionAreas(SIDEBAR_MENU_ITEMS.map(m => m.id));
     } else {
       setPermissionAreas(parsedSavedAreas);
@@ -16760,13 +16761,13 @@ const UsersSettings = () => {
     const currentEmpresaId = user?.empresa_id || user?.company_id || (user?.company as any)?.id || userToToggle.empresa_id || '';
     if (!currentEmpresaId || togglingUserId === userToToggle.id) return;
     
-    // ProteÃ§Ã£o 1: não permitir desativar a prÃ³pria conta em sessão
+    // Proteção 1: não permitir desativar a própria conta em sessão
     if (userToToggle.id === user?.id && userToToggle.is_active !== false) {
-      showToast("Não é permitido bloquear a sua prÃ³pria conta de administrador em sessão!", 'error');
+      showToast("Não é permitido bloquear a sua própria conta de administrador em sessão!", 'error');
       return;
     }
 
-    // ProteÃ§Ã£o 2: não permitir bloquear o Administrador Principal da empresa
+    // Proteção 2: não permitir bloquear o Administrador Principal da empresa
     const isPrincipalAdmin = (u: any) =>
       u?.is_admin === true ||
       u?.role === 'proprietario' ||
@@ -16774,7 +16775,7 @@ const UsersSettings = () => {
       u?.email?.toLowerCase() === 'fffm333atitaifvan7@gmail.com';
 
     if (isPrincipalAdmin(userToToggle) && userToToggle.is_active !== false) {
-      showToast("O Administrador Principal da empresa estÃ¡ protegido contra bloqueio acidental.", 'error');
+      showToast("O Administrador Principal da empresa está protegido contra bloqueio acidental.", 'error');
       return;
     }
 
@@ -16808,13 +16809,13 @@ const UsersSettings = () => {
     const rawAreas = u.permission_areas ?? (u as any).permissions ?? (u as any).permissoes;
     const parsedSavedAreas = mapPermissionAreasFromDB(rawAreas);
     if (parsedSavedAreas.length > 0) {
-      // Tem permissÃµes especÃ­ficas gravadas â€” mostrar apenas essas
+      // Tem permissões específicas gravadas — mostrar apenas essas
       setPermissionAreas(parsedSavedAreas);
     } else if (isAdmin && (rawAreas === null || rawAreas === undefined || (Array.isArray(rawAreas) && rawAreas.length === 0))) {
-      // Admin sem restriÃ§Ãµes configuradas = acesso total (mostrar todos os módulos selecionados)
+      // Admin sem restrições configuradas = acesso total (mostrar todos os módulos selecionados)
       setPermissionAreas(SIDEBAR_MENU_ITEMS.map(m => m.id));
     } else {
-      // Utilizador normal sem permissÃµes = nenhum módulo (apenas dashboard)
+      // Utilizador normal sem permissões = nenhum módulo (apenas dashboard)
       setPermissionAreas(['dashboard']);
     }
   };
@@ -16828,7 +16829,7 @@ const UsersSettings = () => {
         ...permissionModalUser,
         permission_areas: mapPermissionAreasForDB(permissionAreas)
       });
-      showToast("PermissÃµes atualizadas com sucesso!");
+      showToast("Permissões atualizadas com sucesso!");
       
       // Sinalizar via localStorage para que a sessão do utilizador alvo detecte a mudança e actualize
       try {
@@ -16837,7 +16838,7 @@ const UsersSettings = () => {
         window.dispatchEvent(new CustomEvent('agt_permissions_changed', { detail: { userId: permissionModalUser.id } }));
       } catch (_) {}
       
-      // Se as permissÃµes do utilizador atual foram alteradas, actualizar estado de autenticação imediatamente
+      // Se as permissões do utilizador atual foram alteradas, actualizar estado de autenticação imediatamente
       if (permissionModalUser.id === user?.id) {
         await refreshUser();
       }
@@ -16846,7 +16847,7 @@ const UsersSettings = () => {
       fetchUsers();
     } catch (err: any) {
       console.error(err);
-      showToast(`Erro ao salvar permissÃµes: ${err.message || 'Erro desconhecido'}`, 'error');
+      showToast(`Erro ao salvar permissões: ${err.message || 'Erro desconhecido'}`, 'error');
     } finally {
       setIsSaving(false);
     }
@@ -16966,7 +16967,7 @@ const UsersSettings = () => {
       }
     } catch (error: any) {
       console.error('Error saving user:', error);
-      showToast('Erro ao tentar salvar utilizador: ' + (error.message || 'Erro de rede ou permissão duplicada. Verifique se o e-mail inserido jÃ¡ existe.'), 'error');
+      showToast('Erro ao tentar salvar utilizador: ' + (error.message || 'Erro de rede ou permissão duplicada. Verifique se o e-mail inserido já existe.'), 'error');
     } finally {
       setIsSaving(false);
     }
@@ -16977,7 +16978,7 @@ const UsersSettings = () => {
       <div className="flex justify-between items-center">
         <div>
           <h3 className="text-xl font-bold text-[#003366] tracking-tight">Utilizadores do Sistema</h3>
-          <p className="text-xs text-zinc-500 mt-1">Gerencie os acessos, permissÃµes especÃ­ficas e status dos utilizadores autorizados pela empresa.</p>
+          <p className="text-xs text-zinc-500 mt-1">Gerencie os acessos, permissões específicas e status dos utilizadores autorizados pela empresa.</p>
         </div>
         <button 
           onClick={() => {
@@ -17007,7 +17008,7 @@ const UsersSettings = () => {
             <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1 md:col-span-2 bg-[#003366]/5 p-4 border-l-2 border-[#003366]">
                 <p className="text-xs font-bold text-[#003366] uppercase tracking-wider">Identificação do Utilizador</p>
-                <p className="text-[10px] text-zinc-500">Insira as credenciais bÃ¡sicas que dÃ£o acesso e identificam a pessoa no sistema.</p>
+                <p className="text-[10px] text-zinc-500">Insira as credenciais básicas que dão acesso e identificam a pessoa no sistema.</p>
               </div>
 
               <div className="space-y-1">
@@ -17050,19 +17051,19 @@ const UsersSettings = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Contacto TelefÃ³nico</label>
+                <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Contacto Telefónico</label>
                 <input 
                   type="text" 
                   value={contact} 
                   onChange={e => setContact(e.target.value)} 
                   className="w-full bg-zinc-50 border border-zinc-300 rounded-none px-4 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-sm" 
-                  placeholder="NÂº de Telefone"
+                  placeholder="Nº de Telefone"
                 />
               </div>
 
               <div className="space-y-1 bg-amber-50/50 p-4 border border-amber-200/60 rounded-none md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">NÃ­vel de Acesso (Level)</label>
+                  <label className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">Nível de Acesso (Level)</label>
                   <select 
                     value={levelState} 
                     onChange={e => setLevelState(Number(e.target.value))} 
@@ -17072,7 +17073,7 @@ const UsersSettings = () => {
                     <option value={3}>3 - Supervisor</option>
                     <option value={5}>5 - Administrador</option>
                     <option value={8}>8 - Diretor Geral</option>
-                    <option value={10}>10 - SÃ³cio / Multi-Admin</option>
+                    <option value={10}>10 - Sócio / Multi-Admin</option>
                   </select>
                 </div>
 
@@ -17134,7 +17135,7 @@ const UsersSettings = () => {
 
               <div className="space-y-1 md:col-span-2">
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">Módulos e Ãreas de Permissão (Exatamente conforme Menu Lateral)</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">Módulos e Áreas de Permissão (Exatamente conforme Menu Lateral)</label>
                   <div className="flex gap-2">
                     <button 
                       type="button" 
@@ -17170,7 +17171,7 @@ const UsersSettings = () => {
                         <div className="flex-1 flex flex-col min-w-0">
                           <span className="truncate">{opt.label}</span>
                           {isSelected && (
-                            <span className="text-[8px] text-emerald-600 font-bold tracking-widest mt-0.5">â— ÃREA PERMITIDA</span>
+                            <span className="text-[8px] text-emerald-600 font-bold tracking-widest mt-0.5">● ÁREA PERMITIDA</span>
                           )}
                         </div>
                         <div className={`w-4 h-4 border flex items-center justify-center transition-colors ${isSelected ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-zinc-300 bg-zinc-50 text-transparent'}`}>
@@ -17222,8 +17223,8 @@ const UsersSettings = () => {
             animate={{ opacity: 1, scale: 1 }}
             className="relative w-full max-w-lg bg-white p-8 rounded-none shadow-2xl border-t-4 border-amber-500"
           >
-            <h3 className="font-bold text-[#003366] text-lg uppercase mb-2">PermissÃµes EspecÃ­ficas</h3>
-            <p className="text-xs text-zinc-500 mb-6 font-medium">Controlar as permissÃµes de acesso do utilizador: <span className="font-bold text-[#003366]">{permissionModalUser.name}</span></p>
+            <h3 className="font-bold text-[#003366] text-lg uppercase mb-2">Permissões Específicas</h3>
+            <p className="text-xs text-zinc-500 mb-6 font-medium">Controlar as permissões de acesso do utilizador: <span className="font-bold text-[#003366]">{permissionModalUser.name}</span></p>
             
             <div className="space-y-4">
               <div className="flex justify-between items-center px-1">
@@ -17271,7 +17272,7 @@ const UsersSettings = () => {
               </div>
 
               <p className="text-[9px] text-amber-700 bg-amber-50 border border-amber-200 px-3 py-2 font-medium leading-tight">
-                âš¡ As permissÃµes são aplicadas imediatamente. O utilizador verÃ¡ os módulos actualizados na próxima navegação ou ao recarregar a página.
+                ⚡ As permissões são aplicadas imediatamente. O utilizador verá os módulos actualizados na próxima navegação ou ao recarregar a página.
               </p>
               <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100">
                 <button 
@@ -17285,7 +17286,7 @@ const UsersSettings = () => {
                   disabled={isSaving}
                   className="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold uppercase px-4 py-2 disabled:opacity-50"
                 >
-                  {isSaving ? 'A guardar...' : 'Salvar PermissÃµes'}
+                  {isSaving ? 'A guardar...' : 'Salvar Permissões'}
                 </button>
               </div>
             </div>
@@ -17313,7 +17314,7 @@ const UsersSettings = () => {
                   value={newPassword}
                   onChange={e => setNewPassword(e.target.value)}
                   className="w-full bg-zinc-50 border border-zinc-300 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]"
-                  placeholder="MÃ­nimo 6 caracteres"
+                  placeholder="Mínimo 6 caracteres"
                   required
                 />
               </div>
@@ -17374,7 +17375,7 @@ const UsersSettings = () => {
             {isLoading ? (
               <tr>
                 <td colSpan={12} className="px-6 py-12 text-center text-zinc-500 font-bold uppercase tracking-wider">
-                  <span className="inline-block animate-spin mr-2">âš™ï¸</span> Carregando utilizadores do Supabase...
+                  <span className="inline-block animate-spin mr-2">⚙️</span> Carregando utilizadores do Supabase...
                 </td>
               </tr>
             ) : users.length === 0 ? (
@@ -17410,9 +17411,9 @@ const UsersSettings = () => {
                     {/* Admin column */}
                     <td className="px-3 py-4 text-center">
                       {isAdmin ? (
-                        <span className="inline-flex items-center justify-center w-6 h-6 bg-emerald-100 text-emerald-800 rounded-full font-black text-xs" title="Administrador">âœ“</span>
+                        <span className="inline-flex items-center justify-center w-6 h-6 bg-emerald-100 text-emerald-800 rounded-full font-black text-xs" title="Administrador">✓</span>
                       ) : (
-                        <span className="text-zinc-300 font-bold">â€”</span>
+                        <span className="text-zinc-300 font-bold">—</span>
                       )}
                     </td>
                     
@@ -17489,7 +17490,7 @@ const UsersSettings = () => {
                           disabled={togglingUserId !== null || isSaving}
                           onClick={() => handleOpenQuickPermissions(u)} 
                           className="p-1 px-1.5 bg-amber-500/5 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-500/10 transition-all font-bold rounded-none flex items-center justify-center disabled:opacity-50"
-                          title="PermissÃµes RÃ¡pidas"
+                          title="Permissões Rápidas"
                         >
                           <Shield size={11} />
                         </button>
@@ -17724,7 +17725,7 @@ const DeclaracaoServico = ({ employee, companyName, companyData }: { employee: E
 const AcordoConfidencialidade = ({ employee, companyName }: { employee: Employee | null, companyName: string }) => {
   if (!employee) return (
     <div className="p-12 text-center text-zinc-400 font-bold uppercase tracking-widest bg-zinc-50 border-2 border-dashed border-zinc-200">
-      Selecione um funcionÃ¡rio no menu de opÃ§Ãµes para gerar o Acordo de Confidencialidade.
+      Selecione um funcionário no menu de opções para gerar o Acordo de Confidencialidade.
     </div>
   );
 
@@ -17744,12 +17745,12 @@ const AcordoConfidencialidade = ({ employee, companyName }: { employee: Employee
           <div className="space-y-4">
              <h4 className="font-black text-[#003366] uppercase text-[11px] tracking-widest border-l-4 border-[#F27D26] pl-3 py-1 bg-zinc-50">1. Objeto do Acordo</h4>
              <p className="text-xs">
-               O Colaborador compromete-se a manter sigilo absoluto sobre toda e qualquer informação técnica, financeira, comercial ou estratégica de que venha a ter conhecimento por força do exercÃ­cio das suas funções.
+               O Colaborador compromete-se a manter sigilo absoluto sobre toda e qualquer informação técnica, financeira, comercial ou estratégica de que venha a ter conhecimento por força do exercício das suas funções.
              </p>
 
              <h4 className="font-black text-[#003366] uppercase text-[11px] tracking-widest border-l-4 border-[#F27D26] pl-3 py-1 bg-zinc-50">2. Informação Confidencial</h4>
              <p className="text-xs">
-               Considera-se confidencial toda a informação não pÃºblica, incluindo mas não se limitando a: segredos de negÃ³cio, bases de dados de clientes, cÃ³digos-fonte, planos de marketing e dados financeiros da Empresa.
+               Considera-se confidencial toda a informação não pública, incluindo mas não se limitando a: segredos de negócio, bases de dados de clientes, códigos-fonte, planos de marketing e dados financeiros da Empresa.
              </p>
 
              <h4 className="font-black text-[#003366] uppercase text-[11px] tracking-widest border-l-4 border-[#F27D26] pl-3 py-1 bg-zinc-50">3. Incumprimento</h4>
@@ -17842,7 +17843,7 @@ const MapaSalarios = ({
   const realCompanyLogo = companyData?.logo_url || companyData?.logo || '';
   const periodParts = String(selectedMonthForMap || '').split('/');
   const yrLabel = String(periodParts[1] || fiscalYear || new Date().getFullYear()).trim();
-  const mLabel = (periodParts[0] || '').replace('MarÃ§o', 'Março').trim();
+  const mLabel = (periodParts[0] || '').replace('Março', 'Março').trim();
   const periodFormatted = mLabel ? `${mLabel} de ${yrLabel}` : selectedMonthForMap;
 
   const filteredEmployees = (localEmployees || []).filter(emp => {
@@ -18111,7 +18112,7 @@ const MapaSalarios = ({
                 <div className="col-span-8 font-bold text-[#003366]">{realCompanyName}</div>
                 <div className="col-span-4 text-zinc-500">Contribuinte N.</div>
                 <div className="col-span-8 font-mono font-semibold text-zinc-800">{realCompanyNif}</div>
-                <div className="col-span-4 text-zinc-500">Numero INSS</div>
+                <div className="col-span-4 text-zinc-500">Número INSS</div>
                 <div className="col-span-4 font-mono text-zinc-800">{realCompanyInss}</div>
                 <div className="col-span-4 text-right font-bold text-[#003366]">{periodFormatted}</div>
               </div>
@@ -18122,7 +18123,7 @@ const MapaSalarios = ({
                 <thead>
                   <tr className="bg-[#003366]/5 border-b border-[#003366]/40 text-[#003366] font-bold">
                     <th className="px-1 py-1 text-left" rowSpan={2}>
-                      <div>No Identificação</div>
+                      <div>Nº Identificação</div>
                       <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
                         <div>B. I.</div>
                         <div>Contribuinte</div>
@@ -18130,7 +18131,7 @@ const MapaSalarios = ({
                       </div>
                     </th>
                     <th className="px-1 py-1 text-left" rowSpan={2}>
-                      <div>Exercicio</div>
+                      <div>Exercício</div>
                       <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
                         <div>Província</div>
                         <div>Município</div>
@@ -18139,7 +18140,7 @@ const MapaSalarios = ({
                     <th className="px-1 py-1 text-center" rowSpan={2}>
                       <div>Data Vínculo</div>
                       <div className="font-normal text-zinc-700 text-[8.5px] mt-0.5 leading-tight">
-                        <div>Inicio</div>
+                        <div>Início</div>
                         <div>Fim</div>
                       </div>
                     </th>
@@ -18178,7 +18179,7 @@ const MapaSalarios = ({
                         <div>Valor</div>
                       </div>
                     </th>
-                    <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={3}>Subsidios</th>
+                    <th className="px-1 py-1 text-center border-b border-zinc-300" colSpan={3}>Subsídios</th>
                     <th className="px-1 py-1 text-right" rowSpan={2}>
                       <div className="font-normal text-zinc-700 text-[8.5px] leading-tight mt-2">
                         <div>Ajudas de Custo</div>
@@ -18190,12 +18191,12 @@ const MapaSalarios = ({
                       <div className="border-b border-zinc-300 pb-0.5">Vencimentos</div>
                       <div className="font-normal text-zinc-700 text-[8.5px] leading-tight mt-0.5">
                         <div>Antes Impostos</div>
-                        <div>Tributavel INSS</div>
-                        <div>Tributavel IRT</div>
+                        <div>Tributável INSS</div>
+                        <div>Tributável IRT</div>
                       </div>
                     </th>
                     <th className="px-1 py-1 text-right" rowSpan={2}>
-                      <div className="border-b border-zinc-300 pb-0.5">Venct tributavel IRT</div>
+                      <div className="border-b border-zinc-300 pb-0.5">Venct. Tributável IRT</div>
                       <div className="font-normal text-zinc-700 text-[8.5px] leading-tight mt-0.5">
                         <div>Isento</div>
                         <div>N/Sujeito</div>
@@ -18212,13 +18213,13 @@ const MapaSalarios = ({
                     </th>
                     <th className="px-1 py-1 text-right align-bottom" rowSpan={2}>
                       <div>Vencimento</div>
-                      <div>Liquido</div>
+                      <div>Líquido</div>
                     </th>
                   </tr>
                   <tr className="bg-[#003366]/5 border-b-2 border-[#003366] text-[8.5px] text-zinc-700 font-normal">
                     <th className="px-1 py-0.5 text-right leading-tight">
                       <div>Natal</div>
-                      <div>Ferias</div>
+                      <div>Férias</div>
                     </th>
                     <th className="px-1 py-0.5 text-right leading-tight">
                       <div>Transporte</div>
@@ -18226,7 +18227,7 @@ const MapaSalarios = ({
                     </th>
                     <th className="px-1 py-0.5 text-right leading-tight">
                       <div>Alojamento</div>
-                      <div>Ab Familia</div>
+                      <div>Ab. Família</div>
                       <div>Outros</div>
                     </th>
                   </tr>
@@ -18385,7 +18386,7 @@ const MapaSalarios = ({
             <div className="mt-3 pt-2 border-t border-zinc-300 flex flex-wrap justify-between items-start gap-4 text-[10.5px]">
               <div className="flex items-start gap-8">
                 <div>
-                  <div className="font-bold text-[#003366] uppercase">MAPA GERAL SALARIOS IRT/INSS</div>
+                  <div className="font-bold text-[#003366] uppercase">MAPA GERAL DE SALÁRIOS IRT/INSS</div>
                   <div className="text-zinc-700">{periodFormatted}</div>
                 </div>
                 <div className="space-y-1">
@@ -18402,7 +18403,7 @@ const MapaSalarios = ({
 
               <div className="space-y-0.5 text-right min-w-[260px] tabular-nums">
                 <div className="flex justify-between gap-6">
-                  <span className="font-semibold text-zinc-700">Total Salarios a Liquidar</span>
+                  <span className="font-semibold text-zinc-700">Total Salários a Liquidar</span>
                   <span className="font-bold text-[#003366]">{fmtNum(totals.net)} akz</span>
                 </div>
                 <div className="flex justify-between gap-6">
@@ -18671,7 +18672,7 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
              combined.push({
                id: r.id,
                source: 'secretaria',
-               titulo: r.titulo || 'Documento sem tÃ­tulo',
+               titulo: r.titulo || 'Documento sem título',
                data_inicio: r.data_inicio,
                descricao: r.descricao || 'Anexo carregado',
                anexo_nome: r.anexo_nome || 'Arquivo de Documento',
@@ -18705,7 +18706,7 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
                source: 'media_arquivos',
                titulo: m.nome_arquivo || 'Arquivo de Média',
                data_inicio: m.created_at || new Date().toISOString(),
-               descricao: m.tipo_arquivo || 'Anexo de mÃ­dia',
+               descricao: m.tipo_arquivo || 'Anexo de mídia',
                anexo_nome: m.nome_arquivo || 'Arquivo',
                anexo_url: m.url_arquivo,
                anexo_path: m.url_arquivo,
@@ -18967,8 +18968,8 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
       if (activeSection === 'letters') {
         return (
           <tr className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-zinc-100">
-            <th className="px-6 py-4">ReferÃªncia</th>
-            <th className="px-6 py-4">DestinatÃ¡rio</th>
+            <th className="px-6 py-4">Referência</th>
+            <th className="px-6 py-4">Destinatário</th>
             <th className="px-6 py-4">Assunto</th>
             <th className="px-6 py-4">Data</th>
             <th className="px-6 py-4">Anexo / Imagem</th>
@@ -18988,7 +18989,7 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
       } else {
         return (
           <tr className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-zinc-100">
-            <th className="px-6 py-4">TÃ­tulo</th>
+            <th className="px-6 py-4">Título</th>
             <th className="px-6 py-4">Data</th>
             <th className="px-6 py-4">Descrição</th>
             <th className="px-6 py-4">Anexo</th>
@@ -19031,7 +19032,7 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
                 className="bg-[#003366] text-white px-4 py-2 text-sm font-bold flex items-center gap-2 shadow-md hover:bg-[#002244] transition-all rounded"
               >
                 {showForm ? <X size={16} /> : <Plus size={16} />} 
-                {showForm ? 'Fechar FormulÃ¡rio' : 'Novo Registro'}
+                {showForm ? 'Fechar Formulário' : 'Novo Registro'}
               </button>
             )}
             <button className="bg-white border border-zinc-200 text-zinc-600 px-4 py-2 text-sm font-bold flex items-center gap-2 hover:bg-zinc-50 transition-all rounded">
@@ -19215,7 +19216,7 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
                         );
                       } else {
                         // 'docs' (Documentos da empresa)
-                        const tituloDoc = record.titulo_documento || record.titulo || 'Sem tÃ­tulo';
+                        const tituloDoc = record.titulo_documento || record.titulo || 'Sem título';
                         const descricaoDoc = record.descricao || '';
                         const dataEmissaoDoc = record.data_emissao || record.data_inicio || record.created_at;
                         const urlDoc = record.arquivo_url || record.anexo_url;
@@ -19314,10 +19315,10 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
             <div className="bg-white border border-zinc-200 p-8 shadow-sm relative overflow-hidden rounded">
               <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500" />
               <h4 className="font-bold text-[#003366] mb-4 flex items-center gap-2 uppercase tracking-tight">
-                <AlertCircle size={18} className="text-emerald-500" /> Informações Ãšteis
+                <AlertCircle size={18} className="text-emerald-500" /> Informações Úteis
               </h4>
               <p className="text-sm text-zinc-500 leading-relaxed">
-                Esta seÃ§Ã£o permite gerir todos os documentos relacionados com <span className="font-bold text-[#003366]">{sections.find(s => s.id === activeSection)?.label}</span>. 
+                Esta seção permite gerir todos os documentos relacionados com <span className="font-bold text-[#003366]">{sections.find(s => s.id === activeSection)?.label}</span>. 
               </p>
               <ul className="mt-4 space-y-2">
                 <li className="flex items-start gap-2 text-xs text-zinc-500">
@@ -19326,7 +19327,7 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
                 </li>
                 <li className="flex items-start gap-2 text-xs text-zinc-500">
                   <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full mt-1.5 shrink-0" />
-                  <span>Anexe documentos e imagens para consulta rÃ¡pida.</span>
+                  <span>Anexe documentos e imagens para consulta rápida.</span>
                 </li>
                 <li className="flex items-start gap-2 text-xs text-zinc-500">
                   <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full mt-1.5 shrink-0" />
@@ -19396,7 +19397,7 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
                         ) : (
                           <div className="text-xl font-bold tracking-tight text-[#003366]">{companySettings?.nome_empresa || user?.nome_empresa || 'Empresa Logada'}</div>
                         )}
-                        <p className="text-[9px] text-zinc-400 font-mono tracking-widest uppercase mt-1">SÃ‰RIE: {printingCarta.serie || 'S12026'}</p>
+                        <p className="text-[9px] text-zinc-400 font-mono tracking-widest uppercase mt-1">SÉRIE: {printingCarta.serie || 'S12026'}</p>
                       </div>
                       
                       <div className="text-right text-[11px] text-zinc-500 space-y-0.5">
@@ -19413,13 +19414,13 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
                       // FORMATO CARTA COMERCIAL
                       <div className="space-y-6">
                         <div className="flex justify-between text-xs text-zinc-500">
-                          <div>Sua RefÂª: <span className="font-semibold text-zinc-700">{printingCarta.referencia || 'Generação automÃ¡tica'}</span></div>
+                          <div>Sua Refª: <span className="font-semibold text-zinc-700">{printingCarta.referencia || 'Generação automática'}</span></div>
                           <div>Data: <span className="font-semibold text-zinc-700">{printingCarta.descricao_data || new Date(printingCarta.data_documento).toLocaleDateString('pt-PT')}</span></div>
                         </div>
 
                         {/* Recipient area */}
                         <div className="bg-zinc-50 border border-zinc-100 p-4 rounded text-xs space-y-1 w-[60%] ml-auto shadow-sm">
-                          <div className="text-[9px] text-zinc-400 font-bold uppercase tracking-widest">DestinatÃ¡rio</div>
+                          <div className="text-[9px] text-zinc-400 font-bold uppercase tracking-widest">Destinatário</div>
                           <div className="font-bold text-zinc-700 text-xs">{printingCarta.destinatario || 'Exo(a) Sr(a)'}</div>
                           <div className="font-extrabold text-zinc-900 text-sm mt-0.5">{printingCarta.nome_destinatario}</div>
                           {printingCarta.morada && <div className="text-zinc-600">{printingCarta.morada}</div>}
@@ -19439,16 +19440,16 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
                         </div>
                       </div>
                     ) : (
-                      // FORMATO DECLARAÃ‡ÃƒO
+                      // FORMATO DECLARAÇÃO
                       <div className="space-y-8 pt-4">
                         <div className="text-center space-y-2 mt-4">
-                          <h1 className="text-3xl font-black tracking-widest text-[#003366] border-b-2 border-[#003366] inline-block px-12 pb-2 uppercase text-center mx-auto">DECLARAÃ‡ÃƒO</h1>
-                          <p className="text-[10px] text-zinc-400 font-mono tracking-wider">CÃ³digo de Validação: {printingCarta.referencia}</p>
+                          <h1 className="text-3xl font-black tracking-widest text-[#003366] border-b-2 border-[#003366] inline-block px-12 pb-2 uppercase text-center mx-auto">DECLARAÇÃO</h1>
+                          <p className="text-[10px] text-zinc-400 font-mono tracking-wider">Código de Validação: {printingCarta.referencia}</p>
                         </div>
 
                         <div className="pt-6 text-zinc-700 text-sm space-y-6 text-justify leading-loose min-h-[300px]">
                           <p className="font-bold indent-8 text-zinc-800">
-                            Para os devidos efeitos de legalidade e de direito administrativo, declara-se pÃºblica e especificamente que:
+                            Para os devidos efeitos de legalidade e de direito administrativo, declara-se pública e especificamente que:
                           </p>
                           <div className="prose max-w-none text-zinc-700 prose-sm px-4 bg-zinc-50/40 p-4 rounded border border-zinc-100" dangerouslySetInnerHTML={{ __html: printingCarta.conteudo }} />
                           
@@ -19474,13 +19475,13 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
                       <div>
                         <div className="w-56 border-b border-zinc-300 mx-auto h-12" />
                         <p className="mt-2 font-bold text-zinc-800">Assinatura Certificada</p>
-                        <p className="text-zinc-500 text-[10px]">({companySettings?.responsavel || 'O ResponsÃ¡vel AutoritÃ¡rio'})</p>
+                        <p className="text-zinc-500 text-[10px]">({companySettings?.responsavel || 'O Responsável Autoritário'})</p>
                       </div>
                       
                       {printFormat === 'declaracao' && (
                         <div>
                           <div className="w-56 border-b border-zinc-300 mx-auto h-12" />
-                          <p className="mt-2 font-bold text-zinc-800">O DestinatÃ¡rio Declarado</p>
+                          <p className="mt-2 font-bold text-zinc-800">O Destinatário Declarado</p>
                           <p className="text-zinc-500 text-[10px]">({printingCarta.nome_destinatario || 'Assinatura do Titular'})</p>
                         </div>
                       )}
@@ -19488,7 +19489,7 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
 
                     <div className="text-center text-[9px] text-zinc-400 leading-normal max-w-lg mx-auto">
                       Emitido eletronicamente pela secretaria da empresa {companySettings?.nome_empresa || 'registada'}. 
-                      Ã‰ proibida a reprodução sem autorização prévia por escrito. 
+                      É proibida a reprodução sem autorização prévia por escrito. 
                       Os dados contidos são confidenciais ao abrigo do regulamento em vigor.
                     </div>
                   </div>
@@ -19520,7 +19521,7 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
                 </h4>
                 <form className="space-y-5" onSubmit={handleSubmit}>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">TÃ­tulo do Documento</label>
+                    <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Título do Documento</label>
                     <input 
                       type="text" 
                       required 
@@ -19629,8 +19630,8 @@ const SecretaryModule = ({ appSelectedEmployee }: { appSelectedEmployee: Employe
   return (
     <div className="space-y-8">
       <header className="no-print">
-        <Breadcrumbs paths={['Home', 'Ãrea Reservada', 'SecretÃ¡ria']} />
-        <h2 className="text-2xl font-bold text-[#003366] tracking-tight">SecretÃ¡ria Digital</h2>
+        <Breadcrumbs paths={['Home', 'Área Reservada', 'Secretária']} />
+        <h2 className="text-2xl font-bold text-[#003366] tracking-tight">Secretária Digital</h2>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 no-print">
@@ -19702,7 +19703,7 @@ const CompanySettingsModal = ({ isOpen, onClose, onSave, initialData }: { isOpen
             setFormData(prev => ({
               ...prev,
               ...data,
-              // Garantir mapeamento de campos legados se necessÃ¡rio
+              // Garantir mapeamento de campos legados se necessário
               nome_empresa: data.nome_empresa || prev.nome_empresa,
               nif: data.nif || prev.nif,
               telefone: data.telefone || prev.telefone,
@@ -19852,11 +19853,11 @@ const CompanySettingsModal = ({ isOpen, onClose, onSave, initialData }: { isOpen
               <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wider mb-4 border-b border-zinc-200 pb-2">Informações Gerais</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Nome da Empresa (InalterÃ¡vel)</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Nome da Empresa (Inalterável)</label>
                   <input readOnly type="text" name="nome_empresa" value={formData.nome_empresa || ''} className="w-full bg-zinc-100 border border-zinc-300 px-4 py-2 text-sm focus:outline-none cursor-not-allowed text-zinc-500 font-bold" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">NIF da Empresa (InalterÃ¡vel)</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">NIF da Empresa (Inalterável)</label>
                   <input readOnly type="text" name="nif" value={formData.nif || ''} className="w-full bg-zinc-100 border border-zinc-300 px-4 py-2 text-sm focus:outline-none cursor-not-allowed text-zinc-500 font-bold" />
                 </div>
                 <div className="space-y-1">
@@ -19864,7 +19865,7 @@ const CompanySettingsModal = ({ isOpen, onClose, onSave, initialData }: { isOpen
                   <input type="text" name="matricula" value={formData.matricula} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Número de AlvarÃ¡</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Número de Alvará</label>
                   <input type="text" name="alvara" value={formData.alvara} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                 </div>
                 <div className="space-y-1">
@@ -19880,8 +19881,8 @@ const CompanySettingsModal = ({ isOpen, onClose, onSave, initialData }: { isOpen
                   <select name="tipo_empresa" value={formData.tipo_empresa || ''} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]">
                     <option value="Serviços">Serviços</option>
                     <option value="Comércio">Comércio</option>
-                    <option value="IndÃºstria">IndÃºstria</option>
-                    <option value="AgropecuÃ¡ria">AgropecuÃ¡ria</option>
+                    <option value="Indústria">Indústria</option>
+                    <option value="Agropecuária">Agropecuária</option>
                     <option value="Outro">Outro</option>
                   </select>
                 </div>
@@ -19896,23 +19897,23 @@ const CompanySettingsModal = ({ isOpen, onClose, onSave, initialData }: { isOpen
                   <input type="text" name="endereco" value={formData.endereco} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">ProvÃ­ncia</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Província</label>
                   <input type="text" name="provincia" value={formData.provincia} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">MunicÃ­pio</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Município</label>
                   <input type="text" name="municipio" value={formData.municipio} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">PaÃ­s</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">País</label>
                   <input type="text" name="pais" value={formData.pais} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">CÃ³digo Postal</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Código Postal</label>
                   <input type="text" name="codigo_postal" value={formData.codigo_postal} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">TelemÃ³vel / Telefone</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Telemóvel / Telefone</label>
                   <input type="text" name="telefone" value={formData.telefone} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                 </div>
                 <div className="space-y-1">
@@ -19927,15 +19928,15 @@ const CompanySettingsModal = ({ isOpen, onClose, onSave, initialData }: { isOpen
                 <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wider border-b border-zinc-200 pb-2">Dados Legais</h3>
                 <div className="space-y-4">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">NÂº Contribuinte INSS</label>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Nº Contribuinte INSS</label>
                     <input type="text" name="inss" value={formData.inss} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Administrador / ResponsÃ¡vel</label>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Administrador / Responsável</label>
                     <input type="text" name="responsavel" value={formData.responsavel} onChange={handleChange} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Coordenadas BancÃ¡rias (IBAN Principal)</label>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Coordenadas Bancárias (IBAN Principal)</label>
                     <textarea name="coordenadas_bancarias" value={formData.coordenadas_bancarias} onChange={handleChange} rows={3} className="w-full bg-white border border-zinc-300 px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" placeholder="Ex: AO06.0040.0000.1234.5678.9 (BAI)"></textarea>
                   </div>
                 </div>
@@ -19947,7 +19948,7 @@ const CompanySettingsModal = ({ isOpen, onClose, onSave, initialData }: { isOpen
                   <div className="flex justify-between items-center">
                     <span className="text-[10px] font-bold text-zinc-500 uppercase">Estado da Conta</span>
                     <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${formData.plano === 'trial' ? 'bg-orange-100 text-orange-600' : 'bg-emerald-100 text-emerald-600'}`}>
-                      {formData.plano === 'trial' ? 'PerÃ­odo Experimental' : 'Ativo'}
+                      {formData.plano === 'trial' ? 'Período Experimental' : 'Ativo'}
                     </span>
                   </div>
                   <div className="space-y-1">
@@ -20092,7 +20093,7 @@ const VisualIdentityModule = ({ companyData, onRefreshData }: { companyData: any
           try { localStorage.removeItem('companyLogo'); } catch {}
           window.dispatchEvent(new CustomEvent('companyLogoUpdated', { detail: formData.logo_url }));
         }
-        alert('Configurações grÃ¡ficas atualizadas com sucesso!');
+        alert('Configurações gráficas atualizadas com sucesso!');
         onRefreshData();
       } else {
         alert('Erro ao atualizar: ' + error.message);
@@ -20110,7 +20111,7 @@ const VisualIdentityModule = ({ companyData, onRefreshData }: { companyData: any
       <div className="flex justify-between items-center mb-6">
         <div>
           <h3 className="text-xl font-bold text-[#003366] uppercase tracking-tight">Identidade Visual</h3>
-          <p className="text-zinc-500 text-xs">Logotipo, Marca d'Ã¡gua e Rodapé para documentos oficiais</p>
+          <p className="text-zinc-500 text-xs">Logotipo, Marca d'água e Rodapé para documentos oficiais</p>
         </div>
       </div>
 
@@ -20145,7 +20146,7 @@ const VisualIdentityModule = ({ companyData, onRefreshData }: { companyData: any
               <div className="w-8 h-8 bg-zinc-50 flex items-center justify-center text-[#003366]">
                 <RefreshCw size={18} />
               </div>
-              <label className="text-sm font-bold text-[#003366] uppercase tracking-wider">Marca d'Ã¡gua</label>
+              <label className="text-sm font-bold text-[#003366] uppercase tracking-wider">Marca d'água</label>
             </div>
             {formData.watermark_url && (
               <div className="flex justify-center mb-4 bg-zinc-50 p-6 border border-dashed border-zinc-200 min-h-[150px] items-center">
@@ -20214,7 +20215,7 @@ const VisualIdentityModule = ({ companyData, onRefreshData }: { companyData: any
 
         <div className="flex justify-end pt-6">
            <button type="submit" disabled={loading} className="bg-[#003366] text-white px-10 py-3 font-black text-xs uppercase tracking-[0.2em] hover:bg-[#002244] transition-all flex items-center gap-3 shadow-xl shadow-blue-900/10 active:scale-95 disabled:opacity-50">
-             {loading ? 'A Guardar...' : <><Save size={18} /> Guardar Configurações GrÃ¡ficas</>}
+             {loading ? 'A Guardar...' : <><Save size={18} /> Guardar Configurações Gráficas</>}
            </button>
         </div>
       </form>
@@ -20240,7 +20241,7 @@ const SettingsModule = ({ user, companyData, onRefreshData, alerts, setAlerts, o
   return (
     <div className="space-y-8">
       <header>
-        <Breadcrumbs paths={['Home', 'Ãrea Reservada', 'Configurações']} />
+        <Breadcrumbs paths={['Home', 'Área Reservada', 'Configurações']} />
         <h2 className="text-2xl font-bold text-[#003366] tracking-tight">Configurações do Sistema</h2>
       </header>
 
@@ -20255,7 +20256,7 @@ const SettingsModule = ({ user, companyData, onRefreshData, alerts, setAlerts, o
           onClick={() => setActiveTab('graficos')}
           className={`pb-2 text-sm font-bold ${activeTab === 'graficos' ? 'text-[#003366] border-b-2 border-[#003366]' : 'text-zinc-500 hover:text-zinc-800'}`}
         >
-          Configurações GrÃ¡ficas
+          Configurações Gráficas
         </button>
         <button 
           onClick={() => setActiveTab('media')}
@@ -20309,7 +20310,7 @@ const SettingsModule = ({ user, companyData, onRefreshData, alerts, setAlerts, o
           onClick={() => setActiveTab('central_homologacao')}
           className={`pb-2 text-sm font-bold flex items-center gap-1.5 ${activeTab === 'central_homologacao' ? 'text-amber-600 border-b-2 border-amber-500' : 'text-zinc-500 hover:text-zinc-800'}`}
         >
-          ðŸ§ª Homologação
+          🧪 Homologação
         </button>
       </div>
 
@@ -20353,7 +20354,7 @@ const SettingsModule = ({ user, companyData, onRefreshData, alerts, setAlerts, o
                       </td>
                    </tr>
                    <tr className="hover:bg-zinc-50">
-                      <th className="px-6 py-4 text-zinc-500 font-medium bg-zinc-50/50 border-r border-zinc-100">TelemÃ³vel / Telefone</th>
+                      <th className="px-6 py-4 text-zinc-500 font-medium bg-zinc-50/50 border-r border-zinc-100">Telemóvel / Telefone</th>
                       <td className="px-6 py-4 text-zinc-800 font-mono">{companyData?.telefone || companyData?.phone || '---'}</td>
                    </tr>
                    <tr className="hover:bg-zinc-50">
@@ -20750,7 +20751,7 @@ const CashierModule = ({ issuedDocuments = [] }: { issuedDocuments?: IssuedDocum
                 <p className="text-xl font-black text-[#003366]">{formatCurrency((issuedDocuments ?? []).reduce((acc, doc) => acc + (doc.contravalor || 0), 0))}</p>
               </div>
               <div className="space-y-2">
-                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Saldo FÃ­sico (Contado)</label>
+                <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Saldo Físico (Contado)</label>
                 <input 
                   type="number" 
                   className="w-full bg-white border border-zinc-200 rounded-none px-4 py-2 text-sm font-bold text-[#003366] focus:outline-none focus:border-[#003366]"
@@ -20763,7 +20764,7 @@ const CashierModule = ({ issuedDocuments = [] }: { issuedDocuments?: IssuedDocum
               <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Observações da Conciliação</label>
               <textarea 
                 className="w-full bg-white border border-zinc-200 rounded-none px-4 py-2 text-xs focus:outline-none focus:border-[#003366] min-h-[100px]"
-                placeholder="Descreva qualquer divergÃªncia encontrada..."
+                placeholder="Descreva qualquer divergência encontrada..."
               ></textarea>
             </div>
 
@@ -20832,11 +20833,11 @@ const TaxSeriesModule = () => {
       <table className="w-full bg-white border border-zinc-200">
         <thead>
           <tr className="bg-zinc-50 border-b border-zinc-200 text-left text-xs font-bold text-zinc-500 uppercase">
-            <th className="p-3">Data InÃ­cio</th>
+            <th className="p-3">Data Início</th>
             <th className="p-3">Layout</th>
             <th className="p-3">Tipo</th>
-            <th className="p-3">RegiÃ£o</th>
-            <th className="p-3">CÃ³digo</th>
+            <th className="p-3">Região</th>
+            <th className="p-3">Código</th>
             <th className="p-3">Taxa</th>
             <th className="p-3">Motivo</th>
             <th className="p-3"></th>
@@ -20885,7 +20886,7 @@ const TaxSeriesModule = () => {
                       nome: taxName,
                       taxa: rateNum,
                       codigo_imposto: isIsento ? 'ISE' : 'NOR',
-                      descricao: isIsento ? 'IsenÃ§Ã£o' : null,
+                      descricao: isIsento ? 'Isenção' : null,
                       tipo_imposto: isIva ? 'IVA' : 'Outro',
                       activo: true
                     }]);
@@ -20973,8 +20974,8 @@ const WithholdingTaxModule = ({ sales, purchases }: { sales: IssuedDocument[], p
     <div className="space-y-6 animate-fade-in">
       <header className="flex justify-between items-end">
         <div>
-          <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">RetenÃ§Ã£o na Fonte (IRT / Imposto Industrial)</h2>
-          <p className="text-zinc-500 text-sm font-bold uppercase tracking-widest text-[10px]">Movimentos com RetenÃ§Ã£o ObrigatÃ³ria (Ex: Serviços &gt; 20.000 Kz)</p>
+          <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Retenção na Fonte (IRT / Imposto Industrial)</h2>
+          <p className="text-zinc-500 text-sm font-bold uppercase tracking-widest text-[10px]">Movimentos com Retenção Obrigatória (Ex: Serviços &gt; 20.000 Kz)</p>
         </div>
         <div className="flex gap-4">
            <div className="bg-white border-l-4 border-emerald-500 px-6 py-4 shadow-sm">
@@ -21023,7 +21024,7 @@ const WithholdingTaxModule = ({ sales, purchases }: { sales: IssuedDocument[], p
               <th className="px-6 py-4">Documento</th>
               <th className="px-6 py-4">Entidade</th>
               <th className="px-6 py-4">Categoria</th>
-              <th className="px-6 py-4 text-right">Base IncidÃªncia</th>
+              <th className="px-6 py-4 text-right">Base Incidência</th>
               <th className="px-6 py-4 text-right text-amber-400">Valor Retido (6,5%)</th>
             </tr>
           </thead>
@@ -21046,7 +21047,7 @@ const WithholdingTaxModule = ({ sales, purchases }: { sales: IssuedDocument[], p
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-6 py-20 text-center text-zinc-400 font-bold uppercase tracking-widest">Nenhum registo de retenÃ§Ã£o encontrado com os critérios aplicados.</td>
+                <td colSpan={6} className="px-6 py-20 text-center text-zinc-400 font-bold uppercase tracking-widest">Nenhum registo de retenção encontrado com os critérios aplicados.</td>
               </tr>
             )}
           </tbody>
@@ -21113,14 +21114,14 @@ const ReportsModule = ({
     { id: 'sales', label: 'Relatório de Vendas', icon: <FileText size={20} />, color: 'bg-blue-50 text-blue-600', description: 'Todos documentos emitidos (FT, FR, RE, NC) e anulados.' },
     { id: 'purchases', label: 'Relatório de Compras', icon: <ShoppingCart size={20} />, color: 'bg-emerald-50 text-emerald-600', description: 'Resumo de compras por fornecedor e categoria.' },
     { id: 'inventory', label: 'Resumo de Stock', icon: <Package size={20} />, color: 'bg-amber-50 text-amber-600', description: 'Valor total em stock e movimentos críticos.' },
-    { id: 'cash', label: 'Fluxo de Caixa', icon: <Wallet size={20} />, color: 'bg-purple-50 text-purple-600', description: 'Entradas e saÃ­das financeiras por perÃ­odo.' },
+    { id: 'cash', label: 'Fluxo de Caixa', icon: <Wallet size={20} />, color: 'bg-purple-50 text-purple-600', description: 'Entradas e saídas financeiras por período.' },
   ];
 
   return (
     <div className="space-y-8">
       <header>
         <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Relatórios & Análise</h2>
-        <p className="text-zinc-500 text-sm">Visualize o desempenho do seu negÃ³cio através de dados analÃ­ticos detalhados.</p>
+        <p className="text-zinc-500 text-sm">Visualize o desempenho do seu negócio através de dados analíticos detalhados.</p>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -21208,7 +21209,7 @@ const DailyMovementsModule = ({ onBack }: { onBack: () => void }) => {
           </button>
           <div>
             <h2 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Gestão de DIARIOS</h2>
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Movimento DiÃ¡rio Contabilistico</p>
+            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Movimento Diário Contabilistico</p>
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -21216,7 +21217,7 @@ const DailyMovementsModule = ({ onBack }: { onBack: () => void }) => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
             <input 
               type="text" 
-              placeholder="Pesquisar diÃ¡rios..." 
+              placeholder="Pesquisar diários..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-10 pr-4 py-2 bg-zinc-50 border border-zinc-200 text-sm focus:outline-none focus:border-[#003366] w-64"
@@ -21226,7 +21227,7 @@ const DailyMovementsModule = ({ onBack }: { onBack: () => void }) => {
             onClick={() => setShowForm(true)}
             className="bg-[#003366] text-white px-6 py-2.5 text-xs font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-[#002244] shadow-lg transition-all"
           >
-            <Plus size={16} /> Criar DiÃ¡rio
+            <Plus size={16} /> Criar Diário
           </button>
         </div>
       </div>
@@ -21235,21 +21236,21 @@ const DailyMovementsModule = ({ onBack }: { onBack: () => void }) => {
         <table className="w-full text-left text-[11px] border-collapse font-bold">
           <thead>
             <tr className="bg-[#003366] text-white uppercase tracking-wider text-[10px]">
-              <th className="px-6 py-4 border-r border-white/20 w-32">NÂº de DiÃ¡rio</th>
-              <th className="px-6 py-4 border-r border-white/20">Nome do DiÃ¡rio / Descrição</th>
+              <th className="px-6 py-4 border-r border-white/20 w-32">Nº de Diário</th>
+              <th className="px-6 py-4 border-r border-white/20">Nome do Diário / Descrição</th>
               <th className="px-6 py-4 border-r border-white/20 text-center w-40">Movimentos Totais</th>
               <th className="px-6 py-4 border-r border-white/20">Observações (Obs)</th>
-              <th className="px-6 py-4 text-center w-32">AcÃ§Ãµes</th>
+              <th className="px-6 py-4 text-center w-32">Acções</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
             {loading ? (
               <tr>
-                <td colSpan={5} className="py-24 text-center text-zinc-300 italic uppercase font-black tracking-widest">Aguarde, processando diÃ¡rios contabilisticos...</td>
+                <td colSpan={5} className="py-24 text-center text-zinc-300 italic uppercase font-black tracking-widest">Aguarde, processando diários contabilisticos...</td>
               </tr>
             ) : filteredJournals.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-24 text-center text-zinc-300 italic uppercase font-black tracking-widest">Nenhum diÃ¡rio registado no sistema</td>
+                <td colSpan={5} className="py-24 text-center text-zinc-300 italic uppercase font-black tracking-widest">Nenhum diário registado no sistema</td>
               </tr>
             ) : (
               filteredJournals.map((journal) => (
@@ -21278,9 +21279,9 @@ const DailyMovementsModule = ({ onBack }: { onBack: () => void }) => {
         <div className="p-4 bg-zinc-50 border-t border-zinc-200 flex justify-between items-center">
            <span className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.3em] italic">Contabilidade Geral Angolana • PGC</span>
            <div className="flex items-center gap-4 text-[10px] font-bold text-zinc-500 uppercase">
-              <span>Total de DiÃ¡rios: {filteredJournals.length}</span>
+              <span>Total de Diários: {filteredJournals.length}</span>
               <span className="w-px h-3 bg-zinc-300"></span>
-              <span>DiÃ¡rios Activos: {filteredJournals.length}</span>
+              <span>Diários Activos: {filteredJournals.length}</span>
            </div>
         </div>
       </div>
@@ -21302,13 +21303,13 @@ const DailyMovementsModule = ({ onBack }: { onBack: () => void }) => {
               className="relative w-full max-w-md bg-white shadow-2xl overflow-hidden"
             >
               <div className="p-6 border-b border-zinc-100 flex items-center justify-between bg-zinc-50/50">
-                <h3 className="font-black text-[#003366] uppercase tracking-tighter text-xl">Novo DiÃ¡rio</h3>
+                <h3 className="font-black text-[#003366] uppercase tracking-tighter text-xl">Novo Diário</h3>
                 <button onClick={() => setShowForm(false)} className="text-zinc-400 hover:text-zinc-600"><X size={24} /></button>
               </div>
               <form onSubmit={handleRegister} className="p-8 space-y-6">
                 <div className="grid grid-cols-1 gap-6">
                   <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">NÂº de DiÃ¡rio</label>
+                    <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Nº de Diário</label>
                     <input 
                       type="text" 
                       required 
@@ -21319,7 +21320,7 @@ const DailyMovementsModule = ({ onBack }: { onBack: () => void }) => {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Nome do DiÃ¡rio</label>
+                    <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Nome do Diário</label>
                     <input 
                       type="text" 
                       required 
@@ -21339,7 +21340,7 @@ const DailyMovementsModule = ({ onBack }: { onBack: () => void }) => {
                     />
                   </div>
                 </div>
-                <button type="submit" className="w-full bg-[#003366] text-white py-4 text-xs font-black uppercase tracking-[0.2em] hover:bg-[#002244] shadow-xl">Registar DiÃ¡rio</button>
+                <button type="submit" className="w-full bg-[#003366] text-white py-4 text-xs font-black uppercase tracking-[0.2em] hover:bg-[#002244] shadow-xl">Registar Diário</button>
               </form>
             </motion.div>
           </div>
@@ -21379,10 +21380,10 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
   const [classifyLines, setClassifyLines] = useState<any[]>([]);
   const [savingClassify, setSavingClassify] = useState(false);
 
-  // Carregar DiÃ¡rios e PGC
+  // Carregar Diários e PGC
   const loadDiariosAndPgc = async () => {
     try {
-      // Carregar DiÃ¡rios â€” tabela correta: diarios_contabeis
+      // Carregar Diários — tabela correta: diarios_contabeis
       let fetchedDiarios: any[] = [];
       if (user?.empresa_id) {
         const { data: dData } = await supabase
@@ -21393,23 +21394,23 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
         if (dData && dData.length > 0) {
           fetchedDiarios = dData.map((d: any) => ({
             codigo: d.codigo || d.id,
-            descricao: d.descricao || `DiÃ¡rio ${d.codigo}`
+            descricao: d.descricao || `Diário ${d.codigo}`
           }));
         }
       }
       if (fetchedDiarios.length === 0) {
         fetchedDiarios = [
-          { codigo: '0000', descricao: 'DiÃ¡rio 0000 Abertura' },
-          { codigo: '0001', descricao: 'DiÃ¡rio 0001 Vendas' },
-          { codigo: '0002', descricao: 'DiÃ¡rio 0002 Compras' },
-          { codigo: '0003', descricao: 'DiÃ¡rio 0003 Caixa' },
-          { codigo: '0004', descricao: 'DiÃ¡rio 0004 Bancos' },
-          { codigo: '0005', descricao: 'DiÃ¡rio 0005 Operações Diversas' }
+          { codigo: '0000', descricao: 'Diário 0000 Abertura' },
+          { codigo: '0001', descricao: 'Diário 0001 Vendas' },
+          { codigo: '0002', descricao: 'Diário 0002 Compras' },
+          { codigo: '0003', descricao: 'Diário 0003 Caixa' },
+          { codigo: '0004', descricao: 'Diário 0004 Bancos' },
+          { codigo: '0005', descricao: 'Diário 0005 Operações Diversas' }
         ];
       }
       setDiarios(fetchedDiarios);
 
-      // Carregar PGC â€” tabela correta: pgc_plano_contas
+      // Carregar PGC — tabela correta: pgc_plano_contas
       let fetchedPgc: any[] = [];
       if (user?.empresa_id) {
         const { data: pData } = await supabase
@@ -21429,19 +21430,19 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
         fetchedPgc = [
           { id: '31.1.2.1.2', codigo: '31.1.2.1.2', description: 'Consumidor Final' },
           { id: '31.01.02.01.0001', codigo: '31.01.02.01.0001', description: 'Clientes Correntes Nacionais' },
-          { id: '31.01.02.01.0008', codigo: '31.01.02.01.0008', description: 'HIPERMÃQUINAS - ANGOLA' },
+          { id: '31.01.02.01.0008', codigo: '31.01.02.01.0008', description: 'HIPERMÁQUINAS - ANGOLA' },
           { id: '32.01.02.01.0001', codigo: '32.01.02.01.0001', description: 'Fornecedores Nacionais' },
           { id: '34.05.03.01', codigo: '34.05.03.01', description: 'IVA liquidado Operações Gerais' },
-          { id: '34.05.02.01', codigo: '34.05.02.01', description: 'IVA dedutÃ­vel Operações Gerais' },
+          { id: '34.05.02.01', codigo: '34.05.02.01', description: 'IVA dedutível Operações Gerais' },
           { id: '61.01.01', codigo: '61.01.01', description: 'Mercado Nacional' },
           { id: '75.1.01', codigo: '75.1.01', description: 'Compras de Mercadorias Mercado Nacional' },
           { id: '45.2.1.1', codigo: '45.2.1.1', description: 'Caixa Central' },
-          { id: '43.1.01', codigo: '43.1.01', description: 'DepÃ³sitos Ã  Ordem BFA' }
+          { id: '43.1.01', codigo: '43.1.01', description: 'Depósitos à Ordem BFA' }
         ];
       }
       setPgcAccounts(fetchedPgc);
     } catch (e) {
-      console.error('Erro ao carregar DiÃ¡rios/PGC:', e);
+      console.error('Erro ao carregar Diários/PGC:', e);
     }
   };
 
@@ -21519,7 +21520,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
     }
   }, [activeSubView]);
 
-  // Carregar dados de funcionÃ¡rios/salários
+  // Carregar dados de funcionários/salários
   const loadSalarioData = async () => {
     if (!user?.empresa_id) return;
     try {
@@ -21527,7 +21528,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
       if (data && data.length > 0) {
         setSalarioData(data.map((f: any) => ({
           id: f.id,
-          nome: f.nome || f.name || 'FuncionÃ¡rio',
+          nome: f.nome || f.name || 'Funcionário',
           cargo: f.cargo || f.funcao || 'Trabalhador',
           salario_base: Number(f.salario_base || f.salario || 0),
           irt: Number(f.irt || 0),
@@ -21559,16 +21560,16 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
     setSalarioDiario('0005');
     if (tipo === 'movimento') {
       setSalarioLines([
-        { id: 'desc', descricao: `Processamento de Salário â€” ${item.nome}`, debito: salario, credito: salario, readonly: true },
-        { id: 'salario', descricao: `65.01.01 - Salários e Ordenados â€” ${item.nome}`, debito: salario, credito: 0, conta: '65.01.01' },
+        { id: 'desc', descricao: `Processamento de Salário — ${item.nome}`, debito: salario, credito: salario, readonly: true },
+        { id: 'salario', descricao: `65.01.01 - Salários e Ordenados — ${item.nome}`, debito: salario, credito: 0, conta: '65.01.01' },
         { id: 'irt', descricao: '34.07.01 - IRT a Reter na Fonte', debito: 0, credito: irt, conta: '34.07.01' },
         { id: 'inss', descricao: '34.06.01 - INSS a Pagar', debito: 0, credito: inss, conta: '34.06.01' },
         { id: 'liquido', descricao: '27.01.01 - Remunerações a Pagar', debito: 0, credito: liquido, conta: '27.01.01' },
       ]);
     } else {
       setSalarioLines([
-        { id: 'desc', descricao: `Pagamento de Salário â€” ${item.nome}`, debito: liquido, credito: liquido, readonly: true },
-        { id: 'remun', descricao: `27.01.01 - Remunerações a Pagar â€” ${item.nome}`, debito: liquido, credito: 0, conta: '27.01.01' },
+        { id: 'desc', descricao: `Pagamento de Salário — ${item.nome}`, debito: liquido, credito: liquido, readonly: true },
+        { id: 'remun', descricao: `27.01.01 - Remunerações a Pagar — ${item.nome}`, debito: liquido, credito: 0, conta: '27.01.01' },
         { id: 'caixa', descricao: '45.2.1.1 - Caixa Central', debito: 0, credito: liquido, conta: '45.2.1.1' },
       ]);
     }
@@ -21595,7 +21596,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
         }));
       const { error } = await supabase.from('lancamentos_contabeis').insert(lancamentos);
       if (error) throw error;
-      alert('âœ… Lançamento de salário registado com sucesso!');
+      alert('✅ Lançamento de salário registado com sucesso!');
       setSalarioModal(null);
     } catch (err: any) {
       alert('Erro ao registar lançamento de salário: ' + (err?.message || 'desconhecido'));
@@ -21631,7 +21632,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
       }
       const { error } = await supabase.from('lancamentos_contabeis').insert(lancamentos);
       if (error) throw error;
-      alert('âœ… Pagamento de impostos registado com sucesso!');
+      alert('✅ Pagamento de impostos registado com sucesso!');
     } catch (err: any) {
       alert('Erro ao registar pagamento de impostos: ' + (err?.message || 'desconhecido'));
     } finally {
@@ -21663,7 +21664,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             .in('id', selectedIds);
         }
 
-        // 2. Gerar lançamentos contabilisticos automÃ¡ticos em lancamentos_contabeis
+        // 2. Gerar lançamentos contabilisticos automáticos em lancamentos_contabeis
         const newLancamentos: any[] = [];
         for (const item of listToClassify) {
           const total = Number(item.total || 0);
@@ -21725,7 +21726,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             // Compras
             newLancamentos.push(
               makeEntry(item.supplier_pgc || '32.01.02.01.0001', `${item.supplier_pgc || '32.01.02.01.0001'} - ${item.supplier_name || 'Fornecedor'}`, 0, total, 'COMPRA'),
-              makeEntry('34.05.02.01', '34.05.02.01 - IVA dedutÃ­vel Operações Gerais', iva, 0, 'COMPRA'),
+              makeEntry('34.05.02.01', '34.05.02.01 - IVA dedutível Operações Gerais', iva, 0, 'COMPRA'),
               makeEntry(rubrica, `${rubrica} - Compras de Mercadorias`, base, 0, 'COMPRA')
             );
           }
@@ -21735,7 +21736,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
           await supabase.from('lancamentos_contabeis').insert(newLancamentos);
         }
       }
-      alert(`âœ… ${selectedIds.length} movimento(s) classificados com sucesso no DiÃ¡rio ${diarioCode}!`);
+      alert(`✅ ${selectedIds.length} movimento(s) classificados com sucesso no Diário ${diarioCode}!`);
       setSelectedIds([]); await loadData();
     } catch (err: any) { alert('Erro ao classificar: ' + (err?.message || 'desconhecido')); }
   };
@@ -21743,7 +21744,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
   // Apagar classificação (reverter para pendente)
   const handleUnclassifySelected = async () => {
     if (selectedIds.length === 0) { alert('Seleccione pelo menos um movimento para apagar classificação.'); return; }
-    if (!window.confirm(`Deseja apagar a classificação de ${selectedIds.length} movimento(s)? Eles voltarÃ£o ao estado "pendente".`)) return;
+    if (!window.confirm(`Deseja apagar a classificação de ${selectedIds.length} movimento(s)? Eles voltarão ao estado "pendente".`)) return;
 
     try {
       if (user?.empresa_id) {
@@ -21766,7 +21767,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
           .eq('empresa_id', user.empresa_id)
           .in('origem_id', selectedIds.map(String));
       }
-      alert(`âœ… Classificação de ${selectedIds.length} movimento(s) apagada com sucesso.`);
+      alert(`✅ Classificação de ${selectedIds.length} movimento(s) apagada com sucesso.`);
       setSelectedIds([]); await loadData();
     } catch (err: any) { alert('Erro: ' + (err?.message || 'desconhecido')); }
   };
@@ -21788,7 +21789,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
     } catch (err: any) { alert('Erro: ' + err.message); }
   };
 
-  // Verificar se o item jÃ¡ foi classificado no perÃ­odo corrente (impede re-classificação)
+  // Verificar se o item já foi classificado no período corrente (impede re-classificação)
   const isAlreadyClassifiedThisPeriod = (item: any) => {
     if (!item) return false;
     const itemMonth = item.date ? item.date.split('-')[1] : '';
@@ -21864,7 +21865,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
           },
           {
             id: 'client',
-            descricao: `${clientPgc || '31.01.02.01.0008'} - ${clientSupplier || 'HIPERMÃQUINAS - ANGOLA'}`,
+            descricao: `${clientPgc || '31.01.02.01.0008'} - ${clientSupplier || 'HIPERMÁQUINAS - ANGOLA'}`,
             debito: total,
             credito: 0,
             conta: clientPgc || '31.01.02.01.0008'
@@ -21904,7 +21905,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
         },
         {
           id: 'iva',
-          descricao: '34.05.02.01 - IVA dedutÃ­vel Operações Gerais',
+          descricao: '34.05.02.01 - IVA dedutível Operações Gerais',
           debito: iva,
           credito: 0,
           conta: '34.05.02.01'
@@ -21980,7 +21981,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
           .eq('empresa_id', user.empresa_id);
       }
 
-      alert('âœ… Lançamento contabilistico registado com sucesso! Os movimentos foram enviados para APAGAR MOVIMENTOS.');
+      alert('✅ Lançamento contabilistico registado com sucesso! Os movimentos foram enviados para APAGAR MOVIMENTOS.');
       setClassifyModalItem(null);
       await loadData();
     } catch (err: any) {
@@ -22023,9 +22024,9 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
   const currentMonthLabel = new Date(2025, parseInt(selectedMonth) - 1).toLocaleString('pt-PT', { month: 'long' }).toUpperCase();
   const selectedDiarioObj = diarios.find(d => d.codigo === selectedDiarioCode);
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────
   // RENDER: Ajustar Movimento (tabela original simples)
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────
   const renderAjustarView = (type: 'vendas' | 'compras') => (
     <div className="space-y-4 animate-in fade-in duration-300">
       <div className="bg-[#f0f0f0] p-4 border border-zinc-300 shadow-sm">
@@ -22052,9 +22053,9 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             </div>
           </div>
 
-          {/* DiÃ¡rio de Destino */}
+          {/* Diário de Destino */}
           <div className="flex items-center gap-2 bg-white px-3 py-1.5 border border-zinc-300 shadow-inner h-[38px]">
-            <span className="text-[10px] font-black text-zinc-500 uppercase">DiÃ¡rio:</span>
+            <span className="text-[10px] font-black text-zinc-500 uppercase">Diário:</span>
             <select value={selectedDiarioCode} onChange={e => setSelectedDiarioCode(e.target.value)} className="bg-transparent text-[10px] font-black text-[#003366] focus:outline-none cursor-pointer">
               {diarios.map(d => (
                 <option key={d.codigo} value={d.codigo}>{d.codigo} - {d.descricao}</option>
@@ -22084,7 +22085,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             {type === 'vendas' ? 'Ajustamento de Rubricas nas Vendas' : 'Ajustamento de Rubricas nas Compras'}
           </h3>
           <p className="text-[9px] text-zinc-400 font-bold uppercase tracking-widest">
-            PerÃ­odo: {new Date(2025, parseInt(selectedMonth)-1).toLocaleString('pt-PT', { month: 'long' }).toUpperCase()} 2026
+            Período: {new Date(2025, parseInt(selectedMonth)-1).toLocaleString('pt-PT', { month: 'long' }).toUpperCase()} 2026
           </p>
         </div>
 
@@ -22113,7 +22114,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
               {loading ? (
                 <tr><td colSpan={13} className="py-16 text-center text-zinc-400 italic uppercase font-bold">A carregar...</td></tr>
               ) : filteredData.length === 0 ? (
-                <tr><td colSpan={13} className="py-16 text-center text-zinc-300 italic uppercase font-black opacity-50">Nenhum movimento neste perÃ­odo</td></tr>
+                <tr><td colSpan={13} className="py-16 text-center text-zinc-300 italic uppercase font-black opacity-50">Nenhum movimento neste período</td></tr>
               ) : filteredData.map((item: any, i: number) => {
                 const isSelected = selectedIds.includes(item.id);
                 const displayRubrica = isSelected && targetRubrica ? targetRubrica : (item.conta_pgc || item.rubrica || (type === 'vendas' ? '61.01.01' : '75.1.01'));
@@ -22146,7 +22147,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             </tbody>
             <tfoot className="bg-zinc-50 font-black border-t-2 border-[#003366]">
               <tr>
-                <td colSpan={7} className="p-3 text-right text-[#003366] uppercase italic tracking-tighter">Valores Totais do PerÃ­odo</td>
+                <td colSpan={7} className="p-3 text-right text-[#003366] uppercase italic tracking-tighter">Valores Totais do Período</td>
                 <td colSpan={5} className="p-3 text-right text-[#003366] text-sm font-mono">
                   {formatCurrency(filteredData.reduce((s: number, i: any) => s + (i.total || 0), 0)).replace('Kz','').trim()}
                 </td>
@@ -22160,9 +22161,9 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
     </div>
   );
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────
   // RENDER: Classificar Vendas / Classificar Compras Fornecedor
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────
   const renderClassificarView = (type: 'classificar_vendas' | 'classificar_compras') => (
     <div className="bg-white border border-zinc-300 p-6 shadow-sm animate-in fade-in duration-300">
       {/* Toolbar */}
@@ -22170,7 +22171,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
         <div>
           <h3 className="text-xs font-black text-zinc-500 uppercase tracking-[0.2em] italic">Contabilidade Geral Angolana</h3>
           <div className="flex items-center gap-2 mt-1">
-            <span className="text-[10px] font-bold text-zinc-500 uppercase">DiÃ¡rio de Destino:</span>
+            <span className="text-[10px] font-bold text-zinc-500 uppercase">Diário de Destino:</span>
             <select
               value={selectedDiarioCode}
               onChange={e => setSelectedDiarioCode(e.target.value)}
@@ -22184,7 +22185,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
         </div>
 
         <div className="flex items-center gap-3">
-          {/* MÃªs */}
+          {/* Mês */}
           <div className="relative">
             <button className="w-11 h-11 rounded-full bg-gradient-to-tr from-green-600 to-lime-400 text-white font-black text-[10px] shadow-lg hover:brightness-110 flex items-center justify-center border-2 border-white transform hover:scale-105 transition-all">
               {new Date(2025, parseInt(selectedMonth)-1).toLocaleString('pt-PT', { month: 'short' }).substring(0,3).toUpperCase()}
@@ -22197,7 +22198,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
           </div>
 
           {/* Classificar em lote */}
-          <button onClick={handleClassify} title="Classificar Seleccionados AutomÃ¡tico" className="w-11 h-11 rounded-full bg-gradient-to-tr from-green-600 to-lime-400 text-white shadow-lg hover:brightness-110 flex items-center justify-center border-2 border-white transform hover:scale-105 transition-all">
+          <button onClick={handleClassify} title="Classificar Seleccionados Automático" className="w-11 h-11 rounded-full bg-gradient-to-tr from-green-600 to-lime-400 text-white shadow-lg hover:brightness-110 flex items-center justify-center border-2 border-white transform hover:scale-105 transition-all">
             <Edit size={16} />
           </button>
 
@@ -22215,9 +22216,9 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
               className="bg-transparent text-[10px] font-black text-[#003366] focus:outline-none uppercase cursor-pointer"
             >
               <option value="">Escolha...</option>
-              <option value="classificar">âœ¨ Classificar AutomÃ¡tico</option>
-              <option value="apagar_classificacao">â†©ï¸ Apagar Classificação</option>
-              <option value="apagar">ðŸ—‘ï¸ Apagar Movimento</option>
+              <option value="classificar">✨ Classificar Automático</option>
+              <option value="apagar_classificacao">↩️ Apagar Classificação</option>
+              <option value="apagar">🗑️ Apagar Movimento</option>
             </select>
           </div>
 
@@ -22249,13 +22250,13 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
         </div>
       </div>
 
-      {/* TÃ­tulo central */}
+      {/* Título central */}
       <div className="text-center mb-6 space-y-0.5">
         <h2 className="text-sm font-black text-zinc-700 uppercase tracking-widest">
           {type === 'classificar_vendas' ? 'Mapa de Gestão de 31 - Clientes' : 'Mapa de Gestão de 32 - Fornecedores'}
         </h2>
-        <p className="text-[10px] font-bold text-zinc-400 uppercase">PerÃ­odo Contabilistico</p>
-        <p className="text-[11px] font-black text-zinc-600 uppercase">de {currentMonthLabel} a Fim â€” 2026</p>
+        <p className="text-[10px] font-bold text-zinc-400 uppercase">Período Contabilistico</p>
+        <p className="text-[11px] font-black text-zinc-600 uppercase">de {currentMonthLabel} a Fim — 2026</p>
         <div className="flex justify-between text-[8px] font-bold text-zinc-400 pt-1 px-2">
           <span>OPERADOR: {user?.nome?.toUpperCase() || 'OPERADOR'}</span>
           <span>MAPA EMITIDO EM: {new Date().toLocaleString('pt-PT')}</span>
@@ -22267,8 +22268,8 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
         <table className="w-full text-[9px] border-collapse font-bold uppercase tracking-tight">
           <thead>
             <tr className="bg-zinc-100 text-zinc-600 border-b-2 border-zinc-300 italic text-center">
-              <th className="p-2 border-r border-zinc-200">NÂº DiÃ¡rio</th>
-              <th className="p-2 border-r border-zinc-200">NÂº Mov</th>
+              <th className="p-2 border-r border-zinc-200">Nº Diário</th>
+              <th className="p-2 border-r border-zinc-200">Nº Mov</th>
               <th className="p-2 border-r border-zinc-200">Data Valor</th>
               <th className="p-2 border-r border-zinc-200">Data</th>
               <th className="p-2 border-r border-zinc-200">DocNo</th>
@@ -22292,7 +22293,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             {loading ? (
               <tr><td colSpan={17} className="py-14 text-zinc-400 italic">A carregar dados contabilisticos...</td></tr>
             ) : filteredData.length === 0 ? (
-              <tr><td colSpan={17} className="py-14 text-zinc-300 font-black italic uppercase tracking-widest">Nenhum movimento encontrado para este perÃ­odo</td></tr>
+              <tr><td colSpan={17} className="py-14 text-zinc-300 font-black italic uppercase tracking-widest">Nenhum movimento encontrado para este período</td></tr>
             ) : filteredData.map((item, idx) => {
               const isSelected = selectedIds.includes(item.id);
               const displayRubrica = item.conta_pgc || item.rubrica || (type === 'classificar_vendas' ? '31.1.2.1.2' : '32.01.02.01.0001');
@@ -22305,7 +22306,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
                   <td className="p-2 border-r border-zinc-200 font-mono text-zinc-500">{item.date}</td>
                   <td className="p-2 border-r border-zinc-200 font-mono text-zinc-500">{item.date}</td>
                   <td className="p-2 border-r border-zinc-200 font-black text-blue-600 font-mono">{item.invoice_number || item.purchase_number}</td>
-                  {/* CLASS â€” abre modal de classificação */}
+                  {/* CLASS — abre modal de classificação */}
                   <td className="p-2 border-r border-zinc-200">
                     {isClassified ? (
                       <span className="text-emerald-600 font-black text-[8px] flex flex-col items-center gap-0.5">
@@ -22372,11 +22373,11 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             <span className="font-mono text-zinc-500">{formatCurrency(ajustamentosContabilisticos).replace('AOA','').replace('Kz','').trim()}</span>
           </div>
           <div className="flex justify-between border-b border-zinc-200 pb-1">
-            <span>DevoluÃ§Ãµes</span>
+            <span>Devoluções</span>
             <span className="font-mono text-zinc-500">{formatCurrency(devolucoes).replace('AOA','').replace('Kz','').trim()}</span>
           </div>
           <div className="flex justify-between text-xs font-black text-[#003366] pt-1">
-            <span>Valor de Gestão LÃ­quido c/ imposto</span>
+            <span>Valor de Gestão Líquido c/ imposto</span>
             <span className="font-mono">{formatCurrency(valorGestaoLiquido).replace('AOA','').replace('Kz','').trim()}</span>
           </div>
         </div>
@@ -22384,9 +22385,9 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
     </div>
   );
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────
   // MODAL: Classificar Documento
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────
   const renderClassifyModal = () => {
     if (!classifyModalItem) return null;
     const isVenda = activeSubView === 'classificar_vendas';
@@ -22402,10 +22403,10 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             <h2 className="text-base font-black text-zinc-700 tracking-tight">Classificar Documento</h2>
           </div>
 
-          {/* Sub-header: DiÃ¡rio (SeleccionÃ¡vel de DiÃ¡rios) | Data Valor */}
+          {/* Sub-header: Diário (Seleccionável de Diários) | Data Valor */}
           <div className="grid grid-cols-2 border-b border-[#6db36d] bg-[#c8e6c8]">
             <div className="p-3 border-r border-[#6db36d]">
-              <div className="text-[10px] font-black text-zinc-600 uppercase text-center bg-[#b8dcb8] py-1 mb-2">DiÃ¡rio de Destino</div>
+              <div className="text-[10px] font-black text-zinc-600 uppercase text-center bg-[#b8dcb8] py-1 mb-2">Diário de Destino</div>
               <select
                 value={modalSelectedDiario}
                 onChange={e => setModalSelectedDiario(e.target.value)}
@@ -22524,7 +22525,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             {/* Aviso de Balanceamento */}
             {!balanced && (
               <div className="mt-2 text-[10px] font-black text-red-500 uppercase">
-                âš  Débito ({totalDebLancamentos.toLocaleString('pt-PT',{minimumFractionDigits:2})}) â‰  Crédito ({totalCredLancamentos.toLocaleString('pt-PT',{minimumFractionDigits:2})}) â€” O lançamento deve estar balanceado.
+                ⚠ Débito ({totalDebLancamentos.toLocaleString('pt-PT',{minimumFractionDigits:2})}) ≠ Crédito ({totalCredLancamentos.toLocaleString('pt-PT',{minimumFractionDigits:2})}) — O lançamento deve estar balanceado.
               </div>
             )}
           </div>
@@ -22551,15 +22552,15 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
     );
   };
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────
   // MAIN RENDER
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────
   return (
     <div className="space-y-6">
       {/* Modal de Classificação */}
       {renderClassifyModal()}
 
-      {/* BotÃµes do Topo â€” Linha 1 */}
+      {/* Botões do Topo — Linha 1 */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: 'Ajustar Movimento Vendas', view: 'vendas' as const, icon: <LayoutList size={20} /> },
@@ -22580,7 +22581,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
         })}
       </div>
 
-      {/* BotÃµes do Topo â€” Linha 2 (Salário e Impostos) */}
+      {/* Botões do Topo — Linha 2 (Salário e Impostos) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
           { label: 'Classificar Movimento Salário', view: 'classificar_salario' as const, icon: <Users size={20} />, color: 'from-violet-600 to-purple-500' },
@@ -22600,13 +22601,13 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
         })}
       </div>
 
-      {/* ConteÃºdo dinâmico conforme a vista activa */}
+      {/* Conteúdo dinâmico conforme a vista activa */}
       {activeSubView === 'vendas' && renderAjustarView('vendas')}
       {activeSubView === 'compras' && renderAjustarView('compras')}
       {activeSubView === 'classificar_vendas' && renderClassificarView('classificar_vendas')}
       {activeSubView === 'classificar_compras' && renderClassificarView('classificar_compras')}
 
-      {/* CLASSIFICAR MOVIMENTO SALÃRIO */}
+      {/* CLASSIFICAR MOVIMENTO SALÁRIO */}
       {(activeSubView === 'classificar_salario' || activeSubView === 'classificar_pag_salario') && (
         <div className="bg-white border border-zinc-300 p-6 shadow-sm animate-in fade-in duration-300">
           {/* Modal de lançamento salário */}
@@ -22615,12 +22616,12 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
               <div className="bg-[#e8f0ff] border-2 border-[#5577cc] shadow-2xl w-full max-w-2xl rounded-none relative animate-in fade-in zoom-in-95 duration-200">
                 <div className="bg-[#ccdaf5] border-b-2 border-[#5577cc] p-3 text-center">
                   <h2 className="text-base font-black text-zinc-700 tracking-tight">
-                    {salarioModal._tipo === 'movimento' ? 'Classificar Movimento Salário' : 'Classificar Pagamento Salário'} â€” {salarioModal.nome}
+                    {salarioModal._tipo === 'movimento' ? 'Classificar Movimento Salário' : 'Classificar Pagamento Salário'} — {salarioModal.nome}
                   </h2>
                 </div>
                 <div className="grid grid-cols-2 border-b border-[#5577cc] bg-[#b8ccee]">
                   <div className="p-3 border-r border-[#5577cc]">
-                    <div className="text-[10px] font-black text-zinc-600 uppercase text-center bg-[#a0b8e0] py-1 mb-2">DiÃ¡rio de Destino</div>
+                    <div className="text-[10px] font-black text-zinc-600 uppercase text-center bg-[#a0b8e0] py-1 mb-2">Diário de Destino</div>
                     <select value={salarioDiario} onChange={e => setSalarioDiario(e.target.value)} className="w-full bg-white border border-[#5577cc] px-2 py-1 text-xs font-black text-[#003366] focus:outline-none">
                       {diarios.map(d => (<option key={d.codigo} value={d.codigo}>{d.codigo} - {d.descricao}</option>))}
                     </select>
@@ -22712,19 +22713,19 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             <table className="w-full text-[9px] border-collapse font-bold uppercase tracking-tight">
               <thead>
                 <tr className="bg-zinc-100 text-zinc-600 border-b-2 border-zinc-300 italic text-center">
-                  <th className="p-2 border-r border-zinc-200 text-left">NÂº</th>
-                  <th className="p-2 border-r border-zinc-200 text-left">FuncionÃ¡rio</th>
+                  <th className="p-2 border-r border-zinc-200 text-left">Nº</th>
+                  <th className="p-2 border-r border-zinc-200 text-left">Funcionário</th>
                   <th className="p-2 border-r border-zinc-200">Cargo</th>
                   <th className="p-2 border-r border-zinc-200 text-right">Salário Base</th>
                   <th className="p-2 border-r border-zinc-200 text-right">IRT (12%)</th>
                   <th className="p-2 border-r border-zinc-200 text-right">INSS (3%)</th>
-                  <th className="p-2 border-r border-zinc-200 text-right">LÃ­quido</th>
+                  <th className="p-2 border-r border-zinc-200 text-right">Líquido</th>
                   <th className="p-2 text-center">Classificar</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200">
                 {salarioData.length === 0 ? (
-                  <tr><td colSpan={8} className="py-14 text-center text-zinc-300 font-black italic uppercase tracking-widest">Nenhum funcionÃ¡rio encontrado. Adicione funcionÃ¡rios na secÃ§Ã£o de Recursos Humanos.</td></tr>
+                  <tr><td colSpan={8} className="py-14 text-center text-zinc-300 font-black italic uppercase tracking-widest">Nenhum funcionário encontrado. Adicione funcionários na secção de Recursos Humanos.</td></tr>
                 ) : salarioData.map((f, idx) => {
                   const sal = Number(f.salario_base || 0);
                   const irt = Number(f.irt || sal * 0.12);
@@ -22751,7 +22752,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
               </tbody>
               <tfoot className="bg-zinc-50 font-black border-t-2 border-[#003366]">
                 <tr>
-                  <td colSpan={3} className="p-2 text-right text-[#003366] uppercase italic">Totais do PerÃ­odo</td>
+                  <td colSpan={3} className="p-2 text-right text-[#003366] uppercase italic">Totais do Período</td>
                   <td className="p-2 text-right font-mono text-[#003366]">{salarioData.reduce((s,f) => s+Number(f.salario_base||0),0).toLocaleString('pt-PT',{minimumFractionDigits:2})}</td>
                   <td className="p-2 text-right font-mono text-red-600">{salarioData.reduce((s,f) => { const sal=Number(f.salario_base||0); return s+(f.irt||sal*0.12); },0).toLocaleString('pt-PT',{minimumFractionDigits:2})}</td>
                   <td className="p-2 text-right font-mono text-orange-600">{salarioData.reduce((s,f) => { const sal=Number(f.salario_base||0); return s+(f.inss||sal*0.03); },0).toLocaleString('pt-PT',{minimumFractionDigits:2})}</td>
@@ -22775,7 +22776,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             </div>
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2 bg-zinc-50 border border-zinc-300 px-3 py-1.5">
-                <span className="text-[10px] font-black text-zinc-500 uppercase">DiÃ¡rio:</span>
+                <span className="text-[10px] font-black text-zinc-500 uppercase">Diário:</span>
                 <select value={impostoDiario} onChange={e => setImpostoDiario(e.target.value)} className="bg-transparent text-[10px] font-black text-[#003366] focus:outline-none">
                   {diarios.map(d => (<option key={d.codigo} value={d.codigo}>{d.codigo} - {d.descricao}</option>))}
                 </select>
@@ -22788,8 +22789,8 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
           </div>
 
           <div className="text-center mb-6">
-            <h2 className="text-sm font-black text-zinc-700 uppercase tracking-widest">Mapa de Pagamento de Impostos â€” Estado Angolano</h2>
-            <p className="text-[10px] font-bold text-zinc-400 uppercase">PerÃ­odo: {new Date(2025, parseInt(selectedMonth)-1).toLocaleString('pt-PT',{month:'long'}).toUpperCase()} â€” 2026</p>
+            <h2 className="text-sm font-black text-zinc-700 uppercase tracking-widest">Mapa de Pagamento de Impostos — Estado Angolano</h2>
+            <p className="text-[10px] font-bold text-zinc-400 uppercase">Período: {new Date(2025, parseInt(selectedMonth)-1).toLocaleString('pt-PT',{month:'long'}).toUpperCase()} — 2026</p>
           </div>
 
           <div className="overflow-x-auto border border-zinc-300">
@@ -22799,7 +22800,7 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
                   <th className="p-3 border-r border-zinc-200 text-left">Imposto</th>
                   <th className="p-3 border-r border-zinc-200">Conta Débito</th>
                   <th className="p-3 border-r border-zinc-200">Conta Crédito</th>
-                  <th className="p-3 border-r border-zinc-200">MÃªs</th>
+                  <th className="p-3 border-r border-zinc-200">Mês</th>
                   <th className="p-3 border-r border-zinc-200">Ano</th>
                   <th className="p-3 text-right">Valor (AOA)</th>
                 </tr>
@@ -22872,13 +22873,13 @@ const StampTaxModule = ({ invoices, onBack, companyData }: { invoices: Invoice[]
           <button onClick={onBack} className="p-2 hover:bg-zinc-100 text-zinc-400"><ChevronLeft size={24} /></button>
           <div className="flex flex-col">
             <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Imposto Selo Verba 23.3</h2>
-            <p className="text-sm font-bold text-zinc-400 uppercase">Art. 7Âº n.Âº 1 Dec. Lei 7/19</p>
+            <p className="text-sm font-bold text-zinc-400 uppercase">Art. 7º n.º 1 Dec. Lei 7/19</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
            <select value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} className="bg-zinc-50 border border-zinc-200 p-2 text-xs font-black uppercase">
               {[1,2,3,4,5,6,7,8,9,10,11,12].map((i) => (
-                <option key={i} value={i.toString().padStart(2, '0')}>MÃŠS DE {new Date(2025, i-1).toLocaleString('pt-PT', { month: 'long' }).toUpperCase()}</option>
+                <option key={i} value={i.toString().padStart(2, '0')}>MÊS DE {new Date(2025, i-1).toLocaleString('pt-PT', { month: 'long' }).toUpperCase()}</option>
               ))}
            </select>
            <button className="p-2 bg-zinc-100 text-zinc-600 hover:bg-zinc-200 border border-zinc-200"><Printer size={18} /></button>
@@ -22890,15 +22891,15 @@ const StampTaxModule = ({ invoices, onBack, companyData }: { invoices: Invoice[]
          <div className="bg-[#003366] text-white p-1.5 text-xs font-bold uppercase border-b border-white flex justify-between items-center px-4">
             <div className="flex items-center gap-2">
               <span className="bg-white text-[#003366] px-1.5 py-0.5">01-</span>
-              <span>PERÃODO DA DECLARAÃ‡ÃƒO</span>
+              <span>PERÍODO DA DECLARAÇÃO</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="bg-white text-[#003366] px-1.5 py-0.5">02-</span>
-              <span>REGIME DE TRIBUTAÃ‡ÃƒO</span>
+              <span>REGIME DE TRIBUTAÇÃO</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="bg-white text-[#003366] px-1.5 py-0.5">03-</span>
-              <span>NÃšMERO DE IDENTIFICAÃ‡ÃƒO FISCAL</span>
+              <span>NÚMERO DE IDENTIFICAÇÃO FISCAL</span>
             </div>
          </div>
          
@@ -22912,7 +22913,7 @@ const StampTaxModule = ({ invoices, onBack, companyData }: { invoices: Invoice[]
                      </div>
                   </div>
                   <div>
-                     <p className="text-xs font-bold text-zinc-400 mb-1">MÃªs:</p>
+                     <p className="text-xs font-bold text-zinc-400 mb-1">Mês:</p>
                      <div className="flex gap-1">
                         {selectedMonth.split('').map((d, i) => <div key={i} className="w-6 h-6 border border-zinc-300 bg-zinc-50 flex items-center justify-center font-bold">{d}</div>)}
                      </div>
@@ -22920,7 +22921,7 @@ const StampTaxModule = ({ invoices, onBack, companyData }: { invoices: Invoice[]
                </div>
             </div>
             <div className="col-span-4 p-4 border-r border-zinc-200 flex items-center justify-center">
-               <p className="font-black text-[#003366] text-xs uppercase">REGIME DE NÃƒO SUJEIÃ‡ÃƒO</p>
+               <p className="font-black text-[#003366] text-xs uppercase">REGIME DE NÃO SUJEIÇÃO</p>
             </div>
             <div className="col-span-4 p-4">
                <p className="text-xs font-bold text-zinc-400 mb-1 uppercase tracking-widest text-right">NIF: {companyData?.nif || "5000922200"}</p>
@@ -22933,29 +22934,29 @@ const StampTaxModule = ({ invoices, onBack, companyData }: { invoices: Invoice[]
          </div>
 
          <div className="bg-[#003366] text-white p-1.5 text-xs font-bold uppercase border-t border-white">
-            <span className="bg-white text-[#003366] px-2 py-0.5 mr-2">04-</span> IDENTIFICAÃ‡ÃƒO DO CONTRIBUINTE
+            <span className="bg-white text-[#003366] px-2 py-0.5 mr-2">04-</span> IDENTIFICAÇÃO DO CONTRIBUINTE
          </div>
          <div className="p-4 grid grid-cols-12 gap-4">
-            <div className="col-span-3 text-xs font-bold text-zinc-400">NOME/DESIGNAÃ‡ÃƒO</div>
+            <div className="col-span-3 text-xs font-bold text-zinc-400">NOME/DESIGNAÇÃO</div>
             <div className="col-span-9 text-sm font-black text-[#003366] uppercase border-b border-zinc-400 pb-1">
-              {companyData?.name || companyData?.nome_empresa || "ROYAL CARS - COMERCIO E PRESTAÃ‡ÃƒO DE SERVIÃ‡OS, LDA"}
+              {companyData?.name || companyData?.nome_empresa || "ROYAL CARS - COMERCIO E PRESTAÇÃO DE SERVIÇOS, LDA"}
             </div>
          </div>
 
          <div className="bg-[#003366] text-white p-1.5 text-xs font-bold uppercase border-t border-white">
-            <span className="bg-white text-[#003366] px-2 py-0.5 mr-2">05-</span> RELAÃ‡ÃƒO DAS FACTURAS E DOCUMENTOS EQUIVALENTES GERADORES DE IMPOSTO
+            <span className="bg-white text-[#003366] px-2 py-0.5 mr-2">05-</span> RELAÇÃO DAS FACTURAS E DOCUMENTOS EQUIVALENTES GERADORES DE IMPOSTO
          </div>
 
          <table className="w-full text-[11px] border-collapse font-bold uppercase">
             <thead>
                <tr className="bg-zinc-50 text-zinc-500 border-b border-zinc-200">
                   <th className="p-2 border-r border-zinc-200">N ORDEM</th>
-                  <th className="p-2 border-r border-zinc-200">IDENTIFICAÃ‡ÃƒO FISCAL</th>
+                  <th className="p-2 border-r border-zinc-200">IDENTIFICAÇÃO FISCAL</th>
                   <th className="p-2 border-r border-zinc-200">NOME/FIRMA</th>
                   <th className="p-2 border-r border-zinc-200">TIPO DOC</th>
                   <th className="p-2 border-r border-zinc-200">DATA DOC</th>
                   <th className="p-2 border-r border-zinc-200">ORIGEM</th>
-                  <th className="p-2 border-r border-zinc-200">NÃšMERO DOC</th>
+                  <th className="p-2 border-r border-zinc-200">NÚMERO DOC</th>
                   <th className="p-2 border-r border-zinc-200 text-right">VALOR FACTURA</th>
                   <th className="p-2 border-r border-zinc-200 text-right">VALOR TRIBUTAVEL</th>
                   <th className="p-2 text-right">Imposto Gerado</th>
@@ -22977,7 +22978,7 @@ const StampTaxModule = ({ invoices, onBack, companyData }: { invoices: Invoice[]
                   </tr>
                ))}
                {receipts.length === 0 && (
-                 <tr><td colSpan={10} className="py-20 text-center text-zinc-300 italic uppercase">Sem recebimentos para este perÃ­odo</td></tr>
+                 <tr><td colSpan={10} className="py-20 text-center text-zinc-300 italic uppercase">Sem recebimentos para este período</td></tr>
                )}
             </tbody>
             <tfoot className="bg-zinc-50 font-black border-t-2 border-[#003366]">
@@ -23013,13 +23014,13 @@ const IncomeTaxAdvanceModule = ({ invoices, onBack, companyData }: { invoices: I
           <button onClick={onBack} className="p-2 hover:bg-zinc-100 text-zinc-400 font-bold"><ChevronLeft size={24} /></button>
           <div className="flex flex-col">
             <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Imposto por Conta</h2>
-            <p className="text-xs font-bold text-zinc-400 uppercase">Auto-liquidação ProvisÃ³ria</p>
+            <p className="text-xs font-bold text-zinc-400 uppercase">Auto-liquidação Provisória</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
            <select value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} className="bg-zinc-50 border border-zinc-200 p-2 text-xs font-black uppercase">
               {[1,2,3,4,5,6,7,8,9,10,11,12].map((i) => (
-                <option key={i} value={i.toString().padStart(2, '0')}>MÃŠS DE {new Date(2025, i-1).toLocaleString('pt-PT', { month: 'long' }).toUpperCase()}</option>
+                <option key={i} value={i.toString().padStart(2, '0')}>MÊS DE {new Date(2025, i-1).toLocaleString('pt-PT', { month: 'long' }).toUpperCase()}</option>
               ))}
            </select>
            <button onClick={() => window.print()} className="p-2.5 bg-zinc-100 text-zinc-600 border border-zinc-200 hover:bg-zinc-200"><Printer size={18} /></button>
@@ -23031,10 +23032,10 @@ const IncomeTaxAdvanceModule = ({ invoices, onBack, companyData }: { invoices: I
           <div className="flex items-start gap-4">
             <AlertCircle className="text-yellow-500 shrink-0" size={22} />
             <div className="space-y-2">
-              <p className="font-black text-zinc-800 uppercase underline text-xs">Lei n.Âº 26/20 de 20 de Julho - ARTIGO 66.Âº (Liquidação e pagamento provisórios sobre vendas)</p>
-              <p className="text-xs leading-relaxed">O Imposto Industrial relativo aos contribuintes do regime geral é objecto de autoliquidação provisÃ³ria e pagamento devido, até ao Ãºltimo dia Ãºtil do mÃªs de Agosto, por referÃªncia ao prÃ³prio exercÃ­cio em que a actividade tenha lugar.</p>
-              <p className="text-xs leading-relaxed">O imposto a pagar é calculado sobre o volume total de vendas realizadas no 1Âº semestre do exercÃ­cio fiscal. A liquidação a que se refere o n.Âº 1 do presente artigo pode incidir, a tÃ­tulo facultativo, sobre o valor efectivamente recebido das vendas não sujeitas Ã  retenÃ§Ã£o na fonte, nos primeiros seis meses do exercÃ­cio fiscal, mediante a aplicação de uma taxa de 2% sobre o respectivo valor...</p>
-              <p className="text-red-600 font-black uppercase text-xs">Os contribuintes que tenham apresentado prejuÃ­zo no exercÃ­cio anterior estão dispensados da liquidação provisÃ³ria.</p>
+              <p className="font-black text-zinc-800 uppercase underline text-xs">Lei n.º 26/20 de 20 de Julho - ARTIGO 66.º (Liquidação e pagamento provisórios sobre vendas)</p>
+              <p className="text-xs leading-relaxed">O Imposto Industrial relativo aos contribuintes do regime geral é objecto de autoliquidação provisória e pagamento devido, até ao último dia útil do mês de Agosto, por referência ao próprio exercício em que a actividade tenha lugar.</p>
+              <p className="text-xs leading-relaxed">O imposto a pagar é calculado sobre o volume total de vendas realizadas no 1º semestre do exercício fiscal. A liquidação a que se refere o n.º 1 do presente artigo pode incidir, a título facultativo, sobre o valor efectivamente recebido das vendas não sujeitas à retenção na fonte, nos primeiros seis meses do exercício fiscal, mediante a aplicação de uma taxa de 2% sobre o respectivo valor...</p>
+              <p className="text-red-600 font-black uppercase text-xs">Os contribuintes que tenham apresentado prejuízo no exercício anterior estão dispensados da liquidação provisória.</p>
             </div>
           </div>
       </div>
@@ -23043,7 +23044,7 @@ const IncomeTaxAdvanceModule = ({ invoices, onBack, companyData }: { invoices: I
          <div className="bg-[#003366] text-white p-3 font-bold text-xs uppercase border-b border-white flex justify-between px-6">
             <div className="flex items-center gap-2">
               <span className="bg-white text-[#003366] px-2 py-0.5 rounded-sm">01-</span>
-              <span>PERÃODO DA DECLARAÃ‡ÃƒO</span>
+              <span>PERÍODO DA DECLARAÇÃO</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="bg-white text-[#003366] px-2 py-0.5 rounded-sm">02-</span>
@@ -23061,10 +23062,10 @@ const IncomeTaxAdvanceModule = ({ invoices, onBack, companyData }: { invoices: I
             <div className="col-span-9 p-6 bg-zinc-50/50">
                <div className="grid grid-cols-12 gap-4 items-center">
                   <div className="col-span-8 text-[#003366] text-xs leading-relaxed font-bold">
-                    (a) Volume total de vendas realizadas no 1Âº semestre do exercÃ­cio (NÂº2 do artigo 66Âº do CII)
+                    (a) Volume total de vendas realizadas no 1º semestre do exercício (Nº2 do artigo 66º do CII)
                   </div>
                   <div className="col-span-4 text-right">
-                    <p className="text-zinc-500 text-[10px] mb-1">VALOR TRIBUTÃVEL</p>
+                    <p className="text-zinc-500 text-[10px] mb-1">VALOR TRIBUTÁVEL</p>
                     <p className="text-2xl font-black text-[#003366]">{formatCurrency(h1Sales).replace('AOA', '')}</p>
                     <p className="text-xs font-black text-blue-600 mt-1">IMPOSTO (2%): {formatCurrency(taxDue).replace('AOA', '')}</p>
                   </div>
@@ -23072,7 +23073,7 @@ const IncomeTaxAdvanceModule = ({ invoices, onBack, companyData }: { invoices: I
                <div className="h-px bg-zinc-200 my-4"></div>
                <div className="grid grid-cols-12 gap-4 items-center">
                   <div className="col-span-8 text-[#003366] text-xs leading-relaxed opacity-50 font-bold">
-                    (b) Prestações de serviços realizadas no 1Âº semestre do exercÃ­cio (NÂº4 do artigo 66 e NÂº13 do artigo 67Âº ambos do CII)
+                    (b) Prestações de serviços realizadas no 1º semestre do exercício (Nº4 do artigo 66 e Nº13 do artigo 67º ambos do CII)
                   </div>
                   <div className="col-span-4 text-right opacity-50">
                     <p className="text-2xl font-black text-zinc-400">0,00</p>
@@ -23083,7 +23084,7 @@ const IncomeTaxAdvanceModule = ({ invoices, onBack, companyData }: { invoices: I
          </div>
 
          <div className="bg-[#003366] text-white p-2 text-xs font-bold uppercase border-t border-b border-white">
-            <span className="bg-white text-[#003366] px-2 py-0.5 mr-2 rounded-sm">04-</span> IDENTIFICAÃ‡ÃƒO DO CONTRIBUINTE
+            <span className="bg-white text-[#003366] px-2 py-0.5 mr-2 rounded-sm">04-</span> IDENTIFICAÇÃO DO CONTRIBUINTE
          </div>
          <div className="p-4 bg-zinc-50 flex justify-between items-center px-10">
             <p className="text-base font-black text-[#003366] uppercase">{companyData?.name || companyData?.nome_empresa || "EMPRESA REGISTADA"}</p>
@@ -23091,7 +23092,7 @@ const IncomeTaxAdvanceModule = ({ invoices, onBack, companyData }: { invoices: I
          </div>
 
          <div className="bg-[#003366] text-white p-2 text-xs font-bold uppercase border-t border-b border-white">
-            <span className="bg-white text-[#003366] px-2 py-0.5 mr-2 rounded-sm">05-</span> RELAÃ‡ÃƒO DAS FACTURAS E DOC. EQUIVALENTES DO PERÃODO
+            <span className="bg-white text-[#003366] px-2 py-0.5 mr-2 rounded-sm">05-</span> RELAÇÃO DAS FACTURAS E DOC. EQUIVALENTES DO PERÍODO
          </div>
 
          <div className="max-h-[500px] overflow-y-auto">
@@ -23099,11 +23100,11 @@ const IncomeTaxAdvanceModule = ({ invoices, onBack, companyData }: { invoices: I
                <thead className="sticky top-0 z-10">
                   <tr className="bg-zinc-100 text-zinc-600 border-b border-zinc-200">
                      <th className="p-2.5 border-r border-zinc-200 text-center">N ORDEM</th>
-                     <th className="p-2.5 border-r border-zinc-200">IDENTIFICAÃ‡ÃƒO FISCAL</th>
+                     <th className="p-2.5 border-r border-zinc-200">IDENTIFICAÇÃO FISCAL</th>
                      <th className="p-2.5 border-r border-zinc-200">NOME/FIRMA</th>
                      <th className="p-2.5 border-r border-zinc-200 text-center">DOC</th>
                      <th className="p-2.5 border-r border-zinc-200 text-center">DATA</th>
-                     <th className="p-2.5 border-r border-zinc-200">NÃšMERO DOC</th>
+                     <th className="p-2.5 border-r border-zinc-200">NÚMERO DOC</th>
                      <th className="p-2.5 border-r border-zinc-200 text-right">VALOR FACTURA</th>
                      <th className="p-2.5 border-r border-zinc-200 text-right">SUJEITO (a)</th>
                      <th className="p-2.5 text-right">IMPOSTO GERADO</th>
@@ -23124,12 +23125,12 @@ const IncomeTaxAdvanceModule = ({ invoices, onBack, companyData }: { invoices: I
                     </tr>
                  ))}
                  {h1SalesList.length === 0 && (
-                   <tr><td colSpan={9} className="py-20 text-center text-zinc-300 italic uppercase">Sem vendas registadas no 1Âº semestre</td></tr>
+                   <tr><td colSpan={9} className="py-20 text-center text-zinc-300 italic uppercase">Sem vendas registadas no 1º semestre</td></tr>
                  )}
               </tbody>
              <tfoot className="bg-zinc-100 font-black border-t-2 border-[#003366] text-[10px]">
                 <tr>
-                   <td colSpan={6} className="p-3 text-right text-[#003366] tracking-widest bg-zinc-50">TOTAL ACUMULADO 1Âº SEMESTRE</td>
+                   <td colSpan={6} className="p-3 text-right text-[#003366] tracking-widest bg-zinc-50">TOTAL ACUMULADO 1º SEMESTRE</td>
                    <td className="p-3 text-right border-l border-zinc-300 bg-white">{formatCurrency(h1Sales).replace('AOA', '')}</td>
                    <td className="p-3 text-right border-l border-zinc-300 bg-white">{formatCurrency(h1Sales).replace('AOA', '')}</td>
                    <td className="p-3 text-right border-l border-zinc-300 text-[#003366] bg-white">{formatCurrency(taxDue).replace('AOA', '')}</td>
@@ -23610,7 +23611,7 @@ const AccountMovementsPage = ({ account, onBack, companyData }: { account: any, 
         </button>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 bg-zinc-50 border border-zinc-200 px-3 py-1.5">
-            <span className="text-[10px] font-black text-zinc-500 uppercase">ExercÃ­cio:</span>
+            <span className="text-[10px] font-black text-zinc-500 uppercase">Exercício:</span>
             <select value={selectedYear} onChange={e => setSelectedYear(e.target.value)} className="bg-transparent text-sm font-black text-[#003366] focus:outline-none">
               {[2024,2025,2026,2027].map(y => <option key={y} value={String(y)}>{y}</option>)}
             </select>
@@ -23631,11 +23632,11 @@ const AccountMovementsPage = ({ account, onBack, companyData }: { account: any, 
                     </div>
                  </div>
                  <div className="text-[11px] font-black text-[#003366] uppercase">{companyData?.name || companyData?.nome_empresa || companyData?.nome || "Empresa"}</div>
-                 <p className="text-[9px] text-zinc-400 font-bold uppercase tracking-widest">NIF: {companyData?.nif || "â€”"} • Controlo de Movimentos AnalÃ­ticos • Software ERP</p>
+                 <p className="text-[9px] text-zinc-400 font-bold uppercase tracking-widest">NIF: {companyData?.nif || "—"} • Controlo de Movimentos Analíticos • Software ERP</p>
               </div>
               <div className="text-right">
                  <h2 className="text-2xl font-black text-[#003366] tracking-tighter uppercase italic leading-none">Extrato de Conta</h2>
-                 <p className="text-[10px] font-black bg-amber-400 text-[#003366] px-2 py-0.5 inline-block uppercase tracking-[0.2em] mt-2">AnalÃ­tico {selectedYear}</p>
+                 <p className="text-[10px] font-black bg-amber-400 text-[#003366] px-2 py-0.5 inline-block uppercase tracking-[0.2em] mt-2">Analítico {selectedYear}</p>
               </div>
            </div>
            <div className="h-0.5 bg-zinc-100 w-full my-4"></div>
@@ -23680,15 +23681,15 @@ const AccountMovementsPage = ({ account, onBack, companyData }: { account: any, 
               <tr className="bg-zinc-100/50 text-zinc-600 font-black uppercase border-t border-b border-zinc-200">
                 <th className="px-2 py-2 w-10">Ord</th>
                 <th className="px-2 py-2 w-10">Num</th>
-                <th className="px-2 py-2 w-16">Diario</th>
+                <th className="px-2 py-2 w-16">Diário</th>
                 <th className="px-2 py-2 w-12">Mov</th>
                 <th className="px-2 py-2 w-20">Data Valor</th>
                 <th className="px-2 py-2 w-20">Data Doc.</th>
                 <th className="px-2 py-2 w-20">Conta</th>
                 <th className="px-2 py-2">Designação</th>
                 <th className="px-2 py-2">Descrição</th>
-                <th className="px-2 py-2 text-right">Debito</th>
-                <th className="px-2 py-2 text-right">Credito</th>
+                <th className="px-2 py-2 text-right">Débito</th>
+                <th className="px-2 py-2 text-right">Crédito</th>
                 <th className="px-2 py-2 text-right">Saldo</th>
                 <th className="px-2 py-2 text-center w-8"><input type="checkbox" className="rounded-none border-zinc-300" /></th>
               </tr>
@@ -23697,7 +23698,7 @@ const AccountMovementsPage = ({ account, onBack, companyData }: { account: any, 
               {loading ? (
                 <tr><td colSpan={13} className="py-16 text-center text-zinc-300 italic">A carregar movimentos...</td></tr>
               ) : movements.length === 0 ? (
-                <tr><td colSpan={13} className="py-16 text-center text-zinc-300 italic uppercase font-black">Sem movimentos para esta conta no exercÃ­cio {selectedYear}</td></tr>
+                <tr><td colSpan={13} className="py-16 text-center text-zinc-300 italic uppercase font-black">Sem movimentos para esta conta no exercício {selectedYear}</td></tr>
               ) : movements.map((m, i) => (
                 <tr key={i} className="hover:bg-zinc-50 transition-colors">
                   <td className="px-2 py-2 text-zinc-500">{m.ord}</td>
@@ -23728,14 +23729,14 @@ const AccountMovementsPage = ({ account, onBack, companyData }: { account: any, 
 
 const PREDEFINED_PGC_STATIC = [
   { id: '01', conta: '01', type: 'GR', tipo: 'GR', description: 'Meios Fixos e Investimentos', descricao: 'Meios Fixos e Investimentos', justification: '-', layout: '-', is_system: true },
-  { id: '02', conta: '02', type: 'GR', tipo: 'GR', description: 'ExistÃªncias', descricao: 'ExistÃªncias', justification: '-', layout: '-', is_system: true },
+  { id: '02', conta: '02', type: 'GR', tipo: 'GR', description: 'Existências', descricao: 'Existências', justification: '-', layout: '-', is_system: true },
   { id: '03', conta: '03', type: 'GR', tipo: 'GR', description: 'Terceiros', descricao: 'Terceiros', justification: '-', layout: '-', is_system: true },
-  { id: '04', conta: '04', type: 'GR', tipo: 'GR', description: 'Meios MonetÃ¡rios', descricao: 'Meios MonetÃ¡rios', justification: '-', layout: '-', is_system: true },
+  { id: '04', conta: '04', type: 'GR', tipo: 'GR', description: 'Meios Monetários', descricao: 'Meios Monetários', justification: '-', layout: '-', is_system: true },
   { id: '05', conta: '05', type: 'GR', tipo: 'GR', description: 'Capital e Reservas', descricao: 'Capital e Reservas', justification: '-', layout: '-', is_system: true },
   { id: '06', conta: '06', type: 'GR', tipo: 'GR', description: 'Proveitos por Natureza', descricao: 'Proveitos por Natureza', justification: '-', layout: '-', is_system: true },
   { id: '07', conta: '07', type: 'GR', tipo: 'GR', description: 'Custos por Natureza', descricao: 'Custos por Natureza', justification: '-', layout: '-', is_system: true },
   { id: '08', conta: '08', type: 'GR', tipo: 'GR', description: 'Resultados', descricao: 'Resultados', justification: '-', layout: '-', is_system: true },
-  { id: '11', conta: '11', type: 'GA', tipo: 'GA', description: 'IMOBILIZAÃ‡Ã•ES CORPOREAS', descricao: 'IMOBILIZAÃ‡Ã•ES CORPOREAS', justification: '-', layout: '-', is_system: true },
+  { id: '11', conta: '11', type: 'GA', tipo: 'GA', description: 'IMOBILIZAÇÕES CORPOREAS', descricao: 'IMOBILIZAÇÕES CORPOREAS', justification: '-', layout: '-', is_system: true },
   { id: '11.01', conta: '11.01', type: 'GA', tipo: 'GA', description: 'Terrenos e recursos naturais', descricao: 'Terrenos e recursos naturais', justification: '-', layout: '-', is_system: true },
   { id: '11.01.01', conta: '11.01.01', type: 'GM', tipo: 'GM', description: 'Terrenos em bruto', descricao: 'Terrenos em bruto', justification: '-', layout: '-', is_system: true },
   { id: '11.01.02', conta: '11.01.02', type: 'GM', tipo: 'GM', description: 'Terrenos com arranjos', descricao: 'Terrenos com arranjos', justification: '-', layout: '-', is_system: true },
@@ -23744,13 +23745,13 @@ const PREDEFINED_PGC_STATIC = [
   { id: '11.01.04.01', conta: '11.01.04.01', type: 'GM', tipo: 'GM', description: 'Relativos a edificios industriais', descricao: 'Relativos a edificios industriais', justification: '-', layout: '-', is_system: true },
   { id: '11.01.04.02', conta: '11.01.04.02', type: 'GM', tipo: 'GM', description: 'Relativo a edificios administrativos e comerciais', descricao: 'Relativo a edificios administrativos e comerciais', justification: '-', layout: '-', is_system: true },
   { id: '11.01.04.03', conta: '11.01.04.03', type: 'GM', tipo: 'GM', description: 'Relactivos a outros edificios', descricao: 'Relactivos a outros edificios', justification: '-', layout: '-', is_system: true },
-  { id: '11.02', conta: '11.02', type: 'GA', tipo: 'GA', description: 'Edificios e outras construÃ§Ãµes', descricao: 'Edificios e outras construÃ§Ãµes', justification: '-', layout: '-', is_system: true },
+  { id: '11.02', conta: '11.02', type: 'GA', tipo: 'GA', description: 'Edificios e outras construções', descricao: 'Edificios e outras construções', justification: '-', layout: '-', is_system: true },
   { id: '11.02.01', conta: '11.02.01', type: 'GA', tipo: 'GA', description: 'Edificios', descricao: 'Edificios', justification: '-', layout: '-', is_system: true },
   { id: '11.02.01.01', conta: '11.02.01.01', type: 'GM', tipo: 'GM', description: 'Integrados em conjuntos industriais', descricao: 'Integrados em conjuntos industriais', justification: '-', layout: '-', is_system: true },
   { id: '11.02.01.02', conta: '11.02.01.02', type: 'GM', tipo: 'GM', description: 'Integrado em conjuntos administrativos e comerciais', descricao: 'Integrado em conjuntos administrativos e comerciais', justification: '-', layout: '-', is_system: true },
   { id: '11.02.01.03', conta: '11.02.01.03', type: 'GM', tipo: 'GM', description: 'Outros conjuntos industriais', descricao: 'Outros conjuntos industriais', justification: '-', layout: '-', is_system: true },
   { id: '11.02.01.04', conta: '11.02.01.04', type: 'GM', tipo: 'GM', description: 'Implantados em propriedade alheia', descricao: 'Implantados em propriedade alheia', justification: '-', layout: '-', is_system: true },
-  { id: '11.02.02', conta: '11.02.02', type: 'GM', tipo: 'GM', description: 'Outras construÃ§Ãµes', descricao: 'Outras construÃ§Ãµes', justification: '-', layout: '-', is_system: true },
+  { id: '11.02.02', conta: '11.02.02', type: 'GM', tipo: 'GM', description: 'Outras construções', descricao: 'Outras construções', justification: '-', layout: '-', is_system: true },
   { id: '11.02.03', conta: '11.02.03', type: 'GM', tipo: 'GM', description: 'Instalações', descricao: 'Instalações', justification: '-', layout: '-', is_system: true },
   { id: '11.03', conta: '11.03', type: 'GA', tipo: 'GA', description: 'Equipamento basico', descricao: 'Equipamento basico', justification: '-', layout: '-', is_system: true },
   { id: '11.03.01', conta: '11.03.01', type: 'GM', tipo: 'GM', description: 'Material Industrial', descricao: 'Material Industrial', justification: '-', layout: '-', is_system: true },
@@ -23759,168 +23760,168 @@ const PREDEFINED_PGC_STATIC = [
   { id: '11.04', conta: '11.04', type: 'GM', tipo: 'GM', description: 'Equipamento de carga e transporte', descricao: 'Equipamento de carga e transporte', justification: '-', layout: '-', is_system: true },
   { id: '11.05', conta: '11.05', type: 'GM', tipo: 'GM', description: 'Equipamento administrativo', descricao: 'Equipamento administrativo', justification: '-', layout: '-', is_system: true },
   { id: '11.06', conta: '11.06', type: 'GM', tipo: 'GM', description: 'Taras e vasilhame', descricao: 'Taras e vasilhame', justification: '-', layout: '-', is_system: true },
-  { id: '11.09', conta: '11.09', type: 'GM', tipo: 'GM', description: 'Outras imobilizações corpÃ³reas', descricao: 'Outras imobilizações corpÃ³reas', justification: '-', layout: '-', is_system: true },
-  { id: '12', conta: '12', type: 'GA', tipo: 'GA', description: 'IMOBILIZAÃ‡Ã•ES INCORPOREAS', descricao: 'IMOBILIZAÃ‡Ã•ES INCORPOREAS', justification: '-', layout: '-', is_system: true },
+  { id: '11.09', conta: '11.09', type: 'GM', tipo: 'GM', description: 'Outras imobilizações corpóreas', descricao: 'Outras imobilizações corpóreas', justification: '-', layout: '-', is_system: true },
+  { id: '12', conta: '12', type: 'GA', tipo: 'GA', description: 'IMOBILIZAÇÕES INCORPOREAS', descricao: 'IMOBILIZAÇÕES INCORPOREAS', justification: '-', layout: '-', is_system: true },
   { id: '12.01', conta: '12.01', type: 'GA', tipo: 'GA', description: 'Trespasses', descricao: 'Trespasses', justification: '-', layout: '-', is_system: true },
   { id: '12.02', conta: '12.02', type: 'GA', tipo: 'GA', description: 'Despesas de investigação e desenvolvimento', descricao: 'Despesas de investigação e desenvolvimento', justification: '-', layout: '-', is_system: true },
   { id: '12.03', conta: '12.03', type: 'GA', tipo: 'GA', description: 'Propriedade industrial e outros direitos e contratos', descricao: 'Propriedade industrial e outros direitos e contratos', justification: '-', layout: '-', is_system: true },
-  { id: '12.04', conta: '12.04', type: 'GA', tipo: 'GA', description: 'Despesas de constituiÃ§Ã£o', descricao: 'Despesas de constituiÃ§Ã£o', justification: '-', layout: '-', is_system: true },
-  { id: '12.09', conta: '12.09', type: 'GA', tipo: 'GA', description: 'Outras imobilizações incorpÃ³reas', descricao: 'Outras imobilizações incorpÃ³reas', justification: '-', layout: '-', is_system: true },
+  { id: '12.04', conta: '12.04', type: 'GA', tipo: 'GA', description: 'Despesas de constituição', descricao: 'Despesas de constituição', justification: '-', layout: '-', is_system: true },
+  { id: '12.09', conta: '12.09', type: 'GA', tipo: 'GA', description: 'Outras imobilizações incorpóreas', descricao: 'Outras imobilizações incorpóreas', justification: '-', layout: '-', is_system: true },
   { id: '12.122', conta: '12.122', type: 'GM', tipo: 'GM', description: 'LAISA', descricao: 'LAISA', justification: '-', layout: '-', is_system: true },
   { id: '13', conta: '13', type: 'GA', tipo: 'GA', description: 'INVESTIMENTOS FINANCEIROS', descricao: 'INVESTIMENTOS FINANCEIROS', justification: '-', layout: '-', is_system: true },
-  { id: '13.01', conta: '13.01', type: 'GA', tipo: 'GA', description: 'Empresas SubsidiÃ¡rias', descricao: 'Empresas SubsidiÃ¡rias', justification: '-', layout: '-', is_system: true },
+  { id: '13.01', conta: '13.01', type: 'GA', tipo: 'GA', description: 'Empresas Subsidiárias', descricao: 'Empresas Subsidiárias', justification: '-', layout: '-', is_system: true },
   { id: '13.01.01', conta: '13.01.01', type: 'GM', tipo: 'GM', description: 'Partes de Capital', descricao: 'Partes de Capital', justification: '-', layout: '-', is_system: true },
-  { id: '13.01.02', conta: '13.01.02', type: 'GM', tipo: 'GM', description: 'Obrigações e tÃ­tulos de participação', descricao: 'Obrigações e tÃ­tulos de participação', justification: '-', layout: '-', is_system: true },
+  { id: '13.01.02', conta: '13.01.02', type: 'GM', tipo: 'GM', description: 'Obrigações e títulos de participação', descricao: 'Obrigações e títulos de participação', justification: '-', layout: '-', is_system: true },
   { id: '13.01.03', conta: '13.01.03', type: 'GM', tipo: 'GM', description: 'Empréstimos', descricao: 'Empréstimos', justification: '-', layout: '-', is_system: true },
   { id: '13.02', conta: '13.02', type: 'GA', tipo: 'GA', description: 'Empresas associadas', descricao: 'Empresas associadas', justification: '-', layout: '-', is_system: true },
   { id: '13.02.01', conta: '13.02.01', type: 'GM', tipo: 'GM', description: 'Partes de Capital', descricao: 'Partes de Capital', justification: '-', layout: '-', is_system: true },
-  { id: '13.02.02', conta: '13.02.02', type: 'GM', tipo: 'GM', description: 'Obrigações e tÃ­tulos de participação', descricao: 'Obrigações e tÃ­tulos de participação', justification: '-', layout: '-', is_system: true },
+  { id: '13.02.02', conta: '13.02.02', type: 'GM', tipo: 'GM', description: 'Obrigações e títulos de participação', descricao: 'Obrigações e títulos de participação', justification: '-', layout: '-', is_system: true },
   { id: '13.02.03', conta: '13.02.03', type: 'GM', tipo: 'GM', description: 'Empréstimos', descricao: 'Empréstimos', justification: '-', layout: '-', is_system: true },
   { id: '13.03', conta: '13.03', type: 'GA', tipo: 'GA', description: 'Outras Empresas', descricao: 'Outras Empresas', justification: '-', layout: '-', is_system: true },
   { id: '13.03.01', conta: '13.03.01', type: 'GM', tipo: 'GM', description: 'Partes de Capital', descricao: 'Partes de Capital', justification: '-', layout: '-', is_system: true },
-  { id: '13.03.02', conta: '13.03.02', type: 'GM', tipo: 'GM', description: 'Obrigações e tÃ­tulos de participação', descricao: 'Obrigações e tÃ­tulos de participação', justification: '-', layout: '-', is_system: true },
+  { id: '13.03.02', conta: '13.03.02', type: 'GM', tipo: 'GM', description: 'Obrigações e títulos de participação', descricao: 'Obrigações e títulos de participação', justification: '-', layout: '-', is_system: true },
   { id: '13.03.03', conta: '13.03.03', type: 'GM', tipo: 'GM', description: 'Empréstimos', descricao: 'Empréstimos', justification: '-', layout: '-', is_system: true },
   { id: '13.04', conta: '13.04', type: 'GA', tipo: 'GA', description: 'Investimentos em Imóveis', descricao: 'Investimentos em Imóveis', justification: '-', layout: '-', is_system: true },
   { id: '13.05', conta: '13.05', type: 'GA', tipo: 'GA', description: 'Fundos', descricao: 'Fundos', justification: '-', layout: '-', is_system: true },
   { id: '13.09', conta: '13.09', type: 'GA', tipo: 'GA', description: 'Outros investimentos financeiros', descricao: 'Outros investimentos financeiros', justification: '-', layout: '-', is_system: true },
   { id: '13.09.01', conta: '13.09.01', type: 'GM', tipo: 'GM', description: 'Diamantes', descricao: 'Diamantes', justification: '-', layout: '-', is_system: true },
   { id: '13.09.02', conta: '13.09.02', type: 'GM', tipo: 'GM', description: 'Ouro', descricao: 'Ouro', justification: '-', layout: '-', is_system: true },
-  { id: '13.09.03', conta: '13.09.03', type: 'GM', tipo: 'GM', description: 'DepÃ³sitos BancÃ¡rios', descricao: 'DepÃ³sitos BancÃ¡rios', justification: '-', layout: '-', is_system: true },
-  { id: '14', conta: '14', type: 'GA', tipo: 'GA', description: 'IMOBILIZAÃ‡Ã•ES EM CURSO', descricao: 'IMOBILIZAÃ‡Ã•ES EM CURSO', justification: '-', layout: '-', is_system: true },
+  { id: '13.09.03', conta: '13.09.03', type: 'GM', tipo: 'GM', description: 'Depósitos Bancários', descricao: 'Depósitos Bancários', justification: '-', layout: '-', is_system: true },
+  { id: '14', conta: '14', type: 'GA', tipo: 'GA', description: 'IMOBILIZAÇÕES EM CURSO', descricao: 'IMOBILIZAÇÕES EM CURSO', justification: '-', layout: '-', is_system: true },
   { id: '14.01', conta: '14.01', type: 'GA', tipo: 'GA', description: 'Obras em curso', descricao: 'Obras em curso', justification: '-', layout: '-', is_system: true },
   { id: '14.02', conta: '14.02', type: 'GA', tipo: 'GA', description: 'Obras em curso', descricao: 'Obras em curso', justification: '-', layout: '-', is_system: true },
-  { id: '14.07', conta: '14.07', type: 'GA', tipo: 'GA', description: 'Adiantamentos por conta de imobilizado corpÃ³reo', descricao: 'Adiantamentos por conta de imobilizado corpÃ³reo', justification: '-', layout: '-', is_system: true },
-  { id: '14.08', conta: '14.08', type: 'GA', tipo: 'GA', description: 'Adiantamentos por conta de imobilizado incorpÃ³reo', descricao: 'Adiantamentos por conta de imobilizado incorpÃ³reo', justification: '-', layout: '-', is_system: true },
+  { id: '14.07', conta: '14.07', type: 'GA', tipo: 'GA', description: 'Adiantamentos por conta de imobilizado corpóreo', descricao: 'Adiantamentos por conta de imobilizado corpóreo', justification: '-', layout: '-', is_system: true },
+  { id: '14.08', conta: '14.08', type: 'GA', tipo: 'GA', description: 'Adiantamentos por conta de imobilizado incorpóreo', descricao: 'Adiantamentos por conta de imobilizado incorpóreo', justification: '-', layout: '-', is_system: true },
   { id: '14.09', conta: '14.09', type: 'GA', tipo: 'GA', description: 'Adiantamento por conta de investimentos financeiros', descricao: 'Adiantamento por conta de investimentos financeiros', justification: '-', layout: '-', is_system: true },
-  { id: '18', conta: '18', type: 'GA', tipo: 'GA', description: 'AMORTIZAÃ‡Ã•ES ACUMULADAS', descricao: 'AMORTIZAÃ‡Ã•ES ACUMULADAS', justification: '-', layout: '-', is_system: true },
-  { id: '18.01', conta: '18.01', type: 'GA', tipo: 'GA', description: 'Imobilizações CorpÃ³reas', descricao: 'Imobilizações CorpÃ³reas', justification: '-', layout: '-', is_system: true },
+  { id: '18', conta: '18', type: 'GA', tipo: 'GA', description: 'AMORTIZAÇÕES ACUMULADAS', descricao: 'AMORTIZAÇÕES ACUMULADAS', justification: '-', layout: '-', is_system: true },
+  { id: '18.01', conta: '18.01', type: 'GA', tipo: 'GA', description: 'Imobilizações Corpóreas', descricao: 'Imobilizações Corpóreas', justification: '-', layout: '-', is_system: true },
   { id: '18.01.01', conta: '18.01.01', type: 'GA', tipo: 'GA', description: 'Terrenos e recursos naturais', descricao: 'Terrenos e recursos naturais', justification: '-', layout: '-', is_system: true },
-  { id: '18.01.02', conta: '18.01.02', type: 'GA', tipo: 'GA', description: 'EdifÃ­cios e outras construÃ§Ãµes', descricao: 'EdifÃ­cios e outras construÃ§Ãµes', justification: '-', layout: '-', is_system: true },
+  { id: '18.01.02', conta: '18.01.02', type: 'GA', tipo: 'GA', description: 'Edifícios e outras construções', descricao: 'Edifícios e outras construções', justification: '-', layout: '-', is_system: true },
   { id: '18.01.03', conta: '18.01.03', type: 'GA', tipo: 'GA', description: 'Equipamento básico', descricao: 'Equipamento básico', justification: '-', layout: '-', is_system: true },
   { id: '18.01.04', conta: '18.01.04', type: 'GA', tipo: 'GA', description: 'Equipamento de carga e transporte', descricao: 'Equipamento de carga e transporte', justification: '-', layout: '-', is_system: true },
   { id: '18.01.05', conta: '18.01.05', type: 'GA', tipo: 'GA', description: 'Equipamentos Administrativos', descricao: 'Equipamentos Administrativos', justification: '-', layout: '-', is_system: true },
   { id: '18.01.06', conta: '18.01.06', type: 'GA', tipo: 'GA', description: 'Taras e vasilhame', descricao: 'Taras e vasilhame', justification: '-', layout: '-', is_system: true },
-  { id: '18.01.09', conta: '18.01.09', type: 'GA', tipo: 'GA', description: 'Outras Imobilizações corpÃ³reas', descricao: 'Outras Imobilizações corpÃ³reas', justification: '-', layout: '-', is_system: true },
-  { id: '18.02', conta: '18.02', type: 'GA', tipo: 'GA', description: 'Imobilizações incorpÃ³reas', descricao: 'Imobilizações incorpÃ³reas', justification: '-', layout: '-', is_system: true },
+  { id: '18.01.09', conta: '18.01.09', type: 'GA', tipo: 'GA', description: 'Outras Imobilizações corpóreas', descricao: 'Outras Imobilizações corpóreas', justification: '-', layout: '-', is_system: true },
+  { id: '18.02', conta: '18.02', type: 'GA', tipo: 'GA', description: 'Imobilizações incorpóreas', descricao: 'Imobilizações incorpóreas', justification: '-', layout: '-', is_system: true },
   { id: '18.02.01', conta: '18.02.01', type: 'GM', tipo: 'GM', description: 'Trespasses', descricao: 'Trespasses', justification: '-', layout: '-', is_system: true },
   { id: '18.02.02', conta: '18.02.02', type: 'GM', tipo: 'GM', description: 'Despesas de investigação e desenvolvimento', descricao: 'Despesas de investigação e desenvolvimento', justification: '-', layout: '-', is_system: true },
   { id: '18.02.03', conta: '18.02.03', type: 'GM', tipo: 'GM', description: 'Propriedade industrial e outros direitos e contratos', descricao: 'Propriedade industrial e outros direitos e contratos', justification: '-', layout: '-', is_system: true },
-  { id: '18.02.04', conta: '18.02.04', type: 'GM', tipo: 'GM', description: 'Despesas de constituiÃ§Ã£o', descricao: 'Despesas de constituiÃ§Ã£o', justification: '-', layout: '-', is_system: true },
-  { id: '18.02.09', conta: '18.02.09', type: 'GM', tipo: 'GM', description: 'Outras Imobilizações incorpÃ³reas', descricao: 'Outras Imobilizações incorpÃ³reas', justification: '-', layout: '-', is_system: true },
+  { id: '18.02.04', conta: '18.02.04', type: 'GM', tipo: 'GM', description: 'Despesas de constituição', descricao: 'Despesas de constituição', justification: '-', layout: '-', is_system: true },
+  { id: '18.02.09', conta: '18.02.09', type: 'GM', tipo: 'GM', description: 'Outras Imobilizações incorpóreas', descricao: 'Outras Imobilizações incorpóreas', justification: '-', layout: '-', is_system: true },
   { id: '18.03', conta: '18.03', type: 'GA', tipo: 'GA', description: 'Investimentos financeiros em imóveis', descricao: 'Investimentos financeiros em imóveis', justification: '-', layout: '-', is_system: true },
   { id: '18.03.01', conta: '18.03.01', type: 'GM', tipo: 'GM', description: 'Terrenos e recursos naturais', descricao: 'Terrenos e recursos naturais', justification: '-', layout: '-', is_system: true },
-  { id: '18.03.02', conta: '18.03.02', type: 'GM', tipo: 'GM', description: 'EdifÃ­cios e outras construÃ§Ãµes', descricao: 'EdifÃ­cios e outras construÃ§Ãµes', justification: '-', layout: '-', is_system: true },
-  { id: '19', conta: '19', type: 'GA', tipo: 'GA', description: 'PROVISÃ•ES PARA INVESTIMENTOS FINANCEIROS', descricao: 'PROVISÃ•ES PARA INVESTIMENTOS FINANCEIROS', justification: '-', layout: '-', is_system: true },
-  { id: '19.01', conta: '19.01', type: 'GA', tipo: 'GA', description: 'Empresas SubsidiÃ¡rias', descricao: 'Empresas SubsidiÃ¡rias', justification: '-', layout: '-', is_system: true },
+  { id: '18.03.02', conta: '18.03.02', type: 'GM', tipo: 'GM', description: 'Edifícios e outras construções', descricao: 'Edifícios e outras construções', justification: '-', layout: '-', is_system: true },
+  { id: '19', conta: '19', type: 'GA', tipo: 'GA', description: 'PROVISÕES PARA INVESTIMENTOS FINANCEIROS', descricao: 'PROVISÕES PARA INVESTIMENTOS FINANCEIROS', justification: '-', layout: '-', is_system: true },
+  { id: '19.01', conta: '19.01', type: 'GA', tipo: 'GA', description: 'Empresas Subsidiárias', descricao: 'Empresas Subsidiárias', justification: '-', layout: '-', is_system: true },
   { id: '19.01.01', conta: '19.01.01', type: 'GM', tipo: 'GM', description: 'Partes de capital', descricao: 'Partes de capital', justification: '-', layout: '-', is_system: true },
-  { id: '19.01.02', conta: '19.01.02', type: 'GM', tipo: 'GM', description: 'Obrigações e tÃ­tulos de participação', descricao: 'Obrigações e tÃ­tulos de participação', justification: '-', layout: '-', is_system: true },
+  { id: '19.01.02', conta: '19.01.02', type: 'GM', tipo: 'GM', description: 'Obrigações e títulos de participação', descricao: 'Obrigações e títulos de participação', justification: '-', layout: '-', is_system: true },
   { id: '19.01.03', conta: '19.01.03', type: 'GM', tipo: 'GM', description: 'Empréstimos', descricao: 'Empréstimos', justification: '-', layout: '-', is_system: true },
   { id: '19.02', conta: '19.02', type: 'GA', tipo: 'GA', description: 'Empresas associadas', descricao: 'Empresas associadas', justification: '-', layout: '-', is_system: true },
   { id: '19.02.01', conta: '19.02.01', type: 'GM', tipo: 'GM', description: 'Partes de capital', descricao: 'Partes de capital', justification: '-', layout: '-', is_system: true },
-  { id: '19.02.02', conta: '19.02.02', type: 'GM', tipo: 'GM', description: 'Obrigações e tÃ­tulos de participação', descricao: 'Obrigações e tÃ­tulos de participação', justification: '-', layout: '-', is_system: true },
+  { id: '19.02.02', conta: '19.02.02', type: 'GM', tipo: 'GM', description: 'Obrigações e títulos de participação', descricao: 'Obrigações e títulos de participação', justification: '-', layout: '-', is_system: true },
   { id: '19.02.03', conta: '19.02.03', type: 'GM', tipo: 'GM', description: 'Empréstimos', descricao: 'Empréstimos', justification: '-', layout: '-', is_system: true },
   { id: '19.03', conta: '19.03', type: 'GA', tipo: 'GA', description: 'Outras empresas', descricao: 'Outras empresas', justification: '-', layout: '-', is_system: true },
   { id: '19.03.01', conta: '19.03.01', type: 'GM', tipo: 'GM', description: 'Partes de capital', descricao: 'Partes de capital', justification: '-', layout: '-', is_system: true },
-  { id: '19.03.02', conta: '19.03.02', type: 'GM', tipo: 'GM', description: 'Obrigações e tÃ­tulos de participação', descricao: 'Obrigações e tÃ­tulos de participação', justification: '-', layout: '-', is_system: true },
+  { id: '19.03.02', conta: '19.03.02', type: 'GM', tipo: 'GM', description: 'Obrigações e títulos de participação', descricao: 'Obrigações e títulos de participação', justification: '-', layout: '-', is_system: true },
   { id: '19.03.03', conta: '19.03.03', type: 'GM', tipo: 'GM', description: 'Empréstimos', descricao: 'Empréstimos', justification: '-', layout: '-', is_system: true },
   { id: '19.04', conta: '19.04', type: 'GA', tipo: 'GA', description: 'Fundos', descricao: 'Fundos', justification: '-', layout: '-', is_system: true },
   { id: '19.04.01', conta: '19.04.01', type: 'GM', tipo: 'GM', description: 'Partes de capital', descricao: 'Partes de capital', justification: '-', layout: '-', is_system: true },
   { id: '19.09', conta: '19.09', type: 'GA', tipo: 'GA', description: 'Outros investimentos financeiros', descricao: 'Outros investimentos financeiros', justification: '-', layout: '-', is_system: true },
   { id: '19.09.01', conta: '19.09.01', type: 'GM', tipo: 'GM', description: 'Diamantes', descricao: 'Diamantes', justification: '-', layout: '-', is_system: true },
   { id: '19.09.02', conta: '19.09.02', type: 'GM', tipo: 'GM', description: 'Ouro', descricao: 'Ouro', justification: '-', layout: '-', is_system: true },
-  { id: '19.09.03', conta: '19.09.03', type: 'GM', tipo: 'GM', description: 'DepÃ³sitos bancÃ¡rios', descricao: 'DepÃ³sitos bancÃ¡rios', justification: '-', layout: '-', is_system: true },
+  { id: '19.09.03', conta: '19.09.03', type: 'GM', tipo: 'GM', description: 'Depósitos bancários', descricao: 'Depósitos bancários', justification: '-', layout: '-', is_system: true },
   { id: '21', conta: '21', type: 'GR', tipo: 'GR', description: 'COMPRAS', descricao: 'COMPRAS', justification: '-', layout: '-', is_system: true },
-  { id: '21.01', conta: '21.01', type: 'GM', tipo: 'GM', description: 'Matérias-primas, subsidiÃ¡rias e de consumo', descricao: 'Matérias-primas, subsidiÃ¡rias e de consumo', justification: '-', layout: '-', is_system: true },
+  { id: '21.01', conta: '21.01', type: 'GM', tipo: 'GM', description: 'Matérias-primas, subsidiárias e de consumo', descricao: 'Matérias-primas, subsidiárias e de consumo', justification: '-', layout: '-', is_system: true },
   { id: '21.01.01', conta: '21.01.01', type: 'GM', tipo: 'GM', description: 'Compras e gastos', descricao: 'Compras e gastos', justification: '-', layout: '-', is_system: true },
   { id: '21.02', conta: '21.02', type: 'GM', tipo: 'GM', description: 'Mercadorias', descricao: 'Mercadorias', justification: '-', layout: '-', is_system: true },
-  { id: '21.07', conta: '21.07', type: 'GM', tipo: 'GM', description: 'DevoluÃ§Ãµes de compras', descricao: 'DevoluÃ§Ãµes de compras', justification: '-', layout: '-', is_system: true },
+  { id: '21.07', conta: '21.07', type: 'GM', tipo: 'GM', description: 'Devoluções de compras', descricao: 'Devoluções de compras', justification: '-', layout: '-', is_system: true },
   { id: '21.08', conta: '21.08', type: 'GM', tipo: 'GM', description: 'Descontos e abatimentos em compras', descricao: 'Descontos e abatimentos em compras', justification: '-', layout: '-', is_system: true },
-  { id: '22', conta: '22', type: 'GA', tipo: 'GA', description: 'MATÃ‰RIAS-PRIMAS, SUBSIDIÃRIAS E DE CONSUMO', descricao: 'MATÃ‰RIAS-PRIMAS, SUBSIDIÃRIAS E DE CONSUMO', justification: '-', layout: '-', is_system: true },
+  { id: '22', conta: '22', type: 'GA', tipo: 'GA', description: 'MATÉRIAS-PRIMAS, SUBSIDIÁRIAS E DE CONSUMO', descricao: 'MATÉRIAS-PRIMAS, SUBSIDIÁRIAS E DE CONSUMO', justification: '-', layout: '-', is_system: true },
   { id: '22.01', conta: '22.01', type: 'GM', tipo: 'GM', description: 'Matérias-primas', descricao: 'Matérias-primas', justification: '-', layout: '-', is_system: true },
-  { id: '22.02', conta: '22.02', type: 'GM', tipo: 'GM', description: 'Matérias subsidiÃ¡rias', descricao: 'Matérias subsidiÃ¡rias', justification: '-', layout: '-', is_system: true },
+  { id: '22.02', conta: '22.02', type: 'GM', tipo: 'GM', description: 'Matérias subsidiárias', descricao: 'Matérias subsidiárias', justification: '-', layout: '-', is_system: true },
   { id: '22.03', conta: '22.03', type: 'GM', tipo: 'GM', description: 'Materiais diversos', descricao: 'Materiais diversos', justification: '-', layout: '-', is_system: true },
   { id: '22.04', conta: '22.04', type: 'GM', tipo: 'GM', description: 'Embalagens de consumo', descricao: 'Embalagens de consumo', justification: '-', layout: '-', is_system: true },
   { id: '22.05', conta: '22.05', type: 'GM', tipo: 'GM', description: 'Outros materiais', descricao: 'Outros materiais', justification: '-', layout: '-', is_system: true },
   { id: '23', conta: '23', type: 'GA', tipo: 'GA', description: 'PRODUTOS E TRABALHOS EM CURSO', descricao: 'PRODUTOS E TRABALHOS EM CURSO', justification: '-', layout: '-', is_system: true },
-  { id: '24', conta: '24', type: 'GA', tipo: 'GA', description: 'PRODUTOS ACABADOS E INTERMÃ‰DIOS', descricao: 'PRODUTOS ACABADOS E INTERMÃ‰DIOS', justification: '-', layout: '-', is_system: true },
+  { id: '24', conta: '24', type: 'GA', tipo: 'GA', description: 'PRODUTOS ACABADOS E INTERMÉDIOS', descricao: 'PRODUTOS ACABADOS E INTERMÉDIOS', justification: '-', layout: '-', is_system: true },
   { id: '24.01', conta: '24.01', type: 'GM', tipo: 'GM', description: 'Produtos acabados', descricao: 'Produtos acabados', justification: '-', layout: '-', is_system: true },
   { id: '24.02', conta: '24.02', type: 'GM', tipo: 'GM', description: 'Produtos intermédios', descricao: 'Produtos intermédios', justification: '-', layout: '-', is_system: true },
   { id: '24.09', conta: '24.09', type: 'GM', tipo: 'GM', description: 'Em poder de terceiros', descricao: 'Em poder de terceiros', justification: '-', layout: '-', is_system: true },
-  { id: '25', conta: '25', type: 'GA', tipo: 'GA', description: 'SUBPRODUTOS, DESPERDÃCIOS, RESÃDUOS E REFUGOS', descricao: 'SUBPRODUTOS, DESPERDÃCIOS, RESÃDUOS E REFUGOS', justification: '-', layout: '-', is_system: true },
+  { id: '25', conta: '25', type: 'GA', tipo: 'GA', description: 'SUBPRODUTOS, DESPERDÍCIOS, RESÍDUOS E REFUGOS', descricao: 'SUBPRODUTOS, DESPERDÍCIOS, RESÍDUOS E REFUGOS', justification: '-', layout: '-', is_system: true },
   { id: '25.01', conta: '25.01', type: 'GM', tipo: 'GM', description: 'Subprodutos', descricao: 'Subprodutos', justification: '-', layout: '-', is_system: true },
-  { id: '25.02', conta: '25.02', type: 'GM', tipo: 'GM', description: 'DesperdÃ­cios, resÃ­duos e refugos', descricao: 'DesperdÃ­cios, resÃ­duos e refugos', justification: '-', layout: '-', is_system: true },
+  { id: '25.02', conta: '25.02', type: 'GM', tipo: 'GM', description: 'Desperdícios, resíduos e refugos', descricao: 'Desperdícios, resíduos e refugos', justification: '-', layout: '-', is_system: true },
   { id: '26', conta: '26', type: 'GA', tipo: 'GA', description: 'MERCADORIAS', descricao: 'MERCADORIAS', justification: '-', layout: '-', is_system: true },
   { id: '26.01', conta: '26.01', type: 'GM', tipo: 'GM', description: 'Mercadorias Diversas', descricao: 'Mercadorias Diversas', justification: '-', layout: '-', is_system: true },
   { id: '26.09', conta: '26.09', type: 'GM', tipo: 'GM', description: 'Em poder de terceiros', descricao: 'Em poder de terceiros', justification: '-', layout: '-', is_system: true },
-  { id: '27', conta: '27', type: 'GA', tipo: 'GA', description: 'MATÃ‰RIAS-PRIMAS, MERCADORIAS E OUTROS MATERIAIS EM TRÃ‚NSITO', descricao: 'MATÃ‰RIAS-PRIMAS, MERCADORIAS E OUTROS MATERIAIS EM TRÃ‚NSITO', justification: '-', layout: '-', is_system: true },
+  { id: '27', conta: '27', type: 'GA', tipo: 'GA', description: 'MATÉRIAS-PRIMAS, MERCADORIAS E OUTROS MATERIAIS EM TRÂNSITO', descricao: 'MATÉRIAS-PRIMAS, MERCADORIAS E OUTROS MATERIAIS EM TRÂNSITO', justification: '-', layout: '-', is_system: true },
   { id: '27.01', conta: '27.01', type: 'GM', tipo: 'GM', description: 'Matérias-primas', descricao: 'Matérias-primas', justification: '-', layout: '-', is_system: true },
   { id: '27.02', conta: '27.02', type: 'GM', tipo: 'GM', description: 'Outros materiais', descricao: 'Outros materiais', justification: '-', layout: '-', is_system: true },
   { id: '27.03', conta: '27.03', type: 'GM', tipo: 'GM', description: 'Marcadorias', descricao: 'Marcadorias', justification: '-', layout: '-', is_system: true },
   { id: '28', conta: '28', type: 'GA', tipo: 'GA', description: 'ADIANTAMENTO POR CONTA DE COMPRAS', descricao: 'ADIANTAMENTO POR CONTA DE COMPRAS', justification: '-', layout: '-', is_system: true },
   { id: '28.01', conta: '28.01', type: 'GM', tipo: 'GM', description: 'Matérias-primas e outros materiais', descricao: 'Matérias-primas e outros materiais', justification: '-', layout: '-', is_system: true },
   { id: '28.02', conta: '28.02', type: 'GM', tipo: 'GM', description: 'Mercadorias', descricao: 'Mercadorias', justification: '-', layout: '-', is_system: true },
-  { id: '29', conta: '29', type: 'GA', tipo: 'GA', description: 'PROVISÃ•ES PARA DEPRECIAÃ‡ÃƒO DE EXISTÃŠNCIAS', descricao: 'PROVISÃ•ES PARA DEPRECIAÃ‡ÃƒO DE EXISTÃŠNCIAS', justification: '-', layout: '-', is_system: true },
-  { id: '29.02', conta: '29.02', type: 'GM', tipo: 'GM', description: 'Matérias-primas, subsidiÃ¡rias e de consumo', descricao: 'Matérias-primas, subsidiÃ¡rias e de consumo', justification: '-', layout: '-', is_system: true },
+  { id: '29', conta: '29', type: 'GA', tipo: 'GA', description: 'PROVISÕES PARA DEPRECIAÇÃO DE EXISTÊNCIAS', descricao: 'PROVISÕES PARA DEPRECIAÇÃO DE EXISTÊNCIAS', justification: '-', layout: '-', is_system: true },
+  { id: '29.02', conta: '29.02', type: 'GM', tipo: 'GM', description: 'Matérias-primas, subsidiárias e de consumo', descricao: 'Matérias-primas, subsidiárias e de consumo', justification: '-', layout: '-', is_system: true },
   { id: '29.03', conta: '29.03', type: 'GM', tipo: 'GM', description: 'Produtos e trabalhos em curso', descricao: 'Produtos e trabalhos em curso', justification: '-', layout: '-', is_system: true },
   { id: '29.04', conta: '29.04', type: 'GM', tipo: 'GM', description: 'Produtos acabados e intermédios', descricao: 'Produtos acabados e intermédios', justification: '-', layout: '-', is_system: true },
-  { id: '29.05', conta: '29.05', type: 'GM', tipo: 'GM', description: 'Subprodutos, desperdÃ­cios, resÃ­duos e refugos', descricao: 'Subprodutos, desperdÃ­cios, resÃ­duos e refugos', justification: '-', layout: '-', is_system: true },
+  { id: '29.05', conta: '29.05', type: 'GM', tipo: 'GM', description: 'Subprodutos, desperdícios, resíduos e refugos', descricao: 'Subprodutos, desperdícios, resíduos e refugos', justification: '-', layout: '-', is_system: true },
   { id: '29.06', conta: '29.06', type: 'GM', tipo: 'GM', description: 'Mercadorias', descricao: 'Mercadorias', justification: '-', layout: '-', is_system: true },
   { id: '31', conta: '31', type: 'GR', tipo: 'GR', description: 'CLIENTES', descricao: 'CLIENTES', justification: '-', layout: '-', is_system: true },
   { id: '31.01', conta: '31.01', type: 'GA', tipo: 'GA', description: 'Clientes-correntes', descricao: 'Clientes-correntes', justification: '-', layout: '-', is_system: true },
   { id: '31.01.01', conta: '31.01.01', type: 'GA', tipo: 'GA', description: 'Grupo', descricao: 'Grupo', justification: '-', layout: '-', is_system: true },
-  { id: '31.01.01.01', conta: '31.01.01.01', type: 'GM', tipo: 'GM', description: 'SubsidiÃ¡rias', descricao: 'SubsidiÃ¡rias', justification: '-', layout: '-', is_system: true },
+  { id: '31.01.01.01', conta: '31.01.01.01', type: 'GM', tipo: 'GM', description: 'Subsidiárias', descricao: 'Subsidiárias', justification: '-', layout: '-', is_system: true },
   { id: '31.01.01.02', conta: '31.01.01.02', type: 'GM', tipo: 'GM', description: 'Associadas', descricao: 'Associadas', justification: '-', layout: '-', is_system: true },
   { id: '31.01.02', conta: '31.01.02', type: 'GA', tipo: 'GA', description: 'Não grupo', descricao: 'Não grupo', justification: '-', layout: '-', is_system: true },
   { id: '32', conta: '32', type: 'GR', tipo: 'GR', description: 'FORNECEDORES', descricao: 'FORNECEDORES', justification: '-', layout: '-', is_system: true },
   { id: '32.01', conta: '32.01', type: 'GA', tipo: 'GA', description: 'Fornecedores - correntes', descricao: 'Fornecedores - correntes', justification: '-', layout: '-', is_system: true },
-  { id: '33', conta: '33', type: 'GA', tipo: 'GA', description: 'EMPRÃ‰STIMOS', descricao: 'EMPRÃ‰STIMOS', justification: '-', layout: '-', is_system: true },
+  { id: '33', conta: '33', type: 'GA', tipo: 'GA', description: 'EMPRÉSTIMOS', descricao: 'EMPRÉSTIMOS', justification: '-', layout: '-', is_system: true },
   { id: '34', conta: '34', type: 'GR', tipo: 'GR', description: 'ESTADO', descricao: 'ESTADO', justification: '-', layout: '-', is_system: true },
   { id: '34.01', conta: '34.01', type: 'GA', tipo: 'GA', description: 'Imposto sobre lucros', descricao: 'Imposto sobre lucros', justification: '-', layout: '-', is_system: true },
   { id: '34.02', conta: '34.02', type: 'GA', tipo: 'GA', description: 'Imposto de produção e consumo', descricao: 'Imposto de produção e consumo', justification: '-', layout: '-', is_system: true },
   { id: '34.03', conta: '34.03', type: 'GA', tipo: 'GA', description: 'IRT Imposto de rendimento de trabalho', descricao: 'IRT Imposto de rendimento de trabalho', justification: '-', layout: '-', is_system: true },
   { id: '34.05', conta: '34.05', type: 'GA', tipo: 'GA', description: 'IVA', descricao: 'IVA', justification: '-', layout: '-', is_system: true },
-  { id: '34.07', conta: '34.07', type: 'GA', tipo: 'GA', description: 'ContribuiÃ§Ãµes para a Segurança Social', descricao: 'ContribuiÃ§Ãµes para a Segurança Social', justification: '-', layout: '-', is_system: true },
+  { id: '34.07', conta: '34.07', type: 'GA', tipo: 'GA', description: 'Contribuições para a Segurança Social', descricao: 'Contribuições para a Segurança Social', justification: '-', layout: '-', is_system: true },
   { id: '35', conta: '35', type: 'GA', tipo: 'GA', description: 'ENTIDADES PARTICIPANTES E PARTICIPADAS', descricao: 'ENTIDADES PARTICIPANTES E PARTICIPADAS', justification: '-', layout: '-', is_system: true },
   { id: '36', conta: '36', type: 'GR', tipo: 'GR', description: 'PESSOAL', descricao: 'PESSOAL', justification: '-', layout: '-', is_system: true },
   { id: '37', conta: '37', type: 'GA', tipo: 'GA', description: 'OUTROS VALORES A RECEBER E A PAGAR', descricao: 'OUTROS VALORES A RECEBER E A PAGAR', justification: '-', layout: '-', is_system: true },
-  { id: '38', conta: '38', type: 'GA', tipo: 'GA', description: 'PROVISÃ•ES PARA COBRANÃ‡A DUVIDOSA', descricao: 'PROVISÃ•ES PARA COBRANÃ‡A DUVIDOSA', justification: '-', layout: '-', is_system: true },
-  { id: '39', conta: '39', type: 'GA', tipo: 'GA', description: 'PROVISÃ•ES PARA OUTROS RISCOS E ENCARGOS', descricao: 'PROVISÃ•ES PARA OUTROS RISCOS E ENCARGOS', justification: '-', layout: '-', is_system: true },
-  { id: '41', conta: '41', type: 'GA', tipo: 'GA', description: 'TÃTULOS NEGOCIÃVEIS', descricao: 'TÃTULOS NEGOCIÃVEIS', justification: '-', layout: '-', is_system: true },
-  { id: '42', conta: '42', type: 'GA', tipo: 'GA', description: 'DEPÃ“SITOS A PRAZO', descricao: 'DEPÃ“SITOS A PRAZO', justification: '-', layout: '-', is_system: true },
-  { id: '43', conta: '43', type: 'GA', tipo: 'GA', description: 'DEPÃ“SITOS Ã ORDEM', descricao: 'DEPÃ“SITOS Ã ORDEM', justification: '-', layout: '-', is_system: true },
-  { id: '44', conta: '44', type: 'GA', tipo: 'GA', description: 'OUTROS DEPÃ“SITOS', descricao: 'OUTROS DEPÃ“SITOS', justification: '-', layout: '-', is_system: true },
+  { id: '38', conta: '38', type: 'GA', tipo: 'GA', description: 'PROVISÕES PARA COBRANÇA DUVIDOSA', descricao: 'PROVISÕES PARA COBRANÇA DUVIDOSA', justification: '-', layout: '-', is_system: true },
+  { id: '39', conta: '39', type: 'GA', tipo: 'GA', description: 'PROVISÕES PARA OUTROS RISCOS E ENCARGOS', descricao: 'PROVISÕES PARA OUTROS RISCOS E ENCARGOS', justification: '-', layout: '-', is_system: true },
+  { id: '41', conta: '41', type: 'GA', tipo: 'GA', description: 'TÍTULOS NEGOCIÁVEIS', descricao: 'TÍTULOS NEGOCIÁVEIS', justification: '-', layout: '-', is_system: true },
+  { id: '42', conta: '42', type: 'GA', tipo: 'GA', description: 'DEPÓSITOS A PRAZO', descricao: 'DEPÓSITOS A PRAZO', justification: '-', layout: '-', is_system: true },
+  { id: '43', conta: '43', type: 'GA', tipo: 'GA', description: 'DEPÓSITOS Á ORDEM', descricao: 'DEPÓSITOS Á ORDEM', justification: '-', layout: '-', is_system: true },
+  { id: '44', conta: '44', type: 'GA', tipo: 'GA', description: 'OUTROS DEPÓSITOS', descricao: 'OUTROS DEPÓSITOS', justification: '-', layout: '-', is_system: true },
   { id: '45', conta: '45', type: 'GR', tipo: 'GR', description: 'CAIXA', descricao: 'CAIXA', justification: '-', layout: '-', is_system: true },
   { id: '51', conta: '51', type: 'GR', tipo: 'GR', description: 'CAPITAL', descricao: 'CAPITAL', justification: '-', layout: '-', is_system: true },
-  { id: '52', conta: '52', type: 'GA', tipo: 'GA', description: 'ACÃ‡Ã•ES/QUOTAS PRÃ“PRIAS', descricao: 'ACÃ‡Ã•ES/QUOTAS PRÃ“PRIAS', justification: '-', layout: '-', is_system: true },
-  { id: '53', conta: '53', type: 'GA', tipo: 'GA', description: 'PRÃ‰MIOS DE EMISSÃƒO', descricao: 'PRÃ‰MIOS DE EMISSÃƒO', justification: '-', layout: '-', is_system: true },
-  { id: '54', conta: '54', type: 'GA', tipo: 'GA', description: 'PRESTAÃ‡Ã•ES SUPLEMENTARES', descricao: 'PRESTAÃ‡Ã•ES SUPLEMENTARES', justification: '-', layout: '-', is_system: true },
+  { id: '52', conta: '52', type: 'GA', tipo: 'GA', description: 'ACÇÕES/QUOTAS PRÓPRIAS', descricao: 'ACÇÕES/QUOTAS PRÓPRIAS', justification: '-', layout: '-', is_system: true },
+  { id: '53', conta: '53', type: 'GA', tipo: 'GA', description: 'PRÉMIOS DE EMISSÃO', descricao: 'PRÉMIOS DE EMISSÃO', justification: '-', layout: '-', is_system: true },
+  { id: '54', conta: '54', type: 'GA', tipo: 'GA', description: 'PRESTAÇÕES SUPLEMENTARES', descricao: 'PRESTAÇÕES SUPLEMENTARES', justification: '-', layout: '-', is_system: true },
   { id: '55', conta: '55', type: 'GA', tipo: 'GA', description: 'RESERVAS LEGAIS', descricao: 'RESERVAS LEGAIS', justification: '-', layout: '-', is_system: true },
-  { id: '56', conta: '56', type: 'GA', tipo: 'GA', description: 'RESERVAS DE REAVALIAÃ‡ÃƒO', descricao: 'RESERVAS DE REAVALIAÃ‡ÃƒO', justification: '-', layout: '-', is_system: true },
+  { id: '56', conta: '56', type: 'GA', tipo: 'GA', description: 'RESERVAS DE REAVALIAÇÃO', descricao: 'RESERVAS DE REAVALIAÇÃO', justification: '-', layout: '-', is_system: true },
   { id: '57', conta: '57', type: 'GA', tipo: 'GA', description: 'RESERVAS COM FINS ESPECIAIS', descricao: 'RESERVAS COM FINS ESPECIAIS', justification: '-', layout: '-', is_system: true },
   { id: '58', conta: '58', type: 'GA', tipo: 'GA', description: 'RESERVAS LIVRES', descricao: 'RESERVAS LIVRES', justification: '-', layout: '-', is_system: true },
   { id: '61', conta: '61', type: 'GR', tipo: 'GR', description: 'VENDAS', descricao: 'VENDAS', justification: '-', layout: 'Mercadoria MN', is_system: true },
-  { id: '62', conta: '62', type: 'GA', tipo: 'GA', description: 'PRESTAÃ‡Ã•ES DE SERVIÃ‡OS', descricao: 'PRESTAÃ‡Ã•ES DE SERVIÃ‡OS', justification: '-', layout: 'Serviço Nacional', is_system: true },
+  { id: '62', conta: '62', type: 'GA', tipo: 'GA', description: 'PRESTAÇÕES DE SERVIÇOS', descricao: 'PRESTAÇÕES DE SERVIÇOS', justification: '-', layout: 'Serviço Nacional', is_system: true },
   { id: '63', conta: '63', type: 'GA', tipo: 'GA', description: 'OUTROS PROVEITOS OPERACIONAIS', descricao: 'OUTROS PROVEITOS OPERACIONAIS', justification: '-', layout: '-', is_system: true },
-  { id: '64', conta: '64', type: 'GA', tipo: 'GA', description: 'VARIAÃ‡ÃƒO NOS INVENTARIOS DE PRODUTOS ACABADOS E DE PRODUÃ‡ÃƒO EM CURSO', descricao: 'VARIAÃ‡ÃƒO NOS INVENTARIOS DE PRODUTOS ACABADOS E DE PRODUÃ‡ÃƒO EM CURSO', justification: '-', layout: '-', is_system: true },
-  { id: '65', conta: '65', type: 'GA', tipo: 'GA', description: 'TRABALHOS PARA A PRÃ“PRIA EMPRESA', descricao: 'TRABALHOS PARA A PRÃ“PRIA EMPRESA', justification: '-', layout: '-', is_system: true },
+  { id: '64', conta: '64', type: 'GA', tipo: 'GA', description: 'VARIAÇÃO NOS INVENTARIOS DE PRODUTOS ACABADOS E DE PRODUÇÃO EM CURSO', descricao: 'VARIAÇÃO NOS INVENTARIOS DE PRODUTOS ACABADOS E DE PRODUÇÃO EM CURSO', justification: '-', layout: '-', is_system: true },
+  { id: '65', conta: '65', type: 'GA', tipo: 'GA', description: 'TRABALHOS PARA A PRÓPRIA EMPRESA', descricao: 'TRABALHOS PARA A PRÓPRIA EMPRESA', justification: '-', layout: '-', is_system: true },
   { id: '66', conta: '66', type: 'GA', tipo: 'GA', description: 'PROVEITOS E GANHOS FINANCEIROS GERAIS', descricao: 'PROVEITOS E GANHOS FINANCEIROS GERAIS', justification: '-', layout: '-', is_system: true },
   { id: '67', conta: '67', type: 'GA', tipo: 'GA', description: 'PROVEITOS E GANHOS FINANCEIROS EM SUBSIDIARIAS E ASSOCIADAS', descricao: 'PROVEITOS E GANHOS FINANCEIROS EM SUBSIDIARIAS E ASSOCIADAS', justification: '-', layout: '-', is_system: true },
-  { id: '68', conta: '68', type: 'GA', tipo: 'GA', description: 'OUTROS PROVEITOS E GANHOS NÃƒO OPERACIONAIS', descricao: 'OUTROS PROVEITOS E GANHOS NÃƒO OPERACIONAIS', justification: '-', layout: '-', is_system: true },
+  { id: '68', conta: '68', type: 'GA', tipo: 'GA', description: 'OUTROS PROVEITOS E GANHOS NÃO OPERACIONAIS', descricao: 'OUTROS PROVEITOS E GANHOS NÃO OPERACIONAIS', justification: '-', layout: '-', is_system: true },
   { id: '69', conta: '69', type: 'GA', tipo: 'GA', description: 'PROVEITOS E GANHOS EXTRAORDINARIOS', descricao: 'PROVEITOS E GANHOS EXTRAORDINARIOS', justification: '-', layout: '-', is_system: true },
-  { id: '71', conta: '71', type: 'GR', tipo: 'GR', description: 'CUSTO DAS EXISTÃŠNCIAS VENDIDAS', descricao: 'CUSTO DAS EXISTÃŠNCIAS VENDIDAS', justification: '-', layout: 'Matéria Prima', is_system: true },
+  { id: '71', conta: '71', type: 'GR', tipo: 'GR', description: 'CUSTO DAS EXISTÊNCIAS VENDIDAS', descricao: 'CUSTO DAS EXISTÊNCIAS VENDIDAS', justification: '-', layout: 'Matéria Prima', is_system: true },
   { id: '72', conta: '72', type: 'GR', tipo: 'GR', description: 'CUSTOS COM PESSOAL', descricao: 'CUSTOS COM PESSOAL', justification: '-', layout: '-', is_system: true },
-  { id: '73', conta: '73', type: 'GR', tipo: 'GR', description: 'AMORTIZAÃ‡Ã•ES DO EXERCICIO', descricao: 'AMORTIZAÃ‡Ã•ES DO EXERCICIO', justification: '-', layout: '-', is_system: true },
+  { id: '73', conta: '73', type: 'GR', tipo: 'GR', description: 'AMORTIZAÇÕES DO EXERCICIO', descricao: 'AMORTIZAÇÕES DO EXERCICIO', justification: '-', layout: '-', is_system: true },
   { id: '75', conta: '75', type: 'GR', tipo: 'GR', description: 'OUTROS CUSTOS E PERDAS OPERACIONAIS', descricao: 'OUTROS CUSTOS E PERDAS OPERACIONAIS', justification: '-', layout: '-', is_system: true },
   { id: '76', conta: '76', type: 'GA', tipo: 'GA', description: 'CUSTOS E PERDAS FINANCEIRAS GERAIS', descricao: 'CUSTOS E PERDAS FINANCEIRAS GERAIS', justification: '-', layout: '-', is_system: true },
   { id: '77', conta: '77', type: 'GA', tipo: 'GA', description: 'CUSTOS E PERDAS FINANCEIRAS EM FILIAIS E ASSOCIADAS', descricao: 'CUSTOS E PERDAS FINANCEIRAS EM FILIAIS E ASSOCIADAS', justification: '-', layout: '-', is_system: true },
-  { id: '78', conta: '78', type: 'GA', tipo: 'GA', description: 'OUTROS CUSTOS E PERDAS NÃƒO OPERACIONAIS', descricao: 'OUTROS CUSTOS E PERDAS NÃƒO OPERACIONAIS', justification: '-', layout: '-', is_system: true },
-  { id: '79', conta: '79', type: 'GA', tipo: 'GA', description: 'CUSTOS E PERDAS EXTRAORDINÃRIOS', descricao: 'CUSTOS E PERDAS EXTRAORDINÃRIOS', justification: '-', layout: '-', is_system: true },
+  { id: '78', conta: '78', type: 'GA', tipo: 'GA', description: 'OUTROS CUSTOS E PERDAS NÃO OPERACIONAIS', descricao: 'OUTROS CUSTOS E PERDAS NÃO OPERACIONAIS', justification: '-', layout: '-', is_system: true },
+  { id: '79', conta: '79', type: 'GA', tipo: 'GA', description: 'CUSTOS E PERDAS EXTRAORDINÁRIOS', descricao: 'CUSTOS E PERDAS EXTRAORDINÁRIOS', justification: '-', layout: '-', is_system: true },
   { id: '81', conta: '81', type: 'GA', tipo: 'GA', description: 'RESULTADOS TRANSITADOS', descricao: 'RESULTADOS TRANSITADOS', justification: '-', layout: '-', is_system: true },
   { id: '82', conta: '82', type: 'GA', tipo: 'GA', description: 'RESULTADOS OPERACIONAIS', descricao: 'RESULTADOS OPERACIONAIS', justification: '-', layout: '-', is_system: true },
   { id: '83', conta: '83', type: 'GA', tipo: 'GA', description: 'RESULTADOS FINANCEIROS', descricao: 'RESULTADOS FINANCEIROS', justification: '-', layout: '-', is_system: true },
   { id: '84', conta: '84', type: 'GA', tipo: 'GA', description: 'RESULTADOS FINANCEIROS EM FILIAIS E ASSOCIADAS', descricao: 'RESULTADOS FINANCEIROS EM FILIAIS E ASSOCIADAS', justification: '-', layout: '-', is_system: true },
-  { id: '85', conta: '85', type: 'GA', tipo: 'GA', description: 'RESULTADOS NÃƒO OPERACIONAIS', descricao: 'RESULTADOS NÃƒO OPERACIONAIS', justification: '-', layout: '-', is_system: true },
-  { id: '86', conta: '86', type: 'GA', tipo: 'GA', description: 'RESULTADOS EXTRAORDINÃRIOS', descricao: 'RESULTADOS EXTRAORDINÃRIOS', justification: '-', layout: '-', is_system: true },
+  { id: '85', conta: '85', type: 'GA', tipo: 'GA', description: 'RESULTADOS NÃO OPERACIONAIS', descricao: 'RESULTADOS NÃO OPERACIONAIS', justification: '-', layout: '-', is_system: true },
+  { id: '86', conta: '86', type: 'GA', tipo: 'GA', description: 'RESULTADOS EXTRAORDINÁRIOS', descricao: 'RESULTADOS EXTRAORDINÁRIOS', justification: '-', layout: '-', is_system: true },
   { id: '87', conta: '87', type: 'GA', tipo: 'GA', description: 'IMPOSTOS SOBRE OS LUCROS', descricao: 'IMPOSTOS SOBRE OS LUCROS', justification: '-', layout: '-', is_system: true },
   { id: '88', conta: '88', type: 'GA', tipo: 'GA', description: 'RESULTADO LIQUIDO DO EXERCICIO', descricao: 'RESULTADO LIQUIDO DO EXERCICIO', justification: '-', layout: '-', is_system: true },
   { id: '89', conta: '89', type: 'GA', tipo: 'GA', description: 'DIVIDENDOS ANTECIPADOS', descricao: 'DIVIDENDOS ANTECIPADOS', justification: '-', layout: '-', is_system: true }
@@ -24098,10 +24099,10 @@ const PGCModule = ({ onBack }: { onBack: () => void }) => {
             <tr className="text-zinc-500 border-b border-zinc-200">
               <th className="px-6 py-4 w-32">Conta</th>
               <th className="px-6 py-4 w-24">Tipo</th>
-              <th className="px-6 py-4">Descricao</th>
+              <th className="px-6 py-4">Descrição</th>
               <th className="px-6 py-4 w-48">Justificação</th>
               <th className="px-6 py-4 w-32">Layout</th>
-              <th className="px-6 py-4 text-center w-24">OpÃ§Ãµes</th>
+              <th className="px-6 py-4 text-center w-24">Opções</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
@@ -24157,7 +24158,7 @@ const PGCModule = ({ onBack }: { onBack: () => void }) => {
 
                   {formData.type === 'GR' && (
                     <div className="space-y-2 md:col-span-2">
-                       <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest text-[#003366]">NÂº Conta 1Âº grau contabilidade geral xx</label>
+                       <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest text-[#003366]">Nº Conta 1º grau contabilidade geral xx</label>
                        <input 
                          type="text" 
                          className="w-full bg-white border border-[#003366] px-4 py-3 text-sm focus:ring-2 focus:ring-[#003366]/20 outline-none font-bold text-[#003366]" 
@@ -24180,7 +24181,7 @@ const PGCModule = ({ onBack }: { onBack: () => void }) => {
                           {accounts.filter(a => a.type === 'GR').map(a => <option key={a.id} value={a.id}>{a.id} - {a.description}</option>)}
                        </select>
                        <div className="mt-4">
-                          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest text-[#003366]">N Âº Conta Movimento Contabilidade Geral 111.xxxx</label>
+                          <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest text-[#003366]">N º Conta Movimento Contabilidade Geral 111.xxxx</label>
                           <input 
                             type="text" 
                             className="w-full bg-white border border-[#003366] px-4 py-3 text-sm outline-none font-bold text-[#003366]" 
@@ -24257,7 +24258,7 @@ const PGCModule = ({ onBack }: { onBack: () => void }) => {
 
                   {formData.type.startsWith('analitica') && (
                     <div className="space-y-2">
-                       <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Configuração Contabilidade AnalÃ­tica</label>
+                       <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Configuração Contabilidade Analítica</label>
                        <input 
                          type="text" 
                          className="w-full bg-zinc-50 border border-zinc-200 px-4 py-3 text-sm focus:border-[#003366] outline-none" 
@@ -24310,56 +24311,56 @@ const PGCModule = ({ onBack }: { onBack: () => void }) => {
 
 // Lista de Impostos Predefinidos Angolanos (Imagens do Utilizador)
 const PREDEFINED_TAXES_ANGOLA = [
-  "01A-01A - Imposto sobre Aplicação de Capitais - SecÃ§Ã£o A",
+  "01A-01A - Imposto sobre Aplicação de Capitais - Secção A",
   "01B-01B - Imposto sobre Rendimento do Trabalho do Grupo A - Conta de Outrém",
   "01C-01C - Imposto Industrial - Regime Geral",
   "01D-01D - Imposto Especial de Jogo - Receita Bruta - Casino",
-  "01E-01E - Imposto sobre Rendimento do PetrÃ³leo",
-  "01F-01F - Imposto Perdial sobre a DetenÃ§Ã£o",
+  "01E-01E - Imposto sobre Rendimento do Petróleo",
+  "01F-01F - Imposto Perdial sobre a Detenção",
   "01G-01G - Imposto sobre Veiculos Motorizados - Automóveis Ligeiros",
-  "01H-01H - Imposto sobre a Produção de PetrÃ³leo",
+  "01H-01H - Imposto sobre a Produção de Petróleo",
   "01I-01I - Imposto sobre o Valor Acrescentado - Cativo",
-  "01J-01J - Imposto Especial de Consumo â€“ Aeronaves e Embarcações de Recreio",
+  "01J-01J - Imposto Especial de Consumo – Aeronaves e Embarcações de Recreio",
   "01K-01K - Imposto sobre a Exportação",
   "01L-01L - Imposto de Selo - contrato de Arrendamento",
-  "01M-01M - Taxa do GÃ¡s (LNG)",
-  "01N-01N - Custas de ExecuÃ§Ãµes Fisicais",
+  "01M-01M - Taxa do Gás (LNG)",
+  "01N-01N - Custas de Execuções Fisicais",
   "01O-01O - Emolumentos",
   "01P-01P - Multas Fiscais pela não Entrega da Declaração",
-  "01Q-01Q -ContribuiÃ§Ãµes para o Fundo de Desenvolvimento Mineiro",
+  "01Q-01Q -Contribuições para o Fundo de Desenvolvimento Mineiro",
   "01R-01R - Rendas de Casa",
   "01S-01S - Receitas de Serviços Comerciais, Registos e Notariado",
   "01T-01T - Doações e Ajudas Internacionais Diversas",
   "01U-01U - Alienação de Participação",
   "01Y-01Y - Reversão de Saldo Anteriores Apurados",
-  "02A-02A - Imposto sobre Aplicação de Capitais - SecÃ§Ã£o B - TÃ­tulos do Banco Central",
-  "02B-02B - Imposto sobre Rendimento do Trabalho do Grupo B - Conta PrÃ³pria",
+  "02A-02A - Imposto sobre Aplicação de Capitais - Secção B - Títulos do Banco Central",
+  "02B-02B - Imposto sobre Rendimento do Trabalho do Grupo B - Conta Própria",
   "02C-02C - Imposto Industrial - Regime Simplificado",
-  "02D-02D - Imposto Especial de Jogo - Apostas mÃºtuas Desportivas - Totobola",
-  "02E-02E - Imposto sobre Transações de PetrÃ³leo",
-  "02F-02F - Imposto Perdial sobre TransmissÃµes Onerosas",
+  "02D-02D - Imposto Especial de Jogo - Apostas mútuas Desportivas - Totobola",
+  "02E-02E - Imposto sobre Transações de Petróleo",
+  "02F-02F - Imposto Perdial sobre Transmissões Onerosas",
   "02G-02G - Imposto sobre Veiculos Motoziados - Automóveis Pesados",
-  "02H-02H - Imposto sobre a Produção de PetrÃ³leo de Diamantes - Royalty",
+  "02H-02H - Imposto sobre a Produção de Petróleo de Diamantes - Royalty",
   "02I-02I - Imposto sobre o Valor Acrescentado - Importação",
-  "02J-02J - Imposto Especial de Consumo â€“ Ãlcool de Outras Bebidas Ãlcoolicas",
+  "02J-02J - Imposto Especial de Consumo – Álcool de Outras Bebidas Álcoolicas",
   "02K-02K - Imposto sobre a Importação",
-  "02L-02L - Imposto de Selo - Operações BancÃ¡rias",
+  "02L-02L - Imposto de Selo - Operações Bancárias",
   "02M-02M - Taxa de Superficie de Diamantes",
   "02N-02N - Custas Judiciais",
-  "02O-02O - LeilÃµes",
-  "02P-02P - Multas Fiscais pelo não Pagamento da Prestação da Divida TributÃ¡ria",
-  "02Q-02Q - ContribuiÃ§Ãµes para Formação de Quadros Angolanos",
-  "02R-02R - Rendas de Superficie de PetrÃ³leo",
+  "02O-02O - Leilões",
+  "02P-02P - Multas Fiscais pelo não Pagamento da Prestação da Divida Tributária",
+  "02Q-02Q - Contribuições para Formação de Quadros Angolanos",
+  "02R-02R - Rendas de Superficie de Petróleo",
   "02S-02S - Receitas de Serviços Consulares",
-  "02T-02T - Indemnizações e RestituiÃ§Ãµes",
+  "02T-02T - Indemnizações e Restituições",
   "02U-02U - Alienação de Habitação",
-  "03A-03A - Imposto sobre Aplicação de Capitais - SecÃ§Ã£o B - Bilhetes e Obrigações do Tesouro",
+  "03A-03A - Imposto sobre Aplicação de Capitais - Secção B - Bilhetes e Obrigações do Tesouro",
   "03B-03B - Imposto sobre Rendimento do Trabalho do Grupo C - Industriais e Comerciais",
-  "03C-03C - Imposto industrial - RetenÃ§Ã£o na Fonte - Residentes",
-  "03D-03D - Imposto Especial de Jogo - Apostas MÃºtuas Desportivas - Totoloto",
-  "03F-03F - Imposto Perdial sobre TransmissÃµes Gratuitas",
+  "03C-03C - Imposto industrial - Retenção na Fonte - Residentes",
+  "03D-03D - Imposto Especial de Jogo - Apostas Mútuas Desportivas - Totoloto",
+  "03F-03F - Imposto Perdial sobre Transmissões Gratuitas",
   "03G-03G - Imposto sobre Veiculos Motoziados - Motociclos, Clitomotores, Triciclos e Quadriciclos",
-  "03H-03H - Imposto sobre a Produção de PetrÃ³leo de Ouro - Royalty",
+  "03H-03H - Imposto sobre a Produção de Petróleo de Ouro - Royalty",
   "03I-03I - Imposto sobre o Valor Acrescentado - Regime Geral",
   "03J-03J - Imposto Especial de Consumo - Armas de Fogo",
   "03L-03L - Imposto de Selo - Recibo de Quitação",
@@ -24423,12 +24424,12 @@ const ContasPagImpostosModule = ({ onBack }: { onBack: () => void }) => {
     fetchPgcAccounts();
   }, [user?.empresa_id]);
 
-  // Ao selecionar um imposto pré-definido, adiciona DIRETAMENTE na tabela/Supabase sem abrir formulÃ¡rio
+  // Ao selecionar um imposto pré-definido, adiciona DIRETAMENTE na tabela/Supabase sem abrir formulário
   const handleImportPredefined = async (taxDesc: string) => {
     if (!taxDesc || !user?.empresa_id) return;
     setSelectedImportTax(taxDesc);
 
-    // Extrair cÃ³digo (ex: "01C-01C - Imposto..." -> "01C")
+    // Extrair código (ex: "01C-01C - Imposto..." -> "01C")
     const codeMatch = taxDesc.match(/^([A-Z0-9]+)/i);
     const extractedCod = codeMatch ? codeMatch[1] : 'IMP';
 
@@ -24535,7 +24536,7 @@ const ContasPagImpostosModule = ({ onBack }: { onBack: () => void }) => {
 
   return (
     <div className="space-y-4 font-sans text-xs bg-white p-6 border border-zinc-200 shadow-sm">
-      {/* Barra de tÃ­tulo idÃªntica Ã  Imagem 1 do Utilizador */}
+      {/* Barra de título idêntica à Imagem 1 do Utilizador */}
       <div className="bg-zinc-200 border-b border-zinc-300 p-2 flex justify-between items-center shadow-sm">
         <div className="flex items-center gap-3">
           <button onClick={onBack} className="p-1 hover:bg-zinc-300 text-zinc-600 rounded">
@@ -24544,7 +24545,7 @@ const ContasPagImpostosModule = ({ onBack }: { onBack: () => void }) => {
           <span className="font-bold text-zinc-700 text-sm italic">Pagamento de Impostos</span>
         </div>
         <div className="flex items-center gap-3">
-          {/* BotÃ£o verde redondo com + para criar conta */}
+          {/* Botão verde redondo com + para criar conta */}
           <button
             onClick={() => {
               setEditingAccount(null);
@@ -24562,7 +24563,7 @@ const ContasPagImpostosModule = ({ onBack }: { onBack: () => void }) => {
         </div>
       </div>
 
-      {/* Select: Importar Imposto Pré-Definido (Adiciona diretamente Ã  lista na página) */}
+      {/* Select: Importar Imposto Pré-Definido (Adiciona diretamente à lista na página) */}
       <div className="space-y-1">
         <label className="block text-zinc-600 font-bold text-[11px]">Importar Imposto Pré-Definido</label>
         <select
@@ -24577,7 +24578,7 @@ const ContasPagImpostosModule = ({ onBack }: { onBack: () => void }) => {
         </select>
       </div>
 
-      {/* Tabela de Contas Pag Impostos idÃªntica Ã  Imagem 1 do Utilizador */}
+      {/* Tabela de Contas Pag Impostos idêntica à Imagem 1 do Utilizador */}
       <div className="border border-zinc-200 overflow-x-auto">
         <table className="w-full text-left border-collapse text-[11px]">
           <thead>
@@ -24599,15 +24600,15 @@ const ContasPagImpostosModule = ({ onBack }: { onBack: () => void }) => {
                 <td className="px-4 py-2 border-r border-zinc-200 font-semibold text-zinc-800">{acc.descricao}</td>
                 <td className="px-4 py-2 border-r border-zinc-200 font-mono font-bold text-zinc-700">{acc.conta_pgc}</td>
                 <td className="px-4 py-2 text-center flex justify-center items-center gap-2">
-                  {/* BotÃ£o Vermelho Redondo X (Eliminar - Imagem 1) */}
+                  {/* Botão Vermelho Redondo X (Eliminar - Imagem 1) */}
                   <button
                     onClick={() => handleDelete(acc.id)}
                     className="w-5 h-5 rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center text-[10px] font-bold transition-all"
                     title="Apagar Registo"
                   >
-                    âœ•
+                    ✕
                   </button>
-                  {/* BotÃ£o Azul Redondo E (Editar - Imagem 1) */}
+                  {/* Botão Azul Redondo E (Editar - Imagem 1) */}
                   <button
                     onClick={() => handleEdit(acc)}
                     className="w-5 h-5 rounded-full bg-cyan-600 hover:bg-cyan-700 text-white flex items-center justify-center text-[10px] font-bold transition-all"
@@ -24622,7 +24623,7 @@ const ContasPagImpostosModule = ({ onBack }: { onBack: () => void }) => {
         </table>
       </div>
 
-      {/* Modal FormulÃ¡rio: Criar / Editar Conta Pag Imposto */}
+      {/* Modal Formulário: Criar / Editar Conta Pag Imposto */}
       <AnimatePresence>
         {showModal && (
           <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
@@ -24637,7 +24638,7 @@ const ContasPagImpostosModule = ({ onBack }: { onBack: () => void }) => {
 
               <form onSubmit={handleSubmit} className="space-y-4 text-xs font-bold pt-2">
                 <div>
-                  <label className="block text-zinc-600 mb-1 uppercase text-[10px]">CÃ³digo do Imposto</label>
+                  <label className="block text-zinc-600 mb-1 uppercase text-[10px]">Código do Imposto</label>
                   <input
                     type="text"
                     className="w-full border border-zinc-300 p-2 font-mono uppercase text-[#003366] focus:border-[#003366] outline-none"
@@ -24731,10 +24732,10 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
     if (!user?.empresa_id) return;
     setLoading(true);
     try {
-      // Canal primÃ¡rio: API servidor (supabaseAdmin, sem RLS)
+      // Canal primário: API servidor (supabaseAdmin, sem RLS)
       const apiData = await fetchJson(`/api/accounting/tax-payments?empresa_id=${user.empresa_id}`);
       if (Array.isArray(apiData)) { setPayments(apiData); return; }
-      // Canal secundÃ¡rio: Supabase client
+      // Canal secundário: Supabase client
       const { data, error } = await supabase
         .from('pagamentos_impostos')
         .select('*')
@@ -24751,10 +24752,10 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
   const fetchTaxAccounts = async () => {
     if (!user?.empresa_id) return;
     try {
-      // Canal primÃ¡rio: API servidor (supabaseAdmin, sem RLS)
+      // Canal primário: API servidor (supabaseAdmin, sem RLS)
       const apiData = await fetchJson(`/api/accounting/tax-payment-accounts?empresa_id=${user.empresa_id}`);
       if (Array.isArray(apiData) && apiData.length >= 0) { setTaxAccounts(apiData); return; }
-      // Canal secundÃ¡rio: Supabase client
+      // Canal secundário: Supabase client
       const { data, error } = await supabase
         .from('contas_pag_impostos')
         .select('*')
@@ -24834,7 +24835,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
         descricao: found.descricao || prev.descricao
       }));
     } else if (taxId) {
-      // Ã‰ uma string de imposto pré-definido (não importada ainda)
+      // É uma string de imposto pré-definido (não importada ainda)
       const codeMatch = taxId.match(/^([A-Z0-9]+)/i);
       const extractedCod = codeMatch ? codeMatch[1] : 'IMP';
       setFormData(prev => ({
@@ -24847,9 +24848,9 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user?.empresa_id) { alert('Sessão invÃ¡lida. Faça login novamente.'); return; }
+    if (!user?.empresa_id) { alert('Sessão inválida. Faça login novamente.'); return; }
     if (!formData.descricao) { alert('Selecione o tipo de imposto.'); return; }
-    if (!formData.valor || parseFloat(formData.valor) <= 0) { alert('Insira um valor vÃ¡lido.'); return; }
+    if (!formData.valor || parseFloat(formData.valor) <= 0) { alert('Insira um valor válido.'); return; }
     try {
       // 1. Se for imposto pré-definido, garantir a importação antes de criar o pagamento
       let finalTaxId = selectedTaxId;
@@ -24866,7 +24867,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
         estado: 'pago'
       };
 
-      // Canal primÃ¡rio: API servidor (supabaseAdmin, sem RLS)
+      // Canal primário: API servidor (supabaseAdmin, sem RLS)
       const res = await fetchWithAuth('/api/accounting/tax-payments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -24881,7 +24882,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
         }
       }
 
-      // 2. Realizar a saÃ­da de caixa no caixa selecionado
+      // 2. Realizar a saída de caixa no caixa selecionado
       if (formData.caixa_nome) {
         const targetCaixa = caixas.find((c: any) => c.name === formData.caixa_nome);
         if (targetCaixa) {
@@ -24907,7 +24908,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
   const handleDelete = async (id: string) => {
     if (!confirm('Deseja eliminar este pagamento de imposto?')) return;
     try {
-      // Canal primÃ¡rio: API servidor
+      // Canal primário: API servidor
       const res = await fetchWithAuth(`/api/accounting/tax-payments/${id}`, { method: 'DELETE' });
       if (!res.ok) {
         // Fallback: Supabase direto
@@ -24921,12 +24922,12 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
     }
   };
 
-  // â”€â”€ gestão de ficheiros por pagamento (Supabase media_arquivos) â”€â”€
+  // ── gestão de ficheiros por pagamento (Supabase media_arquivos) ──
   const [docFiles, setDocFiles] = React.useState<Record<string, { url: string; name: string; type: string; mediaId?: string; storagePath?: string }>>({});
   const [docPreview, setDocPreview] = React.useState<{ url: string; name: string; type: string; paymentId: string } | null>(null);
   const docInputRefs = React.useRef<Record<string, HTMLInputElement | null>>({});
 
-  // Carregar ficheiros jÃ¡ guardados no Supabase ao montar
+  // Carregar ficheiros já guardados no Supabase ao montar
   React.useEffect(() => {
     const loadSavedDocs = async () => {
       if (!user?.empresa_id) return;
@@ -24960,7 +24961,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
   }, [user?.empresa_id]);
 
   const handleDocUpload = async (pid: string, file: File) => {
-    if (!user?.empresa_id) { alert('Sessão invÃ¡lida.'); return; }
+    if (!user?.empresa_id) { alert('Sessão inválida.'); return; }
     try {
       const fileExt = file.name.split('.').pop();
       const safeName = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -24972,7 +24973,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
         .upload(storagePath, file, { upsert: false });
       if (uploadError) { alert('Erro no upload: ' + uploadError.message); return; }
 
-      // 2. Obter URL pÃºblica
+      // 2. Obter URL pública
       const { data: urlData } = supabase.storage.from('media').getPublicUrl(storagePath);
       const publicUrl = urlData?.publicUrl;
       if (!publicUrl) { alert('Erro ao obter URL do ficheiro.'); return; }
@@ -25042,7 +25043,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
 
   return (
     <div className="flex flex-col font-sans text-xs">
-      {/* â•â• HEADER FIXO â€” sempre visÃ­vel ao fazer scroll â•â• */}
+      {/* ══ HEADER FIXO — sempre visível ao fazer scroll ══ */}
       <div className="sticky top-0 z-40 bg-white shadow-md border-b border-zinc-200">
         <div className="flex justify-between items-center px-4 py-2.5">
           <div className="flex items-center gap-3">
@@ -25071,7 +25072,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
         </div>
       </div>
 
-      {/* â•â• TABELA â•â• */}
+      {/* ══ TABELA ══ */}
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-[12px] bg-white border border-zinc-300" style={{ minWidth: 1150 }}>
           <thead>
@@ -25095,7 +25096,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
               </tr>
             ) : payments.length === 0 ? (
               <tr>
-                <td colSpan={10} className="py-8 text-center text-zinc-400 italic">Nenhum pagamento de imposto registado. Clique no botÃ£o "+" para adicionar.</td>
+                <td colSpan={10} className="py-8 text-center text-zinc-400 italic">Nenhum pagamento de imposto registado. Clique no botão "+" para adicionar.</td>
               </tr>
             ) : payments.map((p: any) => {
               const doc = docFiles[p.id];
@@ -25111,7 +25112,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
                   <td className="px-3 py-2 border-r border-zinc-200 text-right font-mono font-bold text-zinc-900">
                     {formatCurrency(p.valor).replace('AOA', '').trim()}
                   </td>
-                  {/* â”€â”€ Doc: Carregar / Gerir Ficheiro â”€â”€ */}
+                  {/* ── Doc: Carregar / Gerir Ficheiro ── */}
                   <td className="px-2 py-1.5 border-r border-zinc-200 text-center">
                     <input type="file" accept="application/pdf,image/*" className="hidden"
                       ref={el => { docInputRefs.current[p.id] = el; }}
@@ -25140,7 +25141,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
         </table>
       </div>
 
-      {/* â•â• MODAL VISUALIZAÃ‡ÃƒO DE DOCUMENTO â•â• */}
+      {/* ══ MODAL VISUALIZAÇÃO DE DOCUMENTO ══ */}
       <AnimatePresence>
         {docPreview && (
           <div className="fixed inset-0 z-[500] flex items-center justify-center p-4">
@@ -25169,7 +25170,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
         )}
       </AnimatePresence>
 
-      {/* â•â• MODAL NOVO PAGAMENTO â•â• */}
+      {/* ══ MODAL NOVO PAGAMENTO ══ */}
       <AnimatePresence>
         {showModal && (
           <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
@@ -25215,7 +25216,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
                   </select>
                 </div>
 
-                {/* Descrição â€” campo largo com texto maior */}
+                {/* Descrição — campo largo com texto maior */}
                 <div>
                   <label className="block font-bold text-zinc-600 mb-1 uppercase text-[10px]">Descrição do Imposto <span className="text-red-500">*</span></label>
                   <input type="text"
@@ -25223,12 +25224,12 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
                     value={formData.descricao}
                     onChange={e => setFormData({ ...formData, descricao: e.target.value })}
                     required
-                    placeholder="ex: Imposto Selo Verba 23.3  Art. 7Âº n.Âº 1 Dec. Lei 7/19" />
+                    placeholder="ex: Imposto Selo Verba 23.3  Art. 7º n.º 1 Dec. Lei 7/19" />
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block font-bold text-zinc-600 mb-1 uppercase text-[10px]">CÃ³digo / Guia</label>
+                    <label className="block font-bold text-zinc-600 mb-1 uppercase text-[10px]">Código / Guia</label>
                     <input type="text" className="w-full border border-zinc-300 p-2.5 font-bold text-[#003366] focus:border-[#003366] outline-none" value={formData.cod} onChange={e => setFormData({ ...formData, cod: e.target.value })} required />
                   </div>
                   <div>
@@ -25275,7 +25276,7 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
                 </div>
 
                 <div>
-                  <label className="block font-bold text-zinc-600 mb-1 uppercase text-[10px]">NÂº Doc Suporte / Recibo Quitação</label>
+                  <label className="block font-bold text-zinc-600 mb-1 uppercase text-[10px]">Nº Doc Suporte / Recibo Quitação</label>
                   <input type="text" className="w-full border border-zinc-300 p-2.5 focus:border-[#003366] outline-none" value={formData.doc_suporte} onChange={e => setFormData({ ...formData, doc_suporte: e.target.value })} placeholder="Ex: 250106290179232" />
                 </div>
 
@@ -25312,7 +25313,7 @@ const DeleteMovementsModule = ({ onBack }: { onBack: () => void }) => {
       const data = await fetchJson(`/api/accounting/diarios?empresa_id=${user.empresa_id}`);
       if (Array.isArray(data)) setDiarios(data);
     } catch (e) {
-      console.error('Erro ao carregar diÃ¡rios:', e);
+      console.error('Erro ao carregar diários:', e);
     }
   };
 
@@ -25426,7 +25427,7 @@ const DeleteMovementsModule = ({ onBack }: { onBack: () => void }) => {
     <div className="space-y-4 font-sans text-xs bg-white p-4 border border-zinc-300 shadow-sm">
       <div className="flex justify-between items-center border-b border-zinc-200 pb-2">
         <button onClick={onBack} className="flex items-center gap-1 font-bold text-[#003366] hover:underline">
-          <ChevronLeft size={16} /> Voltar Ã  Contabilidade
+          <ChevronLeft size={16} /> Voltar à Contabilidade
         </button>
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 border border-zinc-300 px-2 py-1 bg-zinc-50 shadow-2xs">
@@ -25435,7 +25436,7 @@ const DeleteMovementsModule = ({ onBack }: { onBack: () => void }) => {
           </div>
           <div className="flex items-center gap-1 border border-zinc-300 px-2 py-1 bg-zinc-50 shadow-2xs">
             <Calendar size={18} className="text-emerald-600" />
-            <span className="text-[10px] font-bold text-emerald-700 uppercase font-mono">JAN âœ“</span>
+            <span className="text-[10px] font-bold text-emerald-700 uppercase font-mono">JAN ✓</span>
           </div>
         </div>
       </div>
@@ -25446,7 +25447,7 @@ const DeleteMovementsModule = ({ onBack }: { onBack: () => void }) => {
 
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-zinc-50 p-4 border border-zinc-200">
         <div className="space-y-1">
-          <span className="font-bold text-zinc-700 block text-[11px]">DiÃ¡rio</span>
+          <span className="font-bold text-zinc-700 block text-[11px]">Diário</span>
           <div className="font-bold text-[#003366] text-xs">
             <select
               value={selectedDiario}
@@ -25460,17 +25461,17 @@ const DeleteMovementsModule = ({ onBack }: { onBack: () => void }) => {
                   </option>
                 ))
               ) : (
-                <option value="0000">DiÃ¡rio de Destino 0000 Abertura</option>
+                <option value="0000">Diário de Destino 0000 Abertura</option>
               )}
             </select>
           </div>
           <div className="text-[11px] font-semibold text-sky-700">
-            {selectedDiarioObj ? `${selectedDiarioObj.descricao}` : 'DiÃ¡rio de Destino 0000 Abertura'}
+            {selectedDiarioObj ? `${selectedDiarioObj.descricao}` : 'Diário de Destino 0000 Abertura'}
           </div>
         </div>
 
         <div className="space-y-1 text-center">
-          <span className="font-bold text-zinc-700 block text-[11px]">Periodo Contabilistico</span>
+          <span className="font-bold text-zinc-700 block text-[11px]">Período Contabilístico</span>
           <div className="flex items-center gap-2">
             <input
               type="date"
@@ -25490,7 +25491,7 @@ const DeleteMovementsModule = ({ onBack }: { onBack: () => void }) => {
 
         <div className="flex items-center gap-6">
           <div className="text-right">
-            <span className="font-bold text-zinc-600 block text-[11px]">Total Creditos</span>
+            <span className="font-bold text-zinc-600 block text-[11px]">Total Créditos</span>
             <span className="font-mono font-bold text-zinc-900 text-xs">{formatCurrency(totalCreditos).replace('AOA', '').trim()}</span>
           </div>
 
@@ -25509,7 +25510,7 @@ const DeleteMovementsModule = ({ onBack }: { onBack: () => void }) => {
       </div>
 
       <div className="flex justify-between items-center pt-2">
-        <span className="font-bold text-zinc-700 text-xs italic">Movimentos Gerais de DiÃ¡rio</span>
+        <span className="font-bold text-zinc-700 text-xs italic">Movimentos Gerais de Diário</span>
         <div className="flex items-center gap-2">
           <div className="relative">
             <Search size={14} className="absolute left-2.5 top-2 text-zinc-400" />
@@ -25548,21 +25549,21 @@ const DeleteMovementsModule = ({ onBack }: { onBack: () => void }) => {
                 />
               </th>
               <th className="px-3 py-2 border-r border-zinc-200 w-12">Num</th>
-              <th className="px-3 py-2 border-r border-zinc-200 w-24">Diario Periodo</th>
-              <th className="px-3 py-2 border-r border-zinc-200 w-24">Mov NÂº / Conta</th>
+              <th className="px-3 py-2 border-r border-zinc-200 w-24">Diário Período</th>
+              <th className="px-3 py-2 border-r border-zinc-200 w-24">Mov Nº / Conta</th>
               <th className="px-3 py-2 border-r border-zinc-200 w-20">Data Valor</th>
               <th className="px-3 py-2 border-r border-zinc-200 w-24">Data Documento</th>
               <th className="px-3 py-2 border-r border-zinc-200">Descrição do Movimento / Nomenclatura Conta</th>
-              <th className="px-3 py-2 border-r border-zinc-200 text-right w-28">Debito</th>
-              <th className="px-3 py-2 border-r border-zinc-200 text-right w-28">Credito</th>
+              <th className="px-3 py-2 border-r border-zinc-200 text-right w-28">Débito</th>
+              <th className="px-3 py-2 border-r border-zinc-200 text-right w-28">Crédito</th>
               <th className="px-3 py-2 text-right w-28">Saldo</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-200 font-medium">
             {loading ? (
-              <tr><td colSpan={10} className="py-8 text-center text-zinc-400 italic">Carregando movimentos de diÃ¡rio...</td></tr>
+              <tr><td colSpan={10} className="py-8 text-center text-zinc-400 italic">Carregando movimentos de diário...</td></tr>
             ) : filteredMovements.length === 0 ? (
-              <tr><td colSpan={10} className="py-8 text-center text-zinc-400 italic">Nenhum movimento encontrado para o diÃ¡rio e perÃ­odo selecionados.</td></tr>
+              <tr><td colSpan={10} className="py-8 text-center text-zinc-400 italic">Nenhum movimento encontrado para o diário e período selecionados.</td></tr>
             ) : (
               filteredMovements.map((m: any, idx: number) => {
                 const isChecked = selectedIds.includes(m.id);
@@ -25581,7 +25582,7 @@ const DeleteMovementsModule = ({ onBack }: { onBack: () => void }) => {
                       <td className="px-3 py-2 border-r border-zinc-200 font-bold text-[#003366] text-xs">{m.origem_id || String(m.id).slice(0, 8)}</td>
                       <td className="px-3 py-2 border-r border-zinc-200 font-mono text-zinc-700 text-xs">{m.data_lancamento || '---'}</td>
                       <td className="px-3 py-2 border-r border-zinc-200 font-mono text-zinc-700 text-xs">{m.data_lancamento || '---'}</td>
-                      <td className="px-3 py-2 border-r border-zinc-200 font-bold text-zinc-900 text-xs">{m.descricao || m.descricao_lancamento || 'Movimento Contabilistico'}</td>
+                      <td className="px-3 py-2 border-r border-zinc-200 font-bold text-zinc-900 text-xs">{m.descricao || m.descricao_lancamento || 'Movimento Contabilístico'}</td>
                       <td className="px-3 py-2 border-r border-zinc-200 text-right font-mono font-bold text-zinc-900 text-xs">
                         {formatCurrency(m.debito || 0).replace('AOA', '').trim()}
                       </td>
@@ -25639,7 +25640,7 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
   const months = [
     { value: '1', label: 'Janeiro' },
     { value: '2', label: 'Fevereiro' },
-    { value: '3', label: 'MarÃ§o' },
+    { value: '3', label: 'Março' },
     { value: '4', label: 'Abril' },
     { value: '5', label: 'Maio' },
     { value: '6', label: 'Junho' },
@@ -25774,19 +25775,19 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
   const computedDifference = computedLiquidated - computedDeductible;
 
   const saldosPeriodoList = (data.saldosPeriodo && data.saldosPeriodo.length > 0) ? data.saldosPeriodo : [
-    { conta: '34.5.1.1', descricao: 'IVA Suportado - ExistÃªncias / Imobilizado / Serviços', debito: computedDeductible, credito: 0, saldoDebito: computedDeductible, saldoCredito: 0 },
-    { conta: '34.5.2.1', descricao: 'IVA DedutÃ­vel - ExistÃªncias / Imobilizado / Serviços', debito: computedDeductible, credito: 0, saldoDebito: computedDeductible, saldoCredito: 0 },
+    { conta: '34.5.1.1', descricao: 'IVA Suportado - Existências / Imobilizado / Serviços', debito: computedDeductible, credito: 0, saldoDebito: computedDeductible, saldoCredito: 0 },
+    { conta: '34.5.2.1', descricao: 'IVA Dedutível - Existências / Imobilizado / Serviços', debito: computedDeductible, credito: 0, saldoDebito: computedDeductible, saldoCredito: 0 },
     { conta: '34.5.3.1', descricao: 'IVA Liquidado - Operações Gerais (Taxa 14%)', debito: 0, credito: computedLiquidated, saldoDebito: 0, saldoCredito: 0 },
     { conta: '34.5.4.1', descricao: 'IVA Regularizações (A Favor do Estado / A Favor do Sujeito Passivo)', debito: 0, credito: 0, saldoDebito: 0, saldoCredito: 0 },
-    { conta: '34.5.5.1', descricao: 'Apuramento do IVA do PerÃ­odo', debito: computedDeductible, credito: computedLiquidated, saldoDebito: computedDifference < 0 ? Math.abs(computedDifference) : 0, saldoCredito: computedDifference > 0 ? computedDifference : 0 },
+    { conta: '34.5.5.1', descricao: 'Apuramento do IVA do Período', debito: computedDeductible, credito: computedLiquidated, saldoDebito: computedDifference < 0 ? Math.abs(computedDifference) : 0, saldoCredito: computedDifference > 0 ? computedDifference : 0 },
     { conta: '34.5.6.1', descricao: computedDifference > 0 ? 'IVA a Pagar ao Estado' : 'Crédito de Imposto a Transportar / Recuperar', debito: computedDifference < 0 ? Math.abs(computedDifference) : 0, credito: computedDifference > 0 ? computedDifference : 0, saldoDebito: computedDifference < 0 ? Math.abs(computedDifference) : 0, saldoCredito: computedDifference > 0 ? computedDifference : 0 }
   ];
 
   const apuramentoMovimentosList = (data.apuramentoMovimentos && data.apuramentoMovimentos.length > 0) ? data.apuramentoMovimentos : [
-    { conta: '34.5.3.1', descricao: 'IVA Liquidado (TransferÃªncia para Apuramento)', debito: computedLiquidated, credito: 0 },
-    { conta: '34.5.2.1', descricao: 'IVA DedutÃ­vel (TransferÃªncia para Apuramento)', debito: 0, credito: computedDeductible },
-    { conta: '34.5.5.1', descricao: 'Apuramento do IVA (Saldo do PerÃ­odo)', debito: computedDifference > 0 ? computedDifference : 0, credito: computedDifference < 0 ? Math.abs(computedDifference) : 0 },
-    { conta: computedDifference > 0 ? '34.5.6.1' : '34.5.7.1', descricao: computedDifference > 0 ? 'TransferÃªncia para IVA a Pagar' : 'TransferÃªncia para Crédito de Imposto', debito: 0, credito: Math.abs(computedDifference) }
+    { conta: '34.5.3.1', descricao: 'IVA Liquidado (Transferência para Apuramento)', debito: computedLiquidated, credito: 0 },
+    { conta: '34.5.2.1', descricao: 'IVA Dedutível (Transferência para Apuramento)', debito: 0, credito: computedDeductible },
+    { conta: '34.5.5.1', descricao: 'Apuramento do IVA (Saldo do Período)', debito: computedDifference > 0 ? computedDifference : 0, credito: computedDifference < 0 ? Math.abs(computedDifference) : 0 },
+    { conta: computedDifference > 0 ? '34.5.6.1' : '34.5.7.1', descricao: computedDifference > 0 ? 'Transferência para IVA a Pagar' : 'Transferência para Crédito de Imposto', debito: 0, credito: Math.abs(computedDifference) }
   ];
 
   const totaisDebito = apuramentoMovimentosList.reduce((acc: number, row: any) => acc + (row.debito || 0), 0);
@@ -25800,11 +25801,11 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
       {/* Top action bar & selectors */}
       <div className="flex justify-between items-center border-b border-zinc-200 pb-4 no-print">
         <button onClick={onBack} className="flex items-center gap-2 text-zinc-500 font-bold uppercase text-[10px] hover:text-zinc-900">
-          <ChevronLeft size={16} /> Voltar Ã  Contabilidade
+          <ChevronLeft size={16} /> Voltar à Contabilidade
         </button>
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
-            <label className="font-bold text-zinc-500 uppercase text-[9px]">MÃªs:</label>
+            <label className="font-bold text-zinc-500 uppercase text-[9px]">Mês:</label>
             <select value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} className="border border-zinc-300 px-3 py-1 font-bold text-zinc-700 bg-white">
               {months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
             </select>
@@ -25825,11 +25826,11 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
         </div>
       </div>
 
-      {/* Header idÃªntico Ã  Imagem 2 */}
+      {/* Header idêntico à Imagem 2 */}
       <div className="flex justify-between items-start pt-2">
         <div className="text-center w-full">
           <h2 className="text-sm font-bold text-zinc-800 uppercase">Apuramento IVA da Firma:</h2>
-          <h3 className="text-sm font-bold text-zinc-800 uppercase mt-0.5">Periodo Contabilistico</h3>
+          <h3 className="text-sm font-bold text-zinc-800 uppercase mt-0.5">Período Contabilístico</h3>
           <p className="text-xs font-bold text-zinc-600 mt-0.5">{monthLabel} - {selectedYear}</p>
         </div>
         <div className="text-right whitespace-nowrap">
@@ -25843,19 +25844,19 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
       </div>
 
       <div className="text-[9px] text-zinc-400 italic text-right">
-        BApuramento de IVAEmitido em {new Date().toLocaleDateString('pt-PT')} {new Date().toLocaleTimeString('pt-PT')}
+        Apuramento de IVA Emitido em {new Date().toLocaleDateString('pt-PT')} {new Date().toLocaleTimeString('pt-PT')}
       </div>
 
-      {/* SecÃ§Ã£o 1: Cálculo de Saldos do PerÃ­odo (Imagem 2) */}
+      {/* Secção 1: Cálculo de Saldos do Período (Imagem 2) */}
       <div className="space-y-2">
-        <h4 className="text-xs font-bold text-blue-600 uppercase border-b border-blue-600 pb-1">Cálculo de Saldos do PerÃ­odo</h4>
+        <h4 className="text-xs font-bold text-blue-600 uppercase border-b border-blue-600 pb-1">Cálculo de Saldos do Período</h4>
         <table className="w-full text-left text-[11px] border-collapse">
           <thead>
             <tr className="border-b border-zinc-400 text-zinc-700 font-bold">
               <th className="py-1 w-24">Conta</th>
-              <th className="py-1">Descricao</th>
-              <th className="py-1 text-right w-28">Debito</th>
-              <th className="py-1 text-right w-28">Credito</th>
+              <th className="py-1">Descrição</th>
+              <th className="py-1 text-right w-28">Débito</th>
+              <th className="py-1 text-right w-28">Crédito</th>
               <th colSpan={2} className="py-1 text-center w-56 border-b border-zinc-200">Saldo</th>
             </tr>
             <tr className="text-zinc-500 text-[10px] border-b border-zinc-200">
@@ -25866,7 +25867,7 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
           </thead>
           <tbody className="divide-y divide-zinc-100 font-medium">
             {loading ? (
-              <tr><td colSpan={6} className="py-4 text-center text-zinc-400 italic">Carregando saldos do perÃ­odo...</td></tr>
+              <tr><td colSpan={6} className="py-4 text-center text-zinc-400 italic">Carregando saldos do período...</td></tr>
             ) : saldosPeriodoList.map((row: any) => (
               <tr key={row.conta}>
                 <td className="py-1.5 font-bold font-mono text-zinc-800">{row.conta}</td>
@@ -25881,16 +25882,16 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
         </table>
       </div>
 
-      {/* SecÃ§Ã£o 2: Apuramento de Resultados do Periodo (Movimentos) (Imagem 2) */}
+      {/* Secção 2: Apuramento de Resultados do Período (Movimentos) (Imagem 2) */}
       <div className="space-y-2 pt-4">
-        <h4 className="text-xs font-bold text-blue-600 uppercase border-b border-blue-600 pb-1">Apuramento de Resultados do Periodo (Movimentos)</h4>
+        <h4 className="text-xs font-bold text-blue-600 uppercase border-b border-blue-600 pb-1">Apuramento de Resultados do Período (Movimentos)</h4>
         <table className="w-full text-left text-[11px] border-collapse">
           <thead>
             <tr className="border-b border-zinc-400 text-zinc-700 font-bold">
               <th className="py-1 w-24">Conta</th>
-              <th className="py-1">Descricao</th>
-              <th className="py-1 text-right w-28">Debito</th>
-              <th className="py-1 text-right w-28">Credito</th>
+              <th className="py-1">Descrição</th>
+              <th className="py-1 text-right w-28">Débito</th>
+              <th className="py-1 text-right w-28">Crédito</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100 font-medium">
@@ -25915,14 +25916,14 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
         </table>
       </div>
 
-      {/* BotÃ£o idÃªntico Ã  Imagem 2 (REGISTAR APURAMENTO verde brilhante) */}
+      {/* Botão idêntico à Imagem 2 (REGISTAR APURAMENTO verde brilhante) */}
       <div className="pt-6 flex justify-end no-print">
         <button
           onClick={handleRegisterApuramento}
           disabled={submitting || data.isApurado}
           className="bg-emerald-500 hover:bg-emerald-600 text-zinc-950 font-black italic text-sm px-6 py-2.5 rounded shadow-lg uppercase tracking-wider transition-all cursor-pointer disabled:opacity-50"
         >
-          {submitting ? 'A REGISTAR...' : data.isApurado ? 'APURAMENTO JÃ REGISTADO' : 'REGISTAR APURAMENTO'}
+          {submitting ? 'A REGISTAR...' : data.isApurado ? 'APURAMENTO JÁ REGISTADO' : 'REGISTAR APURAMENTO'}
         </button>
       </div>
     </div>
@@ -25930,7 +25931,7 @@ const VatSettlementModule = ({ onBack, companyData, invoices = [], purchases = [
 };
 
 // ============================================================
-// 3. GESTÃƒO DE DIÃRIOS (Supabase - CRUD & Multi-Tenant)
+// 3. GESTÃO DE DIÁRIOS (Supabase - CRUD & Multi-Tenant)
 // ============================================================
 const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
   const { user } = useAuth();
@@ -25956,13 +25957,13 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
     if (!user?.empresa_id) return;
     setLoading(true);
     try {
-      // Canal primÃ¡rio: API do servidor (usa supabaseAdmin, sem RLS)
+      // Canal primário: API do servidor (usa supabaseAdmin, sem RLS)
       const apiData = await fetchJson(`/api/accounting/diarios?empresa_id=${user.empresa_id}`);
       if (Array.isArray(apiData) && apiData.length >= 0) {
         setDiarios(apiData);
         return;
       }
-      // Canal secundÃ¡rio: Supabase client direto
+      // Canal secundário: Supabase client direto
       const { data, error } = await supabase
         .from('diarios_contabeis')
         .select('*')
@@ -25971,7 +25972,7 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
       if (!error) setDiarios(data || []);
       else throw new Error(error.message);
     } catch (e: any) {
-      console.error('[DiariosModule] Erro ao carregar diÃ¡rios:', e);
+      console.error('[DiariosModule] Erro ao carregar diários:', e);
       showToast('Erro ao carregar: ' + (e?.message || 'desconhecido'), 'error');
     } finally {
       setLoading(false);
@@ -25984,9 +25985,9 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user?.empresa_id) { showToast('Sessão invÃ¡lida. Faça login novamente.', 'error'); return; }
-    if (!formData.codigo.trim()) { showToast('O cÃ³digo do diÃ¡rio é obrigatório.', 'error'); return; }
-    if (!formData.descricao.trim()) { showToast('A descrição é obrigatÃ³ria.', 'error'); return; }
+    if (!user?.empresa_id) { showToast('Sessão inválida. Faça login novamente.', 'error'); return; }
+    if (!formData.codigo.trim()) { showToast('O código do diário é obrigatório.', 'error'); return; }
+    if (!formData.descricao.trim()) { showToast('A descrição é obrigatória.', 'error'); return; }
 
     setSubmitting(true);
     try {
@@ -25998,7 +25999,7 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
       };
 
       if (editingDiario) {
-        // â”€â”€ UPDATE via API â”€â”€
+        // ── UPDATE via API ──
         const res = await fetchWithAuth(`/api/accounting/diarios/${editingDiario.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -26012,9 +26013,9 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
             .eq('id', editingDiario.id).eq('empresa_id', user.empresa_id);
           if (error) throw new Error(errBody?.error || error.message);
         }
-        showToast('DiÃ¡rio atualizado com sucesso!', 'success');
+        showToast('Diário atualizado com sucesso!', 'success');
       } else {
-        // â”€â”€ INSERT via API â”€â”€
+        // ── INSERT via API ──
         const res = await fetchWithAuth('/api/accounting/diarios', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -26026,7 +26027,7 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
           const { error } = await supabase.from('diarios_contabeis').insert([payload]);
           if (error) throw new Error(errBody?.error || error.message);
         }
-        showToast('DiÃ¡rio criado com sucesso!', 'success');
+        showToast('Diário criado com sucesso!', 'success');
       }
 
       setShowModal(false);
@@ -26034,7 +26035,7 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
       setFormData({ codigo: '', descricao: '', tipo: 'Geral', is_active: true });
       fetchDiarios();
     } catch (e: any) {
-      console.error('[DiariosModule] Erro ao salvar diÃ¡rio:', e);
+      console.error('[DiariosModule] Erro ao salvar diário:', e);
       showToast('Erro ao salvar: ' + (e?.message || 'desconhecido'), 'error');
     } finally {
       setSubmitting(false);
@@ -26053,19 +26054,19 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
   };
 
   const handleDelete = async (id: string, codigo: string) => {
-    if (!confirm(`Tem certeza que deseja eliminar o diÃ¡rio "${codigo}"?`)) return;
+    if (!confirm(`Tem certeza que deseja eliminar o diário "${codigo}"?`)) return;
     try {
-      // Canal primÃ¡rio: API do servidor
+      // Canal primário: API do servidor
       const res = await fetchWithAuth(`/api/accounting/diarios/${id}`, { method: 'DELETE' });
       if (!res.ok) {
         // Fallback: Supabase direto
         const { error } = await supabase.from('diarios_contabeis').delete().eq('id', id).eq('empresa_id', user?.empresa_id);
         if (error) throw new Error(error.message);
       }
-      showToast('DiÃ¡rio eliminado.', 'success');
+      showToast('Diário eliminado.', 'success');
       fetchDiarios();
     } catch (e: any) {
-      console.error('[DiariosModule] Erro ao eliminar diÃ¡rio:', e);
+      console.error('[DiariosModule] Erro ao eliminar diário:', e);
       showToast('Erro ao eliminar: ' + (e?.message || 'desconhecido'), 'error');
     }
   };
@@ -26087,7 +26088,7 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
             <ChevronLeft size={24} />
           </button>
           <div>
-            <h2 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Gestão de DiÃ¡rios Contabilisticos</h2>
+            <h2 className="text-xl font-black text-[#003366] uppercase tracking-tighter">Gestão de Diários Contabilisticos</h2>
             <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest">Base de Dados Supabase • Multi-Tenant</p>
           </div>
         </div>
@@ -26107,7 +26108,7 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
             }}
             className="bg-[#003366] text-white px-4 py-2 hover:bg-[#002244] transition-all flex items-center gap-2 text-xs font-bold uppercase cursor-pointer"
           >
-            <UserPlus size={16} /> Novo DiÃ¡rio
+            <UserPlus size={16} /> Novo Diário
           </button>
         </div>
       </div>
@@ -26117,18 +26118,18 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
         <table className="w-full text-left text-xs border-collapse font-bold uppercase tracking-tight">
           <thead>
             <tr className="text-zinc-500 border-b border-zinc-200 bg-zinc-50">
-              <th className="px-6 py-3 w-28">CÃ³digo</th>
-              <th className="px-6 py-3">Descrição do DiÃ¡rio</th>
+              <th className="px-6 py-3 w-28">Código</th>
+              <th className="px-6 py-3">Descrição do Diário</th>
               <th className="px-6 py-3 w-40">Tipo</th>
               <th className="px-6 py-3 w-28 text-center">Estado</th>
-              <th className="px-6 py-3 text-center w-28">OpÃ§Ãµes</th>
+              <th className="px-6 py-3 text-center w-28">Opções</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
             {loading ? (
-              <tr><td colSpan={5} className="py-12 text-center text-zinc-400 italic">A carregar diÃ¡rios contabilisticos...</td></tr>
+              <tr><td colSpan={5} className="py-12 text-center text-zinc-400 italic">A carregar diários contabilisticos...</td></tr>
             ) : diarios.length === 0 ? (
-              <tr><td colSpan={5} className="py-12 text-center text-zinc-400 italic">Nenhum diÃ¡rio registado. Clique em "Novo DiÃ¡rio" para começar.</td></tr>
+              <tr><td colSpan={5} className="py-12 text-center text-zinc-400 italic">Nenhum diário registado. Clique em "Novo Diário" para começar.</td></tr>
             ) : diarios.map((d: any) => (
               <tr key={d.id} className="hover:bg-zinc-50 transition-colors">
                 <td className="px-6 py-3 text-[#003366] font-mono font-black">{d.codigo}</td>
@@ -26160,12 +26161,12 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowModal(false)} className="absolute inset-0 bg-black/50 backdrop-blur-xs" />
             <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} className="relative w-full max-w-md bg-white shadow-2xl border border-zinc-200 p-6 space-y-6">
               <div className="flex justify-between items-center border-b border-zinc-100 pb-3">
-                <h3 className="font-black text-[#003366] uppercase tracking-tight text-base">{editingDiario ? 'Editar DiÃ¡rio' : 'Novo DiÃ¡rio ContÃ¡bil'}</h3>
+                <h3 className="font-black text-[#003366] uppercase tracking-tight text-base">{editingDiario ? 'Editar Diário' : 'Novo Diário Contábil'}</h3>
                 <button onClick={() => setShowModal(false)} className="text-zinc-400 hover:text-zinc-600"><X size={20} /></button>
               </div>
               <form onSubmit={handleSubmit} className="space-y-4 text-xs font-bold">
                 <div>
-                  <label className="block text-zinc-500 mb-1 uppercase text-[10px]">CÃ³digo do DiÃ¡rio <span className="text-red-500">*</span> (ex: VD, CP, CX)</label>
+                  <label className="block text-zinc-500 mb-1 uppercase text-[10px]">Código do Diário <span className="text-red-500">*</span> (ex: VD, CP, CX)</label>
                   <input
                     type="text"
                     className="w-full border border-zinc-200 p-2.5 font-mono uppercase text-[#003366] focus:border-[#003366] outline-none"
@@ -26184,11 +26185,11 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
                     value={formData.descricao}
                     onChange={e => setFormData({ ...formData, descricao: e.target.value })}
                     required
-                    placeholder="ex: DiÃ¡rio de Vendas"
+                    placeholder="ex: Diário de Vendas"
                   />
                 </div>
                 <div>
-                  <label className="block text-zinc-500 mb-1 uppercase text-[10px]">Tipo de DiÃ¡rio</label>
+                  <label className="block text-zinc-500 mb-1 uppercase text-[10px]">Tipo de Diário</label>
                   <select className="w-full border border-zinc-200 p-2.5 focus:border-[#003366] outline-none" value={formData.tipo} onChange={e => setFormData({ ...formData, tipo: e.target.value })}>
                     <option value="Vendas">Vendas</option>
                     <option value="Compras">Compras</option>
@@ -26201,7 +26202,7 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
                 </div>
                 <div className="flex items-center gap-2 pt-2">
                   <input type="checkbox" id="is_active" checked={formData.is_active} onChange={e => setFormData({ ...formData, is_active: e.target.checked })} />
-                  <label htmlFor="is_active" className="text-zinc-700 uppercase text-[10px]">DiÃ¡rio Ativo</label>
+                  <label htmlFor="is_active" className="text-zinc-700 uppercase text-[10px]">Diário Ativo</label>
                 </div>
                 <button
                   type="submit"
@@ -26210,7 +26211,7 @@ const DiariosManagementModule = ({ onBack }: { onBack: () => void }) => {
                 >
                   {submitting ? (
                     <><RefreshCw size={14} className="animate-spin" /> A guardar...</>
-                  ) : editingDiario ? 'Atualizar DiÃ¡rio' : 'Criar DiÃ¡rio'}
+                  ) : editingDiario ? 'Atualizar Diário' : 'Criar Diário'}
                 </button>
               </form>
             </motion.div>
@@ -26261,11 +26262,11 @@ const BalanceteRazaoModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
   }, {} as Record<string, { conta: string, descricao: string, linhas: any[] }>);
 
   const contaNomes: Record<string, string> = {
-    '11':'CAIXA','12':'DEPÃ“SITOS Ã€ ORDEM','13':'OUTROS DEPÃ“SITOS BANCÃRIOS',
-    '21':'IMOBILIZAÃ‡Ã•ES CORPÃ“REAS','22':'IMOBILIZAÃ‡Ã•ES INCORPÃ“REAS',
-    '31':'CLIENTES','32':'FORNECEDORES','34':'ESTADO E OUTROS ENTES PÃšBLICOS',
-    '45':'CAIXA','43':'BANCOS','61':'VENDAS','62':'PRESTAÃ‡Ã•ES DE SERVIÃ‡OS',
-    '65':'GASTOS COM PESSOAL','72':'FORNECIMENTOS E SERVIÃ‡OS EXTERNOS',
+    '11':'CAIXA','12':'DEPÓSITOS À ORDEM','13':'OUTROS DEPÓSITOS BANCÁRIOS',
+    '21':'IMOBILIZAÇÕES CORPÓREAS','22':'IMOBILIZAÇÕES INCORPÓREAS',
+    '31':'CLIENTES','32':'FORNECEDORES','34':'ESTADO E OUTROS ENTES PÚBLICOS',
+    '45':'CAIXA','43':'BANCOS','61':'VENDAS','62':'PRESTAÇÕES DE SERVIÇOS',
+    '65':'GASTOS COM PESSOAL','72':'FORNECIMENTOS E SERVIÇOS EXTERNOS',
     '75':'COMPRAS','81':'RESULTADOS OPERACIONAIS'
   };
 
@@ -26284,10 +26285,10 @@ const BalanceteRazaoModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
           <button onClick={onBack} className="p-2 hover:bg-zinc-100 text-zinc-400"><ChevronLeft size={24} /></button>
           <div>
             <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Balancete RazÃ£o</h2>
+              <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Balancete Razão</h2>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                ExercÃ­cio {year} Ativo
+                Exercício {year} Ativo
               </span>
             </div>
             <p className="text-sm font-bold text-zinc-400 uppercase">Contabilidade Geral Angolana</p>
@@ -26307,7 +26308,7 @@ const BalanceteRazaoModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
           <button onClick={() => window.print()} className="w-10 h-10 rounded-full bg-gradient-to-tr from-green-600 to-lime-400 text-white shadow flex items-center justify-center border-2 border-white hover:brightness-110">
             <Printer size={16} />
           </button>
-          <button onClick={() => { try { const wb = (window as any).XLSX?.utils?.book_new?.(); if (!wb) throw new Error('XLSX not available'); alert('Exportar XLSX â€” funcionalidade disponível com XLSX.js'); } catch(e) { window.print(); } }} className="px-3 py-2 bg-[#1D6F42] text-white text-[10px] font-black uppercase tracking-wider hover:bg-[#155232] flex items-center gap-1">
+          <button onClick={() => { try { const wb = (window as any).XLSX?.utils?.book_new?.(); if (!wb) throw new Error('XLSX not available'); alert('Exportar XLSX — funcionalidade disponível com XLSX.js'); } catch(e) { window.print(); } }} className="px-3 py-2 bg-[#1D6F42] text-white text-[10px] font-black uppercase tracking-wider hover:bg-[#155232] flex items-center gap-1">
             XLSX
           </button>
         </div>
@@ -26318,9 +26319,9 @@ const BalanceteRazaoModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
         {/* Firm Header */}
         <div className="grid grid-cols-2 mb-2 text-sm">
           <div>
-            <div className="font-black text-zinc-800 underline">Balancete RazÃ£o da Firma:</div>
-            <div className="font-black text-zinc-700 underline">PerÃ­odo Contabilistico</div>
-            <div className="text-zinc-600">de Janeiro a Dezembro â€” {year}</div>
+            <div className="font-black text-zinc-800 underline">Balancete Razão da Firma:</div>
+            <div className="font-black text-zinc-700 underline">Período Contabilistico</div>
+            <div className="text-zinc-600">de Janeiro a Dezembro — {year}</div>
           </div>
           <div className="text-right">
             <div className="font-black text-zinc-800 uppercase">{companyData?.nome || companyData?.name || user?.nome?.toUpperCase() || 'EMPRESA'}</div>
@@ -26328,7 +26329,7 @@ const BalanceteRazaoModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
         </div>
         <div className="text-xs text-zinc-500 mb-1">Balancete Emitido em AOA</div>
         <div className="text-xs text-zinc-500 mb-1">ExchangeRate: {exchangeRate}</div>
-        <div className="text-[10px] text-zinc-400 italic mb-4 text-center">Balancete RazÃ£o Emitido em {emitidoEm}</div>
+        <div className="text-[10px] text-zinc-400 italic mb-4 text-center">Balancete Razão Emitido em {emitidoEm}</div>
 
         {/* Table */}
         <div className="overflow-x-auto border border-zinc-200">
@@ -26337,7 +26338,7 @@ const BalanceteRazaoModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
               <tr className="bg-zinc-50 border-b border-zinc-200">
                 <th className="p-2 text-left border-r border-zinc-200 w-16">Conta</th>
                 <th className="p-2 text-left border-r border-zinc-200">Descrição</th>
-                <th colSpan={2} className="p-2 text-center border-r border-zinc-200 bg-zinc-100">Movimentos do PerÃ­odo</th>
+                <th colSpan={2} className="p-2 text-center border-r border-zinc-200 bg-zinc-100">Movimentos do Período</th>
                 <th colSpan={2} className="p-2 text-center bg-zinc-100">Saldo</th>
               </tr>
               <tr className="bg-zinc-50 border-b-2 border-zinc-300 text-zinc-500 uppercase text-[9px]">
@@ -26351,7 +26352,7 @@ const BalanceteRazaoModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={6} className="py-16 text-center text-zinc-300 italic">A carregar balancete razÃ£o...</td></tr>
+                <tr><td colSpan={6} className="py-16 text-center text-zinc-300 italic">A carregar balancete razão...</td></tr>
               ) : groups.length === 0 ? (
                 <tr><td colSpan={6} className="py-16 text-center text-zinc-300 italic uppercase font-black">Sem lançamentos contabilisticos registados</td></tr>
               ) : groups.map((g: any) => {
@@ -26382,7 +26383,7 @@ const BalanceteRazaoModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
                     </tr>
                     <tr className="bg-zinc-50 border-b-2 border-zinc-200">
                       <td className="p-1 border-r border-zinc-200"></td>
-                      <td className="p-1 border-r border-zinc-200 text-zinc-400 italic text-[9px] pl-4">Soma LÃ­quida</td>
+                      <td className="p-1 border-r border-zinc-200 text-zinc-400 italic text-[9px] pl-4">Soma Líquida</td>
                       <td className="p-1 border-r border-zinc-200 text-right font-mono text-zinc-500">{(totalDeb / exchangeRate).toLocaleString('pt-PT', {minimumFractionDigits:2})}</td>
                       <td className="p-1 border-r border-zinc-200 text-right font-mono text-zinc-500">{(totalCred / exchangeRate).toLocaleString('pt-PT', {minimumFractionDigits:2})}</td>
                       <td className="p-1 border-r border-zinc-200 text-right font-mono text-zinc-500">{(saldoDeb / exchangeRate).toLocaleString('pt-PT', {minimumFractionDigits:2})}</td>
@@ -26396,7 +26397,7 @@ const BalanceteRazaoModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
               <tfoot className="bg-zinc-100 border-t-2 border-zinc-400">
                 <tr>
                   <td className="p-2 border-r border-zinc-200"></td>
-                  <td className="p-2 border-r border-zinc-200 font-black text-zinc-600 italic text-[9px] uppercase">Soma LÃ­quida</td>
+                  <td className="p-2 border-r border-zinc-200 font-black text-zinc-600 italic text-[9px] uppercase">Soma Líquida</td>
                   <td className="p-2 border-r border-zinc-200 text-right font-mono font-black text-[#003366]">{(totalDebGeral / exchangeRate).toLocaleString('pt-PT', {minimumFractionDigits:2})}</td>
                   <td className="p-2 border-r border-zinc-200 text-right font-mono font-black text-[#003366]">{(totalCredGeral / exchangeRate).toLocaleString('pt-PT', {minimumFractionDigits:2})}</td>
                   <td className="p-2 border-r border-zinc-200 text-right font-mono font-black text-[#003366]">{(totalSaldoDebGeral / exchangeRate).toLocaleString('pt-PT', {minimumFractionDigits:2})}</td>
@@ -26406,7 +26407,7 @@ const BalanceteRazaoModule = ({ onBack, companyData, fiscalYear }: { onBack: () 
             )}
           </table>
         </div>
-        <div className="text-right text-[8px] text-zinc-300 italic mt-2 uppercase">Fim de Listagem â€” Balancete RazÃ£o {year}</div>
+        <div className="text-right text-[8px] text-zinc-300 italic mt-2 uppercase">Fim de Listagem — Balancete Razão {year}</div>
       </div>
     </div>
   );
@@ -26486,7 +26487,7 @@ const BalancoModule = ({ onBack, companyData, invoices, purchases, fiscalYear }:
   const totalActivoNCorr = imobCorporeas + imobIncorporeas + investSubsid + outrosActivosFin + outrosActivosNCorr;
   const totalActivo = totalActivoCorr + totalActivoNCorr;
 
-  // Capital PrÃ³prio
+  // Capital Próprio
   const capital = Math.max(0, creditByPrefix(lancamentos, ['51']));
   const reservas = Math.max(0, creditByPrefix(lancamentos, ['52','53','54']));
   const resultTransitados = creditByPrefix(lancamentos, ['59']);
@@ -26552,31 +26553,31 @@ const BalancoModule = ({ onBack, companyData, invoices, purchases, fiscalYear }:
   const rows: BalRow[] = [
     { label: 'ACTIVO', isSectionHeader: true, curr: 0, prev: 0 },
     { label: 'Activos não correntes', isGroup: true, curr: 0, prev: 0 },
-    { label: 'Imobilizações corpÃ³reas', nota: 4, curr: imobCorporeas, prev: imobCorporeasP },
-    { label: 'Imobilizações incorpÃ³reas', nota: 5, curr: imobIncorporeas, prev: 0 },
-    { label: 'Investimentos em subsidiÃ¡rias e associadas', nota: 6, curr: investSubsid, prev: 0 },
+    { label: 'Imobilizações corpóreas', nota: 4, curr: imobCorporeas, prev: imobCorporeasP },
+    { label: 'Imobilizações incorpóreas', nota: 5, curr: imobIncorporeas, prev: 0 },
+    { label: 'Investimentos em subsidiárias e associadas', nota: 6, curr: investSubsid, prev: 0 },
     { label: 'Outros activos financeiros', nota: 7, curr: outrosActivosFin, prev: 0 },
     { label: 'Outros activos não correntes', nota: 9, curr: outrosActivosNCorr, prev: 0 },
     { label: '', isBlank: true, curr: totalActivoNCorr, prev: imobCorporeasP },
     { label: 'Activos Correntes', isGroup: true, curr: 0, prev: 0 },
-    { label: 'ExistÃªncias', nota: 8, curr: existencias, prev: existenciasP },
+    { label: 'Existências', nota: 8, curr: existencias, prev: existenciasP },
     { label: 'Contas a receber', nota: 9, curr: contasReceber, prev: contasReceberP },
     { label: 'Disponibilidades', nota: 10, curr: disponibilidades, prev: disponibilidadesP },
     { label: 'Outros activos correntes', nota: 11, curr: outrosActivosCorr, prev: outrosActivosCorrP },
     { label: '', isBlank: true, curr: totalActivoCorr, prev: totalActivoCorrP },
     { label: 'Total do Activo', isTotal: true, curr: totalActivo, prev: totalActivoP },
     { label: 'CAPITAL PROPRIO E PASSIVO', isSectionHeader: true, curr: 0, prev: 0 },
-    { label: 'Capital prÃ³prio', isGroup: true, curr: 0, prev: 0 },
+    { label: 'Capital próprio', isGroup: true, curr: 0, prev: 0 },
     { label: 'Capital', nota: 12, curr: capital, prev: capitalP },
     { label: 'Reservas', nota: 13, curr: reservas, prev: 0 },
     { label: 'Resultados transitados', nota: 14, curr: resultTransitados, prev: 0 },
-    { label: 'Resultados do exercÃ­cio', curr: resultadoExercicio, prev: resultadoP },
+    { label: 'Resultados do exercício', curr: resultadoExercicio, prev: resultadoP },
     { label: '', isBlank: true, curr: totalCapProprio, prev: totalCapProprioP },
     { label: 'Passivo não corrente', isGroup: true, curr: 0, prev: 0 },
     { label: 'Empréstimos de médio e longo prazos', nota: 15, curr: emprestimosMLPrazo, prev: 0 },
     { label: 'Impostos diferidos', nota: 16, curr: impostosDiferidos, prev: 0 },
-    { label: 'ProvisÃµes para pensÃµes', nota: 17, curr: provisoesPensoes, prev: 0 },
-    { label: 'ProvisÃµes para outros riscos e encargos', nota: 18, curr: 0, prev: 0 },
+    { label: 'Provisões para pensões', nota: 17, curr: provisoesPensoes, prev: 0 },
+    { label: 'Provisões para outros riscos e encargos', nota: 18, curr: 0, prev: 0 },
     { label: 'Outros passivos não correntes', nota: 19, curr: outrosPassNCorr, prev: 0 },
     { label: '', isBlank: true, curr: totalPassivoNCorr, prev: 0 },
     { label: 'Passivo corrente', isGroup: true, curr: 0, prev: 0 },
@@ -26585,10 +26586,10 @@ const BalancoModule = ({ onBack, companyData, invoices, purchases, fiscalYear }:
     { label: 'Parte corrente dos empréstimos a médio e longo prazos', nota: 15, curr: partCorrenteLPrazo, prev: 0 },
     { label: 'Outros passivos correntes', nota: 21, curr: outrosPassCorr, prev: 0 },
     { label: '', isBlank: true, curr: totalPassivoCorr, prev: 0 },
-    { label: 'Total do capital prÃ³prio e passivo', isTotal: true, curr: totalCapPassivo, prev: totalCapPassivoP },
+    { label: 'Total do capital próprio e passivo', isTotal: true, curr: totalCapPassivo, prev: totalCapPassivoP },
   ];
 
-  const nifStr = String(companyData?.nif || companyData?.numero_fiscal || 'â€”');
+  const nifStr = String(companyData?.nif || companyData?.numero_fiscal || '—');
   const empresaNome = companyData?.nome || companyData?.name || user?.nome?.toUpperCase() || 'EMPRESA';
 
   return (
@@ -26599,10 +26600,10 @@ const BalancoModule = ({ onBack, companyData, invoices, purchases, fiscalYear }:
           <button onClick={onBack} className="p-2 hover:bg-zinc-100 text-zinc-400"><ChevronLeft size={24} /></button>
           <div>
             <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">BalanÃ§o</h2>
+              <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Balanço</h2>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                ExercÃ­cio {year} Ativo
+                Exercício {year} Ativo
               </span>
             </div>
             <p className="text-sm font-bold text-zinc-400 uppercase">Contabilidade Geral Angolana</p>
@@ -26610,7 +26611,7 @@ const BalancoModule = ({ onBack, companyData, invoices, purchases, fiscalYear }:
         </div>
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-2 bg-zinc-50 border border-zinc-200 px-3 py-1.5">
-            <span className="text-[10px] font-black text-zinc-500 uppercase">ExercÃ­cio:</span>
+            <span className="text-[10px] font-black text-zinc-500 uppercase">Exercício:</span>
             <select value={year} onChange={e => setYear(e.target.value)} className="bg-transparent text-sm font-black text-[#003366] focus:outline-none">
               {[2023,2024,2025,2026,2027].map(y => <option key={y} value={String(y)}>{y}</option>)}
             </select>
@@ -26630,14 +26631,14 @@ const BalancoModule = ({ onBack, companyData, invoices, purchases, fiscalYear }:
         </div>
       </div>
 
-      {/* BalanÃ§o Report */}
+      {/* Balanço Report */}
       <div className="bg-white border border-zinc-200 shadow-sm">
         {/* Company Header */}
         <div className="p-4 border-b border-zinc-200">
-          <div className="text-base font-black text-zinc-800 uppercase">BalanÃ§o</div>
+          <div className="text-base font-black text-zinc-800 uppercase">Balanço</div>
           <div className="text-sm font-black text-zinc-700">Empresa: {empresaNome}</div>
           <div className="text-xs font-bold text-zinc-500">NIF: {nifStr}</div>
-          <div className="text-xs text-zinc-400 mt-1">BalanÃ§o Ã  data de {new Date().toLocaleDateString('pt-PT')}</div>
+          <div className="text-xs text-zinc-400 mt-1">Balanço à data de {new Date().toLocaleDateString('pt-PT')}</div>
         </div>
 
         {/* Table */}
@@ -26658,7 +26659,7 @@ const BalancoModule = ({ onBack, companyData, invoices, purchases, fiscalYear }:
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={4} className="py-16 text-center text-zinc-300 italic">A carregar balanÃ§o...</td></tr>
+                <tr><td colSpan={4} className="py-16 text-center text-zinc-300 italic">A carregar balanço...</td></tr>
               ) : rows.map((row, idx) => {
                 if (row.isSectionHeader) {
                   return (
@@ -26707,7 +26708,7 @@ const BalancoModule = ({ onBack, companyData, invoices, purchases, fiscalYear }:
             </tbody>
           </table>
         </div>
-        <div className="p-2 text-right text-[8px] text-zinc-300 italic uppercase">Fim do BalanÃ§o â€” ExercÃ­cio {year}</div>
+        <div className="p-2 text-right text-[8px] text-zinc-300 italic uppercase">Fim do Balanço — Exercício {year}</div>
       </div>
     </div>
   );
@@ -26897,11 +26898,11 @@ const AccountingModule = ({ invoices, clients, fiscalSeries, onRefresh, employee
   }, [user?.empresa_id, fiscalYear]);
 
   // Calcular totais correctos: apenas documentos de venda certificados para vendas,
-  // e apenas faturas de compra reais (jÃ¡ filtradas no useEffect) para compras
+  // e apenas faturas de compra reais (já filtradas no useEffect) para compras
   const totalSales = (issuedDocuments || []).reduce((sum, inv) => {
     if (!inv) return sum;
     const tipo = (inv.tipo_documento || inv.document_type || '').toUpperCase();
-    if (tipo.includes('CRÃ‰DITO') || tipo.includes('CREDITO') || tipo === 'NC') return sum;
+    if (tipo.includes('CRÉDITO') || tipo.includes('CREDITO') || tipo === 'NC') return sum;
     if (inv.status === 'anulado' || (inv as any).estado === 'ANULADO') return sum;
     return sum + Number(inv.total || (inv as any).contravalor || 0);
   }, 0);
@@ -26911,37 +26912,37 @@ const AccountingModule = ({ invoices, clients, fiscalSeries, onRefresh, employee
   const vatToPay = vatLiquidated - vatDeductible;
 
   const sections = [
-    { id: 'migrar-movimento', label: 'Migrar Movimento', icon: <ArrowRightLeft size={24} />, description: 'Migração e reclassificação de movimentos diÃ¡rios para contas do PGC (Clientes, Compras, etc).' },
-    { id: 'apuramento-resultados', label: 'Apuramento de Resultados', icon: <Calculator size={24} />, description: 'Apuramento oficial dos resultados (Operacional, Financeiro, Filiais, ExtraordinÃ¡rio, LÃ­quido) com gestão de lançamentos.' },
-    { id: 'calculos-imposto-module', label: 'Cálculos de Imposto (IVA/IRT/IS)', icon: <Calculator size={24} />, description: 'Apuramento fiscal detalhado: IVA, IRT e IS por perÃ­odo, com registo de lançamentos e relatório de contas PGC.' },
-    { id: 'ivm', label: 'IVM - VeÃ­culos Motorizados', icon: <Car size={24} />, description: 'Imposto sobre VeÃ­culos Motorizados (Lei n.Âº 24/20). Cadastro, cálculo e DUC.' },
-    { id: 'ip', label: 'IP - Imposto Predial', icon: <Home size={24} className="text-[#006b82]" />, description: 'Imposto Predial Urbano e RÃºstico (Lei n.Âº 20/20). InscriÃ§Ã£o na matriz predial, avaliação, liquidação e DUC.' },
+    { id: 'migrar-movimento', label: 'Migrar Movimento', icon: <ArrowRightLeft size={24} />, description: 'Migração e reclassificação de movimentos diários para contas do PGC (Clientes, Compras, etc).' },
+    { id: 'apuramento-resultados', label: 'Apuramento de Resultados', icon: <Calculator size={24} />, description: 'Apuramento oficial dos resultados (Operacional, Financeiro, Filiais, Extraordinário, Líquido) com gestão de lançamentos.' },
+    { id: 'calculos-imposto-module', label: 'Cálculos de Imposto (IVA/IRT/IS)', icon: <Calculator size={24} />, description: 'Apuramento fiscal detalhado: IVA, IRT e IS por período, com registo de lançamentos e relatório de contas PGC.' },
+    { id: 'ivm', label: 'IVM - Veículos Motorizados', icon: <Car size={24} />, description: 'Imposto sobre Veículos Motorizados (Lei n.º 24/20). Cadastro, cálculo e DUC.' },
+    { id: 'ip', label: 'IP - Imposto Predial', icon: <Home size={24} className="text-[#006b82]" />, description: 'Imposto Predial Urbano e Rústico (Lei n.º 20/20). Inscrição na matriz predial, avaliação, liquidação e DUC.' },
     { id: 'calculos-impostos-detalhado', label: 'Cálculos de Imposto (IVA)', icon: <Receipt size={24} />, description: 'Relatório detalhado de IVA liquidado por documento com exportação XLS.' },
     { id: 'fluxo-caixa', label: 'Fluxo de Caixa (Método Directo)', icon: <TrendingUp size={24} />, description: 'Demonstração de Fluxos de Caixa pelo Método Directo (PGC Angola) com comparativo anual.' },
     { id: 'tax-payments', label: 'Pagamento de Impostos', icon: <Receipt size={24} />, description: 'Registo e consulta dos comprovativos e guias de pagamento de impostos.' },
     { id: 'contas-pag-impostos', label: 'Contas Pag Impostos', icon: <Receipt size={24} />, description: 'Gestão das contas de pagamento de impostos associadas ao Plano Geral de Contas.' },
-    { id: 'delete-movements', label: 'Apagar Movimentos', icon: <Trash2 size={24} />, description: 'Apagar movimentos contabilisticos em lote por diÃ¡rio e perÃ­odo, com exportação PDF/Excel.' },
-    { id: 'vat-settlement', label: 'Apuramento de IVA', icon: <Calculator size={24} />, description: 'Apuramento periódico do IVA (suportado vs liquidado) com apuramento automÃ¡tico.' },
-    { id: 'diarios-management', label: 'Gestão de DiÃ¡rios', icon: <FolderKanban size={24} />, description: 'Gestão de DiÃ¡rios Contabilisticos no Supabase com isolamento de dados.' },
+    { id: 'delete-movements', label: 'Apagar Movimentos', icon: <Trash2 size={24} />, description: 'Apagar movimentos contabilisticos em lote por diário e período, com exportação PDF/Excel.' },
+    { id: 'vat-settlement', label: 'Apuramento de IVA', icon: <Calculator size={24} />, description: 'Apuramento periódico do IVA (suportado vs liquidado) com apuramento automático.' },
+    { id: 'diarios-management', label: 'Gestão de Diários', icon: <FolderKanban size={24} />, description: 'Gestão de Diários Contabilisticos no Supabase com isolamento de dados.' },
     { id: 'pgc', label: 'PGC Plano de Contas', icon: <Book size={24} />, description: 'Consulta e gestão do Plano Geral de Contas angolano.' },
-    { id: 'mapa-amortizacao', label: 'Mapa de Amortização', icon: <Layers size={24} />, description: 'Quadro Oficial de Amortizações e Reintegrações por exercÃ­cio, taxas, valor de aquisiÃ§Ã£o e amortizações acumuladas.' },
+    { id: 'mapa-amortizacao', label: 'Mapa de Amortização', icon: <Layers size={24} />, description: 'Quadro Oficial de Amortizações e Reintegrações por exercício, taxas, valor de aquisição e amortizações acumuladas.' },
     { id: 'demonstracao-resultados', label: 'Demonstração de Resultados', icon: <FileText size={24} />, description: 'Demonstração de Resultados por Natureza oficial com comparativo anual e ligação ao Caderno de Notas e Contas.' },
-    { id: 'notas-contas', label: 'Notas e Contas', icon: <FileCheck size={24} />, description: 'Caderno completo de Notas Ã  Demonstração de Resultados (Notas 22 a 35) com reconciliação fiscal.' },
-    { id: 'accounting-maps', label: 'Balancete AnalÃ­tico', icon: <BarChart3 size={24} />, description: 'Emissão de balancetes, balanÃ§os e demonstrações de resultados.' },
-    { id: 'balancete-razao', label: 'Balancete RazÃ£o', icon: <BarChart3 size={24} />, description: 'Balancete RazÃ£o da firma por perÃ­odo contabilistico com movimentos de débito/crédito e saldos por conta PGC.' },
-    { id: 'balanco', label: 'BalanÃ§o', icon: <Scale size={24} />, description: 'BalanÃ§o Patrimonial Angolano (Activo, Capital PrÃ³prio e Passivo) com comparativo de exercÃ­cios.' },
-    { id: 'classify-movements', label: 'Classificar Movimentos', icon: <CheckSquare size={24} />, description: 'Ajustamento e classificação de rubricas contabilÃ­sticas de vendas e compras.' },
+    { id: 'notas-contas', label: 'Notas e Contas', icon: <FileCheck size={24} />, description: 'Caderno completo de Notas à Demonstração de Resultados (Notas 22 a 35) com reconciliação fiscal.' },
+    { id: 'accounting-maps', label: 'Balancete Analítico', icon: <BarChart3 size={24} />, description: 'Emissão de balancetes, balanços e demonstrações de resultados.' },
+    { id: 'balancete-razao', label: 'Balancete Razão', icon: <BarChart3 size={24} />, description: 'Balancete Razão da firma por período contabilistico com movimentos de débito/crédito e saldos por conta PGC.' },
+    { id: 'balanco', label: 'Balanço', icon: <Scale size={24} />, description: 'Balanço Patrimonial Angolano (Activo, Capital Próprio e Passivo) com comparativo de exercícios.' },
+    { id: 'classify-movements', label: 'Classificar Movimentos', icon: <CheckSquare size={24} />, description: 'Ajustamento e classificação de rubricas contabilísticas de vendas e compras.' },
     { id: 'stamp-tax', label: 'Imposto de Selo', icon: <ShieldCheck size={24} />, description: 'Mapa de liquidação e controlo de Imposto de Selo sobre recebimentos.' },
-    { id: 'income-tax-advance', label: 'Imposto por Conta', icon: <CreditCard size={24} />, description: 'Autoliquidação provisÃ³ria do Imposto Industrial (2% sobre vendas).' },
+    { id: 'income-tax-advance', label: 'Imposto por Conta', icon: <CreditCard size={24} />, description: 'Autoliquidação provisória do Imposto Industrial (2% sobre vendas).' },
     { id: 'general-regime', label: 'Regime Geral', icon: <BadgeCheck size={24} />, description: 'Contabilidade para empresas enquadradas no regime geral de tributação.' },
-    { id: 'simplified-regime', label: 'Regime Simplificado', icon: <Layers size={24} />, description: 'Gestão simplificada para empresas com volume de negÃ³cios reduzido.' },
-    { id: 'exclusion-regime', label: 'Regime de Exclusão', icon: <XCircle size={24} />, description: 'Controlo de entidades isentas ou excluÃ­das do regime de IVA.' },
-    { id: 'accounting-settings', label: 'Configurações ContÃ¡beis', icon: <Settings size={24} />, description: 'DefiniÃ§Ã£o de parÃ¢metros fiscais, anos e moedas de relato.' },
+    { id: 'simplified-regime', label: 'Regime Simplificado', icon: <Layers size={24} />, description: 'Gestão simplificada para empresas com volume de negócios reduzido.' },
+    { id: 'exclusion-regime', label: 'Regime de Exclusão', icon: <XCircle size={24} />, description: 'Controlo de entidades isentas ou excluídas do regime de IVA.' },
+    { id: 'accounting-settings', label: 'Configurações Contábeis', icon: <Settings size={24} />, description: 'Definição de parâmetros fiscais, anos e moedas de relato.' },
     { id: 'annual-declarations', label: 'Declarações Anuais', icon: <Calendar size={24} />, description: 'Preparação e submissão de modelos fiscais anuais (M1, M2).' },
-    { id: 'saft', label: 'Ficheiro SAFT', icon: <FileCode size={24} />, description: 'Exportação do ficheiro de auditoria tributÃ¡ria para a AGT.' },
-    { id: 'retencao-pagar', label: 'RetenÃ§Ã£o na Fonte a Pagar', icon: <FileText size={24} />, description: 'Gestão de retenÃ§Ãµes na fonte a pagar.' },
-    { id: 'retencao-receber', label: 'RetenÃ§Ã£o na Fonte a Receber', icon: <FileText size={24} />, description: 'Gestão de retenÃ§Ãµes na fonte a receber.' },
-    { id: 'imposto-industrial-retencao-anual', label: 'RetenÃ§Ã£o na Fonte Anual', icon: <FileCheck size={24} />, description: 'Declaração anual de retenÃ§Ã£o na fonte do Imposto Industrial a fornecedores (Artigo 67.Âº CII).' },
+    { id: 'saft', label: 'Ficheiro SAFT', icon: <FileCode size={24} />, description: 'Exportação do ficheiro de auditoria tributária para a AGT.' },
+    { id: 'retencao-pagar', label: 'Retenção na Fonte a Pagar', icon: <FileText size={24} />, description: 'Gestão de retenções na fonte a pagar.' },
+    { id: 'retencao-receber', label: 'Retenção na Fonte a Receber', icon: <FileText size={24} />, description: 'Gestão de retenções na fonte a receber.' },
+    { id: 'imposto-industrial-retencao-anual', label: 'Retenção na Fonte Anual', icon: <FileCheck size={24} />, description: 'Declaração anual de retenção na fonte do Imposto Industrial a fornecedores (Artigo 67.º CII).' },
   ];
 
   const renderContent = () => {
@@ -27026,7 +27027,7 @@ const AccountingModule = ({ invoices, clients, fiscalSeries, onRefresh, employee
   return (
     <div className="space-y-8 p-6">
 
-      {/* CABEÃ‡ALHO OBRIGATÃ“RIO DA EMPRESA COM LOGÃ“TIPO */}
+      {/* CABEÇALHO OBRIGATÓRIO DA EMPRESA COM LOGÓTIPO */}
       <div className="bg-white border border-zinc-200 p-4 shadow-sm flex items-center justify-between">
         <div className="flex items-center gap-4">
           {companyData?.logo ? (
@@ -27045,7 +27046,7 @@ const AccountingModule = ({ invoices, clients, fiscalSeries, onRefresh, employee
               {companyData?.name || 'EMPRESA CERTIFICADA AGT'}
             </h2>
             <p className="text-xs text-zinc-500 font-bold uppercase tracking-wider mt-0.5">
-              NIF: {companyData?.nif || 'â€”'} • Contabilidade Geral & Fiscalidade Angola
+              NIF: {companyData?.nif || '—'} • Contabilidade Geral & Fiscalidade Angola
             </p>
           </div>
         </div>
@@ -27054,10 +27055,10 @@ const AccountingModule = ({ invoices, clients, fiscalSeries, onRefresh, employee
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-black text-[#003366] uppercase tracking-tighter">Contabilidade</h1>
-          <p className="text-sm text-zinc-400 font-bold uppercase tracking-widest mt-1">Módulos de Gestão Fiscal e ContabilÃ­stica</p>
+          <p className="text-sm text-zinc-400 font-bold uppercase tracking-widest mt-1">Módulos de Gestão Fiscal e Contabilística</p>
         </div>
         <div className="flex items-center gap-4 bg-white border border-zinc-200 px-4 py-2 shadow-sm">
-          <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">ExercÃ­cio Fiscal:</span>
+          <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Exercício Fiscal:</span>
           <select
             value={fiscalYear}
             onChange={e => setFiscalYear(e.target.value)}
@@ -27226,10 +27227,10 @@ const GraphicConfigModule = ({
   };
 
   const TYPES = [
-    { label: 'LogÃ³tipo Principal', tipo: 'logo', icon: <Layout size={24} /> },
+    { label: 'Logótipo Principal', tipo: 'logo', icon: <Layout size={24} /> },
     { label: 'Cabeçalho Personalizado', tipo: 'cabecalho', icon: <FileText size={24} /> },
     { label: 'Rodapé Personalizado', tipo: 'rodape', icon: <Receipt size={24} /> },
-    { label: 'Marca d\'Ãgua', tipo: 'marca_dagua', icon: <Droplets size={24} /> },
+    { label: 'Marca d\'Água', tipo: 'marca_dagua', icon: <Droplets size={24} /> },
   ];
 
   return (
@@ -27240,7 +27241,7 @@ const GraphicConfigModule = ({
             <ArrowLeft size={24} />
           </button>
           <div>
-            <h2 className="text-xl font-bold text-[#003366]">Configuração GrÃ¡fica - {serie.name}</h2>
+            <h2 className="text-xl font-bold text-[#003366]">Configuração Gráfica - {serie.name}</h2>
             <p className="text-xs text-zinc-500 uppercase tracking-widest font-medium">Configure as imagens e layout dos documentos desta série</p>
           </div>
         </div>
@@ -27326,7 +27327,7 @@ const GraphicConfigModule = ({
                   </div>
                   <div>
                     <h3 className="font-bold text-[#003366] uppercase tracking-widest text-xs">Propriedades do {editingType}</h3>
-                    <p className="text-[10px] text-zinc-400 font-medium">Ajuste dimensÃµes e posicionalmento</p>
+                    <p className="text-[10px] text-zinc-400 font-medium">Ajuste dimensões e posicionalmento</p>
                   </div>
                 </div>
                 <button onClick={() => setEditingType(null)} className="p-2 hover:bg-zinc-200 rounded-full transition-colors">
@@ -27369,7 +27370,7 @@ const GraphicConfigModule = ({
 
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">PosiÃ§Ã£o X</label>
+                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Posição X</label>
                       <input 
                         type="number" 
                         value={form.posicao_x || 0}
@@ -27378,7 +27379,7 @@ const GraphicConfigModule = ({
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">PosiÃ§Ã£o Y</label>
+                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Posição Y</label>
                       <input 
                         type="number" 
                         value={form.posicao_y || 0}
@@ -27389,7 +27390,7 @@ const GraphicConfigModule = ({
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">TransparÃªncia (0-1)</label>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Transparência (0-1)</label>
                     <input 
                       type="range" 
                       min="0" 
@@ -27682,7 +27683,7 @@ const FiscalSeriesModule = ({
                     <option value="">Nenhuma</option>
                     {systemUsers.map(u => <option key={u.id} value={u.id.toString()}>{u.name}</option>)}
                   </select>
-                  <p className="text-[9px] text-zinc-500">Pressione e segure o CTRL (ou CMD) para selecionar mÃºltiplos utilizadores.</p>
+                  <p className="text-[9px] text-zinc-500">Pressione e segure o CTRL (ou CMD) para selecionar múltiplos utilizadores.</p>
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Tipo de Série (Documento)</label>
@@ -27713,7 +27714,7 @@ const FiscalSeriesModule = ({
             <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-[0.1em] font-black">
               <th rowSpan={2} className="px-4 py-4 border-r border-zinc-700/50">Data Inicio</th>
               <th rowSpan={2} className="px-4 py-4 border-r border-zinc-700/50">Série</th>
-              <th rowSpan={2} className="px-4 py-4 border-r border-zinc-700/50">ReferÃªncia</th>
+              <th rowSpan={2} className="px-4 py-4 border-r border-zinc-700/50">Referência</th>
               <th rowSpan={2} className="px-4 py-4 border-r border-zinc-700/50">Destino</th>
               <th rowSpan={2} className="px-2 py-4 border-r border-zinc-700/50 text-center">Tipo</th>
               <th colSpan={6} className="px-4 py-2 border-b border-r border-zinc-700/50 text-center text-[9px] opacity-70">Documentos Habilitados</th>
@@ -27746,12 +27747,12 @@ const FiscalSeriesModule = ({
                     {s.type === 'manual' ? 'Manual' : 'Normal'}
                   </span>
                 </td>
-                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">âœ“</td>
-                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">âœ“</td>
-                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">âœ“</td>
-                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">âœ“</td>
-                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">âœ“</td>
-                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">âœ“</td>
+                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">✓</td>
+                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">✓</td>
+                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">✓</td>
+                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">✓</td>
+                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">✓</td>
+                <td className="px-2 py-3 border-r border-zinc-100 text-center font-bold text-emerald-600">✓</td>
                 <td className="px-2 py-3 border-r border-zinc-100 text-center text-red-600 font-black">X</td>
                 <td className="px-2 py-3 border-r border-zinc-100 text-center text-red-600 font-black">X</td>
                 <td className="px-2 py-3 border-r border-zinc-200 text-center text-blue-600 font-bold underline cursor-pointer">Setup</td>
@@ -27782,7 +27783,7 @@ const FiscalSeriesModule = ({
                           className="relative w-full max-w-xs bg-white rounded-none shadow-2xl overflow-hidden p-6 space-y-3 border border-zinc-200"
                         >
                           <div className="flex justify-between items-center mb-4 border-b border-zinc-100 pb-2">
-                            <p className="text-[10px] font-black text-[#003366] uppercase tracking-widest italic">OpÃ§Ãµes da Série</p>
+                            <p className="text-[10px] font-black text-[#003366] uppercase tracking-widest italic">Opções da Série</p>
                             <button onClick={() => setShowOptionsId(null)} className="text-zinc-400 hover:text-red-500"><X size={16}/></button>
                           </div>
                           {OPTIONS.filter(opt => (user?.is_admin || user?.role === 'admin') || opt.label !== 'Editar Destino da Serie').map((opt, idx) => (
@@ -27999,7 +28000,7 @@ const InvoiceList = ({
   }
 
   const filteredIssuedDocuments = Array.isArray(issuedDocuments) ? issuedDocuments.filter(doc => {
-    // Recibos emitidos nesta tabela são sempre documentos de venda legÃ­timos.
+    // Recibos emitidos nesta tabela são sempre documentos de venda legítimos.
     // Excluir apenas se explicitamente marcado como fornecedor sem cliente
     const docOrigem = (doc as any).documento_origem_id;
     const docTipo = (doc.tipo_documento || doc.document_type || '').toUpperCase();
@@ -28009,7 +28010,7 @@ const InvoiceList = ({
     const getNormalizedTypeForCheck = (type: string) => {
       const t = String(type || '').trim().toUpperCase();
       if (t === 'PP' || t.includes('PROFORMA')) return 'PP';
-      if (t === 'OR' || t.includes('ORÃ‡AMENTO') || t.includes('ORCAMENTO') || t.includes('PROPOSTA')) return 'OR';
+      if (t === 'OR' || t.includes('ORÇAMENTO') || t.includes('ORCAMENTO') || t.includes('PROPOSTA')) return 'OR';
       if (t === 'FT' || t.includes('FATURA') || t.includes('FACTURA')) {
         if (t.includes('RECIBO') || t === 'FR' || t.includes('FATURA-RECIBO') || t.includes('FACTURA RECIBO')) return 'FR';
         if (t.includes('SIMPLIFICADA') || t === 'FS') return 'FS';
@@ -28018,12 +28019,12 @@ const InvoiceList = ({
       if (t === 'FR') return 'FR';
       if (t === 'FS') return 'FS';
       if (t === 'RC' || t.includes('RECIBO')) return 'RC';
-      if (t === 'NC' || t.includes('CRÃ‰DITO') || t.includes('CREDITO')) return 'NC';
-      if (t === 'ND' || t.includes('DÃ‰BITO') || t.includes('DEBITO')) return 'ND';
+      if (t === 'NC' || t.includes('CRÉDITO') || t.includes('CREDITO')) return 'NC';
+      if (t === 'ND' || t.includes('DÉBITO') || t.includes('DEBITO')) return 'ND';
       if (t === 'DRAFT' || t.includes('RASCUNHO')) return 'DRAFT';
       if (t === 'GR' || t.includes('REMESSA')) return 'GR';
       if (t === 'GT' || t.includes('TRANSPORTE')) return 'GT';
-      if (t === 'GD' || t.includes('DEVOLUÃ‡ÃƒO') || t.includes('DEVOLUCAO')) return 'GD';
+      if (t === 'GD' || t.includes('DEVOLUÇÃO') || t.includes('DEVOLUCAO')) return 'GD';
       return t;
     };
 
@@ -28040,7 +28041,7 @@ const InvoiceList = ({
     const matchesSearch = (doc.invoice_number || doc.numero_documento || '').toLowerCase().includes(searchStr) ||
                          (doc.client_name || doc.cliente_nome || doc.client_id || '').toString().toLowerCase().includes(searchStr);
     
-    // 2. Filtro de ExercÃ­cio Fiscal (Ano)
+    // 2. Filtro de Exercício Fiscal (Ano)
     const extractYear = (val: any): string | null => {
       if (!val) return null;
       if (typeof val === 'number') return String(val);
@@ -28060,7 +28061,7 @@ const InvoiceList = ({
     const getNormalizedType = (type: string) => {
       const t = String(type || '').trim().toUpperCase();
       if (t === 'PP' || t.includes('PROFORMA')) return 'PP';
-      if (t === 'OR' || t.includes('ORÃ‡AMENTO') || t.includes('ORCAMENTO') || t.includes('PROPOSTA')) return 'OR';
+      if (t === 'OR' || t.includes('ORÇAMENTO') || t.includes('ORCAMENTO') || t.includes('PROPOSTA')) return 'OR';
       if (t === 'FT' || t.includes('FATURA') || t.includes('FACTURA')) {
         if (t.includes('RECIBO') || t === 'FR' || t.includes('FATURA-RECIBO') || t.includes('FACTURA RECIBO')) return 'FR';
         if (t.includes('SIMPLIFICADA') || t === 'FS') return 'FS';
@@ -28069,12 +28070,12 @@ const InvoiceList = ({
       if (t === 'FR') return 'FR';
       if (t === 'FS') return 'FS';
       if (t === 'RC' || t.includes('RECIBO')) return 'RC';
-      if (t === 'NC' || t.includes('CRÃ‰DITO') || t.includes('CREDITO')) return 'NC';
-      if (t === 'ND' || t.includes('DÃ‰BITO') || t.includes('DEBITO')) return 'ND';
+      if (t === 'NC' || t.includes('CRÉDITO') || t.includes('CREDITO')) return 'NC';
+      if (t === 'ND' || t.includes('DÉBITO') || t.includes('DEBITO')) return 'ND';
       if (t === 'DRAFT' || t.includes('RASCUNHO')) return 'DRAFT';
       if (t === 'GR' || t.includes('REMESSA')) return 'GR';
       if (t === 'GT' || t.includes('TRANSPORTE')) return 'GT';
-      if (t === 'GD' || t.includes('DEVOLUÃ‡ÃƒO') || t.includes('DEVOLUCAO')) return 'GD';
+      if (t === 'GD' || t.includes('DEVOLUÇÃO') || t.includes('DEVOLUCAO')) return 'GD';
       return t;
     };
 
@@ -28096,7 +28097,7 @@ const InvoiceList = ({
       else if (typeFilter === 'Nota de Débito') filterMatches = (docTypeNormalized === 'ND');
       else if (typeFilter === 'Guia de Remessa') filterMatches = (docTypeNormalized === 'GR');
       else if (typeFilter === 'Guia de Transporte') filterMatches = (docTypeNormalized === 'GT');
-      else if (typeFilter === 'Guia de DevoluÃ§Ã£o') filterMatches = (docTypeNormalized === 'GD');
+      else if (typeFilter === 'Guia de Devolução') filterMatches = (docTypeNormalized === 'GD');
       else if (typeFilter === 'DRAFT') filterMatches = (docTypeNormalized === 'DRAFT');
       
       matchesType = matchesType && (isDraftSpec || filterMatches || docTypeNormalized === getNormalizedType(typeFilter));
@@ -28144,9 +28145,9 @@ const InvoiceList = ({
       const doc = new jsPDF();
       doc.setFont("Helvetica");
       doc.setFontSize(16);
-      doc.text("RELATORIO ERP - DOCUMENTOS EMITIDOS", 14, 15);
+      doc.text("RELATÓRIO ERP - DOCUMENTOS EMITIDOS", 14, 15);
       doc.setFontSize(10);
-      doc.text(`Exercicio Fiscal: ${fiscalYear} | Emitido em: ${new Date().toLocaleString()}`, 14, 22);
+      doc.text(`Exercício Fiscal: ${fiscalYear} | Emitido em: ${new Date().toLocaleString()}`, 14, 22);
       
       const dataRows = filteredIssuedDocuments.map(i => [
         i.numero_documento || i.invoice_number || 'S/N',
@@ -28520,9 +28521,9 @@ const InvoiceList = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#334155] text-white text-[11px] uppercase tracking-wider font-bold">
-                    <th className="px-6 py-4">CÃ³d / TÃ­tulo</th>
+                    <th className="px-6 py-4">Cód / Título</th>
                     <th className="px-6 py-4">Cliente</th>
-                    <th className="px-6 py-4">PerÃ­odo</th>
+                    <th className="px-6 py-4">Período</th>
                     <th className="px-6 py-4">Localização</th>
                     <th className="px-6 py-4 text-center">Efectivos</th>
                     <th className="px-6 py-4 text-right">Ações</th>
@@ -28742,8 +28743,8 @@ const InvoiceList = ({
               <ClipboardList size={32} />
             </div>
             <div className="space-y-1">
-              <h4 className="font-bold text-zinc-700">SecÃ§Ã£o em desenvolvimento</h4>
-              <p className="text-zinc-400 text-sm">Esta funcionalidade estarÃ¡ disponível brevemente.</p>
+              <h4 className="font-bold text-zinc-700">Secção em desenvolvimento</h4>
+              <p className="text-zinc-400 text-sm">Esta funcionalidade estará disponível brevemente.</p>
             </div>
           </div>
         )}
@@ -28806,7 +28807,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
   }, []);
 
   useEffect(() => {
-    const isDocWithOrigin = ['Nota de Crédito', 'Recibo', 'NC', 'RC', 'NOTA DE CRÃ‰DITO', 'RECIBO'].some(
+    const isDocWithOrigin = ['Nota de Crédito', 'Recibo', 'NC', 'RC', 'NOTA DE CRÉDITO', 'RECIBO'].some(
       t => t.toLowerCase() === (documentType || '').trim().toLowerCase()
     ) || (documentType || '').toLowerCase().includes('recibo') || (documentType || '').toLowerCase().includes('crédito') || (documentType || '').toLowerCase().includes('credito');
 
@@ -28909,7 +28910,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
   const [isAgtItemModalOpen, setIsAgtItemModalOpen] = useState(false);
   const [showStockPicker, setShowStockPicker] = useState(false);
 
-  // Saída automÃ¡tica de stock apÃ³s emissão de venda
+  // Saída automática de stock após emissão de venda
   const dispatchStockExit = async (savedDoc: any) => {
     try {
       const docItems = savedDoc?.items || savedDoc?.itens || [];
@@ -28959,15 +28960,15 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
        const u = String(val || '').trim().toUpperCase();
        if (!u || u === 'NORMAL' || u === 'DEFAULT') return 'GENERAL';
        if (u === 'PP' || u.includes('PROFORMA')) return 'PP'; // Fatura Proforma
-       if (u === 'OR' || u.includes('ORÃ‡AMENTO') || u.includes('ORCAMENTO') || u.includes('PROPOSTA')) return 'OR'; // Orçamento
+       if (u === 'OR' || u.includes('ORÇAMENTO') || u.includes('ORCAMENTO') || u.includes('PROPOSTA')) return 'OR'; // Orçamento
        if (u === 'FT' || u.includes('FATURA') || u.includes('FACTURA')) {
          if (u.includes('RECIBO') || u === 'FR') return 'FR';
          if (u.includes('SIMPLIFICADA') || u === 'FS') return 'FS';
          return 'FT';
        }
        if (u === 'RC' || u.includes('RECIBO')) return 'RC';
-       if (u === 'NC' || u.includes('CRÃ‰DITO') || u.includes('CREDITO')) return 'NC';
-       if (u === 'ND' || u.includes('DÃ‰BITO') || u.includes('DEBITO')) return 'ND';
+       if (u === 'NC' || u.includes('CRÉDITO') || u.includes('CREDITO')) return 'NC';
+       if (u === 'ND' || u.includes('DÉBITO') || u.includes('DEBITO')) return 'ND';
        if (u === 'GR' || u.includes('REMESSA')) return 'GR';
        if (u === 'GT' || u.includes('TRANSPORTE')) return 'GT';
        return u;
@@ -29111,7 +29112,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
   const total = (items ?? []).reduce((sum, item) => sum + (item.total || 0), 0);
   const numGlobalDiscount = Math.max(0, Number(globalDiscount) || 0);
 
-  // Desconto global rateado proporcionalmente por item sobre a base incidÃ­vel
+  // Desconto global rateado proporcionalmente por item sobre a base incidível
   const vatBreakdown: { [key: string]: number } = {};
   const retencaoBreakdown: { [key: string]: number } = {};
   
@@ -29125,9 +29126,9 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
     const itemTaxAmount = taxableBase * (rate / 100);
     const label = item.tax || 'Outros';
     
-    // If tax_type is 'Retencao' or 'RetenÃ§Ã£o'
+    // If tax_type is 'Retencao' or 'Retenção'
     const typeStr = item.tax_type?.toLowerCase() || '';
-    if (typeStr.includes('retencao') || typeStr.includes('retenÃ§Ã£o')) {
+    if (typeStr.includes('retencao') || typeStr.includes('retenção')) {
       retencaoBreakdown[label] = (retencaoBreakdown[label] || 0) + itemTaxAmount;
     } else {
       vatBreakdown[label] = (vatBreakdown[label] || 0) + itemTaxAmount;
@@ -29152,7 +29153,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isCertified) {
-      alert('Este documento jÃ¡ estÃ¡ certificado pela AGT e não pode ser editado. Por favor, utilize as funções de clonagem ou Nota de Crédito para ajustes.');
+      alert('Este documento já está certificado pela AGT e não pode ser editado. Por favor, utilize as funções de clonagem ou Nota de Crédito para ajustes.');
       return;
     }
     
@@ -29165,7 +29166,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
     
     if (selectedDateObj < currentDate && diffDays > 5) {
-      alert('AtenÃ§Ã£o: o sistema nunca deve permitir emitir documentos com mais de 5 dias.');
+      alert('Atenção: o sistema nunca deve permitir emitir documentos com mais de 5 dias.');
       return;
     }
 
@@ -29183,7 +29184,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
                             originDoc.estado_pagamento === 'pago' ||
                             (Number(originDoc.valor_pago || originDoc.paid_amount || 0) >= Number(originDoc.total || 0) && Number(originDoc.total || 0) > 0);
         if (isFullyPaid) {
-          alert('Esta fatura jÃ¡ se encontra totalmente liquidada com recibo emitido. Não é permitido emitir outro recibo para a mesma fatura.');
+          alert('Esta fatura já se encontra totalmente liquidada com recibo emitido. Não é permitido emitir outro recibo para a mesma fatura.');
           return;
         }
       }
@@ -29263,7 +29264,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
           const selectedCaixa = (caixas || []).find(c => String(c.id) === String(cashBox) || c.name === cashBox);
           const targetCaixaId = selectedCaixa ? selectedCaixa.id : cashBox;
           const docRefNum = savedDoc.numero_documento || savedDoc.invoice_number || `DOC-${savedDoc.id}`;
-          const movementDesc = `${documentType} nÂº ${docRefNum}`;
+          const movementDesc = `${documentType} nº ${docRefNum}`;
 
           await addMovement({
             caixa_id: targetCaixaId,
@@ -29534,7 +29535,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-bold text-zinc-600">CÃ¢mbio</label>
+              <label className="text-xs font-bold text-zinc-600">Câmbio</label>
               <input 
                 type="number" 
                 value={exchangeRate} 
@@ -29564,19 +29565,19 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-bold text-zinc-600">Seleccione a Taxa de RetenÃ§Ã£o</label>
+              <label className="text-xs font-bold text-zinc-600">Seleccione a Taxa de Retenção</label>
               <select 
                 value={retencaoTaxa} 
                 onChange={(e) => setRetencaoTaxa(e.target.value)}
                 className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-sm"
               >
-                <option value="">Selecione...</option>
-                <option value="6.5">Retencao II 6,5 %</option>
-                <option value="6.5-irt">Retencao IRT 6,5%</option>
-                <option value="2.4">Retencao II 2,4 %</option>
-                <option value="0">Nao Sujeito</option>
-                <option value="15">Retencao IPU 15%</option>
-                <option value="0-ii">Retencao II 0%</option>
+                <option value="">Seleccione...</option>
+                <option value="6.5">Retenção II 6,5%</option>
+                <option value="6.5-irt">Retenção IRT 6,5%</option>
+                <option value="2.4">Retenção II 2,4%</option>
+                <option value="0">Não Sujeito</option>
+                <option value="15">Retenção IPU 15%</option>
+                <option value="0-ii">Retenção II 0%</option>
               </select>
             </div>
             <div className="space-y-1">
@@ -29591,7 +29592,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
                 className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-sm"
               />
             </div>
-            {/* Campo CondiÃ§Ã£o de Pagamento ocultado da interface conforme regra do utilizador (preservado no estado e no payload) */}
+            {/* Campo Condição de Pagamento ocultado da interface conforme regra do utilizador (preservado no estado e no payload) */}
             {(() => {
               const isPaymentRequiredDoc = ['Fatura Recibo', 'FR', 'Recibo', 'RC', 'FATURA RECIBO', 'RECIBO'].some(
                 t => t.toLowerCase() === (documentType || '').trim().toLowerCase()
@@ -29607,10 +29608,10 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
                       className="w-full bg-zinc-50 border border-zinc-200 rounded-none px-4 py-2 text-zinc-800 focus:outline-none focus:border-[#003366] text-sm"
                     >
                       <option value="">Selecione...</option>
-                      <option value="NumerÃ¡rio">NumerÃ¡rio / Dinheiro</option>
+                      <option value="Numerário">Numerário / Dinheiro</option>
                       <option value="Multicaixa">TPA / Multicaixa</option>
-                      <option value="TransferÃªncia">TransferÃªncia BancÃ¡ria</option>
-                      <option value="DepÃ³sito">DepÃ³sito BancÃ¡rio</option>
+                      <option value="Transferência">Transferência Bancária</option>
+                      <option value="Depósito">Depósito Bancário</option>
                       <option value="Cheque">Cheque</option>
                     </select>
                   </div>
@@ -29637,7 +29638,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
           <h3 className="text-xs font-bold text-[#0f2a4a] border-b border-zinc-100 pb-1.5 uppercase tracking-wide">Informações do adquirente</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-zinc-600">CÃ³digo do paÃ­s <span className="text-red-500">*</span></label>
+              <label className="text-xs font-semibold text-zinc-600">Código do país <span className="text-red-500">*</span></label>
               <select
                 value={countryCode}
                 onChange={(e) => setCountryCode(e.target.value)}
@@ -29652,12 +29653,12 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
                 <option value="FR">FR - França</option>
                 <option value="DE">DE - Alemanha</option>
                 <option value="CN">CN - China</option>
-                <option value="ZA">ZA - Ãfrica do Sul</option>
+                <option value="ZA">ZA - África do Sul</option>
                 <option value="NG">NG - Nigéria</option>
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-zinc-600">NÂº de identificação fiscal <span className="text-red-500">*</span></label>
+              <label className="text-xs font-semibold text-zinc-600">Nº de identificação fiscal <span className="text-red-500">*</span></label>
               <div className="flex">
                 <input
                   type="text"
@@ -29741,7 +29742,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
               }}
               className={`bg-[#0f2a4a] text-white px-4 py-1.5 font-semibold flex items-center gap-1.5 hover:bg-[#1a3f6f] transition-all text-xs rounded-none ${isCertified ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              <Plus size={14} /> Adicionar Ã  lista
+              <Plus size={14} /> Adicionar à lista
             </button>
           </div>
 
@@ -29753,10 +29754,10 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
                   <th className="px-3 py-2 text-left font-semibold w-10">#</th>
                   <th className="px-3 py-2 text-left font-semibold">Descrição do produto</th>
                   <th className="px-3 py-2 text-center font-semibold w-24">Quantidade</th>
-                  <th className="px-3 py-2 text-center font-semibold w-28">PreÃ§o Unit</th>
+                  <th className="px-3 py-2 text-center font-semibold w-28">Preço Unit</th>
                   <th className="px-3 py-2 text-center font-semibold w-28">Desconto (%)</th>
                   <th className="px-3 py-2 text-center font-semibold w-32">Imposto aplicado</th>
-                  <th className="px-3 py-2 text-center font-semibold w-24">AcÃ§Ã£o</th>
+                  <th className="px-3 py-2 text-center font-semibold w-24">Acção</th>
                 </tr>
               </thead>
               <tbody>
@@ -29771,7 +29772,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
                     <tr key={idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-zinc-50/60'}>
                       <td className="px-3 py-2 text-zinc-500 border-b border-zinc-100">{idx + 1}</td>
                       <td className="px-3 py-2 border-b border-zinc-100">
-                        <div className="font-medium text-zinc-800">{item.description || 'â€”'}</div>
+                        <div className="font-medium text-zinc-800">{item.description || '—'}</div>
                         {item.referencia && <div className="text-zinc-400 text-[10px]">Ref: {item.referencia}</div>}
                       </td>
                       <td className="px-3 py-2 text-center border-b border-zinc-100 text-zinc-700">{item.quantity}</td>
@@ -29784,7 +29785,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
                             <span className="inline-block bg-blue-50 text-blue-700 px-2 py-0.5 text-[10px] font-semibold border border-blue-100">
                               {tax.nome} {tax.taxa}%
                             </span>
-                          ) : <span className="text-zinc-400">â€”</span>;
+                          ) : <span className="text-zinc-400">—</span>;
                         })()}
                       </td>
                       <td className="px-3 py-2 border-b border-zinc-100">
@@ -29868,7 +29869,7 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
                  )
                ))}
                  <div className="flex justify-between text-xs font-bold text-zinc-600 bg-zinc-200/50 px-1">
-                    <span>RETENÃ‡Ã•ES</span>
+                    <span>RETENÇÕES</span>
                     <span>- {formatCurrency(retencaoFonteTotal)}</span>
                  </div>
                <div className="pt-2 border-t border-zinc-200 flex justify-between items-center">
@@ -30092,7 +30093,7 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) {
-      alert('âš ï¸ Por favor, adicione pelo menos um artigo/serviço antes de registar o documento de compra.');
+      alert('⚠️ Por favor, adicione pelo menos um artigo/serviço antes de registar o documento de compra.');
       return;
     }
     setLoading(true);
@@ -30168,7 +30169,7 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
             date: new Date().toISOString()
           });
         } catch (movErr) {
-          console.error('[CreatePurchase] Erro ao registrar saÃ­da no caixa:', movErr);
+          console.error('[CreatePurchase] Erro ao registrar saída no caixa:', movErr);
         }
       }
             onSuccess(data);
@@ -30288,7 +30289,7 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
         />
       )}
 
-      {/* 2. ÃREA NO FORMULÃRIO DE COMPRAS: REGISTAR DOCUMENTO POR SCANNER / IMAGEM / QR CODE */}
+      {/* 2. ÁREA NO FORMULÁRIO DE COMPRAS: REGISTAR DOCUMENTO POR SCANNER / IMAGEM / QR CODE */}
       <div className="bg-gradient-to-r from-[#003366] to-[#0f2a4a] text-white p-3 shadow-sm border border-[#002244] mb-2">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -30300,7 +30301,7 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
                 Registar documento por Scanner / Imagem / QR Code
               </h3>
               <p className="text-[11px] text-blue-200">
-                Preenchimento automÃ¡tico inteligente com OCR, cÃ¢mara e cÃ³digo QR
+                Preenchimento automático inteligente com OCR, câmara e código QR
               </p>
             </div>
           </div>
@@ -30310,28 +30311,28 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
               onClick={() => setIsScannerModalOpen(true)}
               className="bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition-colors border border-white/20"
             >
-              ðŸ“· Digitalizar documento
+              📷 Digitalizar documento
             </button>
             <button
               type="button"
               onClick={() => setIsScannerModalOpen(true)}
               className="bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition-colors border border-white/20"
             >
-              ðŸ“„ Carregar documento
+              📄 Carregar documento
             </button>
             <button
               type="button"
               onClick={() => setIsScannerModalOpen(true)}
               className="bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition-colors border border-white/20"
             >
-              ðŸ–¼ï¸ Carregar imagem
+              🖼️ Carregar imagem
             </button>
             <button
               type="button"
               onClick={() => setIsScannerModalOpen(true)}
               className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition-colors shadow-sm"
             >
-              â–£ Ler cÃ³digo QR
+              ▣ Ler código QR
             </button>
           </div>
         </div>
@@ -30347,20 +30348,20 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
                 className="w-full bg-zinc-50 border border-zinc-200 px-2 py-1 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs font-semibold h-7 mt-0.5">
                 <option value="Fatura de Compra">Fatura de Compra</option>
                 <option value="Fatura Recibo de Compra">Fatura Recibo de Compra</option>
-                <option value="Nota de CrÃƒÂ©dito de Fornecedor">Nota de CrÃƒÂ©dito de Fornecedor</option>
-                <option value="Nota de DÃƒÂ©bito de Fornecedor">Nota de DÃƒÂ©bito de Fornecedor</option>
+                <option value="Nota de Crédito de Fornecedor">Nota de Crédito de Fornecedor</option>
+                <option value="Nota de Débito de Fornecedor">Nota de Débito de Fornecedor</option>
                 <option value="Guia de Entrada">Guia de Entrada</option>
-                <option value="Guia de DevoluÃƒÂ§ÃƒÂ£o">Guia de DevoluÃƒÂ§ÃƒÂ£o</option>
+                <option value="Guia de Devolução">Guia de Devolução</option>
               </select>
             </div>
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase">NÃ‚Âº Documento Fornecedor *</label>
+              <label className="text-[10px] font-bold text-zinc-500 uppercase">Nº Documento Fornecedor *</label>
               <input type="text" value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)}
                 placeholder="Ex: FT 123/2026" required
                 className="w-full bg-zinc-50 border border-zinc-200 px-2 py-1 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs font-semibold h-7 mt-0.5" />
             </div>
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase">Data de EmissÃƒÂ£o *</label>
+              <label className="text-[10px] font-bold text-zinc-500 uppercase">Data de Emissão *</label>
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required
                 className="w-full bg-zinc-50 border border-zinc-200 px-2 py-1 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs h-7 mt-0.5" />
             </div>
@@ -30386,10 +30387,10 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
                 <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} required
                   className="w-full bg-zinc-50 border border-zinc-200 px-2 py-1 text-zinc-800 focus:outline-none focus:border-[#003366] text-xs font-semibold h-7 mt-0.5">
                   <option value="">Selecione</option>
-                  <option value="NumerÃƒÂ¡rio">NumerÃƒÂ¡rio</option>
+                  <option value="Numerário">Numerário</option>
                   <option value="Multicaixa">Multicaixa</option>
-                  <option value="TransferÃƒÂªncia">TransferÃƒÂªncia</option>
-                  <option value="DepÃƒÂ³sito">DepÃƒÂ³sito</option>
+                  <option value="Transferência">Transferência</option>
+                  <option value="Depósito">Depósito</option>
                 </select>
               </div>
             </div>
@@ -30398,10 +30399,10 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
 
         {/* Section 2: Supplier info */}
         <div className="bg-white border border-zinc-200 p-3 shadow-sm">
-          <h3 className="text-[10px] font-black text-[#0f2a4a] border-b border-zinc-100 pb-1 uppercase tracking-widest mb-2">InformaÃƒÂ§ÃƒÂµes do fornecedor</h3>
+          <h3 className="text-[10px] font-black text-[#0f2a4a] border-b border-zinc-100 pb-1 uppercase tracking-widest mb-2">Informações do fornecedor</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase">PaÃƒÂ­s *</label>
+              <label className="text-[10px] font-bold text-zinc-500 uppercase">País *</label>
               <select value={countryCode} onChange={(e) => setCountryCode(e.target.value)} required
                 className="w-full bg-white border border-zinc-200 px-2 py-1 text-zinc-800 focus:outline-none focus:border-[#0f2a4a] text-xs h-7 mt-0.5">
                 <option value="AO">AO - Angola</option>
@@ -30438,17 +30439,17 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
               </div>
             </div>
             <div>
-              <label className="text-[10px] font-bold text-zinc-500 uppercase">Data PrestaÃƒÂ§ÃƒÂ£o ServiÃƒÂ§os *</label>
+              <label className="text-[10px] font-bold text-zinc-500 uppercase">Data Prestação Serviços *</label>
               <input type="date" value={serviceDate} onChange={(e) => setServiceDate(e.target.value)} required
                 className="w-full bg-white border border-zinc-200 px-2 py-1 text-zinc-800 focus:outline-none focus:border-[#0f2a4a] text-xs h-7 mt-0.5" />
             </div>
           </div>
         </div>
 
-        {/* Section 3: Bens e serviÃƒÂ§os */}
+        {/* Section 3: Bens e serviços */}
         <div className="bg-white border border-zinc-200 p-3 shadow-sm">
           <div className="flex justify-between items-center border-b border-zinc-100 pb-2 mb-2">
-            <h3 className="text-[10px] font-black text-[#0f2a4a] uppercase tracking-widest">Bens e serviÃƒÂ§os</h3>
+            <h3 className="text-[10px] font-black text-[#0f2a4a] uppercase tracking-widest">Bens e serviços</h3>
             <button type="button" onClick={addItem}
               className="bg-[#0f2a4a] hover:bg-[#1a3f6f] text-white px-3 py-1 font-bold flex items-center gap-1.5 transition-all text-[10px] shadow-sm">
               <Plus size={12} /> Adicionar
@@ -30460,19 +30461,19 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
               <thead>
                 <tr className="bg-[#0f2a4a] text-white">
                   <th className="px-2 py-1.5 text-left font-semibold w-8">#</th>
-                  <th className="px-2 py-1.5 text-left font-semibold">DescriÃƒÂ§ÃƒÂ£o</th>
+                  <th className="px-2 py-1.5 text-left font-semibold">Descrição</th>
                   <th className="px-2 py-1.5 text-center font-semibold w-16">Qtd</th>
-                  <th className="px-2 py-1.5 text-center font-semibold w-24">PreÃƒÂ§o Unit</th>
+                  <th className="px-2 py-1.5 text-center font-semibold w-24">Preço Unit</th>
                   <th className="px-2 py-1.5 text-center font-semibold w-20">Desc(%)</th>
                   <th className="px-2 py-1.5 text-center font-semibold w-28">Imposto</th>
-                  <th className="px-2 py-1.5 text-center font-semibold w-20">AcÃƒÂ§ÃƒÂ£o</th>
+                  <th className="px-2 py-1.5 text-center font-semibold w-20">Acção</th>
                 </tr>
               </thead>
               <tbody>
                 {items.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-6 text-center text-zinc-400 font-semibold text-xs italic border border-dashed border-zinc-200">
-                      Nenhum bem ou serviÃƒÂ§o adicionado.
+                      Nenhum bem ou serviço adicionado.
                     </td>
                   </tr>
                 ) : (
@@ -30480,7 +30481,7 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
                     <tr key={idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-zinc-50/60'}>
                       <td className="px-2 py-1.5 text-zinc-500 border-b border-zinc-100">{idx + 1}</td>
                       <td className="px-2 py-1.5 border-b border-zinc-100">
-                        <div className="font-medium text-zinc-800 text-xs">{item.description || 'Ã¢â‚¬â€'}</div>
+                        <div className="font-medium text-zinc-800 text-xs">{item.description || '—'}</div>
                       </td>
                       <td className="px-2 py-1.5 text-center border-b border-zinc-100 text-zinc-700 font-bold">{item.quantity}</td>
                       <td className="px-2 py-1.5 text-center border-b border-zinc-100 text-zinc-700 font-bold">{formatCurrency(Number(item.unit_price) || 0)}</td>
@@ -30492,7 +30493,7 @@ const CreatePurchase = ({ suppliers, products, workSites, fiscalSeries, activeTa
                             <span className="inline-block bg-blue-50 text-blue-700 px-1.5 py-0.5 text-[10px] font-semibold border border-blue-100">
                               {tax.nome} {tax.taxa}%
                             </span>
-                          ) : <span className="text-zinc-400">Ã¢â‚¬â€</span>;
+                          ) : <span className="text-zinc-400">—</span>;
                         })()}
                       </td>
                       <td className="px-2 py-1.5 border-b border-zinc-100">
@@ -30722,7 +30723,7 @@ const PurchaseActionsModal = ({ purchase, onClose, onAction }: {
               <Search size={24} />
             </div>
             <div>
-              <h3 className="font-black text-[#003366] text-xl uppercase tracking-tighter">OpÃ§Ãµes do Documento</h3>
+              <h3 className="font-black text-[#003366] text-xl uppercase tracking-tighter">Opções do Documento</h3>
               <p className="text-zinc-400 text-[10px] font-black uppercase tracking-widest mt-1">
                 {purchase.document_type} {purchase.purchase_number} • {purchase.supplier_name}
               </p>
@@ -30793,7 +30794,7 @@ const PurchaseActionsModal = ({ purchase, onClose, onAction }: {
             </div>
             <div>
               <span className="block text-xs font-black uppercase tracking-wider text-zinc-800">Enviar por WhatsApp</span>
-              <span className="text-[9px] font-bold text-zinc-400 uppercase">Partilha instantÃ¢nea</span>
+              <span className="text-[9px] font-bold text-zinc-400 uppercase">Partilha instantânea</span>
             </div>
           </button>
 
@@ -30810,7 +30811,7 @@ const PurchaseActionsModal = ({ purchase, onClose, onAction }: {
           {(() => {
             const rawType = String((purchase as any).tipo_documento || purchase.document_type || '').toUpperCase();
             const isReceiptDoc = rawType.includes('RECIBO') || rawType.includes('PAGAMENTO');
-            const isCreditDoc = rawType.includes('CRÃ‰DITO') || rawType.includes('CREDITO');
+            const isCreditDoc = rawType.includes('CRÉDITO') || rawType.includes('CREDITO');
             
             if (isReceiptDoc || isCreditDoc) return null;
 
@@ -30830,7 +30831,7 @@ const PurchaseActionsModal = ({ purchase, onClose, onAction }: {
                       Recibo Emitido (Fatura Liquidada)
                     </span>
                     <span className="text-[9px] font-bold text-zinc-400 uppercase">
-                      Fatura 100% paga. JÃ¡ não é possível emitir mais recibos.
+                      Fatura 100% paga. Já não é possível emitir mais recibos.
                     </span>
                   </div>
                 </button>
@@ -30881,7 +30882,7 @@ const PurchaseActionsModal = ({ purchase, onClose, onAction }: {
                 </div>
                 <div>
                   <span className="block text-xs font-black uppercase tracking-wider text-amber-700">Anular Documento</span>
-                  <span className="text-[9px] font-bold text-amber-500 uppercase tracking-tight">Marcar como anulado/invÃ¡lido</span>
+                  <span className="text-[9px] font-bold text-amber-500 uppercase tracking-tight">Marcar como anulado/inválido</span>
                 </div>
               </button>
             );
@@ -31235,7 +31236,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
       }
 
       await fetchAttachmentsList();
-      alert('Arquivo substituÃ­do com sucesso!');
+      alert('Arquivo substituído com sucesso!');
     } catch (err: any) {
       console.error(err);
       alert('Erro ao substituir arquivo: ' + err.message);
@@ -31246,7 +31247,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
     try {
       if (!user?.empresa_id) return;
 
-      // BLINDAGEM DE EXERCÃCIO: filtro ESTRITO por ano â€” NÃƒO incluir registos com ano=null
+      // BLINDAGEM DE EXERCÍCIO: filtro ESTRITO por ano — NÃO incluir registos com ano=null
       const ano = Number(fiscalYear || new Date().getFullYear());
       console.log(`[SELECT compras] Fetching purchases for empresa_id: ${user.empresa_id} and ano: ${ano}`);
 
@@ -31368,10 +31369,10 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
   const handleDeletePurchase = async (id: any) => {
     try {
       const eid = user?.empresa_id || user?.company_id;
-      if (!id) throw new Error('ID do documento invÃ¡lido para eliminação.');
+      if (!id) throw new Error('ID do documento inválido para eliminação.');
       if (!eid) throw new Error('Empresa não identificada.');
 
-      // --- REGRAS DE NEGÃ“CIO: verificar bloqueios antes de confirmar ---
+      // --- REGRAS DE NEGÓCIO: verificar bloqueios antes de confirmar ---
       const docToDelete = purchases.find(p => p.id === id);
       if (docToDelete) {
         // Regra 1: Documentos anulados não podem ser apagados
@@ -31380,12 +31381,12 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
           toast.error('Documentos ANULADOS não podem ser eliminados. Contacte o administrador do sistema.');
           return;
         }
-        // Regra 2: Faturas com recibo emitido sÃ³ podem ser apagadas apÃ³s apagar o recibo
+        // Regra 2: Faturas com recibo emitido só podem ser apagadas após apagar o recibo
         if (docToDelete.recibo_emitido === true || (docToDelete as any).tem_recibo === true) {
-          toast.error('Não é possível eliminar esta fatura pois jÃ¡ tem um Recibo emitido. Elimine primeiro o Recibo associado.');
+          toast.error('Não é possível eliminar esta fatura pois já tem um Recibo emitido. Elimine primeiro o Recibo associado.');
           return;
         }
-        // Verificação adicional: buscar recibos/pagamentos vinculados Ã  fatura na BD
+        // Verificação adicional: buscar recibos/pagamentos vinculados à fatura na BD
         const { data: linkedReceipts } = await supabase
           .from('compras')
           .select('id, purchase_number, document_type')
@@ -31435,7 +31436,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
           }
         }
       } catch (err: any) {
-        console.warn('[DELETE compras] ExcepÃ§Ã£o ao limpar anexos de média do Storage:', err.message);
+        console.warn('[DELETE compras] Excepção ao limpar anexos de média do Storage:', err.message);
       }
 
       // 2. Apagar também o documento principal da compra, se especificado no registo
@@ -31450,7 +31451,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
             console.warn('[DELETE compras] Erro ao remover do Storage:', primaryStorageErr);
           }
         } catch (err: any) {
-          console.warn('[DELETE compras] ExcepÃ§Ã£o ao limpar documento principal do Storage:', err.message);
+          console.warn('[DELETE compras] Excepção ao limpar documento principal do Storage:', err.message);
         }
       }
 
@@ -31466,7 +31467,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
         console.warn('[DELETE compras rpc exception] ignore if RPC does not exist:', e.message);
       }
 
-      // 4. ELIMINAÃ‡ÃƒO DIRETA E IMEDIATA NO SUPABASE (MÃXIMA FIABILIDADE)
+      // 4. ELIMINAÇÃO DIRETA E IMEDIATA NO SUPABASE (MÁXIMA FIABILIDADE)
       const { error: directErr } = await supabase
         .from('compras')
         .delete()
@@ -31476,7 +31477,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
         throw new Error('Falha ao eliminar registo diretamente no Supabase: ' + directErr.message);
       }
 
-      // 5. Chamar endpoint do backend como sincronização secundÃ¡ria de cache
+      // 5. Chamar endpoint do backend como sincronização secundária de cache
       try {
         await fetchWithAuth(`/api/purchases/${id}`, {
           method: 'DELETE'
@@ -31632,12 +31633,12 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
         <body>
           <div class="header">
             <div>
-              <h1>${companyData?.nome || companyData?.name || 'SISTEMA DE GESTÃƒO'}</h1>
+              <h1>${companyData?.nome || companyData?.name || 'SISTEMA DE GESTÃO'}</h1>
               <p>${titleName.toUpperCase()} • NIF: ${companyData?.nif || '-'}</p>
             </div>
             <div style="text-align: right;">
               <p><strong>Data:</strong> ${new Date().toLocaleDateString('pt-PT')} ${new Date().toLocaleTimeString('pt-PT')}</p>
-              <p><strong>ExercÃ­cio:</strong> ${fiscalYear}</p>
+              <p><strong>Exercício:</strong> ${fiscalYear}</p>
             </div>
           </div>
 
@@ -31653,8 +31654,8 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
             <thead>
               <tr>
                 <th>Data</th>
-                <th>Tipo / NÂº Doc Fornecedor</th>
-                <th>NÂº Interno</th>
+                <th>Tipo / Nº Doc Fornecedor</th>
+                <th>Nº Interno</th>
                 <th>Fornecedor</th>
                 <th>Centro de Custo</th>
                 <th class="text-center">Moeda</th>
@@ -31746,7 +31747,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
 
     const docType = (p.tipo_documento || p.document_type || '').toUpperCase();
     const isInvoice = docType.includes('FATURA') || docType.includes('FT') || docType.includes('COMPRA');
-    const isReceiptOrCredit = docType.includes('RECIBO') || docType.includes('PAGAMENTO') || docType.includes('CRÃ‰DITO') || docType.includes('CREDITO');
+    const isReceiptOrCredit = docType.includes('RECIBO') || docType.includes('PAGAMENTO') || docType.includes('CRÉDITO') || docType.includes('CREDITO');
     if (!isInvoice || isReceiptOrCredit) return false;
 
     if (searchTerm) {
@@ -31766,7 +31767,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
     { id: 'fornecedores', label: 'Fornecedores', icon: Users },
     { id: 'lista_documentos', label: 'Lista de Documentos Compras', icon: FileText },
     { id: 'listagem_ordenada', label: 'Listagem Ordenada de Doc', icon: LayoutList },
-    { id: 'antiguidades', label: 'Antiguidades de DÃ­vidas', icon: FileClock },
+    { id: 'antiguidades', label: 'Antiguidades de Dívidas', icon: FileClock },
     { id: 'movimentos', label: 'Contas Correntes Fornecedores', icon: ArrowRightLeft },
     { id: 'relatorio_compras', label: 'Relatório da Gestão de Compras', icon: FileSpreadsheet },
   ];
@@ -31890,7 +31891,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={18} />
                 <input 
                   type="text" 
-                  placeholder="Fornecedor, NÂº Fatura..." 
+                  placeholder="Fornecedor, Nº Fatura..." 
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 bg-zinc-50 border border-zinc-200 rounded-none text-sm focus:outline-none focus:border-[#003366] transition-all"
@@ -31916,8 +31917,8 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
               <thead>
                 <tr className="bg-white text-zinc-900 text-[11px] font-bold border-b border-zinc-200">
                   <th className="px-4 py-2 border-r border-zinc-200">Emissão / Vencimento</th>
-                  <th className="px-4 py-2 border-r border-zinc-200">Tipo / NÂº Fornecedor</th>
-                  <th className="px-4 py-2 border-r border-zinc-200">NÂº Interno</th>
+                  <th className="px-4 py-2 border-r border-zinc-200">Tipo / Nº Fornecedor</th>
+                  <th className="px-4 py-2 border-r border-zinc-200">Nº Interno</th>
                   <th className="px-4 py-2 border-r border-zinc-200">Fornecedor</th>
                   <th className="px-4 py-2 border-r border-zinc-200 text-center">Moeda</th>
                   <th className="px-4 py-2 border-r border-zinc-200 text-right">Valor Pago</th>
@@ -31963,7 +31964,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                               const rawType = String(p.tipo_documento || p.document_type || '').toUpperCase();
                               const isReceiptDoc = rawType.includes('RECIBO') || rawType.includes('PAGAMENTO') || rawType.includes('FATURA RECIBO') || rawType === 'FR';
 
-                              // Requisito 4: Faturas Recibo (e Recibos) NÃƒO podem ter recibo associado
+                              // Requisito 4: Faturas Recibo (e Recibos) NÃO podem ter recibo associado
                               if (isReceiptDoc) return null;
 
                               // Requisito 3: Se a fatura estiver totalmente paga, não permite emitir mais recibos sobre a mesma fatura
@@ -31993,7 +31994,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                             <button 
                               onClick={() => setSelectedPurchase(p)}
                               className="bg-[#003366] text-white p-2 hover:bg-[#002244] shadow-sm transition-all"
-                              title="OpÃ§Ãµes do Documento"
+                              title="Opções do Documento"
                             >
                               <MoreHorizontal size={16} />
                             </button>
@@ -32034,7 +32035,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                   <th className="px-6 py-5">Fornecedor</th>
                   <th className="px-6 py-5">NIF / Contribuinte</th>
                   <th className="px-6 py-5">Contacto / Email</th>
-                  <th className="px-6 py-5">Localização (PaÃ­s/Prov)</th>
+                  <th className="px-6 py-5">Localização (País/Prov)</th>
                   <th className="px-6 py-5">Tipo Fornecedor</th>
                   <th className="px-6 py-5">Banco / IBAN</th>
                   <th className="px-6 py-5 text-right">Crédito/Saldo</th>
@@ -32172,7 +32173,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                 <th className="py-3 px-4">Doc No</th>
                 <th className="py-3 px-4">Centro Custo</th>
                 <th className="py-3 px-4">Fornecedor</th>
-                <th className="py-3 px-4 text-right">Valor LÃ­quido</th>
+                <th className="py-3 px-4 text-right">Valor Líquido</th>
                 <th className="py-3 px-4 text-right">IVA Aplicado</th>
                 <th className="py-3 px-4 text-right">Total Global</th>
               </tr>
@@ -32182,7 +32183,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                   (p.supplier_name || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || 
                   (p.purchase_number || '').toLowerCase().includes((searchTerm || '').toLowerCase())
                 ).length === 0 ? (
-                <tr><td colSpan={10} className="text-center py-20 text-zinc-300 italic uppercase font-black tracking-[0.2em]">Sem movimentos registados no perÃ­odo</td></tr>
+                <tr><td colSpan={10} className="text-center py-20 text-zinc-300 italic uppercase font-black tracking-[0.2em]">Sem movimentos registados no período</td></tr>
               ) : (
                     purchases
                       .filter(p => 
@@ -32322,11 +32323,11 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                <tr className="border-b border-zinc-200 text-zinc-900 font-bold bg-white">
                  <th className="px-4 py-3">Data</th>
                  <th className="px-4 py-3">Tipo Doc</th>
-                 <th className="px-4 py-3">Documento NÂº</th>
+                 <th className="px-4 py-3">Documento Nº</th>
                  <th className="px-4 py-3">Fornecedor</th>
                  <th className="px-4 py-3">Centro Custo</th>
                  <th className="px-4 py-3 text-right">Débito (Pagos)</th>
-                 <th className="px-4 py-3 text-right">Crédito (DÃ­vida)</th>
+                 <th className="px-4 py-3 text-right">Crédito (Dívida)</th>
                  <th className="px-4 py-3 text-right bg-zinc-100">Saldo</th>
                </tr>
             </thead>
@@ -32740,7 +32741,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
 
                       {loadingAttachments ? (
                          <div className="py-8 text-center text-zinc-400 text-xs font-bold uppercase tracking-wider">
-                            <span className="animate-spin inline-block mr-2 text-zinc-400">â†»</span>
+                            <span className="animate-spin inline-block mr-2 text-zinc-400">↻</span>
                             A carregar anexos...
                          </div>
                       ) : attachments.length === 0 ? (
@@ -32868,10 +32869,10 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                       <div className="bg-amber-50/50 border border-amber-200/50 p-3 rounded-none">
                          <div className="flex gap-1.5 text-amber-700 mb-1">
                             <AlertCircle size={14} className="shrink-0 mt-0.5" />
-                            <span className="text-[10px] font-black uppercase tracking-wider">Altos PadrÃµes de Segurança AGT</span>
+                            <span className="text-[10px] font-black uppercase tracking-wider">Altos Padrões de Segurança AGT</span>
                          </div>
                          <p className="text-[9px] text-amber-800 leading-normal font-semibold uppercase">
-                            Isolamento de dados corporativos robusto. Documentos salvos permanentemente na tabela <span className="font-mono text-amber-900 border-b border-amber-350">media_arquivos</span> com integridade criptogrÃ¡fica.
+                            Isolamento de dados corporativos robusto. Documentos salvos permanentemente na tabela <span className="font-mono text-amber-900 border-b border-amber-350">media_arquivos</span> com integridade criptográfica.
                          </p>
                       </div>
                    </div>
@@ -33022,7 +33023,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
              } else if (action === 'receipt' || action === 'pay') {
                 const st = getPurchaseStatus(p);
                 if (st.isFullyPaid) {
-                  alert('Esta fatura de compra jÃ¡ se encontra totalmente paga (PAGO). Não é possível emitir mais recibos.');
+                  alert('Esta fatura de compra já se encontra totalmente paga (PAGO). Não é possível emitir mais recibos.');
                 } else {
                   setShowReceiptModal(p);
                 }
@@ -33037,7 +33038,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
           <div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-sm" onClick={() => setShowHashModal(null)} />
           <div className="relative w-full max-w-sm bg-white p-6 shadow-2xl">
             <h3 className="font-bold text-[#003366] mb-4">Alterar Hash do Documento</h3>
-            <p className="text-zinc-500 text-xs mb-4">Insira o novo cÃ³digo hash para o documento <b>{showHashModal.purchase_number}</b>.</p>
+            <p className="text-zinc-500 text-xs mb-4">Insira o novo código hash para o documento <b>{showHashModal.purchase_number}</b>.</p>
             <input 
               type="text"
               autoFocus
@@ -33292,7 +33293,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                   itens: showReceiptModal.itens || showReceiptModal.items || [{ description: `Liquidação de Fatura de Compra ${showReceiptModal.purchase_number || ''}`, quantity: 1, unit_price: rAmount, total: rAmount }],
                   items: showReceiptModal.itens || showReceiptModal.items || [{ description: `Liquidação de Fatura de Compra ${showReceiptModal.purchase_number || ''}`, quantity: 1, unit_price: rAmount, total: rAmount }],
                   hash: 'RC-SHA256-' + Math.random().toString(36).substring(7).toUpperCase(),
-                  descricao: rObs || `Pagamento de FT nÂº ${showReceiptModal.purchase_number || ''} - Recibo ${receiptNum}`,
+                  descricao: rObs || `Pagamento de FT nº ${showReceiptModal.purchase_number || ''} - Recibo ${receiptNum}`,
                   created_by_nome: user?.nome || 'Operador',
                   created_by_username: user?.username || 'admin',
                   detalhes: {
@@ -33336,7 +33337,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                 }
                 console.log('[INSERT compras recibo SUCCESS] Registered new Recibo:', receiptNum);
 
-                // Registrar o movimento de Caixa automÃ¡tica (saÃ­da)
+                // Registrar o movimento de Caixa automática (saída)
                 if (addMovement && finalCaixaId) {
                   await addMovement({
                     caixa_id: finalCaixaId,
@@ -33379,7 +33380,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                       <div className="text-xs font-black text-zinc-800">{formatCurrency(totalDoc)}</div>
                     </div>
                     <div className="border-r border-zinc-200 pr-2">
-                      <div className="text-[9px] text-emerald-600 font-bold uppercase">JÃ¡ Pago</div>
+                      <div className="text-[9px] text-emerald-600 font-bold uppercase">Já Pago</div>
                       <div className="text-xs font-black text-emerald-700">{formatCurrency(alreadyPaid)}</div>
                     </div>
                     <div>
@@ -33391,7 +33392,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
               })()}
 
               <div className="space-y-1">
-                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-wider">ReferÃªncia da Fatura de Compra</label>
+                <label className="text-[10px] font-black text-zinc-400 uppercase tracking-wider">Referência da Fatura de Compra</label>
                 <input 
                   type="text" 
                   value={showReceiptModal.purchase_number} 
@@ -33445,10 +33446,10 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                     className="w-full bg-white border border-zinc-200 px-3 py-2 text-xs font-bold text-zinc-800 rounded-none focus:outline-none focus:border-[#003366]"
                   >
                     <option value="">Forma de Pagamento</option>
-                    <option value="NumerÃ¡rio">NumerÃ¡rio</option>
+                    <option value="Numerário">Numerário</option>
                     <option value="Multicaixa">Multicaixa</option>
-                    <option value="TransferÃªncia">TransferÃªncia</option>
-                    <option value="DepÃ³sito">DepÃ³sito</option>
+                    <option value="Transferência">Transferência</option>
+                    <option value="Depósito">Depósito</option>
                   </select>
                 </div>
               </div>
@@ -33573,13 +33574,13 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                       <div className="text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-2">FORNECEDOR / ENTIDADE EMISSORA</div>
                       <div className="text-sm font-black text-zinc-900 uppercase">{showA4PrintModal.supplier_name}</div>
                       <div className="text-[11px] text-zinc-500 font-bold mt-1">NIF: {showA4PrintModal.nif || showA4PrintModal.supplier_nif || '999999999'}</div>
-                      <div className="text-[10px] text-zinc-400 mt-1 uppercase font-medium">PaÃ­s / Origem: {showA4PrintModal.countryCode || 'Angola'}</div>
+                      <div className="text-[10px] text-zinc-400 mt-1 uppercase font-medium">País / Origem: {showA4PrintModal.countryCode || 'Angola'}</div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-2">DETALHES DE LOGÃSTICA</div>
+                      <div className="text-[9px] font-black text-zinc-400 uppercase tracking-widest mb-2">DETALHES DE LOGÍSTICA</div>
                       <div className="text-xs font-bold text-zinc-700 uppercase">Local: {showA4PrintModal.work_site || 'Central'}</div>
                       {showA4PrintModal.numero_fatura && (
-                        <div className="text-[11px] text-zinc-500 font-semibold mt-1">NÂº Fatura Origem: <span className="font-mono text-zinc-800 font-black">{showA4PrintModal.numero_fatura}</span></div>
+                        <div className="text-[11px] text-zinc-500 font-semibold mt-1">Nº Fatura Origem: <span className="font-mono text-zinc-800 font-black">{showA4PrintModal.numero_fatura}</span></div>
                       )}
                       {showA4PrintModal.metodo_pagamento && (
                         <div className="text-[11px] text-zinc-500 font-semibold mt-1">Forma Pagamento: <span className="uppercase text-zinc-800 font-black">{showA4PrintModal.metodo_pagamento}</span></div>
@@ -33592,11 +33593,11 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b-2 border-zinc-200 text-[10px] font-black text-zinc-400 uppercase tracking-widest">
-                          <th className="py-3 px-2">ComposiÃ§Ã£o dos Bens e Serviços</th>
+                          <th className="py-3 px-2">Composição dos Bens e Serviços</th>
                           <th className="py-3 px-2 text-center text-zinc-500">Qtd</th>
-                          <th className="py-3 px-2 text-right">PreÃ§o UnitÃ¡rio</th>
+                          <th className="py-3 px-2 text-right">Preço Unitário</th>
                           <th className="py-3 px-2 text-center font-bold">Taxa IVA</th>
-                          <th className="py-3 px-2 text-right">Valor LÃ­quido</th>
+                          <th className="py-3 px-2 text-right">Valor Líquido</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100 text-[11px]">
@@ -33651,7 +33652,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                   {/* Signatures placeholders */}
                   <div className="pt-12 grid grid-cols-2 gap-12 text-center text-[9px] font-bold text-zinc-400 uppercase tracking-widest">
                     <div className="space-y-10">
-                      <div>ResponsÃ¡vel Técnico</div>
+                      <div>Responsável Técnico</div>
                       <div className="border-b border-zinc-200 pb-2"></div>
                     </div>
                     <div className="space-y-10">
@@ -33661,7 +33662,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
                   </div>
 
                   <div className="pt-6 text-center text-[8px] font-black tracking-widest uppercase text-zinc-300">
-                    SaaS ERP Cloud • Processamento por InteligÃªncia Coeso • Certificado AGT
+                    SaaS ERP Cloud • Processamento por Inteligência Coeso • Certificado AGT
                   </div>
                 </div>
 
@@ -33756,7 +33757,7 @@ const SupplierAccount = ({ supplier, purchases, onBack }: {
               </div>
               <div>
                 <p className="font-bold text-zinc-400 uppercase">Morada</p>
-                <p className="text-zinc-800 text-[11px] whitespace-pre-wrap">{supplier.address || 'EndereÃ§o não informado'}</p>
+                <p className="text-zinc-800 text-[11px] whitespace-pre-wrap">{supplier.address || 'Endereço não informado'}</p>
               </div>
             </div>
             <div>
@@ -33794,9 +33795,9 @@ const SupplierAccount = ({ supplier, purchases, onBack }: {
             <thead>
               <tr className="border-b-2 border-zinc-200 text-[10px] uppercase tracking-wider font-black text-zinc-400">
                 <th className="px-4 py-3">Data</th>
-                <th className="px-4 py-3">Doc NÂº</th>
+                <th className="px-4 py-3">Doc Nº</th>
                 <th className="px-4 py-3">Tipo Documento</th>
-                <th className="px-4 py-3 text-right">Crédito (Aumento DÃ­vida)</th>
+                <th className="px-4 py-3 text-right">Crédito (Aumento Dívida)</th>
                 <th className="px-4 py-3 text-right">Débito (Pagamento)</th>
                 <th className="px-4 py-3 text-right">Saldo</th>
               </tr>
@@ -33973,16 +33974,16 @@ const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || name.trim() === '') {
-      alert('Por favor, preencha o campo Nome do Fornecedor. Ã‰ um campo obrigatório.');
+      alert('Por favor, preencha o campo Nome do Fornecedor. É um campo obrigatório.');
       return;
     }
     if (!nif || nif.trim() === '') {
-      alert('Por favor, preencha o campo NIF. Ã‰ um campo obrigatório.');
+      alert('Por favor, preencha o campo NIF. É um campo obrigatório.');
       return;
     }
     
     if (nif && !validateAngolaNIF(nif)) {
-      alert('O NIF inserido é invÃ¡lido segundo as regras da AGT Angola. Deve conter 10 dÃ­gitos e começar com 1, 2, 3, 4 ou 5.');
+      alert('O NIF inserido é inválido segundo as regras da AGT Angola. Deve conter 10 dígitos e começar com 1, 2, 3, 4 ou 5.');
       return;
     }
 
@@ -34031,10 +34032,10 @@ const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas
     }
   };
 
-  // â›” Eliminação fÃ­sica de fornecedores BLOQUEADA por conformidade fiscal.
+  // ⛔ Eliminação física de fornecedores BLOQUEADA por conformidade fiscal.
   // Para desativar, usar updateFornecedor com { activo: false }.
   const handleDeleteSupplier = (_id: number | string) => {
-    alert('A eliminação de fornecedores estÃ¡ desativada por conformidade fiscal.\n\nPara desativar este fornecedor, edite o registo e altere o estado para "Inactivo".');
+    alert('A eliminação de fornecedores está desativada por conformidade fiscal.\n\nPara desativar este fornecedor, edite o registo e altere o estado para "Inactivo".');
   };
 
   const sections = [
@@ -34043,16 +34044,16 @@ const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas
     { id: 'current-accounts', label: 'Contas Correntes', icon: <FileText size={24} />, description: 'Consulta de saldos e movimentos por fornecedor.' },
     { id: 'payments', label: 'Pagamentos', icon: <Wallet size={24} />, description: 'Registo de pagamentos efetuados a fornecedores.' },
     { id: 'orders', label: 'Encomendas', icon: <Truck size={24} />, description: 'Gestão de pedidos de compra e ordens de fornecimento.' },
-    { id: 'reports', label: 'Relatórios de Compras', icon: <BarChart3 size={24} />, description: 'Análise detalhada de compras e despesas por perÃ­odo.' },
+    { id: 'reports', label: 'Relatórios de Compras', icon: <BarChart3 size={24} />, description: 'Análise detalhada de compras e despesas por período.' },
   ];
 
   if (!activeSubTab) {
     return (
       <div className="space-y-8">
         <header>
-          <Breadcrumbs paths={['Home', 'Ãrea Reservada', 'Fornecedores']} />
+          <Breadcrumbs paths={['Home', 'Área Reservada', 'Fornecedores']} />
           <h2 className="text-3xl font-black text-[#003366] tracking-tight uppercase">Fornecedores & Compras</h2>
-          <p className="text-zinc-500 text-sm">Selecione uma secÃ§Ã£o para gerir os seus fornecedores e compras.</p>
+          <p className="text-zinc-500 text-sm">Selecione uma secção para gerir os seus fornecedores e compras.</p>
         </header>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
@@ -34228,7 +34229,7 @@ const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas
                 <thead>
                   <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-wider font-bold">
                     <th className="px-6 py-4">Data</th>
-                    <th className="px-6 py-4">NÂº Pagamento</th>
+                    <th className="px-6 py-4">Nº Pagamento</th>
                     <th className="px-6 py-4">Fornecedor</th>
                     <th className="px-6 py-4">Método</th>
                     <th className="px-6 py-4 text-right">Valor Pago</th>
@@ -34276,7 +34277,7 @@ const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas
                 <thead>
                   <tr className="bg-[#003366] text-white text-[10px] uppercase tracking-wider font-bold">
                     <th className="px-6 py-4">Data</th>
-                    <th className="px-6 py-4">NÂº Encomenda</th>
+                    <th className="px-6 py-4">Nº Encomenda</th>
                     <th className="px-6 py-4">Fornecedor</th>
                     <th className="px-6 py-4">Previsão Entrega</th>
                     <th className="px-6 py-4 text-right">Valor Total</th>
@@ -34547,13 +34548,13 @@ const ProductList = ({
       doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
       doc.text('NIF: ' + empNif + ' | Tel: ' + empTel + ' | ' + empEnd.slice(0, 45), 14, 18);
-      doc.text('DOCUMENTO DE CONTROLO INTERNO - CIRCULAÃ‡ÃƒO E TRANSFERÃŠNCIA DE STOCK', 14, 23);
+      doc.text('DOCUMENTO DE CONTROLO INTERNO - CIRCULAÇÃO E TRANSFERÊNCIA DE STOCK', 14, 23);
 
       doc.setFontSize(13);
       doc.setFont('helvetica', 'bold');
-      doc.text('GUIA DE TRANSFERÃŠNCIA', 196, 13, { align: 'right' });
+      doc.text('GUIA DE TRANSFERÊNCIA', 196, 13, { align: 'right' });
       doc.setFontSize(8.5);
-      doc.text('NÂº: ' + docId, 196, 19, { align: 'right' });
+      doc.text('Nº: ' + docId, 196, 19, { align: 'right' });
       doc.setFontSize(7);
       doc.text('Emitido em: ' + nowStr, 196, 24, { align: 'right' });
 
@@ -34565,7 +34566,7 @@ const ProductList = ({
       doc.setTextColor(0, 51, 102);
       doc.setFontSize(9);
       doc.setFont('helvetica', 'bold');
-      doc.text('DADOS DA TRANSFERÃŠNCIA ENTRE ARMAZÃ‰NS', 18, 41);
+      doc.text('DADOS DA TRANSFERÊNCIA ENTRE ARMAZÉNS', 18, 41);
 
       doc.setTextColor(70, 80, 95);
       doc.setFontSize(8);
@@ -34603,11 +34604,11 @@ const ProductList = ({
       doc.setTextColor(255, 255, 255);
       doc.setFontSize(8);
       doc.setFont('helvetica', 'bold');
-      doc.text('ARTIGO / CÃ“DIGO', 18, y + 5.5);
-      doc.text('DESIGNAÃ‡ÃƒO DO ARTIGO', 52, y + 5.5);
+      doc.text('ARTIGO / CÓDIGO', 18, y + 5.5);
+      doc.text('DESIGNAÇÃO DO ARTIGO', 52, y + 5.5);
       doc.text('UNID.', 115, y + 5.5);
       doc.text('QTD TRANSF.', 135, y + 5.5);
-      doc.text('PREÃ‡O UNIT. (KZ)', 160, y + 5.5);
+      doc.text('PREÇO UNIT. (KZ)', 160, y + 5.5);
       doc.text('TOTAL (KZ)', 192, y + 5.5, { align: 'right' });
 
       // Table Row
@@ -34653,7 +34654,7 @@ const ProductList = ({
 
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(70, 80, 95);
-      doc.text('Valor Total da TransferÃªncia:', 118, y + 15);
+      doc.text('Valor Total da Transferência:', 118, y + 15);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(0, 51, 102);
       doc.text(totalVal.toLocaleString('pt-AO', { minimumFractionDigits: 2 }) + ' Kz', 192, y + 15, { align: 'right' });
@@ -34682,11 +34683,11 @@ const ProductList = ({
       // Footer
       doc.setFontSize(6.5);
       doc.setTextColor(160, 160, 160);
-      doc.text('Software de Gestão AGT - Guia de TransferÃªncia ' + docId + ' gerada informaticamente', 105, 285, { align: 'center' });
+      doc.text('Software de Gestão AGT - Guia de Transferência ' + docId + ' gerada informaticamente', 105, 285, { align: 'center' });
 
       doc.save('Guia_Transferencia_' + (transferData.product.name || 'Artigo').replace(/[^a-zA-Z0-9]/g, '_') + '_' + Date.now() + '.pdf');
     } catch (e) {
-      console.error('Erro ao gerar Guia de TransferÃªncia:', e);
+      console.error('Erro ao gerar Guia de Transferência:', e);
     }
   };
 
@@ -34694,7 +34695,7 @@ const ProductList = ({
     try {
       if (!user?.empresa_id) return;
       if (!quantity || quantity <= 0) {
-        alert('Por favor introduza uma quantidade vÃ¡lida superior a 0.');
+        alert('Por favor introduza uma quantidade válida superior a 0.');
         return;
       }
       const fromName = warehouses.find(w => w.id === fromWh)?.name || ('Armazém #' + fromWh);
@@ -34707,7 +34708,7 @@ const ProductList = ({
         quantity,
         warehouse_id: fromWh,
         to_warehouse_id: toWh,
-        description: 'TransferÃªncia do ' + fromName + ' para ' + toName,
+        description: 'Transferência do ' + fromName + ' para ' + toName,
         created_by: user.id,
         created_by_nome: user.nome || user.username || 'Operador',
         created_by_username: user.username
@@ -34717,7 +34718,7 @@ const ProductList = ({
       // Actualizar também o armazém do produto para refletir o novo destino
       await supabase.from('produtos').update({ warehouse_id: toWh }).eq('id', productId);
 
-      // Gerar automaticamente o relatório leve e completo da guia de transferÃªncia
+      // Gerar automaticamente o relatório leve e completo da guia de transferência
       if (selectedProduct) {
         generateStockTransferPDF({
           product: selectedProduct,
@@ -34729,19 +34730,19 @@ const ProductList = ({
 
       onRefresh();
       setShowTransferModal(false);
-      alert('TransferÃªncia de stock concluÃ­da com sucesso! A Guia de TransferÃªncia foi gerada e transferida.');
+      alert('Transferência de stock concluída com sucesso! A Guia de Transferência foi gerada e transferida.');
     } catch (err: any) {
-      console.error('Erro na transferÃªncia de stock:', err);
-      alert('Erro ao realizar transferÃªncia: ' + (err.message || 'Erro desconhecido'));
+      console.error('Erro na transferência de stock:', err);
+      alert('Erro ao realizar transferência: ' + (err.message || 'Erro desconhecido'));
     }
   };
 
   const handleDeleteProduct = async (id: string | number) => {
-    if (!window.confirm('Tem a certeza que deseja eliminar este produto? Esta ação removerÃ¡ o registo da lista e a imagem permanentemente.')) return;
+    if (!window.confirm('Tem a certeza que deseja eliminar este produto? Esta ação removerá o registo da lista e a imagem permanentemente.')) return;
     setLoading(true);
     try {
       if (!user?.empresa_id) {
-        alert('UsuÃ¡rio não identificado. Verifique se estÃ¡ logado.');
+        alert('Usuário não identificado. Verifique se está logado.');
         setLoading(false);
         return;
       }
@@ -34858,7 +34859,7 @@ const ProductList = ({
     { id: 'movements', label: 'Movimentos', icon: History },
     { id: 'warehouse', label: 'Armazéns', icon: Home },
     { id: 'reports', label: 'Relatórios', icon: FileText },
-    { id: 'price_table', label: 'Tabela de PreÃ§os', icon: Tag },
+    { id: 'price_table', label: 'Tabela de Preços', icon: Tag },
   ];
 
   return (
@@ -34872,10 +34873,10 @@ const ProductList = ({
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-black text-[#003366] uppercase tracking-tight leading-none">
-                Gestão de Stock & InventÃ¡rio
+                Gestão de Stock & Inventário
               </h2>
               <p className="text-zinc-400 text-[10px] sm:text-[11px] font-medium mt-0.5">
-                Controlo em tempo real de armazéns, entradas de compras, saÃ­das e inventÃ¡rio fÃ­sico.
+                Controlo em tempo real de armazéns, entradas de compras, saídas e inventário físico.
               </p>
             </div>
           </div>
@@ -35061,7 +35062,7 @@ const ProductList = ({
             <div className="flex justify-between items-center border-b border-zinc-100 pb-4">
               <div>
                 <h3 className="text-xl font-bold text-[#003366] uppercase tracking-tight">Relatório de Stock: {selectedProduct.name}</h3>
-                <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest mt-1">Histórico completo de movimentos e variações de inventÃ¡rio.</p>
+                <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest mt-1">Histórico completo de movimentos e variações de inventário.</p>
               </div>
               <button onClick={() => setShowStockReportModal(false)} className="text-zinc-400 hover:text-zinc-600"><X size={24} /></button>
             </div>
@@ -35120,7 +35121,7 @@ const ProductList = ({
                       </td>
                       <td className="px-6 py-4 text-zinc-600 font-bold">
                         {warehouses.find(w => w.id === m.warehouse_id)?.name || 'Geral'}
-                        {m.type === 'transfer' && ` â†’ ${warehouses.find(w => w.id === m.to_warehouse_id)?.name || 'Geral'}`}
+                        {m.type === 'transfer' && ` → ${warehouses.find(w => w.id === m.to_warehouse_id)?.name || 'Geral'}`}
                       </td>
                       <td className="px-6 py-4 text-center font-black">{m.quantity}</td>
                       <td className="px-6 py-4 text-center text-zinc-400 font-bold">{m.previous_stock}</td>
@@ -35171,7 +35172,7 @@ const ProductList = ({
                     <div className="text-lg font-black text-[#003366]">{selectedProduct.stock_quantity} {selectedProduct.unit}</div>
                   </div>
                   <div className="p-3 bg-zinc-50 border border-zinc-100">
-                    <div className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">PreÃ§o Venda</div>
+                    <div className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Preço Venda</div>
                     <div className="text-lg font-black text-[#003366]">{selectedProduct.price.toLocaleString('pt-AO', { style: 'currency', currency: 'AOA' })}</div>
                   </div>
                 </div>
@@ -35185,7 +35186,7 @@ const ProductList = ({
                       <span className="text-zinc-800 font-medium">{selectedProduct.name}</span>
                     </div>
                     <div className="flex justify-between text-xs">
-                      <span className="text-zinc-400 font-bold uppercase">ReferÃªncia:</span>
+                      <span className="text-zinc-400 font-bold uppercase">Referência:</span>
                       <span className="text-zinc-800 font-mono">{selectedProduct.referente || '---'}</span>
                     </div>
                     <div className="flex justify-between text-xs">
@@ -35193,7 +35194,7 @@ const ProductList = ({
                       <span className="text-zinc-800 font-medium">{selectedProduct.category || '---'}</span>
                     </div>
                     <div className="flex justify-between text-xs">
-                      <span className="text-zinc-400 font-bold uppercase">CÃ³digo de Barras:</span>
+                      <span className="text-zinc-400 font-bold uppercase">Código de Barras:</span>
                       <span className="text-zinc-800 font-medium">{selectedProduct.barcode || '---'}</span>
                     </div>
                     <div className="flex justify-between text-xs">
@@ -35234,7 +35235,7 @@ const ProductList = ({
             <div className="flex justify-between items-start border-b border-zinc-100 pb-3">
               <div>
                 <h3 className="text-base font-black text-[#003366] uppercase tracking-tight flex items-center gap-2">
-                  <ArrowRightLeft size={18} /> TransferÃªncia de Stock
+                  <ArrowRightLeft size={18} /> Transferência de Stock
                 </h3>
                 <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider mt-0.5">
                   Artigo: <span className="text-slate-900 font-black">{selectedProduct.name}</span> (Stock: {selectedProduct.stock_quantity} {selectedProduct.unit})
@@ -35277,7 +35278,7 @@ const ProductList = ({
               <div className="p-2.5 bg-amber-50 border border-amber-200 flex items-center gap-2">
                 <CheckCircle size={15} className="text-amber-600 flex-shrink-0" />
                 <p className="text-[10px] text-amber-800 font-medium">
-                  A confirmação desta operação gera e descarrega automaticamente a <strong>Guia Oficial de TransferÃªncia de Stock (PDF)</strong> com assinaturas e detalhes fiscais.
+                  A confirmação desta operação gera e descarrega automaticamente a <strong>Guia Oficial de Transferência de Stock (PDF)</strong> com assinaturas e detalhes fiscais.
                 </p>
               </div>
             </div>
@@ -35323,7 +35324,7 @@ const ProductList = ({
                   <span className="text-[8px] font-black uppercase px-1.5 py-0.5 bg-blue-100 text-[#003366] rounded-xs">Natureza Movimento</span>
                 </div>
                 <select id="adj-type" className="w-full border border-slate-300 p-2 text-xs focus:outline-none focus:border-[#003366] bg-white font-bold">
-                  <option value="adjustment_plus">Entrada (Acerto Positivo / Sobra de InventÃ¡rio)</option>
+                  <option value="adjustment_plus">Entrada (Acerto Positivo / Sobra de Inventário)</option>
                   <option value="adjustment_minus">Saída (Acerto Negativo / Quebra ou Perda)</option>
                 </select>
               </div>
@@ -35341,7 +35342,7 @@ const ProductList = ({
                   <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Motivo / Descrição Justificativa</label>
                   <span className="text-[8px] font-black uppercase px-1.5 py-0.5 bg-zinc-200 text-zinc-700 rounded-xs">Auditoria Fiscal</span>
                 </div>
-                <textarea id="adj-desc" className="w-full border border-slate-300 p-2 text-xs focus:outline-none focus:border-[#003366] bg-white font-medium" rows={2} placeholder="Ex: Quebra acidental no armazém, erro de contagem no inventÃ¡rio..."></textarea>
+                <textarea id="adj-desc" className="w-full border border-slate-300 p-2 text-xs focus:outline-none focus:border-[#003366] bg-white font-medium" rows={2} placeholder="Ex: Quebra acidental no armazém, erro de contagem no inventário..."></textarea>
               </div>
             </div>
 
@@ -35405,7 +35406,7 @@ const ProductList = ({
                   image_path = filePath;
                 }
 
-                // empresa_id obrigatório â€” nunca usar UUID fixo/hardcoded como fallback
+                // empresa_id obrigatório — nunca usar UUID fixo/hardcoded como fallback
                 const currentCompanyId = user?.empresa_id || user?.company_id;
                 if (!currentCompanyId) {
                   alert('Erro: empresa não identificada. Faça login novamente antes de guardar produtos.');
@@ -35434,7 +35435,7 @@ const ProductList = ({
                   empresa_id: currentCompanyId,
                   tipologia: tipoActividade || (data.tipologia as string) || 'comercio',
                   // tipo_actividade removido - tabela produtos usa apenas tipologia
-                  // NOTE: company_id does NOT exist in the produtos table â€” omitted intentionally
+                  // NOTE: company_id does NOT exist in the produtos table — omitted intentionally
                   image_url,
                   imagem_url: image_url,
                   image: image_url,
@@ -35493,7 +35494,7 @@ const ProductList = ({
               }
             }} className="flex-1 overflow-y-auto">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-5">
-              {/* 1. SELETOR OBRIGATÃ“RIO DE TIPO DE ACTIVIDADE */}
+              {/* 1. SELETOR OBRIGATÓRIO DE TIPO DE ACTIVIDADE */}
               <div className="md:col-span-3 bg-slate-50 border-2 border-slate-200 p-3 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2">
                   <div>
@@ -35508,7 +35509,7 @@ const ProductList = ({
                     <span className="self-start sm:self-auto text-[10px] font-black uppercase px-3 py-1 bg-[#003366] text-white rounded-none tracking-widest">
                       Actividade Ativa: {
                         tipoActividade === 'farmacia' ? 'Farmácia' :
-                        tipoActividade === 'stand_automovel' ? 'Stand AutomÃ³vel' :
+                        tipoActividade === 'stand_automovel' ? 'Stand Automóvel' :
                         tipoActividade === 'hotelaria' ? 'Hotelaria' :
                         tipoActividade === 'restaurante' ? 'Restaurante / Bar' :
                         tipoActividade === 'loja' ? 'Loja / Retalho' : 'Comércio Geral'
@@ -35519,12 +35520,12 @@ const ProductList = ({
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
                   {[
-                    { id: 'farmacia', label: 'Farmácia', icon: Pill, desc: 'Medicamentos & Lotes', badge: 'SaÃºde', border: 'hover:border-emerald-500', active: 'border-emerald-600 bg-emerald-50/80 text-emerald-900 ring-2 ring-emerald-500' },
-                    { id: 'stand_automovel', label: 'Stand AutomÃ³vel', icon: Car, desc: 'Peças & Viaturas', badge: 'AutomÃ³vel', border: 'hover:border-amber-500', active: 'border-amber-600 bg-amber-50/80 text-amber-900 ring-2 ring-amber-500' },
-                    { id: 'hotelaria', label: 'Hotelaria', icon: Bed, desc: 'Alojamento & DiÃ¡rias', badge: 'Hotel', border: 'hover:border-indigo-500', active: 'border-indigo-600 bg-indigo-50/80 text-indigo-900 ring-2 ring-indigo-500' },
+                    { id: 'farmacia', label: 'Farmácia', icon: Pill, desc: 'Medicamentos & Lotes', badge: 'Saúde', border: 'hover:border-emerald-500', active: 'border-emerald-600 bg-emerald-50/80 text-emerald-900 ring-2 ring-emerald-500' },
+                    { id: 'stand_automovel', label: 'Stand Automóvel', icon: Car, desc: 'Peças & Viaturas', badge: 'Automóvel', border: 'hover:border-amber-500', active: 'border-amber-600 bg-amber-50/80 text-amber-900 ring-2 ring-amber-500' },
+                    { id: 'hotelaria', label: 'Hotelaria', icon: Bed, desc: 'Alojamento & Diárias', badge: 'Hotel', border: 'hover:border-indigo-500', active: 'border-indigo-600 bg-indigo-50/80 text-indigo-900 ring-2 ring-indigo-500' },
                     { id: 'restaurante', label: 'Restaurante / Bar', icon: Utensils, desc: 'Pratos & Bebidas', badge: 'Restaurante', border: 'hover:border-rose-500', active: 'border-rose-600 bg-rose-50/80 text-rose-900 ring-2 ring-rose-500' },
-                    { id: 'loja', label: 'Loja', icon: ShoppingBag, desc: 'VestuÃ¡rio & Calçado', badge: 'Retalho', border: 'hover:border-purple-500', active: 'border-purple-600 bg-purple-50/80 text-purple-900 ring-2 ring-purple-500' },
-                    { id: 'comercio', label: 'Comércio Geral', icon: Store, desc: 'CatÃ¡logo Geral', badge: 'Comércio', border: 'hover:border-blue-500', active: 'border-[#003366] bg-blue-50/80 text-[#003366] ring-2 ring-[#003366]' }
+                    { id: 'loja', label: 'Loja', icon: ShoppingBag, desc: 'Vestuário & Calçado', badge: 'Retalho', border: 'hover:border-purple-500', active: 'border-purple-600 bg-purple-50/80 text-purple-900 ring-2 ring-purple-500' },
+                    { id: 'comercio', label: 'Comércio Geral', icon: Store, desc: 'Catálogo Geral', badge: 'Comércio', border: 'hover:border-blue-500', active: 'border-[#003366] bg-blue-50/80 text-[#003366] ring-2 ring-[#003366]' }
                   ].map((item) => {
                     const isSelected = tipoActividade === item.id;
                     const IconComp = item.icon;
@@ -35563,10 +35564,10 @@ const ProductList = ({
                     <Tag size={24} />
                   </div>
                   <h4 className="font-black text-zinc-700 text-sm uppercase tracking-wide">
-                    Selecione o Tipo de Actividade para preencher o formulÃ¡rio
+                    Selecione o Tipo de Actividade para preencher o formulário
                   </h4>
                   <p className="text-xs text-zinc-500 max-w-lg mx-auto leading-relaxed">
-                    Clique numa das opÃ§Ãµes de actividade acima (Farmácia, Stand AutomÃ³vel, Hotelaria, Restaurante / Bar, Loja ou Comércio Geral) para desbloquear os campos específicos deste produto.
+                    Clique numa das opções de actividade acima (Farmácia, Stand Automóvel, Hotelaria, Restaurante / Bar, Loja ou Comércio Geral) para desbloquear os campos específicos deste produto.
                   </p>
                 </div>
               ) : (
@@ -35603,15 +35604,15 @@ const ProductList = ({
                     </div>
                   </div>
 
-                  {/* CAMPOS ESPECÃFICOS POR TIPO DE ACTIVIDADE */}
+                  {/* CAMPOS ESPECÍFICOS POR TIPO DE ACTIVIDADE */}
                   {/* 1. NOME */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      {tipoActividade === 'farmacia' ? 'Nome do Medicamento / FÃ¡rmaco *' :
+                      {tipoActividade === 'farmacia' ? 'Nome do Medicamento / Fármaco *' :
                        tipoActividade === 'stand_automovel' ? 'Nome da Peça / Viatura *' :
                        tipoActividade === 'hotelaria' ? 'Designação do Quarto / Serviço *' :
                        tipoActividade === 'restaurante' ? 'Nome do Prato / Bebida / Item *' :
-                       tipoActividade === 'loja' ? 'Nome do Artigo / VestuÃ¡rio *' :
+                       tipoActividade === 'loja' ? 'Nome do Artigo / Vestuário *' :
                        'Nome do Produto *'}
                     </label>
                     <input 
@@ -35620,25 +35621,25 @@ const ProductList = ({
                       defaultValue={editingProduct?.name} 
                       placeholder={
                         tipoActividade === 'farmacia' ? 'Ex: Paracetamol 500mg, Amoxicilina...' :
-                        tipoActividade === 'stand_automovel' ? 'Ex: Pastilha de TravÃ£o Dianteira, Pneu 205/55R16...' :
-                        tipoActividade === 'hotelaria' ? 'Ex: Quarto Duplo Standard, SuÃ­te Presidencial...' :
+                        tipoActividade === 'stand_automovel' ? 'Ex: Pastilha de Travão Dianteira, Pneu 205/55R16...' :
+                        tipoActividade === 'hotelaria' ? 'Ex: Quarto Duplo Standard, Suíte Presidencial...' :
                         tipoActividade === 'restaurante' ? 'Ex: Bife na Chapa, Cerveja Cuca, Vinho Tinto...' :
                         tipoActividade === 'loja' ? 'Ex: Calça Jeans Slim, Camisa Social Branca...' :
-                        'Ex: Arroz Agulha 1kg, Ã“leo Alimentar...'
+                        'Ex: Arroz Agulha 1kg, Óleo Alimentar...'
                       }
                       className="w-full bg-zinc-50 border border-zinc-200 p-2 text-xs focus:outline-none focus:border-[#003366] font-medium" 
                     />
                   </div>
 
-                  {/* 2. REFERÃŠNCIA / SUB-CAMPO ESPECÃFICO */}
+                  {/* 2. REFERÊNCIA / SUB-CAMPO ESPECÍFICO */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      {tipoActividade === 'farmacia' ? 'PrincÃ­pio Ativo / Dosagem / Lote' :
-                       tipoActividade === 'stand_automovel' ? 'CÃ³digo OEM / ReferÃªncia Auto' :
-                       tipoActividade === 'hotelaria' ? 'NÂº do Quarto / CÃ³digo da Unidade' :
-                       tipoActividade === 'restaurante' ? 'CÃ³digo do Menu / Ficha Técnica' :
-                       tipoActividade === 'loja' ? 'ReferÃªncia / Tamanho / Cor' :
-                       'ReferÃªncia / SKU'}
+                      {tipoActividade === 'farmacia' ? 'Princípio Ativo / Dosagem / Lote' :
+                       tipoActividade === 'stand_automovel' ? 'Código OEM / Referência Auto' :
+                       tipoActividade === 'hotelaria' ? 'Nº do Quarto / Código da Unidade' :
+                       tipoActividade === 'restaurante' ? 'Código do Menu / Ficha Técnica' :
+                       tipoActividade === 'loja' ? 'Referência / Tamanho / Cor' :
+                       'Referência / SKU'}
                     </label>
                     <input 
                       name="referente" 
@@ -35655,10 +35656,10 @@ const ProductList = ({
                     />
                   </div>
 
-                  {/* 3. PREÃ‡O DE VENDA */}
+                  {/* 3. PREÇO DE VENDA */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      {tipoActividade === 'hotelaria' ? 'PreÃ§o da DiÃ¡ria / Noite (Kz) *' : 'PreÃ§o de Venda (Kz) *'}
+                      {tipoActividade === 'hotelaria' ? 'Preço da Diária / Noite (Kz) *' : 'Preço de Venda (Kz) *'}
                     </label>
                     <input 
                       name="price" 
@@ -35670,12 +35671,12 @@ const ProductList = ({
                     />
                   </div>
 
-                  {/* 4. PREÃ‡O DE CUSTO */}
+                  {/* 4. PREÇO DE CUSTO */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
                       {tipoActividade === 'hotelaria' ? 'Custo Operacional por Estadia (Kz)' :
                        tipoActividade === 'restaurante' ? 'Custo da Ficha Técnica (Kz)' :
-                       'PreÃ§o de Custo (Kz)'}
+                       'Preço de Custo (Kz)'}
                     </label>
                     <input 
                       name="cost_price" 
@@ -35702,12 +35703,12 @@ const ProductList = ({
                     />
                   </div>
 
-                  {/* 6. STOCK MÃNIMO */}
+                  {/* 6. STOCK MÍNIMO */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      {tipoActividade === 'hotelaria' ? 'Lotação MÃ­nima de Reserva' :
-                       tipoActividade === 'restaurante' ? 'Stock MÃ­nimo de Alerta' :
-                       'Stock MÃ­nimo'}
+                      {tipoActividade === 'hotelaria' ? 'Lotação Mínima de Reserva' :
+                       tipoActividade === 'restaurante' ? 'Stock Mínimo de Alerta' :
+                       'Stock Mínimo'}
                     </label>
                     <input 
                       name="min_stock" 
@@ -35720,10 +35721,10 @@ const ProductList = ({
                   {/* 7. CATEGORIA */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      {tipoActividade === 'farmacia' ? 'Categoria FarmacÃªutica' :
+                      {tipoActividade === 'farmacia' ? 'Categoria Farmacêutica' :
                        tipoActividade === 'stand_automovel' ? 'Categoria Auto / Peças' :
                        tipoActividade === 'hotelaria' ? 'Tipologia de Acomodação' :
-                       tipoActividade === 'restaurante' ? 'SecÃ§Ã£o do Menu' :
+                       tipoActividade === 'restaurante' ? 'Secção do Menu' :
                        tipoActividade === 'loja' ? 'Categoria de Moda / Retalho' :
                        'Categoria'}
                     </label>
@@ -35731,11 +35732,11 @@ const ProductList = ({
                       name="category" 
                       defaultValue={editingProduct?.category} 
                       placeholder={
-                        tipoActividade === 'farmacia' ? 'Ex: Analgésicos, AntibiÃ³ticos, Xaropes' :
-                        tipoActividade === 'stand_automovel' ? 'Ex: Motor, TravÃµes, Suspensão, Pneus' :
-                        tipoActividade === 'hotelaria' ? 'Ex: Quarto Standard, SuÃ­te Executiva' :
+                        tipoActividade === 'farmacia' ? 'Ex: Analgésicos, Antibióticos, Xaropes' :
+                        tipoActividade === 'stand_automovel' ? 'Ex: Motor, Travões, Suspensão, Pneus' :
+                        tipoActividade === 'hotelaria' ? 'Ex: Quarto Standard, Suíte Executiva' :
                         tipoActividade === 'restaurante' ? 'Ex: Entradas, Pratos Principais, Bebidas' :
-                        tipoActividade === 'loja' ? 'Ex: VestuÃ¡rio Homem, Calçado, Acessórios' :
+                        tipoActividade === 'loja' ? 'Ex: Vestuário Homem, Calçado, Acessórios' :
                         'Ex: Geral, Bebidas, Limpeza'
                       }
                       className="w-full bg-zinc-50 border border-zinc-200 p-2 text-xs focus:outline-none focus:border-[#003366] font-medium" 
@@ -35745,7 +35746,7 @@ const ProductList = ({
                   {/* 8. UNIDADE */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      {tipoActividade === 'farmacia' ? 'Forma FarmacÃªutica / Unidade' :
+                      {tipoActividade === 'farmacia' ? 'Forma Farmacêutica / Unidade' :
                        tipoActividade === 'hotelaria' ? 'Unidade de Cobrança' :
                        tipoActividade === 'restaurante' ? 'Unidade de Medida / Dose' :
                        'Unidade'}
@@ -35772,7 +35773,7 @@ const ProductList = ({
                         </>
                       ) : tipoActividade === 'hotelaria' ? (
                         <>
-                          <option value="dia">DiÃ¡ria (dia)</option>
+                          <option value="dia">Diária (dia)</option>
                           <option value="noite">Noite (noite)</option>
                           <option value="hr">Hora (hr)</option>
                           <option value="un">Unidade / Serviço (un)</option>
@@ -35819,7 +35820,7 @@ const ProductList = ({
                   {/* 9. BARCODE */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      {tipoActividade === 'hotelaria' ? 'CÃ³digo de Identificação / Chave' : 'CÃ³digo de Barras / Barcode'}
+                      {tipoActividade === 'hotelaria' ? 'Código de Identificação / Chave' : 'Código de Barras / Barcode'}
                     </label>
                     <input 
                       name="barcode" 
@@ -35842,10 +35843,10 @@ const ProductList = ({
                     />
                   </div>
 
-                  {/* 11. ARMAZÃ‰M */}
+                  {/* 11. ARMAZÉM */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      {tipoActividade === 'farmacia' ? 'Armazém FarmacÃªutico *' :
+                      {tipoActividade === 'farmacia' ? 'Armazém Farmacêutico *' :
                        tipoActividade === 'stand_automovel' ? 'Armazém / Stand *' :
                        tipoActividade === 'hotelaria' ? 'Unidade Hoteleira / Armazém *' :
                        tipoActividade === 'restaurante' ? 'Cozinha / Bar / Armazém *' :
@@ -35980,9 +35981,9 @@ const ReceiptModal = ({ document: doc, caixas, onClose, onSuccess }: {
             >
               <option value="">Selecione...</option>
               <option>Dinheiro</option>
-              <option>TransferÃªncia</option>
+              <option>Transferência</option>
               <option>Multicaixa</option>
-              <option>DepÃ³sito</option>
+              <option>Depósito</option>
             </select>
           </div>
           <div className="space-y-1">
@@ -36077,7 +36078,7 @@ const ConvertDocumentModal = ({ document, onClose, onSuccess }: {
         items: document.items || []
       };
 
-      console.log("ðŸ”¥ BOTÃƒO ATIVO - EMITINDO VIA MOTOR FISCAL");
+      console.log("🔥 BOTÃO ATIVO - EMITINDO VIA MOTOR FISCAL");
       await emitirDocumentoFiscal(convertedDoc);
 
       alert('Documento convertido com sucesso!');
@@ -36096,7 +36097,7 @@ const ConvertDocumentModal = ({ document, onClose, onSuccess }: {
           <h3 className="font-bold text-[#003366] text-xl uppercase tracking-tight">Faturar / Converter</h3>
           <button onClick={onClose} className="text-zinc-400 hover:text-zinc-600"><X size={20} /></button>
         </div>
-        <p className="text-[10px] text-zinc-400 font-bold uppercase mb-4">A conversão gera um novo documento com numeração sequencial automÃ¡tica conforme a série selecionada.</p>
+        <p className="text-[10px] text-zinc-400 font-bold uppercase mb-4">A conversão gera um novo documento com numeração sequencial automática conforme a série selecionada.</p>
         <div className="mb-6 p-4 bg-zinc-50 border border-zinc-100">
           <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Documento Origem</p>
           <p className="font-bold text-[#003366]">{document.numero_documento}</p>
@@ -36128,13 +36129,13 @@ const ConvertDocumentModal = ({ document, onClose, onSuccess }: {
 
 const canAccessSeries = (user: any, serieFilter: string, fiscalSeries: any[]) => {
   if (!user) {
-    console.log('[Access] Bloqueado: UsuÃ¡rio não definido');
+    console.log('[Access] Bloqueado: Usuário não definido');
     return false;
   }
   const isAdmin = user.is_admin || user.role === 'admin' || user.is_system_admin === true;
   if (isAdmin) return true;
   
-  // Verificação de permissão especÃ­fica por área (Fallback de segurança)
+  // Verificação de permissão específica por área (Fallback de segurança)
   const hasGlobalPermission = user.permission_areas?.includes('vendas') || 
                                user.permission_areas?.includes('faturacao') || 
                                user.permission_areas?.includes('series');
@@ -36144,7 +36145,7 @@ const canAccessSeries = (user: any, serieFilter: string, fiscalSeries: any[]) =>
   const currentUserId = String(user.id).toLowerCase();
   
   if (serieFilter === 'Todas' || !serieFilter) {
-    // Se estiver em 'Todas', permitimos o botÃ£o se ele tiver acesso a pelo menos UMA série activa
+    // Se estiver em 'Todas', permitimos o botão se ele tiver acesso a pelo menos UMA série activa
     const hasAny = fiscalSeries.some(s => {
       if (s.user_ids && Array.isArray(s.user_ids)) {
         return s.user_ids.some((uid: any) => String(uid).toLowerCase() === currentUserId);
@@ -36179,32 +36180,28 @@ const canAccessSeries = (user: any, serieFilter: string, fiscalSeries: any[]) =>
 };
 
 export default function App() {
-  console.log("[App] Rendering initial state...");
-  // Global system stability listeners
   useEffect(() => {
     const handleRejection = (event: PromiseRejectionEvent) => {
       console.warn('[SystemGuard] Prevenindo crash por Unhandled Rejection:', event.reason);
       event.preventDefault();
-      
-      // Notify user only if it is a critical failure, but keep logs clean
       const reason = event.reason?.message || String(event.reason);
       if (
-        reason.includes("connection") || 
-        reason.includes("fetch") || 
-        reason.includes("WebSocket") || 
+        reason.includes("connection") ||
+        reason.includes("fetch") ||
+        reason.includes("WebSocket") ||
         reason.includes("closed without opened") ||
         reason.includes("not defined")
       ) {
         // Ignorar erros de rede silenciosos ou websockets cancelados
       } else {
-        toast.error("Ocorreu um erro de segundo plano, mas o sistema continua estÃ¡vel.");
+        toast.error("Ocorreu um erro de segundo plano, mas o sistema continua estável.");
       }
     };
 
     const handleError = (event: ErrorEvent) => {
       const msg = event.message || "";
       if (msg.includes("WebSocket") || msg.includes("Socket") || msg.includes("closed")) {
-        console.warn("[SystemGuard] WebSocket instÃ¡vel interceptado.");
+        console.warn("[SystemGuard] WebSocket instável interceptado.");
         event.preventDefault();
         return;
       }
@@ -36220,12 +36217,57 @@ export default function App() {
     };
   }, []);
 
+  if (isPublicMiniSite()) {
+    return <MiniSitePublic />;
+  }
+
+  return (
+    <ProtectedRoute>
+      <AuthenticatedAppGate />
+    </ProtectedRoute>
+  );
+}
+
+function AuthenticatedAppGate() {
   const { user, logout, refreshUser } = useAuth();
+  if (!user || !user.id || !user.empresa_id) {
+    return null;
+  }
+  return (
+    <AuthenticatedApp
+      key={`${user.id}:${user.empresa_id}`}
+      user={user}
+      logout={logout}
+      refreshUser={refreshUser}
+    />
+  );
+}
+
+function AuthenticatedApp({
+  user,
+  logout,
+  refreshUser
+}: {
+  user: any;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+}) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [rightSidebarOpen, setRightSidebarOpen] = useState(false);
   const [showMenu, setShowMenu] = useState(true);
   const [activeTab, setActiveTabState] = useState(() => {
-    // Ler o hash da URL para restaurar o tab correcto ao carregar/refresh (#pos â†’ 'pos')
+    // REGRA 1: Após cada login bem-sucedido, redirecionar sempre para o Dashboard (nunca recuperar última página visitada)
+    try {
+      if (sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY) === '1') {
+        sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
+        (window as any).__IMATEC_ACTIVE_SUBTAB__ = null;
+        if (window.location.hash !== '#dashboard') {
+          window.history.replaceState(null, '', '#dashboard');
+        }
+        return 'dashboard';
+      }
+    } catch {}
+
     const VALID_TABS = [
       'dashboard','crm_empresas','crm_negocio','clients','workplaces','secretary','pos','contracts',
       'electronic_invoices','security','specialized','archive','cartas','invoices',
@@ -36260,7 +36302,7 @@ export default function App() {
     }
   }, [activeTab]);
 
-  // Detectar mudanças de permissÃµes feitas por admin para este utilizador (Realtime, localStorage e Eventos)
+  // Detectar mudanças de permissões feitas por admin para este utilizador (Realtime, localStorage e Eventos)
   React.useEffect(() => {
     if (!user?.id) return;
     const permKey = `agt_perm_updated_${user.id}`;
@@ -36269,11 +36311,11 @@ export default function App() {
     const onStorageChange = async (e: StorageEvent) => {
       try {
         if (e.key === permKey && e.newValue) {
-          console.log('[App] PermissÃµes actualizadas via localStorage. Sincronizando...');
+          console.log('[App] Permissões actualizadas via localStorage. Sincronizando...');
           await refreshUser();
         }
       } catch (err) {
-        console.warn('[App] Erro ao sincronizar permissÃµes via storage:', err);
+        console.warn('[App] Erro ao sincronizar permissões via storage:', err);
       }
     };
     window.addEventListener('storage', onStorageChange);
@@ -36282,11 +36324,11 @@ export default function App() {
     const onCustomPermChange = async (e: any) => {
       try {
         if (!e.detail?.userId || e.detail.userId === user.id) {
-          console.log('[App] PermissÃµes actualizadas via evento local. Sincronizando...');
+          console.log('[App] Permissões actualizadas via evento local. Sincronizando...');
           await refreshUser();
         }
       } catch (err) {
-        console.warn('[App] Erro ao sincronizar permissÃµes via evento:', err);
+        console.warn('[App] Erro ao sincronizar permissões via evento:', err);
       }
     };
     window.addEventListener('agt_permissions_changed', onCustomPermChange);
@@ -36335,7 +36377,7 @@ export default function App() {
     };
   }, [user?.id, refreshUser]);
 
-  // Escutar mudanças de hash (botÃ£o Voltar/Avançar do browser)
+  // Escutar mudanças de hash (botão Voltar/Avançar do browser)
   React.useEffect(() => {
     const VALID_TABS = [
       'dashboard','crm_empresas','crm_negocio','clients','workplaces','secretary','pos','contracts',
@@ -36360,10 +36402,18 @@ export default function App() {
   const setFiscalYear = (year: string | number) => {
     setContextFiscalYear(year);
   };
-  const [companyName, setCompanyName] = useState('Empresa');
-  const [companyNif, setCompanyNif] = useState('500123456');
-  const [companyAddress, setCompanyAddress] = useState('EndereÃ§o da Empresa');
-  const [companyLogo, setCompanyLogo] = useState('');
+  const [companyName, setCompanyName] = useState(() =>
+    user?.company?.id === user?.empresa_id ? (user?.company?.nome_empresa || user?.company?.nome || '') : ''
+  );
+  const [companyNif, setCompanyNif] = useState(() =>
+    user?.company?.id === user?.empresa_id ? (user?.company?.nif || '') : ''
+  );
+  const [companyAddress, setCompanyAddress] = useState(() =>
+    user?.company?.id === user?.empresa_id ? (user?.company?.endereco || user?.company?.morada || '') : ''
+  );
+  const [companyLogo, setCompanyLogo] = useState(() =>
+    user?.company?.id === user?.empresa_id ? (user?.company?.logo_url || '') : ''
+  );
   const [companyFooter, setCompanyFooter] = useState('Processado por computador');
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [clients, setClients] = useState<Client[]>([]);
@@ -36424,7 +36474,7 @@ export default function App() {
           }
         }
 
-        // 3. Last resort â€” use media_arquivos biblioteca (type=logo/logotipo)
+        // 3. Last resort — use media_arquivos biblioteca (type=logo/logotipo)
         if (configs.length === 0 && empresaId) {
           const { data: mediaData } = await supabase
             .from('media_arquivos')
@@ -36452,7 +36502,7 @@ export default function App() {
 
         setPrintingGraphicConfigs(configs);
       } catch (err) {
-        console.warn('[App] Erro ao carregar configurações grÃ¡ficas:', err);
+        console.warn('[App] Erro ao carregar configurações gráficas:', err);
       }
     };
     loadPrintingConfigs();
@@ -36614,7 +36664,7 @@ export default function App() {
   const [securityOccurrences, setSecurityOccurrences] = useState<any[]>([]);
   const [securityArmory, setSecurityArmory] = useState<any[]>([]);
   const [securityRoster, setSecurityRoster] = useState<any[]>([]);
-  const [companyData, setCompanyData] = useState<any>(null);
+  const [companyData, setCompanyData] = useState<any>(() => (user?.company?.id === user?.empresa_id ? user.company : null));
   const [licenseStatus, setLicenseStatus] = useState<any>(null);
   const [isLicenseBlocked, setIsLicenseBlocked] = useState(false);
   const [showLicensePopup, setShowLicensePopup] = useState(false);
@@ -36782,9 +36832,9 @@ export default function App() {
         empresa_id: cl.empresa_id || companyId
       })));
 
-      // Limpeza de chaves legadas e persistÃªncia segura isolada por empresa
+      // Limpeza estrita de chaves legadas locais
       localStorage.removeItem('clientes_backup');
-      localStorage.setItem(`clientes_backup_${companyId}`, JSON.stringify(safeData));
+      localStorage.removeItem(`clientes_backup_${companyId}`);
     } catch (err) {
       console.error('[App] Erro ao carregar clientes:', err);
     }
@@ -36818,7 +36868,7 @@ export default function App() {
       })));
 
       localStorage.removeItem('locais_backup');
-      localStorage.setItem(`locais_backup_${companyId}`, JSON.stringify(safeData));
+      localStorage.removeItem(`locais_backup_${companyId}`);
     } catch (err) {
       console.error('[App] Erro ao carregar locais:', err);
     }
@@ -36878,7 +36928,7 @@ export default function App() {
       })));
 
       localStorage.removeItem('products_backup');
-      localStorage.setItem(`products_backup_${companyId}`, JSON.stringify(safeData));
+      localStorage.removeItem(`products_backup_${companyId}`);
     } catch (err) {
       console.error('[App] Erro ao carregar produtos:', err);
     }
@@ -36895,8 +36945,8 @@ export default function App() {
   async function saveDocumentoEmitido(doc: any) {
     try {
       if (!user?.empresa_id) {
-        console.error('UsuÃ¡rio não autenticado ou sem empresa no saveDocumentoEmitido');
-        toast.error('Erro: UsuÃ¡rio não autenticado ou sem empresa vinculada.');
+        console.error('Usuário não autenticado ou sem empresa no saveDocumentoEmitido');
+        toast.error('Erro: Usuário não autenticado ou sem empresa vinculada.');
         return;
       }
 
@@ -36910,7 +36960,7 @@ export default function App() {
 
       // If doc already has an id, it was already saved by the /api/invoices endpoint - just refresh the list
       if (doc?.id || doc?.is_certified || doc?.hash) {
-        console.log('Documento jÃ¡ persistido (id ou certificado):', docRef);
+        console.log('Documento já persistido (id ou certificado):', docRef);
         await fetchData();
         return;
       }
@@ -36936,7 +36986,7 @@ export default function App() {
         }
       };
 
-      // 1. Tentar Emissão Segura via RPC do Supabase para Certificação e Sequenciamento InquebrÃ¡vel
+      // 1. Tentar Emissão Segura via RPC do Supabase para Certificação e Sequenciamento Inquebrável
       const rpcPayload = {
         p_empresa_id: user.empresa_id,
         p_tipo_documento: payload.tipo_documento,
@@ -36947,12 +36997,12 @@ export default function App() {
         p_detalhes: payload.detalhes
       };
 
-      console.log('[App] Chamando emissaÌƒo via RPC...');
+      console.log('[App] Chamando emissão via RPC...');
       const { data: emitData, error: rpcError } = await supabase.rpc('emitir_documento_seguro', rpcPayload);
 
       if (rpcError) {
         console.error('[App] Erro crítico na emissão via RPC:', rpcError);
-        // Fallback para inserÃ§Ã£o simples se o RPC não existir ou falhar
+        // Fallback para inserção simples se o RPC não existir ou falhar
         const { error: insertError } = await supabase
           .from('documentos_emitidos')
           .insert(payload);
@@ -37027,7 +37077,7 @@ export default function App() {
 
       const anoToFetch = String(explicitYear || fiscalYear || new Date().getFullYear());
       console.log('[App] Carregando documentos emitidos via API para ano:', anoToFetch);
-      // SEGURANÃ‡A: empresa_id não enviado â€” API determina tenant da sessão JWT
+      // SEGURANÇA: empresa_id não enviado — API determina tenant da sessão JWT
       const res = await fetchWithAuth(`/api/invoices?year=${anoToFetch}`);
       
       if (!res.ok) {
@@ -37037,7 +37087,7 @@ export default function App() {
       
       const data = await res.json();
 
-      // PROTEÃ‡ÃƒO DE CORRIDA: Se o utilizador jÃ¡ alternou para outro ano enquanto a rede respondia, descartar
+      // PROTEÇÃO DE CORRIDA: Se o utilizador já alternou para outro ano enquanto a rede respondia, descartar
       if (activeFetchDocYearRef.current && String(activeFetchDocYearRef.current) !== String(anoToFetch)) {
         console.log(`[App] Descartando resposta de ano obsoleto (${anoToFetch}) pois o ano ativo é (${activeFetchDocYearRef.current})`);
         return;
@@ -37050,7 +37100,7 @@ export default function App() {
         id: d.id,
         is_certified: Boolean(d.is_certified),
         status: (d.status || d.estado_certificacao || 'ativo').toLowerCase(),
-        // Payment status â€” multiple field aliases for PAGO badge
+        // Payment status — multiple field aliases for PAGO badge
         payment_status: d.payment_status || d.estado_pagamento || d.status_pagamento || (d.recibo_emitido ? 'paid' : undefined),
         estado_pagamento: d.estado_pagamento || d.status_pagamento || d.payment_status || (d.recibo_emitido ? 'pago' : undefined),
         recibo_emitido: d.recibo_emitido || false,
@@ -37195,7 +37245,7 @@ export default function App() {
       const now = new Date();
 
       if (!cId) {
-        console.warn('[doAddCaixaMovement] caixa_id vazio â€” movimento ignorado');
+        console.warn('[doAddCaixaMovement] caixa_id vazio — movimento ignorado');
         return;
       }
 
@@ -37215,7 +37265,7 @@ export default function App() {
         throw new Error('Empresa não identificada para o movimento de caixa');
       }
 
-      // IdempotÃªncia: verificar se jÃ¡ existe movimento com mesmo documento_id OU (caixa+referencia+tipo)
+      // Idempotência: verificar se já existe movimento com mesmo documento_id OU (caixa+referencia+tipo)
       if (docId || refMov) {
         let idempQ = supabase
           .from('caixa_movimentacoes')
@@ -37233,7 +37283,7 @@ export default function App() {
         }
         const { data: existing } = await idempQ.limit(1);
         if (existing && existing.length > 0) {
-          console.log('[doAddCaixaMovement] Movimento jÃ¡ existe (idempotÃªncia) â€” ignorado', existing[0].id);
+          console.log('[doAddCaixaMovement] Movimento já existe (idempotência) — ignorado', existing[0].id);
           await doLoadCaixas();
           await doLoadCaixaMovements();
           window.dispatchEvent(new CustomEvent('refresh_caixas'));
@@ -37268,7 +37318,7 @@ export default function App() {
         throw movError;
       }
 
-      // Update primary caixa balance â€” both current_balance and saldo_actual
+      // Update primary caixa balance — both current_balance and saldo_actual
       if (caixaRow) {
         const base = Number(caixaRow.current_balance ?? caixaRow.saldo_actual ?? 0);
         let newBalance = base;
@@ -37501,7 +37551,7 @@ export default function App() {
 
   const fetchData = async () => {
     if (isFetchingRef.current) {
-      console.log('[DEBUG-SYNC] fetchData jÃ¡ estÃ¡ em execução, agendando execução pendente...');
+      console.log('[DEBUG-SYNC] fetchData já está em execução, agendando execução pendente...');
       pendingFetchRef.current = true;
       return;
     }
@@ -37515,32 +37565,17 @@ export default function App() {
         return;
       }
 
-      // 1. Recuperar Tenant ID (Prioridade: Contexto -> Fresh API -> Perfil DB)
+      // 1. Recuperar Tenant ID validado (Prioridade: Contexto -> API -> Perfil DB; nunca usar user.id como empresa)
       let targetCompanyId = user?.empresa_id;
 
       if (!targetCompanyId) {
-        console.log('[DEBUG-SYNC] empresa_id ausente no estado. Tentativa via getCurrentUser...');
         const freshUser = await authService.getCurrentUser();
         targetCompanyId = freshUser?.empresa_id;
       }
 
       if (!targetCompanyId) {
-        console.log('[DEBUG-SYNC] Ainda sem empresa_id. Buscando no DB (perfis)...');
-        const { data: profileCheck, error: profileErr } = await supabase
-          .from('perfis')
-          .select('empresa_id')
-          .eq('id', session?.user?.id)
-          .maybeSingle();
-        
-        if (profileErr) console.error('[DEBUG-SYNC] Erro ao buscar perfil:', profileErr);
-        targetCompanyId = profileCheck?.empresa_id;
-      }
-
-      if (!targetCompanyId && session?.user?.id) {
-        console.error('[DEBUG-SYNC] ERRO CRÃTICO: Não foi possível determinar o Tenant ID do utilizador.');
-        // Tentativa de Ãºltimo recurso via conta Ã³rfÃ£ (o user ID como empresa_id)
-        targetCompanyId = session?.user?.id;
-        console.warn('[DEBUG-SYNC] Usando UserID as fallback de EmpresaID:', targetCompanyId);
+        console.error('[DEBUG-SYNC] Sync bloqueado: empresa_id não confirmado para o utilizador.');
+        return;
       }
 
       console.log('[DEBUG-SYNC] Sincronizando dados para o Tenant:', targetCompanyId);
@@ -37637,21 +37672,21 @@ export default function App() {
                               isEmpresaAtiva === false;
 
         if (isStagingEnvironment()) {
-          // REGRA PERMANENTE: Ambiente STAGING / HOMOLOGAÃ‡ÃƒO possui Licença Técnica Permanente que NUNCA expira nem bloqueia
+          // REGRA PERMANENTE: Ambiente STAGING / HOMOLOGAÇÃO possui Licença Técnica Permanente que NUNCA expira nem bloqueia
           setIsLicenseBlocked(false);
           setLicenseAlert(null);
         } else if (isDeactivated || (expiry && diffDays <= 0)) {
           setIsLicenseBlocked(true);
-          setLicenseAlert('A licença desta empresa encontra-se suspensa ou expirada. O sistema estÃ¡ em Modo Somente Leitura.');
+          setLicenseAlert('A licença desta empresa encontra-se suspensa ou expirada. O sistema está em Modo Somente Leitura.');
         } else if (expiry && diffDays <= 3 && diffDays > 0) {
           const isTrial = ['trial', 'teste', 'em teste'].includes(statusNorm) || !licenseData?.id;
           setLicenseAlert(isTrial 
-            ? `A sua licença de teste de 14 dias expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o plano para continuar sem interrupÃ§Ãµes.`
-            : `A sua licença expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o pagamento para evitar o bloqueio automÃ¡tico.`
+            ? `A sua licença de teste de 14 dias expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o plano para continuar sem interrupções.`
+            : `A sua licença expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o pagamento para evitar o bloqueio automático.`
           );
-          if (diffDays <= 2 && !localStorage.getItem('license_popup_shown_today')) {
+          if (diffDays <= 2 && !localStorage.getItem(`license_popup_shown_today_${targetCompanyId}`)) {
              setShowLicensePopup(true);
-             localStorage.setItem('license_popup_shown_today', new Date().toDateString());
+             localStorage.setItem(`license_popup_shown_today_${targetCompanyId}`, new Date().toDateString());
           }
           setIsLicenseBlocked(false);
         } else {
@@ -37711,7 +37746,7 @@ export default function App() {
         Promise.resolve(null), // p
         fetchJson(`/api/transactions?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
         Promise.resolve(null), // i
-        Promise.resolve(null), // e (jÃ¡ carregado com isolamento seguro por doLoadEmployees)
+        Promise.resolve(null), // e (já carregado com isolamento seguro por doLoadEmployees)
         Promise.resolve(fsDataFormatted), // fs
         fetchJson(`/api/cost-centers?empresa_id=${targetCompanyId}`),
         fetchJson(`/api/pos-points?empresa_id=${targetCompanyId}`),
@@ -37742,7 +37777,7 @@ export default function App() {
       setStats(s || null);
       // setProducts(Array.isArray(p) ? p : []); // DO NOT OVERWRITE SUPABASE DATA
       setTransactions(Array.isArray(tr) ? tr : []);
-      // NOTE: Do NOT call setInvoices([]) here â€” invoices are already populated by doLoadDocumentosEmitidos above.
+      // NOTE: Do NOT call setInvoices([]) here — invoices are already populated by doLoadDocumentosEmitidos above.
       // Clearing them here was causing the accounting module to always show zero totals.
       if (Array.isArray(e) && e.length > 0) {
         setEmployees(e);
@@ -37774,7 +37809,7 @@ export default function App() {
         setCompanyData(comp);
         setCompanyName(comp.nome_empresa || comp.name || 'Empresa');
         setCompanyNif(comp.nif || '500123456');
-        setCompanyAddress(comp.localizacao || comp.address || 'EndereÃ§o da Empresa');
+        setCompanyAddress(comp.localizacao || comp.address || 'Endereço da Empresa');
         setCompanyLogo(comp.logo_url || comp.logo || '');
         setCompanyFooter(comp.footer_image_url || comp.footer || 'Processado por computador');
       }
@@ -37914,13 +37949,13 @@ export default function App() {
       const doc = issuedDocuments.find(d => String(d.id) === String(id));
       if (!doc) throw new Error('Documento não encontrado na listagem para certificação');
       
-      if (doc.is_certified) throw new Error('Este documento jÃ¡ se encontra certificado.');
+      if (doc.is_certified) throw new Error('Este documento já se encontra certificado.');
 
       console.log('Certificando documento via API do backend...', id);
       
       // If already certified locally, don't even try the API
       if (doc.is_certified) {
-        toast("Este documento jÃ¡ se encontra certificado.");
+        toast("Este documento já se encontra certificado.");
         return;
       }
 
@@ -37941,8 +37976,8 @@ export default function App() {
         } catch (_) {}
         
         // Handle specifically already certified case
-        if (parsedError.includes("jÃ¡ se encontra certificado")) {
-           toast("Este documento jÃ¡ se encontra certificado no sistema.");
+        if (parsedError.includes("já se encontra certificado")) {
+           toast("Este documento já se encontra certificado no sistema.");
            await fetchData(); // Refresh to update status
            setShowCertifyModal(false);
            return;
@@ -37979,7 +38014,7 @@ export default function App() {
         }
 
         if (data && data.success === false) {
-          alert(`[BLOQUEIO DE SEGURANÃ‡A] ${data.error || 'Documento com integridade comprometida.'}`);
+          alert(`[BLOQUEIO DE SEGURANÇA] ${data.error || 'Documento com integridade comprometida.'}`);
           return; // Aborta abertura se o hash não bater
         }
       } catch (err) {
@@ -38143,7 +38178,7 @@ export default function App() {
       }
     } else if (action === 'send_email' || action === 'email') {
       const subject = encodeURIComponent(`${doc.document_type || doc.tipo_documento} ${doc.numero_documento || doc.invoice_number} - ${companyName}`);
-      const body = encodeURIComponent(`OlÃ¡ ${doc.client_name || 'Prezado Cliente'},\n\nSegue em anexo o documento solicitado.\n\nAtenciosamente,\n${companyName}`);
+      const body = encodeURIComponent(`Olá ${doc.client_name || 'Prezado Cliente'},\n\nSegue em anexo o documento solicitado.\n\nAtenciosamente,\n${companyName}`);
       window.location.href = `mailto:?subject=${subject}&body=${body}`;
     } else if (action === 'share_whatsapp' || action === 'whatsapp') {
       const text = `Prezado Cliente, segue o link para visualizar o documento ${doc.numero_documento || doc.invoice_number}: [Link do Documento] No valor de ${formatCurrency(doc.total || doc.counter_value || 0)}. Obrigado!`;
@@ -38159,7 +38194,7 @@ export default function App() {
     }
   };
 
-  // Handler para converter Pedido do Mini Site em Fatura ElectrÃ³nica
+  // Handler para converter Pedido do Mini Site em Fatura Electrónica
   const handleEmitirFaturaFromPedido = (pedido: any) => {
     if (!pedido) return;
     
@@ -38402,13 +38437,7 @@ export default function App() {
     }
   }, [authReady, user?.empresa_id, fiscalYear]);
 
-  // Se a rota for um Mini Site público (?site=slug ou #/site/slug), renderiza sem exigir login administrativo
-  if (isPublicMiniSite()) {
-    return <MiniSitePublic />;
-  }
-
   return (
-    <ProtectedRoute>
       <div className="min-h-screen bg-[#f4f7f9] text-zinc-800 font-sans selection:bg-[#003366]/10 flex" style={{ overflowX: 'clip' }}>
         {sidebarOpen && (
           <Sidebar 
@@ -38469,7 +38498,7 @@ export default function App() {
                   </div>
                   <div className="flex-1">
                     <p className="text-sm font-black uppercase tracking-tight">Erro de Ligação ao Supabase</p>
-                    <p className="text-xs font-medium">Não foi possível ligar ao servidor de dados. Verifique a sua ligação Ã  internet ou configurações de API.</p>
+                    <p className="text-xs font-medium">Não foi possível ligar ao servidor de dados. Verifique a sua ligação à internet ou configurações de API.</p>
                   </div>
                   <button 
                     onClick={() => fetchData()}
@@ -38507,8 +38536,8 @@ export default function App() {
                        </p>
                        <p className="text-xs font-bold opacity-90 text-white/80 max-w-xl mt-1">
                          {isProductionEnvironment() 
-                           ? 'A licença oficial desta empresa ainda não estÃ¡ ativa em Produção. Novas operações estão bloqueadas até aprovação pelo SuperAdmin. Pode experimentar todas as funcionalidades livremente na Ãrea de Demonstração.'
-                           : 'AtenÃ§Ã£o: A licença desta empresa encontra-se suspensa ou expirou. Novas operações estão temporariamente limitadas.'}
+                           ? 'A licença oficial desta empresa ainda não está ativa em Produção. Novas operações estão bloqueadas até aprovação pelo SuperAdmin. Pode experimentar todas as funcionalidades livremente na Área de Demonstração.'
+                           : 'Atenção: A licença desta empresa encontra-se suspensa ou expirou. Novas operações estão temporariamente limitadas.'}
                        </p>
                     </div>
                   </div>
@@ -38520,7 +38549,7 @@ export default function App() {
                         rel="noreferrer"
                         className="bg-amber-400 hover:bg-amber-300 text-slate-950 px-5 py-3 font-black uppercase tracking-widest text-[10px] rounded transition-all shadow-lg flex items-center gap-1.5"
                       >
-                        <span>ðŸ§ª Ir Ã  Ãrea de Teste</span>
+                        <span>🧪 Ir à Área de Teste</span>
                       </a>
                     )}
                     <button onClick={() => setActiveTab('licencas')} className="bg-white text-red-600 px-6 py-3 font-black uppercase tracking-widest text-[10px] rounded hover:bg-zinc-100 transition-all shadow-xl">
@@ -38740,7 +38769,7 @@ export default function App() {
                             }
                           } catch (error: any) {
                             console.error('Error voiding document:', error);
-                            alert('Falha crÃ­tica na anulação: ' + error.message);
+                            alert('Falha crítica na anulação: ' + error.message);
                             setShowAnularModal(null);
                           }
                         }}
@@ -38822,8 +38851,8 @@ export default function App() {
                                 <div className="w-20 h-20 bg-red-50 text-red-600 rounded-full flex items-center justify-center">
                                   <ShieldAlert size={40} />
                                 </div>
-                                <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Acesso Exclusivo ï¿½ IMATEC</h2>
-                                <p className="text-zinc-500 max-w-md">O mï¿½dulo CRM ï¿½ reservado exclusivamente ï¿½ equipa administrativa da IMATEC SOFTWARE. Empresas clientes nï¿½o possuem acesso a esta ï¿½rea.</p>
+                                <h2 className="text-2xl font-black text-[#003366] uppercase tracking-tighter">Acesso Exclusivo à IMATEC</h2>
+                                <p className="text-zinc-500 max-w-md">O módulo CRM é reservado exclusivamente à equipa administrativa da IMATEC SOFTWARE. Empresas clientes não possuem acesso a esta área.</p>
                                 <button 
                                   onClick={() => setActiveTab('dashboard')}
                                   className="px-6 py-2.5 bg-[#003366] text-white text-xs font-bold uppercase tracking-widest hover:bg-[#002244] transition-colors"
@@ -38964,7 +38993,7 @@ export default function App() {
                                     const diffTime = Math.abs(today.getTime() - emissionDate.getTime());
                                     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
                                     if (diffDays > 5) {
-                                      alert("Caro utilizador de acordo com lei deve anular este documento e emitir no com a nova data porque ultrapassou o tempo determinado por lei de 5 dias");
+                                      alert("Caro utilizador, de acordo com a lei deve anular este documento e emitir um novo documento com a nova data porque ultrapassou o prazo legal de 5 dias.");
                                       return;
                                     }
                                     setSelectedDocument(doc);
@@ -38995,7 +39024,7 @@ export default function App() {
                                     const diffTime = Math.abs(today.getTime() - emissionDate.getTime());
                                     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
                                     if (diffDays > 5) {
-                                      alert("Caro utilizador de acordo com lei deve anular este documento e emitir no com a nova data porque ultrapassou o tempo determinado por lei de 5 dias");
+                                      alert("Caro utilizador, de acordo com a lei deve anular este documento e emitir um novo documento com a nova data porque ultrapassou o prazo legal de 5 dias.");
                                       return;
                                     }
                                     setSelectedDocument(doc);
@@ -39582,15 +39611,15 @@ export default function App() {
                       <input required type="text" value={taskFormData.description} onChange={e => setTaskFormData({...taskFormData, description: e.target.value})} className="w-full border border-zinc-200 bg-zinc-50 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">ResponsÃ¡vel</label>
+                      <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Responsável</label>
                       <input required type="text" value={taskFormData.responsible} onChange={e => setTaskFormData({...taskFormData, responsible: e.target.value})} className="w-full border border-zinc-200 bg-zinc-50 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">AntecedÃªncia Alerta (Dias)</label>
+                      <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Antecedência Alerta (Dias)</label>
                       <input required type="number" min="0" value={taskFormData.advanceTime} onChange={e => setTaskFormData({...taskFormData, advanceTime: e.target.value})} className="w-full border border-zinc-200 bg-zinc-50 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Data de InÃ­cio</label>
+                      <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Data de Início</label>
                       <input required type="date" value={taskFormData.startDate ? String(taskFormData.startDate).slice(0, 10) : ''} onChange={e => setTaskFormData({...taskFormData, startDate: e.target.value})} className="w-full border border-zinc-200 bg-zinc-50 rounded-none px-4 py-2 text-sm focus:outline-none focus:border-[#003366]" />
                     </div>
                     <div className="space-y-1.5">
@@ -39631,7 +39660,7 @@ export default function App() {
               </div>
               <h3 className="text-2xl font-black text-[#003366] uppercase tracking-tighter mb-2 italic underline decoration-amber-500 decoration-4 underline-offset-8">Aviso de Expiração</h3>
               <p className="text-zinc-600 font-medium mb-8 leading-relaxed mt-6">
-                  A sua licença de uso do ERP estÃ¡ prestes a expirar. Para evitar o bloqueio automÃ¡tico de vendas, stocks e processamento, por favor regularize a sua subscriÃ§Ã£o nos próximos dias.
+                  A sua licença de uso do ERP está prestes a expirar. Para evitar o bloqueio automático de vendas, stocks e processamento, por favor regularize a sua subscrição nos próximos dias.
               </p>
               
               <div className="flex flex-col gap-3">
@@ -39660,12 +39689,11 @@ export default function App() {
         </div>
       )}
     </div>
-    </ProtectedRoute>
   );
 }
 
 // =========================================================================
-// RASTREADOR EM TEMPO REAL DE SESSÃ•ES, MOVIMENTOS E DESEMPENHO DO UTILIZADOR
+// RASTREADOR EM TEMPO REAL DE SESSÕES, MOVIMENTOS E DESEMPENHO DO UTILIZADOR
 // =========================================================================
 const UserActivityTracker = () => {
   const { user } = useAuth();
@@ -39814,7 +39842,7 @@ const UserActivityTracker = () => {
 };
 
 // =========================================================================
-// PAINEL DE GESTÃƒO DE ATIVIDADES E ESTATÃSTICAS DE DESEMPENHO (MÃ“DULO CONFIG)
+// PAINEL DE GESTÃO DE ATIVIDADES E ESTATÍSTICAS DE DESEMPENHO (MÓDULO CONFIG)
 // =========================================================================
 const ActivitiesManagementModule = () => {
   const { user } = useAuth();
@@ -39987,7 +40015,7 @@ const ActivitiesManagementModule = () => {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h3 className="text-xl font-bold text-[#003366] uppercase tracking-tight">Gestão de Atividades</h3>
-          <p className="text-zinc-500 text-xs">Monitorização em tempo real de sessÃµes, comportamentos, inserÃ§Ãµes e tempo ativo</p>
+          <p className="text-zinc-500 text-xs">Monitorização em tempo real de sessões, comportamentos, inserções e tempo ativo</p>
         </div>
         <button
           onClick={loadActivitiesData}
@@ -40011,25 +40039,25 @@ const ActivitiesManagementModule = () => {
           <span className="text-lg font-black text-[#003366] mt-1 truncate">
             {formatDuration(stats.totalTempoSegundos || 0)}
           </span>
-          <p className="text-[10px] text-zinc-400 mt-2">PermanÃªncia ativa monitorizada</p>
+          <p className="text-[10px] text-zinc-400 mt-2">Permanência ativa monitorizada</p>
         </div>
 
         <div className="bg-white p-5 border border-zinc-200 shadow-sm flex flex-col justify-between">
           <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Movimentos / Cliques</span>
           <span className="text-2xl font-black text-[#003366] mt-1">{stats.totalMovimentos || 0}</span>
-          <p className="text-[10px] text-zinc-400 mt-2">Cliques de navegação no ecrÃ£</p>
+          <p className="text-[10px] text-zinc-400 mt-2">Cliques de navegação no ecrã</p>
         </div>
 
         <div className="bg-white p-5 border border-zinc-200 shadow-sm flex flex-col justify-between">
-          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Registos / InserÃ§Ãµes</span>
+          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Registos / Inserções</span>
           <span className="text-2xl font-black text-emerald-600 mt-1">{stats.totalInsercoes || 0}</span>
-          <p className="text-[10px] text-zinc-400 mt-2">Guardas e criações de formulÃ¡rio</p>
+          <p className="text-[10px] text-zinc-400 mt-2">Guardas e criações de formulário</p>
         </div>
 
         <div className="bg-white p-5 border border-zinc-200 shadow-sm flex flex-col justify-between">
-          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Tarefas ConcluÃ­das</span>
+          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Tarefas Concluídas</span>
           <span className="text-2xl font-black text-amber-600 mt-1">{stats.totalTarefas || 0}</span>
-          <p className="text-[10px] text-zinc-400 mt-2">Ações de negÃ³cio despachadas</p>
+          <p className="text-[10px] text-zinc-400 mt-2">Ações de negócio despachadas</p>
         </div>
       </div>
 
@@ -40065,9 +40093,9 @@ const ActivitiesManagementModule = () => {
                     </div>
 
                     <div className="grid grid-cols-3 gap-1 text-[9px] font-mono text-zinc-500 pt-1 border-t border-zinc-100/50">
-                      <div>ðŸ’¡ Mov: <span className="font-bold text-[#003366]">{perf.movimentos}</span></div>
-                      <div>âœï¸ Ins: <span className="font-bold text-emerald-600">{perf.insercoes}</span></div>
-                      <div>ðŸ† Tar: <span className="font-bold text-amber-600">{perf.tarefas}</span></div>
+                      <div>💡 Mov: <span className="font-bold text-[#003366]">{perf.movimentos}</span></div>
+                      <div>✍️ Ins: <span className="font-bold text-emerald-600">{perf.insercoes}</span></div>
+                      <div>🏆 Tar: <span className="font-bold text-amber-600">{perf.tarefas}</span></div>
                     </div>
                   </div>
                 );
@@ -40080,7 +40108,7 @@ const ActivitiesManagementModule = () => {
           )}
         </div>
 
-        {/* LOGS HISTÃ“RICOS */}
+        {/* LOGS HISTÓRICOS */}
         <div className="bg-white border border-zinc-200 shadow-sm p-6 lg:col-span-2 space-y-4">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-zinc-100 pb-3 mb-2">
             <h4 className="font-bold text-[#003366] text-sm uppercase tracking-wide">
@@ -40146,11 +40174,11 @@ const ActivitiesManagementModule = () => {
                         <td className="px-3 py-2.5 whitespace-nowrap">
                           {isTrulyOnline ? (
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-none text-[9px] font-bold bg-emerald-50 text-emerald-700 animate-pulse uppercase">
-                              â— Online
+                              ● Online
                             </span>
                           ) : isSessionActive ? (
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-none text-[9px] font-bold bg-amber-50 text-amber-700 uppercase">
-                              â— Em Pausa
+                              ● Em Pausa
                             </span>
                           ) : (
                             <div className="space-y-0.5 text-left">

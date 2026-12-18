@@ -34,6 +34,48 @@ async function safeApiFetch(url: string, options: RequestInit = {}, maxAttempts 
 }
 
 const FALLBACK_SESSION_KEY = 'imatec_fallback_session';
+export const POST_LOGIN_REDIRECT_KEY = 'imatec_post_login_redirect';
+
+function clearScopedLocalBackups() {
+  try {
+    if (typeof window !== 'undefined') {
+      (window as any).__IMATEC_ACTIVE_SUBTAB__ = null;
+    }
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(FALLBACK_SESSION_KEY);
+      sessionStorage.removeItem('active_session_exercise_year');
+      const sKeys: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith('minisite_unlocked_')) sKeys.push(k);
+      }
+      sKeys.forEach(k => sessionStorage.removeItem(k));
+    }
+    if (typeof localStorage !== 'undefined') {
+      const legacyExact = [
+        'companyLogo', 'profileImg', 'clientes_backup', 'locais_backup', 'products_backup',
+        'imatec_exercise_year', 'fiscalYear', 'user_manually_switched_year',
+        'license_popup_shown_today', 'pos_favorite_ids', 'pos_active_section',
+        'pos_operators', 'pos_config'
+      ];
+      legacyExact.forEach(k => localStorage.removeItem(k));
+
+      const dynamicPrefixes = [
+        'clientes_backup_', 'locais_backup_', 'products_backup_', 'profileImg_',
+        'license_popup_shown_today_', 'pos_favorite_ids_', 'pos_active_section_',
+        'pos_operators_', 'pos_config_'
+      ];
+      const toRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && dynamicPrefixes.some(p => k.startsWith(p))) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach(k => localStorage.removeItem(k));
+    }
+  } catch {}
+}
 
 function decodeJwtExpMs(token: string): number | null {
   try {
@@ -146,6 +188,7 @@ function readStoredFallbackRaw(): any {
 
 async function clearDeadLocalSession() {
   saveFallbackSession(null);
+  clearScopedLocalBackups();
   try {
     await Promise.race([
       supabase.auth.signOut({ scope: 'local' } as any),
@@ -156,15 +199,14 @@ async function clearDeadLocalSession() {
     if (typeof localStorage !== 'undefined') {
       const storageKey = getSupabaseStorageKey();
       if (storageKey) {
-        const raw = localStorage.getItem(storageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const sess = parsed?.access_token ? parsed : parsed?.currentSession;
-          if (!isSessionStrictlyValid(sess, 0)) {
-            localStorage.removeItem(storageKey);
-          }
-        }
+        localStorage.removeItem(storageKey);
       }
+      const sbKeys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && /^sb-.*-auth-token/i.test(k)) sbKeys.push(k);
+      }
+      sbKeys.forEach(k => localStorage.removeItem(k));
     }
   } catch {}
 }
@@ -423,6 +465,11 @@ export const authService = {
         throw new Error('Por favor, introduza a sua palavra-passe.');
       }
 
+      // Garantir limpeza completa de sessão e cache de empresa anterior antes de autenticar nova conta
+      clearTenantCache();
+      clearScopedLocalBackups();
+      sessionCache = null;
+
       // Chamada segura ao backend para autenticação por Username Login
       const res = await safeApiFetch('/api/auth/login', {
         method: 'POST',
@@ -641,8 +688,19 @@ export const authService = {
   async logout() {
     try {
       clearTenantCache();
-      await supabase.auth.signOut();
-      saveFallbackSession(null);
+      sessionCache = null;
+      inFlightSessionPromise = null;
+      inFlightRefreshPromise = null;
+      inFlightUserPromise = null;
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
+        }
+      } catch {}
+      try {
+        (supabase as any).removeAllChannels?.();
+      } catch {}
+      await clearDeadLocalSession();
     } catch (err) {
       console.error('Erro ao sair:', err);
     }
@@ -759,6 +817,18 @@ export const authService = {
       }
 
       if (!allowDirectSupabaseFallback) {
+        return null;
+      }
+
+      // Validar token explicitamente junto ao Supabase Auth antes de usar fallback direto
+      try {
+        const { data: verifiedUserData, error: verifiedUserErr } = await supabase.auth.getUser(session.access_token);
+        if (verifiedUserErr || !verifiedUserData?.user?.id) {
+          await clearDeadLocalSession();
+          return null;
+        }
+      } catch {
+        await clearDeadLocalSession();
         return null;
       }
 

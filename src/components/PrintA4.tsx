@@ -589,7 +589,7 @@ const PrintA4: React.FC<PrintA4Props> = ({
                     <thead>
                       <tr className="bg-[#003366] text-white font-black uppercase text-center border-b border-zinc-300">
                         <th className="border border-zinc-300 px-1 py-1.5 w-7">Item</th>
-                        <th className="border border-zinc-300 px-1.5 py-1.5 w-20 text-left">Codigo / Serial</th>
+                        <th className="border border-zinc-300 px-1.5 py-1.5 w-20 text-left">Código / Serial</th>
                         <th className="border border-zinc-300 px-2 py-1.5 text-left">Designação / Description</th>
                         <th className="border border-zinc-300 px-1 py-1.5 w-16 text-center">Quant. / Unity</th>
                         <th className="border border-zinc-300 px-1.5 py-1.5 w-24 text-right">AOA Unity Price</th>

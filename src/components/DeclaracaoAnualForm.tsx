@@ -110,12 +110,14 @@ export const DeclaracaoAnualForm: React.FC<DeclaracaoAnualFormProps> = ({
 
   // Inicializar formulário com dados reais
   useEffect(() => {
-    const saved = localStorage.getItem(`modelo1_data_${companyData?.id || 'default'}_${selectedYear}`);
-    if (saved) {
-      try {
-        setFormData(JSON.parse(saved));
-        return;
-      } catch (e) {}
+    if (companyData?.id) {
+      const saved = localStorage.getItem(`modelo1_data_${companyData.id}_${selectedYear}`);
+      if (saved) {
+        try {
+          setFormData(JSON.parse(saved));
+          return;
+        } catch (e) {}
+      }
     }
 
     setFormData({
@@ -323,13 +325,17 @@ export const DeclaracaoAnualForm: React.FC<DeclaracaoAnualFormProps> = ({
   }, [formData]);
 
   const handleSave = () => {
-    localStorage.setItem(`modelo1_data_${companyData?.id || 'default'}_${selectedYear}`, JSON.stringify(formData));
-    alert('Dados do Modelo 1 guardados com sucesso no navegador!');
+    if (companyData?.id) {
+      localStorage.setItem(`modelo1_data_${companyData.id}_${selectedYear}`, JSON.stringify(formData));
+    }
+    alert('Dados do Modelo 1 guardados com sucesso!');
   };
 
   const handleReset = () => {
     if (confirm('Tem a certeza que deseja repor os dados calculados automaticamente pelo sistema?')) {
-      localStorage.removeItem(`modelo1_data_${companyData?.id || 'default'}_${selectedYear}`);
+      if (companyData?.id) {
+        localStorage.removeItem(`modelo1_data_${companyData.id}_${selectedYear}`);
+      }
       window.location.reload();
     }
   };

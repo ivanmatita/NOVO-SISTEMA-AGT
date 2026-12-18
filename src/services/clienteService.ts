@@ -42,12 +42,6 @@ export const clienteService = {
       return Array.isArray(data) ? data : (data.data || []);
     } catch (err: any) {
       console.error('[ClienteService] Erro ao listar clientes:', err);
-      try {
-        if (_empresa_id) {
-          const cached = localStorage.getItem(`clientes_backup_${_empresa_id}`);
-          if (cached) return JSON.parse(cached);
-        }
-      } catch (e) {}
       return [];
     }
   },

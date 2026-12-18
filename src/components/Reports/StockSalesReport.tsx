@@ -52,9 +52,9 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
   const [selectedOperador, setSelectedOperador] = useState('all');
   const [showDocTypeMenu, setShowDocTypeMenu] = useState(false);
 
-  const displayName = (user?.nome || user?.name || user?.username || companyData?.name || companyData?.nome_empresa || 'IVAN JOSÃ‰ LUCAS MATITA').toUpperCase();
+  const displayName = (user?.nome || user?.name || user?.username || companyData?.name || companyData?.nome_empresa || 'IVAN JOSÉ LUCAS MATITA').toUpperCase();
 
-  // Filtrar documentos emitidos no perÃ­odo selecionado
+  // Filtrar documentos emitidos no período selecionado
   const filteredDocs = useMemo(() => {
     return (issuedDocuments || []).filter(d => {
       const docDate = (d.data_emissao || (d as any).created_at || '').slice(0, 10);
@@ -77,7 +77,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
   const salesDocs = useMemo(() => {
     return filteredDocs.filter(d => {
       const dt = ((d as any).tipo_documento || d.document_type || '').toUpperCase();
-      const isNC = dt.includes('CREDITO') || dt.includes('CRÃ‰DITO') || dt === 'NC';
+      const isNC = dt.includes('CREDITO') || dt.includes('CRÉDITO') || dt === 'NC';
       const isAnulado = d.status === 'anulado' || d.status === 'ANULADO';
       return !isNC && !isAnulado;
     });
@@ -87,7 +87,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
   const ncDocs = useMemo(() => {
     return filteredDocs.filter(d => {
       const dt = ((d as any).tipo_documento || d.document_type || '').toUpperCase();
-      return dt.includes('CREDITO') || dt.includes('CRÃ‰DITO') || dt === 'NC';
+      return dt.includes('CREDITO') || dt.includes('CRÉDITO') || dt === 'NC';
     });
   }, [filteredDocs]);
 
@@ -161,7 +161,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
 
     filteredDocs.forEach(d => {
       const dt = ((d as any).tipo_documento || d.document_type || '').toUpperCase();
-      const isNC = dt.includes('CREDITO') || dt.includes('CRÃ‰DITO') || dt === 'NC';
+      const isNC = dt.includes('CREDITO') || dt.includes('CRÉDITO') || dt === 'NC';
       const docNum = d.numero_documento || d.invoice_number || `${dt} ${d.serie || ''}/${d.id || ''}`;
       const clientOrCompany = d.client_name || companyData?.name || companyData?.nome_empresa || 'AGS & MT MINING';
       const docDate = (d.data_emissao || (d as any).created_at || '').slice(0, 10);
@@ -289,7 +289,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
             }
           }}
           className="w-10 h-10 rounded-full bg-gradient-to-b from-[#b7e4a8] via-[#52b788] to-[#2d6a4f] shadow-[0_4px_6px_rgba(0,0,0,0.25),inset_0_1px_2px_rgba(255,255,255,0.8)] border border-[#2d6a4f] flex items-center justify-center text-white font-extrabold text-sm hover:brightness-110 active:scale-95 transition-all cursor-pointer"
-          title={`SÃ©rie: ${selectedSerie}`}
+          title={`Série: ${selectedSerie}`}
         >
           <span className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)] text-[#1b4332] text-base font-black">S</span>
         </button>
@@ -304,7 +304,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
             }
           }}
           className="w-10 h-10 rounded-full bg-gradient-to-b from-[#b7e4a8] via-[#52b788] to-[#2d6a4f] shadow-[0_4px_6px_rgba(0,0,0,0.25),inset_0_1px_2px_rgba(255,255,255,0.8)] border border-[#2d6a4f] flex items-center justify-center text-[#1b4332] hover:brightness-110 active:scale-95 transition-all cursor-pointer"
-          title={`ArmazÃ©m: ${selectedWarehouse === 'all' ? 'Todos' : selectedWarehouse}`}
+          title={`Armazém: ${selectedWarehouse === 'all' ? 'Todos' : selectedWarehouse}`}
         >
           <Home size={18} className="stroke-[2.5]" />
         </button>
@@ -334,7 +334,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
             setEndDate(todayIso);
           }}
           className="w-10 h-10 rounded-full bg-gradient-to-b from-[#b7e4a8] via-[#52b788] to-[#2d6a4f] shadow-[0_4px_6px_rgba(0,0,0,0.25),inset_0_1px_2px_rgba(255,255,255,0.8)] border border-[#2d6a4f] flex items-center justify-center text-[#1b4332] font-black text-[10px] hover:brightness-110 active:scale-95 transition-all cursor-pointer"
-          title="Ano / PerÃ­odo Completo"
+          title="Ano / Período Completo"
         >
           JAN
         </button>
@@ -369,7 +369,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
             </div>
             <div className="space-y-1 text-[11px]">
               <div className="flex justify-between items-center text-sky-800 font-semibold">
-                <span className="text-sky-800">Periodo</span>
+                <span className="text-sky-800">Período</span>
                 <span>:</span>
                 <span className="font-mono text-zinc-800">{startDate} a {endDate}</span>
               </div>
@@ -379,12 +379,12 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
                 <span className="text-zinc-800 font-normal">{selectedDocType === 'all' ? 'Todos' : selectedDocType}</span>
               </div>
               <div className="flex justify-between items-center text-sky-800 font-semibold">
-                <span className="text-sky-800">SÃ©rie</span>
+                <span className="text-sky-800">Série</span>
                 <span>:</span>
                 <span className="text-zinc-800 font-normal">{selectedSerie === 'all' ? 'Todas' : selectedSerie}</span>
               </div>
               <div className="flex justify-between items-center text-sky-800 font-semibold">
-                <span className="text-sky-800">ArmazÃ©m</span>
+                <span className="text-sky-800">Armazém</span>
                 <span>:</span>
                 <span className="text-zinc-800 font-normal">
                   {selectedWarehouse === 'all' ? 'Todos' : warehouses.find(w => String(w.id) === String(selectedWarehouse))?.name || selectedWarehouse}
@@ -421,10 +421,10 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
               <table className="w-full text-[11px] border-b border-zinc-300">
                 <thead>
                   <tr className="border-b border-zinc-800 text-left font-bold text-zinc-800">
-                    <th className="py-1 w-20">CÃ³digo</th>
+                    <th className="py-1 w-20">Código</th>
                     <th className="py-1">Descrição</th>
                     <th className="py-1 text-right w-24">Quantidade</th>
-                    <th className="py-1 text-right w-28">PreÃ§o UnitÃ¡rio</th>
+                    <th className="py-1 text-right w-28">Preço Unitário</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 font-medium text-zinc-700">
@@ -440,7 +440,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
                   ) : (
                     <tr>
                       <td colSpan={4} className="py-3 text-center text-zinc-400 italic">
-                        Nenhum produto faturado no perÃ­odo.
+                        Nenhum produto faturado no período.
                       </td>
                     </tr>
                   )}
@@ -465,11 +465,11 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
           <table className="w-full text-[11px]">
             <thead>
               <tr className="border-b border-zinc-800 text-left font-bold text-zinc-800">
-                <th className="py-1 w-28">CÃ³digo Produto</th>
+                <th className="py-1 w-28">Código Produto</th>
                 <th className="py-1">Descrição</th>
                 <th className="py-1 text-right w-24">Quantidade</th>
                 <th className="py-1 text-center w-16">unid</th>
-                <th className="py-1 text-right w-28">PreÃ§o UnitÃ¡rio</th>
+                <th className="py-1 text-right w-28">Preço Unitário</th>
                 <th className="py-1 text-right w-32">Valor Total</th>
               </tr>
             </thead>
@@ -488,7 +488,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
               ) : (
                 <tr>
                   <td colSpan={6} className="py-3 text-center text-zinc-400 italic">
-                    Sem registos de vendas no perÃ­odo.
+                    Sem registos de vendas no período.
                   </td>
                 </tr>
               )}
@@ -510,11 +510,11 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
           <table className="w-full text-[11px]">
             <thead>
               <tr className="border-b border-zinc-800 text-left font-bold text-zinc-800">
-                <th className="py-1 w-28">CÃ³digo</th>
+                <th className="py-1 w-28">Código</th>
                 <th className="py-1">Descrição</th>
                 <th className="py-1 text-right w-24">Quantidade</th>
                 <th className="py-1 text-center w-16">unid</th>
-                <th className="py-1 text-right w-28">PreÃ§o UnitÃ¡rio</th>
+                <th className="py-1 text-right w-28">Preço Unitário</th>
                 <th className="py-1 text-right w-32">Valor Total</th>
               </tr>
             </thead>
@@ -533,7 +533,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
               ) : (
                 <tr>
                   <td colSpan={6} className="py-2 text-center text-zinc-400 italic">
-                    Sem devoluÃ§Ãµes no perÃ­odo.
+                    Sem devoluções no período.
                   </td>
                 </tr>
               )}
@@ -558,7 +558,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
                 <tr className="border-b border-zinc-800 text-left font-bold text-zinc-800">
                   <th className="py-1.5 px-2 w-8">#</th>
                   <th className="py-1.5 px-2 w-20">Data</th>
-                  <th className="py-1.5 px-2 w-20">RefÂª Interna</th>
+                  <th className="py-1.5 px-2 w-20">Refª Interna</th>
                   <th className="py-1.5 px-2">Empresa</th>
                   <th className="py-1.5 px-2 w-28">Documento</th>
                   <th className="py-1.5 px-2">Descrição</th>
@@ -600,7 +600,7 @@ export const StockSalesReport: React.FC<StockSalesReportProps> = ({
                 ) : (
                   <tr>
                     <td colSpan={13} className="py-4 text-center text-zinc-400 italic">
-                      Nenhum movimento encontrado para os critÃ©rios selecionados.
+                      Nenhum movimento encontrado para os critérios selecionados.
                     </td>
                   </tr>
                 )}

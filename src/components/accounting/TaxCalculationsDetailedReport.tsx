@@ -222,7 +222,7 @@ export const TaxCalculationsDetailedReport: React.FC<TaxCalculationsDetailedRepo
     <div className="bg-white min-h-screen text-slate-900 print:p-0 print:m-0 font-sans">
       {/* BARRA SUPERIOR DE FILTRO - IDÊNTICA À IMAGEM calculos de imposto.PNG */}
       <div className="bg-slate-100 border-b border-slate-300 px-4 py-2.5 flex flex-wrap items-center justify-end gap-3 text-xs print:hidden">
-        <span className="font-bold text-slate-800 italic">Periodo Contabilistico</span>
+        <span className="font-bold text-slate-800 italic">Período Contabilístico</span>
 
         <div className="flex items-center gap-1.5 bg-white px-2 py-1 border border-slate-300 rounded shadow-inner">
           <input
@@ -297,14 +297,14 @@ export const TaxCalculationsDetailedReport: React.FC<TaxCalculationsDetailedRepo
             </div>
 
             <div className="border-b border-slate-800 pb-1">
-              <span className="font-bold text-slate-700 block">Periodo Contabilistico</span>
+              <span className="font-bold text-slate-700 block">Período Contabilístico</span>
               <span className="font-semibold text-slate-900 text-xs mt-1 block">
                 {formatDateDMY(startDate)} a {formatDateDMY(endDate)}
               </span>
             </div>
 
             <div className="border-b border-slate-800 pb-1">
-              <span className="font-bold text-slate-700 block">Total Creditos</span>
+              <span className="font-bold text-slate-700 block">Total Créditos</span>
               <span className="font-bold text-slate-900 text-xs mt-1 block">
                 {formatKz(totalCreditos)}
               </span>
@@ -341,8 +341,8 @@ export const TaxCalculationsDetailedReport: React.FC<TaxCalculationsDetailedRepo
                 <th className="py-1 px-2 text-left w-36">Doc Nº</th>
                 <th className="py-1 px-1 text-center w-10">State</th>
                 <th className="py-1 px-3 text-left">Cliente</th>
-                <th className="py-1 px-2 text-right w-28">Credito</th>
-                <th className="py-1 px-2 text-right w-24">Debito</th>
+                <th className="py-1 px-2 text-right w-28">Crédito</th>
+                <th className="py-1 px-2 text-right w-24">Débito</th>
                 <th className="py-1 px-2 text-right w-28">IVA</th>
                 <th className="py-1 px-2 text-right w-32">Total</th>
               </tr>

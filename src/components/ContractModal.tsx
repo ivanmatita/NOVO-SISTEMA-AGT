@@ -329,7 +329,7 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Salario Mensal</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Salário Mensal</label>
                   <input 
                     type="number" 
                     className="w-full border border-zinc-200 p-2 text-xs font-bold text-[#003366] bg-[#fafafa] placeholder-zinc-400 focus:bg-white transition-all focus:border-[#003366] duration-200"
@@ -340,7 +340,7 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Nome do Responsavel (Empresa)</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Nome do Responsável (Empresa)</label>
                   <input 
                     type="text" 
                     className="w-full border border-zinc-200 p-2 text-xs font-bold uppercase bg-[#fafafa] placeholder-zinc-400 focus:bg-white transition-all focus:border-[#003366] duration-200"
@@ -365,7 +365,7 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Numero do Documento</label>
+                    <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Número do Documento</label>
                     <input 
                       type="text" 
                       className="w-full border border-zinc-200 p-2 text-xs font-bold uppercase bg-[#fafafa] placeholder-zinc-400 focus:bg-white transition-all focus:border-[#003366] duration-200"
@@ -378,7 +378,7 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Nacionalidade do Responsavel</label>
+                    <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Nacionalidade do Responsável</label>
                     <input 
                       type="text" 
                       className="w-full border border-zinc-200 p-2 text-xs font-bold uppercase bg-[#fafafa] placeholder-zinc-400 focus:bg-white transition-all focus:border-[#003366] duration-200"
@@ -461,12 +461,12 @@ const ContractModal = ({ user, employee, contract, companyData, inlinePage = fal
             <div className="lg:col-span-4 bg-white border border-zinc-200 p-6 shadow-sm space-y-4 h-full">
               <h3 className="text-xs font-black uppercase tracking-wider text-[#003366] border-b border-zinc-100 pb-2 flex items-center gap-2">
                 <span className="w-1.5 h-3 bg-[#003366] block"></span>
-                Descricao
+                Descrição
               </h3>
               
               <div className="bg-zinc-50 border border-zinc-100 p-4 space-y-4">
                 <div>
-                  <h4 className="text-[10px] font-black text-zinc-600 uppercase tracking-widest mb-1.5">Periodo experimental:</h4>
+                  <h4 className="text-[10px] font-black text-zinc-600 uppercase tracking-widest mb-1.5">Período experimental:</h4>
                   <div className="space-y-1 font-mono text-[9px] text-zinc-500">
                     <p className="border-b border-zinc-200 pb-1">{"<=60 dias --- Trabalhadores"}</p>
                     <p className="border-b border-zinc-200 pb-1">{"<=120 / 180 dias para funções de direcção."}</p>

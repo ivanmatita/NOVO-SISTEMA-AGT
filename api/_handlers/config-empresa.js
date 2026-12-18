@@ -15,24 +15,20 @@ export default async function handler(req, res) {
   }
 
   try {
-    const config = getEnvConfig(req);
     const auth = await authenticateRequest(req);
     if (!auth.authenticated) {
-      return res.status(401).json({ error: 'Não autenticado' });
+      return res.status(auth.blocked ? 403 : 401).json({ error: auth.message || 'Não autenticado' });
     }
 
+    const config = auth.resolvedConfig || getEnvConfig(req);
     const parsedUrl = new URL(req.url || '', `http://${req.headers?.host || 'localhost'}`);
     
     // ISOLAMENTO TENANT: Cada empresa gerencia estritamente as suas próprias configurações fiscais
-    let targetEmpresaId = auth.empresa_id;
-
-    // SuperAdmin pode consultar configurações de uma empresa específica se explicitamente solicitado
-    if (auth.isSuperAdmin) {
-      const explicitEmpresaId = parsedUrl.searchParams.get('empresa_id') || req.headers?.['x-target-empresa-id'];
-      if (explicitEmpresaId) {
-        targetEmpresaId = explicitEmpresaId;
-      }
+    const explicitEmpresaId = parsedUrl.searchParams.get('empresa_id') || req.headers?.['x-target-empresa-id'];
+    if (!auth.isSuperAdmin && explicitEmpresaId && auth.empresa_id && String(explicitEmpresaId) !== String(auth.empresa_id)) {
+      return res.status(403).json({ error: 'Acesso negado: violação de isolamento multi-empresa.' });
     }
+    let targetEmpresaId = (auth.isSuperAdmin && explicitEmpresaId) ? explicitEmpresaId : auth.empresa_id;
 
     if (!targetEmpresaId && auth.user?.id) {
       const userRes = await fetch(

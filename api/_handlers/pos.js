@@ -8,16 +8,20 @@ export default async function handler(req, res) {
   try {
     const auth = await authenticateRequest(req);
     if (!auth.authenticated) {
-      return res.status(401).json({ error: 'Não autenticado' });
+      return res.status(auth.blocked ? 403 : 401).json({ error: auth.message || 'Não autenticado' });
     }
 
     const config = getEnvConfig(req);
     const authHeader = `Bearer ${config.serviceRoleKey}`;
     const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = urlObj.pathname.replace(/^\/api\//, '');
+    const requestedEmpresaId = urlObj.searchParams.get('empresa_id') || null;
+    if (requestedEmpresaId && !auth.isSuperAdmin && auth.empresa_id && String(requestedEmpresaId) !== String(auth.empresa_id)) {
+      return res.status(403).json({ error: 'Acesso negado: tentativa de aceder a dados de outra empresa.' });
+    }
     
     // ISOLAMENTO TENANT: O POS opera estritamente na empresa autenticada
-    const empresaId = auth.empresa_id;
+    const empresaId = (auth.isSuperAdmin && requestedEmpresaId) ? requestedEmpresaId : auth.empresa_id;
 
     if (!empresaId) {
       return res.status(400).json({ error: 'Empresa não identificada na sessão' });
@@ -233,27 +237,15 @@ export default async function handler(req, res) {
 
         const allowPosVal = Boolean(body.allow_pos !== undefined ? body.allow_pos : (body.can_access_pos !== undefined ? body.can_access_pos : true));
 
-        let validEmpresaId = body.empresa_id || empresaId;
-        if (!validEmpresaId || validEmpresaId === '1' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(validEmpresaId)) {
-          try {
-            const userRes = await fetch(`${config.supabaseUrl}/rest/v1/perfis?id=eq.${targetUserId}&select=empresa_id`, {
-              headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
-            });
-            const userJson = await userRes.json();
-            if (Array.isArray(userJson) && userJson[0]?.empresa_id) {
-              validEmpresaId = userJson[0].empresa_id;
-            } else {
-              const empRes = await fetch(`${config.supabaseUrl}/rest/v1/empresas?select=id&limit=1`, {
-                headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
-              });
-              const empJson = await empRes.json();
-              if (Array.isArray(empJson) && empJson[0]?.id) {
-                validEmpresaId = empJson[0].id;
-              }
-            }
-          } catch (resErr) {
-            console.warn('[API-POS] Fallback empresa_id lookup warning:', resErr);
-          }
+        let validEmpresaId = empresaId;
+        if (auth.isSuperAdmin && body.empresa_id) {
+          validEmpresaId = body.empresa_id;
+        } else if (body.empresa_id && String(body.empresa_id) !== String(empresaId)) {
+          return res.status(403).json({ error: 'Acesso negado: tentativa de gravação noutra empresa.' });
+        }
+
+        if (!validEmpresaId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(validEmpresaId))) {
+          return res.status(400).json({ error: 'empresa_id inválido para configuração POS.' });
         }
 
         const recordData = {

@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 export const crmNegocioService = {
   // === CLIENTES (Reutiliza a tabela public.clientes oficial) ===
   async getClientes(empresaId: string) {
+    if (!empresaId) return [];
     try {
       const { data, error } = await supabase
         .from('clientes')
@@ -90,6 +91,7 @@ export const crmNegocioService = {
 
   // === OPORTUNIDADES / NEGÓCIOS ===
   async getOportunidades(empresaId: string) {
+    if (!empresaId) return [];
     try {
       const { data, error } = await supabase
         .from('crm_oportunidades')
@@ -97,14 +99,12 @@ export const crmNegocioService = {
         .eq('empresa_id', empresaId)
         .order('created_at', { ascending: false });
       if (error) {
-        console.warn('[crmNegocioService] getOportunidades table missing or error, using local fallback:', error.message);
-        const local = localStorage.getItem(`crm_oportunidades_${empresaId}`);
-        return local ? JSON.parse(local) : [];
+        console.warn('[crmNegocioService] getOportunidades error:', error.message);
+        return [];
       }
       return data || [];
     } catch (err) {
-      const local = localStorage.getItem(`crm_oportunidades_${empresaId}`);
-      return local ? JSON.parse(local) : [];
+      return [];
     }
   },
 
@@ -160,20 +160,17 @@ export const crmNegocioService = {
 
   // === PROJETOS ===
   async getProjetos(empresaId: string) {
+    if (!empresaId) return [];
     try {
       const { data, error } = await supabase
         .from('crm_projetos')
         .select('*, clientes(nome, nif), crm_oportunidades(nome)')
         .eq('empresa_id', empresaId)
         .order('created_at', { ascending: false });
-      if (error) {
-        const local = localStorage.getItem(`crm_projetos_${empresaId}`);
-        return local ? JSON.parse(local) : [];
-      }
+      if (error) return [];
       return data || [];
     } catch (err) {
-      const local = localStorage.getItem(`crm_projetos_${empresaId}`);
-      return local ? JSON.parse(local) : [];
+      return [];
     }
   },
 
@@ -214,6 +211,7 @@ export const crmNegocioService = {
 
   // === TAREFAS ===
   async getTarefas(empresaId: string, projetoId?: string) {
+    if (!empresaId) return [];
     try {
       let query = supabase
         .from('crm_tarefas')
@@ -223,14 +221,10 @@ export const crmNegocioService = {
         query = query.eq('projeto_id', projetoId);
       }
       const { data, error } = await query.order('created_at', { ascending: false });
-      if (error) {
-        const local = localStorage.getItem(`crm_tarefas_${empresaId}`);
-        return local ? JSON.parse(local) : [];
-      }
+      if (error) return [];
       return data || [];
     } catch (err) {
-      const local = localStorage.getItem(`crm_tarefas_${empresaId}`);
-      return local ? JSON.parse(local) : [];
+      return [];
     }
   },
 
@@ -271,20 +265,17 @@ export const crmNegocioService = {
 
   // === VENDAS CRM ===
   async getVendasCrm(empresaId: string) {
+    if (!empresaId) return [];
     try {
       const { data, error } = await supabase
         .from('crm_vendas_crm')
         .select('*, clientes(nome, nif), crm_oportunidades(nome)')
         .eq('empresa_id', empresaId)
         .order('created_at', { ascending: false });
-      if (error) {
-        const local = localStorage.getItem(`crm_vendas_${empresaId}`);
-        return local ? JSON.parse(local) : [];
-      }
+      if (error) return [];
       return data || [];
     } catch (err) {
-      const local = localStorage.getItem(`crm_vendas_${empresaId}`);
-      return local ? JSON.parse(local) : [];
+      return [];
     }
   },
 

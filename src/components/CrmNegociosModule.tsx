@@ -189,8 +189,18 @@ export const CrmNegociosModule: React.FC<CrmNegociosProps> = ({ onBackToApp, com
     cliente_nome: ''
   });
 
-  // Carregamento de dados reais do Supabase
+  // Carregamento de dados reais do Supabase (estritamente isolado por empresaId)
   const fetchAllData = useCallback(async () => {
+    if (!empresaId) {
+      setClientes([]);
+      setDeals([]);
+      setEmpresas([]);
+      setProjetos([]);
+      setAtividades([]);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     setLoading(true);
     try {
       // 1. Clientes reais
@@ -198,52 +208,46 @@ export const CrmNegociosModule: React.FC<CrmNegociosProps> = ({ onBackToApp, com
       try {
         loadedClientes = await clienteService.getClientes(empresaId);
       } catch (e) {
-        if (empresaId) {
-          const { data } = await supabase.from('clientes').select('*').eq('empresa_id', empresaId);
-          if (data) loadedClientes = data;
-        } else {
-          const { data } = await supabase.from('clientes').select('*').limit(100);
-          if (data) loadedClientes = data;
-        }
+        const { data } = await supabase.from('clientes').select('*').eq('empresa_id', empresaId);
+        if (data) loadedClientes = data;
       }
       setClientes(loadedClientes || []);
 
       // 2. Negócios (Deals) reais
       let loadedDeals: Deal[] = [];
       try {
-        const query = supabase.from('crm_deals').select('*');
-        if (empresaId) query.eq('empresa_id', empresaId);
-        const { data, error } = await query.order('created_at', { ascending: false });
+        const { data, error } = await supabase
+          .from('crm_deals')
+          .select('*')
+          .eq('empresa_id', empresaId)
+          .order('created_at', { ascending: false });
         if (!error && data) {
           loadedDeals = data;
-        } else {
-          const localKey = `crm_deals_${empresaId || 'global'}`;
-          const cached = localStorage.getItem(localKey);
-          if (cached) loadedDeals = JSON.parse(cached);
         }
       } catch (err) {
-        const localKey = `crm_deals_${empresaId || 'global'}`;
-        const cached = localStorage.getItem(localKey);
-        if (cached) loadedDeals = JSON.parse(cached);
+        console.warn('Erro ao carregar deals do Supabase:', err);
       }
       setDeals(loadedDeals || []);
 
-      // 3. Empresas reais
+      // 3. Empresa actual (isolamento multiempresa)
       let loadedEmpresas: EmpresaItem[] = [];
       try {
-        const { data } = await supabase.from('empresas').select('*');
+        const { data } = await supabase.from('empresas').select('*').eq('id', empresaId);
         if (data) loadedEmpresas = data;
       } catch (e) {
-        console.warn('Erro ao carregar empresas do Supabase:', e);
+        console.warn('Erro ao carregar empresa do Supabase:', e);
       }
       setEmpresas(loadedEmpresas || []);
 
       // 4. Projetos reais
       let loadedProjetos: ProjetoItem[] = [];
       try {
-        const query = supabase.from('proj_projetos').select('*').is('deleted_at', null);
-        if (empresaId) query.eq('empresa_id', empresaId);
-        const { data } = await query.order('nome');
+        const { data } = await supabase
+          .from('proj_projetos')
+          .select('*')
+          .is('deleted_at', null)
+          .eq('empresa_id', empresaId)
+          .order('nome');
         if (data) loadedProjetos = data;
       } catch (e) {
         console.warn('Erro ao carregar projetos do Supabase:', e);
@@ -253,20 +257,16 @@ export const CrmNegociosModule: React.FC<CrmNegociosProps> = ({ onBackToApp, com
       // 5. Atividades reais
       let loadedAtividades: AtividadeItem[] = [];
       try {
-        const query = supabase.from('crm_atividades').select('*');
-        if (empresaId) query.eq('empresa_id', empresaId);
-        const { data, error } = await query.order('created_at', { ascending: false });
+        const { data, error } = await supabase
+          .from('crm_atividades')
+          .select('*')
+          .eq('empresa_id', empresaId)
+          .order('created_at', { ascending: false });
         if (!error && data) {
           loadedAtividades = data;
-        } else {
-          const localKey = `crm_atividades_${empresaId || 'global'}`;
-          const cached = localStorage.getItem(localKey);
-          if (cached) loadedAtividades = JSON.parse(cached);
         }
       } catch (e) {
-        const localKey = `crm_atividades_${empresaId || 'global'}`;
-        const cached = localStorage.getItem(localKey);
-        if (cached) loadedAtividades = JSON.parse(cached);
+        console.warn('Erro ao carregar atividades do Supabase:', e);
       }
       setAtividades(loadedAtividades || []);
 
@@ -358,7 +358,7 @@ export const CrmNegociosModule: React.FC<CrmNegociosProps> = ({ onBackToApp, com
 
     const updated = [payload, ...deals];
     setDeals(updated);
-    localStorage.setItem(`crm_deals_${empresaId || 'global'}`, JSON.stringify(updated));
+    if (empresaId) localStorage.setItem(`crm_deals_${empresaId}`, JSON.stringify(updated));
 
     setShowAddDealModal(false);
     setNewDeal({
@@ -377,7 +377,7 @@ export const CrmNegociosModule: React.FC<CrmNegociosProps> = ({ onBackToApp, com
   const handleUpdateDealStage = async (dealId: string, novaEtapa: Deal['etapa']) => {
     const updated = deals.map(d => d.id === dealId ? { ...d, etapa: novaEtapa } : d);
     setDeals(updated);
-    localStorage.setItem(`crm_deals_${empresaId || 'global'}`, JSON.stringify(updated));
+    if (empresaId) localStorage.setItem(`crm_deals_${empresaId}`, JSON.stringify(updated));
 
     try {
       await supabase.from('crm_deals').update({ etapa: novaEtapa }).eq('id', dealId);
@@ -407,7 +407,7 @@ export const CrmNegociosModule: React.FC<CrmNegociosProps> = ({ onBackToApp, com
 
     const updated = deals.map(d => d.id === editingDeal.id ? editingDeal : d);
     setDeals(updated);
-    localStorage.setItem(`crm_deals_${empresaId || 'global'}`, JSON.stringify(updated));
+    if (empresaId) localStorage.setItem(`crm_deals_${empresaId}`, JSON.stringify(updated));
     setEditingDeal(null);
     alert('Negócio atualizado com sucesso!');
   };
@@ -423,7 +423,7 @@ export const CrmNegociosModule: React.FC<CrmNegociosProps> = ({ onBackToApp, com
 
     const updated = deals.filter(d => d.id !== id);
     setDeals(updated);
-    localStorage.setItem(`crm_deals_${empresaId || 'global'}`, JSON.stringify(updated));
+    if (empresaId) localStorage.setItem(`crm_deals_${empresaId}`, JSON.stringify(updated));
   };
 
   // 2. Clientes
@@ -609,7 +609,7 @@ export const CrmNegociosModule: React.FC<CrmNegociosProps> = ({ onBackToApp, com
 
     const updated = [payload, ...atividades];
     setAtividades(updated);
-    localStorage.setItem(`crm_atividades_${empresaId || 'global'}`, JSON.stringify(updated));
+    if (empresaId) localStorage.setItem(`crm_atividades_${empresaId}`, JSON.stringify(updated));
 
     setShowAddAtividadeModal(false);
     setNewAtividade({

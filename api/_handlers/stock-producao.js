@@ -71,15 +71,19 @@ async function resolveAuthAndClient(req) {
     const byUid = await supabaseAdmin.from('perfis').select('*').eq('user_id', user.id).maybeSingle();
     perfil = byUid.data || null;
   }
-  if (!perfil && user.email) {
+  if (!perfil && user.email && user.email_confirmed_at) {
     const byEmail = await supabaseAdmin.from('perfis').select('*').eq('email', user.email).maybeSingle();
     perfil = byEmail.data || null;
+  }
+
+  if (perfil && (perfil.ativo === false || perfil.is_active === false)) {
+    return { error: 'Conta bloqueada ou desactivada pelo administrador.', status: 403 };
   }
 
   let ownedCompany = null;
   const ownByAuth = await supabaseAdmin.from('empresas').select('id, nome_empresa, nome').eq('auth_user_id', user.id).maybeSingle();
   ownedCompany = ownByAuth.data || null;
-  if (!ownedCompany && user.email) {
+  if (!ownedCompany && user.email && user.email_confirmed_at) {
     const ownByEmail = await supabaseAdmin.from('empresas').select('id, nome_empresa, nome').eq('email', user.email).maybeSingle();
     ownedCompany = ownByEmail.data || null;
   }
@@ -92,10 +96,6 @@ async function resolveAuthAndClient(req) {
 
   const requestedEmpresaId = req.body?.empresa_id || req.query?.empresa_id || null;
   let empresaId = perfil?.empresa_id || perfil?.company_id || ownedCompany?.id || null;
-  if (!empresaId && user?.id) {
-    const { data: anyEmp } = await supabaseAdmin.from('empresas').select('id').limit(1).maybeSingle();
-    empresaId = anyEmp?.id || user.id;
-  }
 
   if (isSuperAdmin && requestedEmpresaId) {
     empresaId = requestedEmpresaId;
@@ -104,7 +104,7 @@ async function resolveAuthAndClient(req) {
   }
 
   if (!empresaId) {
-    empresaId = user.id;
+    return { error: 'Empresa não associada à conta autenticada.', status: 403 };
   }
 
   let rawRole = String(perfil?.role || (ownedCompany ? 'admin' : 'operador')).toLowerCase().trim();

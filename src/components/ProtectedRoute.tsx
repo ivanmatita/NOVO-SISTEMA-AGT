@@ -22,14 +22,28 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
     return () => clearTimeout(timer);
   }, [loading]);
 
+  useEffect(() => {
+    if (!loading && !user && typeof window !== 'undefined') {
+      // Impedir acesso ou permanência em URLs/rotas internas sem autenticação válida
+      const publicHashes = new Set(['', '#inicio', '#login', '#precos', '#licenciamento', '#planos', '#licencas']);
+      const currentHash = (window.location.hash || '').split('?')[0].toLowerCase();
+      if (!publicHashes.has(currentHash) && !currentHash.startsWith('#/site/') && !currentHash.startsWith('#site/')) {
+        window.history.replaceState(null, '', '#login');
+      }
+      if (window.location.pathname && window.location.pathname !== '/' && !window.location.pathname.startsWith('/site/')) {
+        window.history.replaceState(null, '', '/#login');
+      }
+    }
+  }, [loading, user]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-6 text-center">
         <div className="flex flex-col items-center gap-4 max-w-sm">
           <Loader2 className="animate-spin text-[#003366]" size={40} />
           <div>
-            <p className="text-[10px] font-black text-[#003366] uppercase tracking-widest">Sincronizando Sistema...</p>
-            <p className="text-[10px] text-zinc-400 mt-1">Isso pode levar alguns segundos dependendo da sua ligação.</p>
+            <p className="text-[10px] font-black text-[#003366] uppercase tracking-widest">A sincronizar o sistema...</p>
+            <p className="text-[10px] text-zinc-400 mt-1">Isto pode levar alguns segundos dependendo da sua ligação.</p>
           </div>
           
           {showHelper && (
@@ -46,7 +60,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
     );
   }
 
-  if (!user) {
+  if (!user || !user.id || !user.empresa_id) {
     return <LoginPage />;
   }
 

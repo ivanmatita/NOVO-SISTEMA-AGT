@@ -87,11 +87,15 @@ export default async function handler(req, res) {
     const parsedUrl = new URL(req.url || '', `http://${req.headers?.host || 'localhost'}`);
     const pathname = parsedUrl.pathname;
     
-    // ISOLAMENTO TENANT: Prioridade JWT autenticado -> query param/body
-    const targetEmpresaId = auth.empresa_id || parsedUrl.searchParams.get('empresa_id') || req.query?.empresa_id || req.body?.empresa_id;
+    // ISOLAMENTO TENANT ESTRITO: Utilizador comum usa exclusivamente o empresa_id da sessão JWT
+    const requestedEmpresaId = parsedUrl.searchParams.get('empresa_id') || req.query?.empresa_id || req.body?.empresa_id || null;
+    if (!auth.isSuperAdmin && requestedEmpresaId && auth.empresa_id && String(requestedEmpresaId) !== String(auth.empresa_id)) {
+      return res.status(403).json({ error: 'Acesso negado: violação de isolamento multi-empresa.' });
+    }
+    const targetEmpresaId = auth.isSuperAdmin ? (requestedEmpresaId || auth.empresa_id) : auth.empresa_id;
 
     if (!targetEmpresaId) {
-      return res.status(400).json({ error: 'Empresa não identificada na sessão ou requisição' });
+      return res.status(400).json({ error: 'Empresa não identificada na sessão' });
     }
 
     // VALIDAÇÃO DE LICENÇA ATIVA PARA OPERAÇÕES DE ESCRITA

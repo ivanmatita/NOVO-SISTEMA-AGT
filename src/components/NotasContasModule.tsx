@@ -1,7 +1,7 @@
 ﻿/**
  * NotasContasModule.tsx
- * Notas Ã  Demonstração de Resultados (Notas 22 a 35) - Layout Oficial IMATEC Software / AGT
- * Conforme imagens de referÃªncia media_1789594592507.png (Páginas 1 a 5)
+ * Notas à Demonstração de Resultados (Notas 22 a 35) - Layout Oficial IMATEC Software / AGT
+ * Conforme imagens de referência media_1789594592507.png (Páginas 1 a 5)
  */
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -25,7 +25,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
   onBack
 }) => {
   const empresaId = companyData?.id || user?.empresa_id || user?.company_id;
-  const companyName = companyData?.name || companyData?.nome || user?.company_name || 'IVAN JOSÃ‰ LUCAS MATITA';
+  const companyName = companyData?.name || companyData?.nome || user?.company_name || 'IVAN JOSÉ LUCAS MATITA';
   const companyNif = companyData?.nif || user?.company_nif || '004972225NE040';
 
   const [selectedYear, setSelectedYear] = useState<string>(fiscalYear || String(new Date().getFullYear()));
@@ -72,7 +72,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
     fetchData();
   }, [fetchData]);
 
-  // Helpers de somatÃ³rio por prefixo de conta
+  // Helpers de somatório por prefixo de conta
   const getCredit = (data: any[], prefixes: string[]) => {
     return data
       .filter(l => prefixes.some(p => (l.conta_pgc || '').startsWith(p)))
@@ -113,10 +113,10 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
     // Nota 25 - Variação nos produtos acabados
     const varProdutos = getCredit(data, ['66']);
 
-    // Nota 26 - Trabalhos para a prÃ³pria empresa
+    // Nota 26 - Trabalhos para a própria empresa
     const trabPropria = Math.max(0, getCredit(data, ['65']));
 
-    // Nota 27 - Custos das existÃªncias vendidas e matÃ©rias consumidas
+    // Nota 27 - Custos das existências vendidas e matérias consumidas
     const custoExistencias = Math.max(0, getDebit(data, ['71']));
 
     // Nota 28 - Custos com o pessoal
@@ -153,7 +153,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
     const custosNaoOp = Math.max(0, getDebit(data, ['79']));
     const resultadosNaoOpTotal = proveitosNaoOp - custosNaoOp;
 
-    // Nota 34 - Resultados ExtraordinÃ¡rios
+    // Nota 34 - Resultados Extraordinários
     const extraTotal = getCredit(data, ['68.9']) - getDebit(data, ['78.9']);
 
     // Nota 35 - Imposto sobre o Rendimento
@@ -219,12 +219,12 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
             <div className="text-[8px] font-bold text-zinc-500 uppercase">IMATEC Software</div>
           </div>
           <div>
-            <h2 className="text-xs font-black text-blue-950 uppercase tracking-wider">NOTAS Ã€</h2>
-            <h1 className="text-xs font-black text-blue-950 uppercase tracking-wider">DEMONSTRAÃ‡ÃƒO DE RESULTADOS</h1>
+            <h2 className="text-xs font-black text-blue-950 uppercase tracking-wider">NOTAS À</h2>
+            <h1 className="text-xs font-black text-blue-950 uppercase tracking-wider">DEMONSTRAÇÃO DE RESULTADOS</h1>
           </div>
         </div>
         <div className="border border-zinc-400 px-4 py-1.5 text-center bg-zinc-50">
-          <div className="text-[9px] font-bold text-zinc-500 uppercase">EXERCÃCIO</div>
+          <div className="text-[9px] font-bold text-zinc-500 uppercase">EXERCÍCIO</div>
           <div className="text-sm font-black text-blue-950 font-mono">{selectedYear}</div>
         </div>
       </div>
@@ -245,7 +245,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
       <div className="bg-white border-b border-zinc-200 px-6 py-2.5 flex items-center justify-between print:hidden shadow-sm">
         <div className="flex items-center gap-3">
           {onBack && (
-            <button onClick={onBack} className="flex items-center gap-1 p-1.5 px-3 hover:bg-zinc-100 text-zinc-700 border border-zinc-300 font-bold text-xs uppercase transition-all" title="Voltar Ã  Demonstração de Resultados">
+            <button onClick={onBack} className="flex items-center gap-1 p-1.5 px-3 hover:bg-zinc-100 text-zinc-700 border border-zinc-300 font-bold text-xs uppercase transition-all" title="Voltar à Demonstração de Resultados">
               <ChevronLeft size={16} />
               <span>Voltar</span>
             </button>
@@ -253,7 +253,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
           <div className="flex items-center gap-2">
             <FileText size={18} className="text-[#003366]" />
             <span className="text-xs font-black text-[#003366] uppercase tracking-wider">
-              Notas Ã  Demonstração de Resultados
+              Notas à Demonstração de Resultados
             </span>
           </div>
         </div>
@@ -276,7 +276,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
       {/* Caderno de Notas */}
       <div className="max-w-5xl mx-auto p-6 space-y-8">
         
-        {/* ================= PÃGINA 1 ================= */}
+        {/* ================= PÁGINA 1 ================= */}
         <div className="bg-white border border-zinc-300 shadow-md p-8 print:p-0 print:border-none print:shadow-none space-y-6">
           <PageHeader />
 
@@ -285,7 +285,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
               Nota 22 - Vendas
             </h3>
-            <div className="text-[10px] font-bold text-zinc-700 italic">Nota 22.1 - ComposiÃ§Ã£o das vendas por mercados</div>
+            <div className="text-[10px] font-bold text-zinc-700 italic">Nota 22.1 - Composição das vendas por mercados</div>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
                 <tr className="bg-zinc-100 text-left border-b border-zinc-400 font-bold">
@@ -306,7 +306,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.vendasTotal)}</td>
                 </tr>
                 <tr>
-                  <td className="border-r border-zinc-300 px-4 py-0.5">SubsÃ­dios a preÃ§os</td>
+                  <td className="border-r border-zinc-300 px-4 py-0.5">Subsídios a preços</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono">0,00</td>
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">0,00</td>
                 </tr>
@@ -329,7 +329,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
               Nota 23 - Prestação de Serviços
             </h3>
-            <div className="text-[10px] font-bold text-zinc-700 italic">NOTAS 23.1 â€” ComposiÃ§Ã£o das prestações de serviço por mercados</div>
+            <div className="text-[10px] font-bold text-zinc-700 italic">NOTAS 23.1 — Composição das prestações de serviço por mercados</div>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
                 <tr className="bg-zinc-100 text-left border-b border-zinc-400 font-bold">
@@ -363,7 +363,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
               Nota 24 - Outros proveitos operacionais
             </h3>
-            <div className="text-[10px] font-bold text-zinc-700 italic">NOTAS 24.1 â€” ComposiÃ§Ã£o</div>
+            <div className="text-[10px] font-bold text-zinc-700 italic">NOTAS 24.1 — Composição</div>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
                 <tr className="bg-zinc-100 text-left border-b border-zinc-400 font-bold">
@@ -395,21 +395,21 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
           {/* Nota 25 - Variação nos produtos acabados */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 25 â€“ Variação nos produtos acabados e em vias de fabrico
+              Nota 25 – Variação nos produtos acabados e em vias de fabrico
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
                 <tr className="bg-zinc-100 text-left border-b border-zinc-400 font-bold">
                   <th className="border-r border-zinc-400 px-2 py-1">Rubricas</th>
-                  <th className="border-r border-zinc-400 px-2 py-1 text-right w-24">ExistÃªncias Iniciais</th>
+                  <th className="border-r border-zinc-400 px-2 py-1 text-right w-24">Existências Iniciais</th>
                   <th className="border-r border-zinc-400 px-2 py-1 text-right w-24">Ofertas e perdas</th>
-                  <th className="border-r border-zinc-400 px-2 py-1 text-right w-24">ExistÃªncias finais</th>
+                  <th className="border-r border-zinc-400 px-2 py-1 text-right w-24">Existências finais</th>
                   <th className="px-2 py-1 text-right w-24 font-mono">Variação no ano</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td className="border-r border-zinc-300 px-2 py-0.5">Produtos acabados e intermÃ©dios</td>
+                  <td className="border-r border-zinc-300 px-2 py-0.5">Produtos acabados e intermédios</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono">0,00</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono">0,00</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono">0,00</td>
@@ -429,14 +429,14 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
           <div className="text-right text-[9px] text-zinc-400 font-mono italic">Pag 1/5</div>
         </div>
 
-        {/* ================= PÃGINA 2 ================= */}
+        {/* ================= PÁGINA 2 ================= */}
         <div className="bg-white border border-zinc-300 shadow-md p-8 print:p-0 print:border-none print:shadow-none space-y-6">
           <PageHeader />
 
-          {/* Nota 26 - Trabalhos para a prÃ³pria empresa */}
+          {/* Nota 26 - Trabalhos para a própria empresa */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 26 â€“ Trabalhos para a prÃ³pria empresa
+              Nota 26 – Trabalhos para a própria empresa
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
@@ -461,10 +461,10 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
             </table>
           </div>
 
-          {/* Nota 27 - Custos das existÃªncias */}
+          {/* Nota 27 - Custos das existências */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 27 â€“ Custos das existÃªncias vendidas e das matÃ©rias-primas e subsidiÃ¡rias consumidas
+              Nota 27 – Custos das existências vendidas e das matérias-primas e subsidiárias consumidas
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
@@ -476,7 +476,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
               </thead>
               <tbody>
                 <tr>
-                  <td className="border-r border-zinc-300 px-2 py-0.5">Mercadorias / MatÃ©rias-Primas</td>
+                  <td className="border-r border-zinc-300 px-2 py-0.5">Mercadorias / Matérias-Primas</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono font-bold">{fmt(curr.custoExistencias)}</td>
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.custoExistencias)}</td>
                 </tr>
@@ -492,7 +492,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
           {/* Nota 28 - Custos com o pessoal */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 28 â€“ Custos com o pessoal
+              Nota 28 – Custos com o pessoal
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
@@ -509,7 +509,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.remuneracoes)}</td>
                 </tr>
                 <tr>
-                  <td className="border-r border-zinc-300 px-2 py-0.5">PensÃµes e Encargos Sociais</td>
+                  <td className="border-r border-zinc-300 px-2 py-0.5">Pensões e Encargos Sociais</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono">{fmt(curr.pensoes)}</td>
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.pensoes)}</td>
                 </tr>
@@ -525,7 +525,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
           {/* Nota 29 - Amortizações */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 29 â€“ Amortizações
+              Nota 29 – Amortizações
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
@@ -537,12 +537,12 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
               </thead>
               <tbody>
                 <tr>
-                  <td className="border-r border-zinc-300 px-2 py-0.5">Imobilizações corpÃ³reas (Nota 4)</td>
+                  <td className="border-r border-zinc-300 px-2 py-0.5">Imobilizações corpóreas (Nota 4)</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono font-bold">{fmt(curr.amortCorporeas)}</td>
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.amortCorporeas)}</td>
                 </tr>
                 <tr>
-                  <td className="border-r border-zinc-300 px-2 py-0.5">Imobilizações incorpÃ³reas (Nota 5)</td>
+                  <td className="border-r border-zinc-300 px-2 py-0.5">Imobilizações incorpóreas (Nota 5)</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono font-bold">{fmt(curr.amortIncorporeas)}</td>
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.amortIncorporeas)}</td>
                 </tr>
@@ -558,7 +558,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
           {/* Nota 30 - Outros custos e perdas operacionais */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 30 â€“ Outros custos e perdas operacionais
+              Nota 30 – Outros custos e perdas operacionais
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
@@ -596,14 +596,14 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
           <div className="text-right text-[9px] text-zinc-400 font-mono italic">Pag 2/5</div>
         </div>
 
-        {/* ================= PÃGINA 3 ================= */}
+        {/* ================= PÁGINA 3 ================= */}
         <div className="bg-white border border-zinc-300 shadow-md p-8 print:p-0 print:border-none print:shadow-none space-y-6">
           <PageHeader />
 
           {/* Nota 31 - Resultados Financeiros */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 31 â€“ Resultados financeiros
+              Nota 31 – Resultados financeiros
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
@@ -623,7 +623,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.jurosProveitos)}</td>
                 </tr>
                 <tr>
-                  <td className="border-r border-zinc-300 px-4 py-0.5">DiferenÃ§as de cÃ¢mbio favorÃ¡veis</td>
+                  <td className="border-r border-zinc-300 px-4 py-0.5">Diferenças de câmbio favoráveis</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono">{fmt(curr.diferencasCambioFav)}</td>
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.diferencasCambioFav)}</td>
                 </tr>
@@ -636,7 +636,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.jurosCustos)}</td>
                 </tr>
                 <tr>
-                  <td className="border-r border-zinc-300 px-4 py-0.5">DiferenÃ§as de cÃ¢mbio desfavorÃ¡veis</td>
+                  <td className="border-r border-zinc-300 px-4 py-0.5">Diferenças de câmbio desfavoráveis</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono">{fmt(curr.diferencasCambioDesfav)}</td>
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.diferencasCambioDesfav)}</td>
                 </tr>
@@ -652,7 +652,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
           {/* Nota 32 - Resultados de Filiais e Associadas */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 32 â€“ Resultados de Filiais e Associadas
+              Nota 32 – Resultados de Filiais e Associadas
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
@@ -664,7 +664,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
               </thead>
               <tbody>
                 <tr>
-                  <td className="border-r border-zinc-300 px-2 py-0.5">SubsidiÃ¡rias e Associadas (Dividendos e Lucros)</td>
+                  <td className="border-r border-zinc-300 px-2 py-0.5">Subsidiárias e Associadas (Dividendos e Lucros)</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono">{fmt(curr.filiaisTotal)}</td>
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.filiaisTotal)}</td>
                 </tr>
@@ -680,14 +680,14 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
           <div className="text-right text-[9px] text-zinc-400 font-mono italic">Pag 3/5</div>
         </div>
 
-        {/* ================= PÃGINA 4 ================= */}
+        {/* ================= PÁGINA 4 ================= */}
         <div className="bg-white border border-zinc-300 shadow-md p-8 print:p-0 print:border-none print:shadow-none space-y-6">
           <PageHeader />
 
           {/* Nota 33 - Resultados Não Operacionais */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 33 â€“ Resultados não operacionais
+              Nota 33 – Resultados não operacionais
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
@@ -717,10 +717,10 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
             </table>
           </div>
 
-          {/* Nota 34 - Resultados ExtraordinÃ¡rios */}
+          {/* Nota 34 - Resultados Extraordinários */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 34 â€“ Resultados extraordinÃ¡rios
+              Nota 34 – Resultados extraordinários
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
@@ -732,7 +732,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
               </thead>
               <tbody>
                 <tr>
-                  <td className="border-r border-zinc-300 px-2 py-0.5">Sinistros, CatÃ¡strofes e Outros</td>
+                  <td className="border-r border-zinc-300 px-2 py-0.5">Sinistros, Catástrofes e Outros</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono">{fmt(curr.extraTotal)}</td>
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">{fmt(prev.extraTotal)}</td>
                 </tr>
@@ -748,14 +748,14 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
           <div className="text-right text-[9px] text-zinc-400 font-mono italic">Pag 4/5</div>
         </div>
 
-        {/* ================= PÃGINA 5 ================= */}
+        {/* ================= PÁGINA 5 ================= */}
         <div className="bg-white border border-zinc-300 shadow-md p-8 print:p-0 print:border-none print:shadow-none space-y-6">
           <PageHeader />
 
           {/* Nota 35 - Imposto sobre o Rendimento */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-blue-950 uppercase border-b border-blue-900 pb-1 italic">
-              Nota 35 â€“ Imposto sobre o rendimento (Reconciliação Fiscal)
+              Nota 35 – Imposto sobre o rendimento (Reconciliação Fiscal)
             </h3>
             <table className="w-full border-collapse border border-zinc-400 text-[10px]">
               <thead>
@@ -772,7 +772,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
                   <td className="px-2 py-1 text-right font-mono text-zinc-600">{fmt(prev.resultadoContabilistico)}</td>
                 </tr>
                 <tr>
-                  <td className="border-r border-zinc-300 px-2 py-0.5 font-bold">CorrecÃ§Ãµes para efeitos fiscais</td>
+                  <td className="border-r border-zinc-300 px-2 py-0.5 font-bold">Correcções para efeitos fiscais</td>
                   <td className="border-r border-zinc-300 px-2 py-0.5 text-right font-mono">0,00</td>
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">0,00</td>
                 </tr>
@@ -792,7 +792,7 @@ export const NotasContasModule: React.FC<NotasContasModuleProps> = ({
                   <td className="px-2 py-0.5 text-right font-mono text-zinc-500">0,00</td>
                 </tr>
                 <tr className="bg-zinc-100 font-bold border-t border-b border-zinc-400">
-                  <td className="border-r border-zinc-300 px-2 py-1 uppercase text-blue-950">Lucro TributÃ¡vel (prejuÃ­zo fiscal)</td>
+                  <td className="border-r border-zinc-300 px-2 py-1 uppercase text-blue-950">Lucro Tributável (prejuízo fiscal)</td>
                   <td className="border-r border-zinc-300 px-2 py-1 text-right font-mono text-blue-950 font-bold">{fmt(curr.lucroTributavel)}</td>
                   <td className="px-2 py-1 text-right font-mono text-zinc-600 font-bold">{fmt(prev.lucroTributavel)}</td>
                 </tr>

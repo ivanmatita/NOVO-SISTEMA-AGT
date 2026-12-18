@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { User, AuthContextType } from '../types';
-import { authService } from '../services/authService';
+import { authService, POST_LOGIN_REDIRECT_KEY } from '../services/authService';
 import { clearTenantCache } from '../lib/tenantDataLoader';
+import { supabase } from '../lib/supabase';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -83,8 +84,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         const curr = await authService.getCurrentUser();
         if (mounted && curr) {
+          const isAccountSwitch = Boolean(
+            userRef.current?.id !== curr.id ||
+            userRef.current?.empresa_id !== curr.empresa_id
+          );
+          if (event === 'SIGNED_IN' && isAccountSwitch) {
+            try {
+              sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, '1');
+              window.history.replaceState(null, '', '#dashboard');
+            } catch {}
+          }
           userRef.current = curr;
           setUser(curr);
+        } else if (mounted && !curr) {
+          clearTenantCache();
+          userRef.current = null;
+          setUser(null);
         }
       } catch (err) {
         console.error('[AuthContext] Erro ao processar mudança de estado de autenticação:', err);
@@ -118,15 +133,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     setError(null);
     try {
+      clearTenantCache();
+      userRef.current = null;
+      setUser(null);
       const loggedUser = await authService.login(email, password);
-      setUser(loggedUser);
-      // REGRA 5: A cada nova sessão/login, o padrão deve ser estritamente o ano corrente
       try {
+        sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, '1');
         sessionStorage.removeItem('active_session_exercise_year');
         localStorage.removeItem('imatec_exercise_year');
         localStorage.removeItem('fiscalYear');
         localStorage.removeItem('user_manually_switched_year');
+        (window as any).__IMATEC_ACTIVE_SUBTAB__ = null;
+        if (typeof window !== 'undefined') {
+          window.history.replaceState(null, '', '#dashboard');
+        }
       } catch {}
+      userRef.current = loggedUser;
+      setUser(loggedUser);
       window.dispatchEvent(new CustomEvent('auth_login_reset_exercise'));
     } catch (err: any) {
       setError(err.message || 'Erro ao entrar');
@@ -140,12 +163,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     setError(null);
     try {
+      clearTenantCache();
       const newUser = await authService.registerCompany(formData);
       if (newUser) {
+        try {
+          sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, '1');
+          (window as any).__IMATEC_ACTIVE_SUBTAB__ = null;
+          if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', '#dashboard');
+          }
+        } catch {}
+        userRef.current = newUser;
         setUser(newUser);
       }
     } catch (err: any) {
-      setError(err.message || 'Erro ao registrar');
+      setError(err.message || 'Erro ao registar');
       throw err;
     } finally {
       setLoading(false);
@@ -157,15 +189,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await authService.logout();
       clearTenantCache();
+      try { (supabase as any).removeAllChannels?.(); } catch {}
       userRef.current = null;
       setUser(null);
       try {
+        (window as any).__IMATEC_ACTIVE_SUBTAB__ = null;
+        sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
         localStorage.removeItem('companyLogo');
         localStorage.removeItem('profileImg');
         sessionStorage.removeItem('active_session_exercise_year');
         localStorage.removeItem('imatec_exercise_year');
         localStorage.removeItem('fiscalYear');
         localStorage.removeItem('user_manually_switched_year');
+        if (typeof window !== 'undefined') {
+          window.history.replaceState(null, '', '#login');
+        }
       } catch {}
       window.dispatchEvent(new CustomEvent('auth_login_reset_exercise'));
     } catch (err) {

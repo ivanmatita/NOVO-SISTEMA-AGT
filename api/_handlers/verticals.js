@@ -132,6 +132,9 @@ export default async function handler(req, res) {
     }
 
     const explicitEid = parsedUrl.searchParams.get('empresa_id') || req.headers?.['x-target-empresa-id'] || req.body?.empresa_id;
+    if (!auth.isSuperAdmin && explicitEid && auth.empresa_id && String(explicitEid) !== String(auth.empresa_id)) {
+      return res.status(403).json({ error: 'Acesso negado: violação de isolamento multi-empresa.' });
+    }
     let empresaId = auth.isSuperAdmin && explicitEid ? String(explicitEid) : (auth.empresa_id ? String(auth.empresa_id) : '');
 
     if (!empresaId && auth.user?.id) {

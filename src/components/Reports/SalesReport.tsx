@@ -199,11 +199,11 @@ export const SalesReport: React.FC<SalesReportProps> = ({
         <div className="flex items-end gap-4 px-4 py-2">
           {toolbarBtn(<AlignLeft size={15}/>, 'D', undefined, selectedDocType==='all')}
           {toolbarBtn(<Package size={15}/>, 'S', undefined)}
-          {toolbarBtn(<Package size={15}/>, 'Armazem', undefined)}
+          {toolbarBtn(<Package size={15}/>, 'Armazém', undefined)}
           {toolbarBtn(<Calendar size={15}/>, 'A', undefined)}
           {toolbarBtn(<FileSpreadsheet size={15}/>, 'XLSX', exportCSV)}
           <div className="flex items-center gap-1 ml-1">
-            <label className="text-[9px] font-black uppercase tracking-widest text-zinc-400">Periodo:</label>
+            <label className="text-[9px] font-black uppercase tracking-widest text-zinc-400">Período:</label>
             <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-[10px] focus:outline-none focus:border-[#003366]"/>
             <span className="text-zinc-400 text-[10px]">a</span>
             <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-[10px] focus:outline-none focus:border-[#003366]"/>
@@ -219,7 +219,7 @@ export const SalesReport: React.FC<SalesReportProps> = ({
         {/* Left filter panel */}
         <div className="w-48 shrink-0 bg-white border-r border-zinc-200 min-h-[calc(100vh-100px)] print:hidden p-3 space-y-4">
           <div>
-            <div className="text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">Periodo</div>
+            <div className="text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">Período</div>
             <div className="flex flex-col gap-1">
               <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-[10px] focus:outline-none focus:border-[#003366]"/>
               <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="w-full border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-[10px] focus:outline-none focus:border-[#003366]"/>
@@ -233,14 +233,14 @@ export const SalesReport: React.FC<SalesReportProps> = ({
             </select>
           </div>
           <div>
-            <div className="text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">Serie</div>
+            <div className="text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">Série</div>
             <select value={selectedSerie} onChange={e => setSelectedSerie(e.target.value)} className="w-full border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-[10px] focus:outline-none focus:border-[#003366]">
               <option value="all">Todas</option>
               {uniqueSeries.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
           <div>
-            <div className="text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">Armazem</div>
+            <div className="text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">Armazém</div>
             <select value={selectedWarehouse} onChange={e => setSelectedWarehouse(e.target.value)} className="w-full border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-[10px] focus:outline-none focus:border-[#003366]">
               <option value="all">Todos</option>
               {warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -316,7 +316,7 @@ export const SalesReport: React.FC<SalesReportProps> = ({
                 <thead>
                   <tr className="bg-zinc-50 text-[9px] font-black uppercase tracking-widest text-zinc-500 border-b border-zinc-100">
                     <th className="px-3 py-2">Data</th>
-                    <th className="px-3 py-2">Referencia</th>
+                    <th className="px-3 py-2">Referência</th>
                     <th className="px-3 py-2">Cliente</th>
                     <th className="px-3 py-2">Tipo Doc</th>
                     <th className="px-3 py-2 text-right">Imposto</th>
@@ -325,7 +325,7 @@ export const SalesReport: React.FC<SalesReportProps> = ({
                 </thead>
                 <tbody className="divide-y divide-zinc-50">
                   {salesDocs.length === 0 ? (
-                    <tr><td colSpan={6} className="px-4 py-6 text-center text-xs text-zinc-400 italic">Sem documentos no periodo seleccionado.</td></tr>
+                    <tr><td colSpan={6} className="px-4 py-6 text-center text-xs text-zinc-400 italic">Sem documentos no período seleccionado.</td></tr>
                   ) : salesDocs.map(d => (
                     <tr key={d.id} className="text-xs hover:bg-zinc-50">
                       <td className="px-3 py-2 text-zinc-500">{formatDate(d)}</td>
@@ -359,7 +359,7 @@ export const SalesReport: React.FC<SalesReportProps> = ({
                   <thead>
                     <tr className="bg-zinc-50 text-[9px] font-black uppercase tracking-widest text-zinc-500 border-b border-zinc-100">
                       <th className="px-3 py-2">Data</th>
-                      <th className="px-3 py-2">Referencia</th>
+                      <th className="px-3 py-2">Referência</th>
                       <th className="px-3 py-2">Cliente</th>
                       <th className="px-3 py-2 text-right">Total (AOA)</th>
                     </tr>
@@ -376,7 +376,7 @@ export const SalesReport: React.FC<SalesReportProps> = ({
                   </tbody>
                   <tfoot>
                     <tr className="bg-red-50 font-bold text-xs border-t border-red-100">
-                      <td colSpan={3} className="px-3 py-2 text-right uppercase tracking-widest text-[9px] text-red-500">Total Devolucoes:</td>
+                      <td colSpan={3} className="px-3 py-2 text-right uppercase tracking-widest text-[9px] text-red-500">Total Devoluções:</td>
                       <td className="px-3 py-2 text-right text-red-600">{fmt(totalDevolucoes)}</td>
                     </tr>
                   </tfoot>
@@ -401,9 +401,9 @@ export const SalesReport: React.FC<SalesReportProps> = ({
                     <th className="px-3 py-2">Ref Interna</th>
                     <th className="px-3 py-2">Empresa</th>
                     <th className="px-3 py-2">Documento</th>
-                    <th className="px-3 py-2">Descricao</th>
+                    <th className="px-3 py-2">Descrição</th>
                     <th className="px-3 py-2 text-right">Entrada</th>
-                    <th className="px-3 py-2 text-right">Saida</th>
+                    <th className="px-3 py-2 text-right">Saída</th>
                     <th className="px-3 py-2">Unit</th>
                     <th className="px-3 py-2 text-right">V.Unit</th>
                     <th className="px-3 py-2 text-right">Sub.Total</th>
@@ -412,7 +412,7 @@ export const SalesReport: React.FC<SalesReportProps> = ({
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
                   {filteredDocs.length === 0 ? (
-                    <tr><td colSpan={11} className="px-4 py-6 text-center text-xs text-zinc-400 italic">Sem movimentos no periodo seleccionado.</td></tr>
+                    <tr><td colSpan={11} className="px-4 py-6 text-center text-xs text-zinc-400 italic">Sem movimentos no período seleccionado.</td></tr>
                   ) : filteredDocs.map(d => {
                     const dt = (d.tipo_documento || d.document_type || '').toUpperCase();
                     const isNC = dt.includes('CREDITO') || dt === 'NC';

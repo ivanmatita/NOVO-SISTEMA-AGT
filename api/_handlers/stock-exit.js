@@ -26,16 +26,46 @@ export default async function stockExitHandler(req, res) {
   return res.status(405).json({ error: 'Method not allowed' });
 }
 
-// Verificar stock disponível antes da venda
+// Verificar stock disponível antes da venda (Autenticado + Isolamento Multi-Empresa)
 async function handleCheckStock(req, res, supabaseAdmin) {
+  const authHeader = req.headers?.authorization || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  if (!token) return res.status(401).json({ error: 'Token obrigatório.' });
+
+  const { data: { user }, error: authErr } = await supabaseAdmin.auth.getUser(token);
+  if (authErr || !user) return res.status(401).json({ error: 'Token inválido.' });
+
   const url = new URL(req.url, `http://${req.headers.host}`);
-  const empresa_id = url.searchParams.get('empresa_id');
+  const requestedEmpresaId = url.searchParams.get('empresa_id');
   const product_id = url.searchParams.get('product_id');
-  const armazem_id = url.searchParams.get('armazem_id');
   const quantidade = Number(url.searchParams.get('quantidade') || 1);
 
-  if (!empresa_id || !product_id) {
-    return res.status(400).json({ error: 'empresa_id e product_id obrigatórios.' });
+  const { data: perfil } = await supabaseAdmin
+    .from('perfis')
+    .select('empresa_id, company_id, role, is_super_admin, ativo, is_active')
+    .or(`id.eq.${user.id},user_id.eq.${user.id}`)
+    .maybeSingle();
+
+  if (perfil && (perfil.ativo === false || perfil.is_active === false)) {
+    return res.status(403).json({ error: 'Conta bloqueada.' });
+  }
+
+  const { data: owned } = await supabaseAdmin
+    .from('empresas')
+    .select('id')
+    .eq('auth_user_id', user.id)
+    .maybeSingle();
+
+  const resolvedTenant = perfil?.empresa_id || perfil?.company_id || owned?.id || null;
+  const isSuper = Boolean(perfil?.is_super_admin || ['superadmin', 'super_admin'].includes(String(perfil?.role || '').toLowerCase()));
+  const empresa_id = isSuper && requestedEmpresaId ? requestedEmpresaId : resolvedTenant;
+
+  if (!empresa_id) return res.status(403).json({ error: 'Empresa não associada à sessão.' });
+  if (!isSuper && requestedEmpresaId && String(requestedEmpresaId) !== String(empresa_id)) {
+    return res.status(403).json({ error: 'Acesso negado: violação multi-empresa.' });
+  }
+  if (!product_id) {
+    return res.status(400).json({ error: 'product_id obrigatório.' });
   }
 
   const { data: prod } = await supabaseAdmin

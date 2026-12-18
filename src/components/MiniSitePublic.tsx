@@ -248,15 +248,15 @@ export const MiniSitePublic: React.FC<MiniSitePublicProps> = ({ slug: propSlug }
     if (!couponCodeInput.trim()) return;
     const found = cupons.find(c => c.codigo.toUpperCase() === couponCodeInput.trim().toUpperCase());
     if (!found) {
-      toast.error('Cupom inválido ou expirado');
+      toast.error('Cupão inválido ou expirado');
       return;
     }
     if (found.valor_minimo_pedido && cartSubtotal < Number(found.valor_minimo_pedido)) {
-      toast.error(`Valor mínimo para este cupom: ${Number(found.valor_minimo_pedido).toLocaleString('pt-AO')} Kz`);
+      toast.error(`Valor mínimo para este cupão: ${Number(found.valor_minimo_pedido).toLocaleString('pt-AO')} Kz`);
       return;
     }
     setAppliedCoupon(found);
-    toast.success(`Cupom ${found.codigo} aplicado com sucesso!`);
+    toast.success(`Cupão ${found.codigo} aplicado com sucesso!`);
   };
 
   // Submit Order Checkout

@@ -654,14 +654,14 @@ export const ContaCorrenteClienteView: React.FC<ContaCorrenteClienteViewProps> =
                     <div>OriginatingOn</div>
                   </th>
                   <th className="py-1 pr-2 font-normal w-[19%]">
-                    <div>Descricao</div>
+                    <div>Descrição</div>
                     <div>Doc. Suporte</div>
                   </th>
                   <th className="py-1 px-2 text-right font-normal w-[11%] align-bottom">
-                    Credito
+                    Crédito
                   </th>
                   <th className="py-1 px-2 text-right font-normal w-[11%] align-bottom">
-                    Debito
+                    Débito
                   </th>
                   <th className="py-1 pl-2 text-right font-normal w-[11%] align-bottom">
                     Saldo
@@ -672,7 +672,7 @@ export const ContaCorrenteClienteView: React.FC<ContaCorrenteClienteViewProps> =
                 {/* Linha Acumulados do Período (Sublinhada conforme a imagem) */}
                 <tr>
                   <td colSpan={5} className="py-1.5 pr-4 text-right text-[11px] font-normal text-black">
-                    Acumulados do Periodo
+                    Acumulados do Período
                   </td>
                   <td className="py-1.5 px-2 text-right text-[11px] font-medium text-black tabular-nums">
                     <span className="inline-block border-b border-black pb-0.5 min-w-[78px]">

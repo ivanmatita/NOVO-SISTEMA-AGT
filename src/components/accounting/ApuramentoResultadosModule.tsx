@@ -375,8 +375,8 @@ export const ApuramentoResultadosModule: React.FC<ApuramentoResultadosProps> = (
               <thead className="bg-slate-100 border-b border-slate-300 text-slate-800 font-bold sticky top-0">
                 <tr>
                   <th className="py-2 px-3 w-[55%]">Descrição do Movimento</th>
-                  <th className="py-2 px-3 text-right w-[22.5%]">Debito (AOA)</th>
-                  <th className="py-2 px-3 text-right w-[22.5%]">Credito (AOA)</th>
+                  <th className="py-2 px-3 text-right w-[22.5%]">Débito (AOA)</th>
+                  <th className="py-2 px-3 text-right w-[22.5%]">Crédito (AOA)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -449,7 +449,7 @@ export const ApuramentoResultadosModule: React.FC<ApuramentoResultadosProps> = (
           </div>
 
           <div>
-            <span className="font-bold text-slate-800 block border-b border-slate-800 pb-0.5">Periodo Contabilistico</span>
+            <span className="font-bold text-slate-800 block border-b border-slate-800 pb-0.5">Período Contabilístico</span>
             <p className="font-semibold text-slate-900 mt-2 text-center">
               01-01-{currentYear} a 31-12-{currentYear}
             </p>
@@ -457,7 +457,7 @@ export const ApuramentoResultadosModule: React.FC<ApuramentoResultadosProps> = (
 
           <div className="grid grid-cols-2 gap-2 text-right">
             <div>
-              <span className="font-bold text-slate-800 block border-b border-slate-800 pb-0.5">Total Creditos</span>
+              <span className="font-bold text-slate-800 block border-b border-slate-800 pb-0.5">Total Créditos</span>
               <p className="font-mono font-bold text-slate-900 mt-2">
                 {totalCreditosGerais.toLocaleString('pt-AO', { minimumFractionDigits: 2 })}
               </p>
@@ -482,13 +482,13 @@ export const ApuramentoResultadosModule: React.FC<ApuramentoResultadosProps> = (
             <thead>
               <tr className="border-b border-slate-800 text-slate-900 font-bold">
                 <th className="py-1 px-2 text-center w-16">Mov Nº</th>
-                <th className="py-1 px-3 text-center w-28">Diario Periodo</th>
+                <th className="py-1 px-3 text-center w-28">Diário Período</th>
                 <th className="py-1 px-2 text-center w-20">old reg Conta</th>
                 <th className="py-1 px-3 text-center w-24">Data Valor</th>
                 <th className="py-1 px-3 text-center w-28">Data Documento</th>
                 <th className="py-1 px-4 text-left">Descrição do Movimento Nomenclatura Conta</th>
-                <th className="py-1 px-3 text-right w-28">Debito</th>
-                <th className="py-1 px-3 text-right w-28">Credito</th>
+                <th className="py-1 px-3 text-right w-28">Débito</th>
+                <th className="py-1 px-3 text-right w-28">Crédito</th>
                 <th className="py-1 px-3 text-right w-24">Saldo</th>
                 <th className="py-1 px-2 text-center w-12">Acção</th>
               </tr>

@@ -1,7 +1,7 @@
 ﻿/**
  * DemonstracaoResultadosModule.tsx
  * Demonstração de Resultados por Natureza - Layout Oficial IMATEC Software / PGC Angolano
- * Conforme referÃªncia visual media_1789594592508.png
+ * Conforme referência visual media_1789594592508.png
  */
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -48,7 +48,7 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
       const yearNum = Number(selectedYear);
       const prevYearNum = Number(prevYear);
 
-      // 1. Carregar lanÃ§amentos contabilisticos do ano corrente e ano anterior
+      // 1. Carregar lançamentos contabilisticos do ano corrente e ano anterior
       const [currRes, prevRes] = await Promise.all([
         supabase
           .from('lancamentos_contabeis')
@@ -115,9 +115,9 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
 
     // 4. Variações nos produtos acabados (Nota 25) - Conta 66
     const variacaoProdutos = getCreditSum(data, ['66']);
-    // 5. Trabalhos para a prÃ³pria empresa (Nota 26) - Conta 65
+    // 5. Trabalhos para a própria empresa (Nota 26) - Conta 65
     const trabalhosPropriaEmpresa = Math.max(0, getCreditSum(data, ['65']));
-    // 6. Custo das existÃªncias vendidas e matÃ©rias consumidas (Nota 27) - Conta 71
+    // 6. Custo das existências vendidas e matérias consumidas (Nota 27) - Conta 71
     const custoExistencias = Math.max(0, getDebitSum(data, ['71']));
     // 7. Custos com o pessoal (Nota 28) - Conta 72
     const custosPessoal = Math.max(0, getDebitSum(data, ['72']));
@@ -151,13 +151,13 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
     // 13. Imposto sobre o rendimento (Nota 35) - Conta 87
     const impostoRendimento = Math.max(0, getDebitSum(data, ['87']));
 
-    // Resultados lÃ­quidos das actividades correntes:
+    // Resultados líquidos das actividades correntes:
     const resultadosLiquidosCorrentes = resultadosAntesImpostos - impostoRendimento;
 
-    // 14. Resultados extraordinÃ¡rios (Nota 34)
+    // 14. Resultados extraordinários (Nota 34)
     const resultadosExtraordinarios = getCreditSum(data, ['68.9']) - getDebitSum(data, ['78.9']);
 
-    // Resultados lÃ­quidos do exercÃ­cio:
+    // Resultados líquidos do exercício:
     const resultadosLiquidosExercicio = resultadosLiquidosCorrentes + resultadosExtraordinarios;
 
     return {
@@ -201,7 +201,7 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
     const rows = [
       ['Demonstração de Resultados por Natureza', '', '', ''],
       ['Empresa:', companyName, 'NIF:', companyNif],
-      ['PerÃ­odo:', 'Janeiro a Dezembro', 'ExercÃ­cios:', `${selectedYear} vs ${prevYear}`],
+      ['Período:', 'Janeiro a Dezembro', 'Exercícios:', `${selectedYear} vs ${prevYear}`],
       [''],
       ['Designação', 'Notas', selectedYear, prevYear],
       ['Vendas', '22', currMetrics.vendas.toFixed(2), prevMetrics.vendas.toFixed(2)],
@@ -209,8 +209,8 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
       ['Outros proveitos operacionais', '24', currMetrics.outrosProveitos.toFixed(2), prevMetrics.outrosProveitos.toFixed(2)],
       ['Total Proveitos Operacionais', '', currMetrics.totalProveitosOperacionais.toFixed(2), prevMetrics.totalProveitosOperacionais.toFixed(2)],
       ['Variações nos produtos acabados e produtos em vias de fabrico', '25', currMetrics.variacaoProdutos.toFixed(2), prevMetrics.variacaoProdutos.toFixed(2)],
-      ['Trabalhos para a prÃ³pria empresa', '26', currMetrics.trabalhosPropriaEmpresa.toFixed(2), prevMetrics.trabalhosPropriaEmpresa.toFixed(2)],
-      ['Custo das mercadorias vendidas e das matÃ©rias-primas e subsidiÃ¡rias consumidas', '27', currMetrics.custoExistencias.toFixed(2), prevMetrics.custoExistencias.toFixed(2)],
+      ['Trabalhos para a própria empresa', '26', currMetrics.trabalhosPropriaEmpresa.toFixed(2), prevMetrics.trabalhosPropriaEmpresa.toFixed(2)],
+      ['Custo das mercadorias vendidas e das matérias-primas e subsidiárias consumidas', '27', currMetrics.custoExistencias.toFixed(2), prevMetrics.custoExistencias.toFixed(2)],
       ['Custos com o pessoal', '28', currMetrics.custosPessoal.toFixed(2), prevMetrics.custosPessoal.toFixed(2)],
       ['Amortizações', '29', currMetrics.amortizacoes.toFixed(2), prevMetrics.amortizacoes.toFixed(2)],
       ['Outros custos e perdas operacionais', '30', currMetrics.outrosCustosOperacionais.toFixed(2), prevMetrics.outrosCustosOperacionais.toFixed(2)],
@@ -221,9 +221,9 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
       ['Resultados não operacionais', '33', currMetrics.resultadosNaoOperacionais.toFixed(2), prevMetrics.resultadosNaoOperacionais.toFixed(2)],
       ['Resultados antes de impostos:', '', currMetrics.resultadosAntesImpostos.toFixed(2), prevMetrics.resultadosAntesImpostos.toFixed(2)],
       ['Imposto sobre o rendimento', '35', currMetrics.impostoRendimento.toFixed(2), prevMetrics.impostoRendimento.toFixed(2)],
-      ['Resultados lÃ­quidos das actividades correntes:', '', currMetrics.resultadosLiquidosCorrentes.toFixed(2), prevMetrics.resultadosLiquidosCorrentes.toFixed(2)],
-      ['Resultados extraordinÃ¡rios', '34', currMetrics.resultadosExtraordinarios.toFixed(2), prevMetrics.resultadosExtraordinarios.toFixed(2)],
-      ['Resultados lÃ­quidos do exercÃ­cio:', '', currMetrics.resultadosLiquidosExercicio.toFixed(2), prevMetrics.resultadosLiquidosExercicio.toFixed(2)]
+      ['Resultados líquidos das actividades correntes:', '', currMetrics.resultadosLiquidosCorrentes.toFixed(2), prevMetrics.resultadosLiquidosCorrentes.toFixed(2)],
+      ['Resultados extraordinários', '34', currMetrics.resultadosExtraordinarios.toFixed(2), prevMetrics.resultadosExtraordinarios.toFixed(2)],
+      ['Resultados líquidos do exercício:', '', currMetrics.resultadosLiquidosExercicio.toFixed(2), prevMetrics.resultadosLiquidosExercicio.toFixed(2)]
     ];
 
     const csv = rows.map(r => r.join('\t')).join('\n');
@@ -255,12 +255,12 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Seletor RÃ¡pido de MÃªs / Ano */}
-          <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[9px] font-black shadow" title="PerÃ­odo">
+          {/* Seletor Rápido de Mês / Ano */}
+          <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[9px] font-black shadow" title="Período">
             JAN
           </div>
 
-          {/* BotÃ£o Ver Notas e Contas (Olho Verde 3D) */}
+          {/* Botão Ver Notas e Contas (Olho Verde 3D) */}
           <button
             onClick={handleOpenNotas}
             className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 rounded-full text-xs font-black shadow transition-all group"
@@ -270,27 +270,27 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
             <span>Ver Notas e Contas</span>
           </button>
 
-          {/* BotÃ£o Excel */}
+          {/* Botão Excel */}
           <button onClick={exportExcel} className="w-8 h-8 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center shadow transition-all" title="Exportar Excel">
             <span className="text-[9px] font-black">XLSX</span>
           </button>
 
-          {/* BotÃ£o PDF */}
+          {/* Botão PDF */}
           <button onClick={() => window.print()} className="w-8 h-8 rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center shadow transition-all" title="Baixar PDF">
             <span className="text-[9px] font-black">PDF</span>
           </button>
 
-          {/* BotÃ£o Imprimir */}
+          {/* Botão Imprimir */}
           <button onClick={() => window.print()} className="w-8 h-8 rounded-full bg-zinc-600 hover:bg-zinc-700 text-white flex items-center justify-center shadow transition-all" title="Imprimir">
             <Printer size={16} />
           </button>
 
-          {/* BotÃ£o Configurações */}
+          {/* Botão Configurações */}
           <button className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow" title="Configurações">
             <Settings size={16} />
           </button>
 
-          {/* Seletor RÃ¡pido de Ano */}
+          {/* Seletor Rápido de Ano */}
           <div className="flex items-center bg-emerald-50 border border-emerald-300 px-2.5 py-1 rounded-full text-emerald-800 font-black text-xs shadow-sm ml-2">
             <RefreshCw size={12} className="mr-1.5 cursor-pointer hover:rotate-180 transition-transform" onClick={fetchData} />
             <select value={selectedYear} onChange={e => setSelectedYear(e.target.value)} className="bg-transparent font-black focus:outline-none cursor-pointer text-xs">
@@ -373,13 +373,13 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
                   <td className="px-3 py-1.5 text-right font-mono text-zinc-500">{fmt(prevMetrics.variacaoProdutos)}</td>
                 </tr>
                 <tr className="hover:bg-blue-50/40">
-                  <td className="border-r border-zinc-300 px-3 py-1.5 font-medium text-zinc-800">Trabalhos para a prÃ³pria empresa</td>
+                  <td className="border-r border-zinc-300 px-3 py-1.5 font-medium text-zinc-800">Trabalhos para a própria empresa</td>
                   <td className="border-r border-zinc-300 px-2 py-1.5 text-center font-bold text-blue-900">26</td>
                   <td className="border-r border-zinc-300 px-3 py-1.5 text-right font-mono text-zinc-800">{fmt(currMetrics.trabalhosPropriaEmpresa)}</td>
                   <td className="px-3 py-1.5 text-right font-mono text-zinc-500">{fmt(prevMetrics.trabalhosPropriaEmpresa)}</td>
                 </tr>
                 <tr className="hover:bg-blue-50/40">
-                  <td className="border-r border-zinc-300 px-3 py-1.5 font-medium text-zinc-800">Custo das mercadorias vendidas e das matÃ©rias-primas e subsidiÃ¡rias consumidas</td>
+                  <td className="border-r border-zinc-300 px-3 py-1.5 font-medium text-zinc-800">Custo das mercadorias vendidas e das matérias-primas e subsidiárias consumidas</td>
                   <td className="border-r border-zinc-300 px-2 py-1.5 text-center font-bold text-blue-900">27</td>
                   <td className="border-r border-zinc-300 px-3 py-1.5 text-right font-mono text-zinc-800">{fmt(currMetrics.custoExistencias)}</td>
                   <td className="px-3 py-1.5 text-right font-mono text-zinc-500">{fmt(prevMetrics.custoExistencias)}</td>
@@ -461,7 +461,7 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
                   <td className="px-3 py-1.5 text-right font-mono text-zinc-500">{fmt(prevMetrics.impostoRendimento)}</td>
                 </tr>
 
-                {/* 6. Resultados LÃ­quidos Correntes */}
+                {/* 6. Resultados Líquidos Correntes */}
                 <tr className="bg-zinc-50 font-bold border-t border-b border-zinc-300">
                   <td colSpan={2} className="border-r border-zinc-300 px-3 py-1.5 text-zinc-800">
                     Resultados liquidos das actividades correntes:
@@ -475,13 +475,13 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
                 </tr>
 
                 <tr className="hover:bg-blue-50/40">
-                  <td className="border-r border-zinc-300 px-3 py-1.5 font-medium text-zinc-800">Resultados extraordinÃ¡rios</td>
+                  <td className="border-r border-zinc-300 px-3 py-1.5 font-medium text-zinc-800">Resultados extraordinários</td>
                   <td className="border-r border-zinc-300 px-2 py-1.5 text-center font-bold text-blue-900">34</td>
                   <td className="border-r border-zinc-300 px-3 py-1.5 text-right font-mono">{fmt(currMetrics.resultadosExtraordinarios)}</td>
                   <td className="px-3 py-1.5 text-right font-mono text-zinc-500">{fmt(prevMetrics.resultadosExtraordinarios)}</td>
                 </tr>
 
-                {/* 7. Resultados LÃ­quidos do ExercÃ­cio */}
+                {/* 7. Resultados Líquidos do Exercício */}
                 <tr className="bg-blue-950 text-white font-black border-t-2 border-blue-900">
                   <td colSpan={2} className="border-r border-blue-900 px-3 py-2.5 uppercase tracking-wide">
                     Resultados liquidos do exercicio:
@@ -500,7 +500,7 @@ export const DemonstracaoResultadosModule: React.FC<DemonstracaoResultadosModule
           {/* Footer Action to open Notas e Contas */}
           <div className="mt-6 flex items-center justify-between border-t border-zinc-200 pt-4 print:hidden">
             <div className="text-xs text-zinc-500 font-medium">
-              ExercÃ­cio Selecionado: <span className="font-bold text-blue-900">{selectedYear}</span> (com comparativo a {prevYear})
+              Exercício Selecionado: <span className="font-bold text-blue-900">{selectedYear}</span> (com comparativo a {prevYear})
             </div>
             <button
               onClick={handleOpenNotas}

@@ -127,6 +127,21 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
   // Selected Company for Deep Management
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [companySubTab, setCompanySubTab] = useState('info');
+  const [officialPlans, setOfficialPlans] = useState<any[]>([
+    { id: 'basico', nome: 'Básico', ordem: 1, preco_mensal: 25000, preco_trimestral: 75000, preco_anual: 270000, limite_usuarios: 5, limite_faturacao_num: 10000000, limite_faturacao: '10.000.000,00', condicoes: 'Até 5 utilizadores • Limite: 10.000.000,00 AOA no período contratado.' },
+    { id: 'standard', nome: 'Standard', ordem: 2, preco_mensal: 55000, preco_trimestral: 165000, preco_anual: 594000, limite_usuarios: 15, limite_faturacao_num: 50000000, limite_faturacao: '50.000.000,00', condicoes: 'Até 15 utilizadores • Limite: 50.000.000,00 AOA no período contratado.' },
+    { id: 'profissional', nome: 'Profissional', ordem: 3, preco_mensal: 65000, preco_trimestral: 195000, preco_anual: 702000, limite_usuarios: 50, limite_faturacao_num: 200000000, limite_faturacao: '200.000.000,00', condicoes: 'Até 50 utilizadores • Limite: 200.000.000,00 AOA no período contratado.' },
+    { id: 'enterprise', nome: 'Enterprise', ordem: 4, preco_mensal: 150000, preco_trimestral: 450000, preco_anual: 1620000, limite_usuarios: null, limite_faturacao_num: null, limite_faturacao: 'Ilimitado', condicoes: 'Utilizadores e volume de faturação ilimitados.' }
+  ]);
+  const [filterFaturacao, setFilterFaturacao] = useState('todos');
+  const [companyBillingDetail, setCompanyBillingDetail] = useState<any>(null);
+  const [upgradeActionMode, setUpgradeActionMode] = useState<'apply' | 'request'>('apply');
+  const [upgradeSelectedPlan, setUpgradeSelectedPlan] = useState('Enterprise');
+  const [upgradeModalidad, setUpgradeModalidad] = useState<'Mensal' | 'Trimestral' | 'Anual'>('Mensal');
+  const [upgradeDurationDays, setUpgradeDurationDays] = useState(30);
+  const [upgradePaymentRef, setUpgradePaymentRef] = useState('');
+  const [upgradeNotes, setUpgradeNotes] = useState('');
+  const [upgradeSubmitting, setUpgradeSubmitting] = useState(false);
 
   // Modals
   const [showCreateCompanyModal, setShowCreateCompanyModal] = useState(false);
@@ -274,10 +289,11 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
       let listUsers: any[] = [];
 
       if (typeof fetchJson === 'function') {
-        const [compRes, statsRes, usersRes] = await Promise.allSettled([
+        const [compRes, statsRes, usersRes, plansRes] = await Promise.allSettled([
           fetchJson('/api/crm/companies'),
           fetchJson('/api/crm/stats'),
-          fetchJson('/api/crm/users')
+          fetchJson('/api/crm/users'),
+          fetchJson('/api/crm/plans')
         ]);
 
         if (compRes.status === 'fulfilled') {
@@ -290,6 +306,9 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         if (usersRes.status === 'fulfilled') {
           const u = usersRes.value;
           listUsers = Array.isArray(u) ? u : (u?.data && Array.isArray(u.data) ? u.data : []);
+        }
+        if (plansRes.status === 'fulfilled' && Array.isArray(plansRes.value) && plansRes.value.length > 0) {
+          setOfficialPlans(plansRes.value);
         }
       }
 
@@ -345,15 +364,33 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
 
       setUsers(listUsers);
 
-      // Sincronizar utilizadores específicos da empresa selecionada se ativa
+      // Sincronizar utilizadores e consumo de faturação em tempo real da empresa selecionada se ativa
       if (selectedCompany?.id) {
         try {
-          const compUsersRes = await fetchJson(`/api/crm/users?empresa_id=${selectedCompany.id}`);
-          const listCUsers = Array.isArray(compUsersRes) ? compUsersRes : (compUsersRes?.data && Array.isArray(compUsersRes.data) ? compUsersRes.data : []);
-          setCompanyUsers(listCUsers);
+          const [compUsersRes, billRes] = await Promise.allSettled([
+            fetchJson(`/api/crm/users?empresa_id=${selectedCompany.id}`),
+            fetchJson(`/api/crm/companies/${selectedCompany.id}/billing`)
+          ]);
+          if (compUsersRes.status === 'fulfilled') {
+            const listCUsers = Array.isArray(compUsersRes.value) ? compUsersRes.value : (compUsersRes.value?.data && Array.isArray(compUsersRes.value.data) ? compUsersRes.value.data : []);
+            setCompanyUsers(listCUsers);
+          } else {
+            setCompanyUsers([]);
+          }
+          if (billRes.status === 'fulfilled' && billRes.value?.billing_metrics) {
+            setCompanyBillingDetail(billRes.value.billing_metrics);
+            if (Array.isArray(billRes.value.official_plans) && billRes.value.official_plans.length > 0) {
+              setOfficialPlans(billRes.value.official_plans);
+            }
+          } else {
+            setCompanyBillingDetail(null);
+          }
         } catch {
           setCompanyUsers([]);
+          setCompanyBillingDetail(null);
         }
+      } else {
+        setCompanyBillingDetail(null);
       }
 
       // Load Logs / Audit
@@ -636,37 +673,153 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
     return counts.filter(d => d.value > 0);
   }, [safeCompanies]);
 
-  const renderDashboard = () => (
-    <div className="space-y-8 animate-in fade-in duration-500">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {[
-          { label: 'Total Empresas ERP', value: stats?.total ?? safeCompanies.length, icon: Building2, color: 'text-[#003366]' },
-          { label: 'Licenças Ativas / Trial', value: stats?.active ?? safeCompanies.filter(c => c && ['ACTIVA', 'ACTIVE', 'ATIVA', 'ATIVO', 'TRIAL', 'EM_TESTE'].includes(String(c.status_licenca || '').toUpperCase())).length, icon: ShieldCheck, color: 'text-emerald-600' },
-          { label: 'Receita Total Licenciamento', value: safeFormatCurrency(stats?.receitaTotal ?? safeCompanies.reduce((acc, c) => acc + (Number((c as any)?.valor_licenca ?? (c as any)?.preco_contratado ?? 0) || 0), 0)), icon: Wallet, color: 'text-blue-600' },
-          { label: 'Alertas Críticos / Expiração', value: stats?.vencidas ?? safeCompanies.filter(c => c && ['VENCIDA', 'EXPIRADA', 'SUSPENSA', 'BLOQUEADA'].includes(String(c.status_licenca || '').toUpperCase())).length, icon: AlertTriangle, color: 'text-red-500' },
-        ].map((card, i) => (
-          <div key={i} className="bg-white border border-zinc-200 p-6 shadow-xs flex items-center justify-between hover:shadow-md transition-shadow">
-            <div>
-              <p className="text-zinc-400 text-[10px] font-black uppercase tracking-widest">{card.label}</p>
-              <p className={`text-2xl font-black mt-2 ${card.color}`}>{card.value}</p>
+  const getCompanyBilling = (c: any) => {
+    const bm = (selectedCompany && String(selectedCompany.id) === String(c?.id) && companyBillingDetail)
+      ? companyBillingDetail
+      : (c?.billing_metrics || null);
+    if (bm) return bm;
+    const pl = String(c?.plano || 'Básico');
+    const st = String(c?.status_licenca || '').toUpperCase();
+    const isSusp = ['SUSPENSA', 'BLOQUEADA', 'DESATIVADA', 'INATIVA', 'CANCELADA'].includes(st);
+    const matchedPlan = officialPlans.find(p => String(p.nome).toLowerCase() === pl.toLowerCase()) || officialPlans[0];
+    return {
+      plano_atual: pl,
+      plano_exibicao: pl,
+      licenca_ilimitada: matchedPlan?.limite_faturacao_num === null,
+      limite_faturacao: matchedPlan?.limite_faturacao_num ?? null,
+      limite_faturacao_formatado: matchedPlan?.limite_faturacao === 'Ilimitado' ? 'Ilimitado' : `${matchedPlan?.limite_faturacao || '10.000.000,00'} AOA`,
+      volume_mes_atual: 0,
+      volume_ano_atual: 0,
+      volume_periodo_licenca: 0,
+      percentual_utilizado: 0,
+      percentual_barra: 0,
+      saldo_disponivel: matchedPlan?.limite_faturacao_num ?? null,
+      estado_faturacao: isSusp ? 'LICENCA_SUSPENSA' : 'ATIVA',
+      alerta_limiar: 'NORMAL',
+      estado_emissao: 'SEM_EMISSAO',
+      esta_a_emitir_faturas: false,
+      pode_emitir: !isSusp,
+      motivo_bloqueio_emissao: isSusp ? 'Licença suspensa.' : null,
+      recommended_upgrade: officialPlans.find(p => p.ordem > (matchedPlan?.ordem || 1)) || null,
+      available_upgrades: officialPlans.filter(p => p.ordem > (matchedPlan?.ordem || 1))
+    };
+  };
+
+  const formatBillingStateLabel = (st: string) => {
+    switch (st) {
+      case 'LIMITE_ATINGIDO': return { text: 'LIMITE ATINGIDO', cls: 'bg-rose-100 text-rose-800 border-rose-300' };
+      case 'PROXIMA_DO_LIMITE': return { text: 'PRÓXIMA DO LIMITE', cls: 'bg-amber-100 text-amber-800 border-amber-300' };
+      case 'LICENCA_SUSPENSA': return { text: 'LICENÇA SUSPENSA', cls: 'bg-red-100 text-red-800 border-red-300' };
+      case 'LICENCA_INATIVA': return { text: 'EXPIRADA / INATIVA', cls: 'bg-zinc-200 text-zinc-700 border-zinc-300' };
+      default: return { text: 'ATIVA', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+    }
+  };
+
+  const openUpgradeModalFor = (company: Company, mode: 'apply' | 'request' = 'apply', isDowngrade = false) => {
+    setSelectedCompany(company);
+    const bm = getCompanyBilling(company);
+    const defaultNext = isDowngrade
+      ? 'Básico'
+      : (bm?.recommended_upgrade?.nome || (String(company.plano).toLowerCase() === 'enterprise' ? 'Enterprise' : 'Enterprise'));
+    setUpgradeActionMode(mode);
+    setUpgradeSelectedPlan(defaultNext);
+    setUpgradeModalidad('Mensal');
+    setUpgradeDurationDays(30);
+    setUpgradePaymentRef('');
+    setUpgradeNotes('');
+    if (isDowngrade) {
+      setShowDowngradeModal(true);
+      setShowUpgradeModal(false);
+    } else {
+      setShowUpgradeModal(true);
+      setShowDowngradeModal(false);
+    }
+  };
+
+  const renderDashboard = () => {
+    const empresasComAlerta = safeCompanies.filter(c => {
+      const bm = getCompanyBilling(c);
+      return bm.alerta_limiar !== 'NORMAL' || (c as any).pending_upgrade || bm.estado_faturacao === 'LICENCA_SUSPENSA';
+    });
+    const fatMesTotal = stats?.faturacao_mes_global ?? safeCompanies.reduce((acc, c) => acc + (getCompanyBilling(c).volume_mes_atual || 0), 0);
+    const fatAnoTotal = stats?.faturacao_ano_global ?? safeCompanies.reduce((acc, c) => acc + (getCompanyBilling(c).volume_ano_atual || 0), 0);
+    const emitindoCount = stats?.empresas_emitindo ?? safeCompanies.filter(c => getCompanyBilling(c).esta_a_emitir_faturas).length;
+    const semEmissaoCount = stats?.empresas_sem_emissao ?? Math.max(0, safeCompanies.length - emitindoCount);
+    const alertasLimiteCount = (stats?.empresas_alerta_80 ?? 0) + (stats?.empresas_limite_atingido ?? 0) ||
+      safeCompanies.filter(c => ['ALERTA_80', 'CRITICO_90', 'LIMITE_100'].includes(getCompanyBilling(c).alerta_limiar)).length;
+
+    return (
+      <div className="space-y-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {[
+            { label: 'Total Empresas ERP', sub: `${stats?.active ?? safeCompanies.filter(c => c && ['ACTIVA', 'ACTIVE', 'ATIVA', 'ATIVO', 'TRIAL', 'EM_TESTE'].includes(String(c.status_licenca || '').toUpperCase())).length} ativas / trial`, value: stats?.total ?? safeCompanies.length, icon: Building2, color: 'text-[#003366]' },
+            { label: 'Faturação Mês Atual', sub: `Acum. ano: ${safeFormatCurrency(fatAnoTotal)}`, value: safeFormatCurrency(fatMesTotal), icon: TrendingUp, color: 'text-emerald-700' },
+            { label: 'Emissão em Tempo Real', sub: `${semEmissaoCount} sem emissão nos últimos 30d`, value: `${emitindoCount} a emitir`, icon: Activity, color: 'text-sky-700' },
+            { label: 'Alertas & Limites (>=80%)', sub: `Receita licenças: ${safeFormatCurrency(stats?.receitaTotal ?? 0)}`, value: alertasLimiteCount, icon: AlertTriangle, color: alertasLimiteCount > 0 ? 'text-rose-600' : 'text-zinc-700' },
+          ].map((card, i) => (
+            <div key={i} className="bg-white border border-zinc-200 px-4 py-3.5 flex items-center justify-between hover:border-[#003366]/40 transition-colors">
+              <div className="min-w-0">
+                <p className="text-zinc-400 text-[10px] font-bold uppercase tracking-wider truncate">{card.label}</p>
+                <p className={`text-xl font-black mt-1 ${card.color} truncate`}>{card.value}</p>
+                <p className="text-[10px] text-zinc-500 mt-0.5 truncate">{card.sub}</p>
+              </div>
+              <div className={`p-2.5 bg-zinc-50 border border-zinc-100 ${card.color} shrink-0 ml-2`}>
+                <card.icon size={20} />
+              </div>
             </div>
-            <div className={`p-3 bg-zinc-50 ${card.color}`}>
-              <card.icon size={24} />
+          ))}
+        </div>
+
+        {empresasComAlerta.length > 0 && (
+          <div className="bg-white border border-amber-200 p-4 space-y-2.5">
+            <div className="flex justify-between items-center">
+              <h4 className="text-xs font-black text-[#003366] uppercase tracking-wider flex items-center gap-2">
+                <AlertTriangle size={15} className="text-amber-600" />
+                Empresas que Requerem Atenção (Limite de Faturação, Upgrade Pendente ou Licença Suspensa)
+              </h4>
+              <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 border border-amber-200">{empresasComAlerta.length} registo(s)</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {empresasComAlerta.slice(0, 6).map(comp => {
+                const bm = getCompanyBilling(comp);
+                const badge = formatBillingStateLabel(bm.estado_faturacao);
+                return (
+                  <button
+                    key={comp.id}
+                    type="button"
+                    onClick={() => { setSelectedCompany(comp); setCompanySubTab('licenca'); }}
+                    className="p-3 border border-zinc-200 bg-zinc-50/70 hover:bg-white hover:border-[#003366] text-left transition-all flex flex-col gap-1.5 cursor-pointer"
+                  >
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="font-bold text-xs text-[#003366] truncate uppercase">{comp.nome_empresa}</span>
+                      <span className={`text-[9px] font-bold px-1.5 py-0.5 border shrink-0 ${badge.cls}`}>{badge.text}</span>
+                    </div>
+                    <div className="text-[10px] text-zinc-600 flex justify-between font-mono">
+                      <span>Plano: <strong>{bm.plano_atual}</strong></span>
+                      <span>{bm.licenca_ilimitada ? 'Ilimitado' : `${bm.percentual_utilizado}% (${safeFormatCurrency(bm.volume_periodo_licenca)})`}</span>
+                    </div>
+                    {(comp as any).pending_upgrade && (
+                      <div className="text-[9.5px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 border border-blue-200">
+                        Pedido Upgrade Pendente → {(comp as any).pending_upgrade.plano}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
-        ))}
-      </div>
+        )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 bg-white border border-zinc-200 p-6 shadow-xs h-full min-h-[350px]">
-          <div className="flex justify-between items-center mb-8">
-            <h3 className="font-black text-[#003366] uppercase tracking-[0.2em] text-xs flex items-center gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 bg-white border border-zinc-200 p-5 h-full min-h-[320px]">
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="font-black text-[#003366] uppercase tracking-wider text-xs flex items-center gap-2">
               <TrendingUp size={16} /> Fluxo de Facturação CRM &amp; Subscrições (Base de Dados)
             </h3>
           </div>
-          <div className="h-[300px] w-full min-h-[300px]" style={{ minHeight: 300, width: '100%' }}>
+          <div className="h-[260px] w-full min-h-[260px]" style={{ minHeight: 260, width: '100%' }}>
             {monthlyRevenueData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={250}>
+              <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={230}>
                 <AreaChart data={monthlyRevenueData}>
                   <defs>
                     <linearGradient id="colorVal" x1="0" y1="0" x2="0" y2="1">
@@ -677,7 +830,7 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f4f4f5" />
                   <XAxis dataKey="month" fontSize={10} axisLine={false} tickLine={false} />
                   <YAxis fontSize={10} axisLine={false} tickLine={false} />
-                  <Tooltip 
+                  <Tooltip
                     contentStyle={{ border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', borderRadius: '0' }}
                     labelStyle={{ fontWeight: '900', color: '#003366', textTransform: 'uppercase' }}
                   />
@@ -692,20 +845,20 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
           </div>
         </div>
 
-        <div className="bg-white border border-zinc-200 p-6 shadow-xs flex flex-col min-h-[350px]">
-          <h3 className="font-black text-[#003366] uppercase tracking-[0.2em] text-xs mb-8 flex items-center gap-2">
+        <div className="bg-white border border-zinc-200 p-5 flex flex-col min-h-[320px]">
+          <h3 className="font-black text-[#003366] uppercase tracking-wider text-xs mb-4 flex items-center gap-2">
             <PieChartIcon size={16} /> Distribuição de Planos Ativos
           </h3>
-          <div className="h-[230px] flex-1 w-full min-h-[230px]" style={{ minHeight: 230, width: '100%' }}>
+          <div className="h-[220px] flex-1 w-full min-h-[220px]" style={{ minHeight: 220, width: '100%' }}>
             {planDistributionData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={200}>
                 <PieChart>
-                  <Pie 
-                    data={planDistributionData} 
-                    dataKey="value" 
-                    nameKey="name" 
-                    cx="50%" cy="50%" 
-                    innerRadius={55} outerRadius={75} 
+                  <Pie
+                    data={planDistributionData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%" cy="50%"
+                    innerRadius={55} outerRadius={75}
                     paddingAngle={5}
                   >
                     {planDistributionData.map((_, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
@@ -722,211 +875,232 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         </div>
       </div>
     </div>
-  );
+    );
+  };
 
-  const renderEmpresas = () => (
-    <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500">
-      {/* Barra de Filtros Avançados & Novo Registo */}
-      <div className="bg-white border border-zinc-200 p-4 shadow-xs flex flex-col md:flex-row gap-4 justify-between items-center">
-        <div className="relative flex-1 max-w-md w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={18} />
-          <input 
-            type="text" 
-            placeholder="Pesquisar empresa, NIF ou email..."
-            className="w-full bg-zinc-50 border border-zinc-200 pl-10 pr-4 py-2 text-xs font-medium focus:outline-none focus:border-[#003366]"
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-          <button 
-            onClick={() => setShowCreateCompanyModal(true)}
-            className="px-4 py-2 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 cursor-pointer shadow-xs"
-          >
-            <Plus size={14} /> Registar Empresa
-          </button>
+  const renderEmpresas = () => {
+    const filteredList = safeCompanies.filter(c => {
+      if (!c) return false;
+      const nomeMatch = (c.nome_empresa || '').toLowerCase().includes((searchTerm || '').toLowerCase());
+      const nifMatch = (c.nif || '').includes(searchTerm || '');
+      const emailMatch = (c.email || '').toLowerCase().includes((searchTerm || '').toLowerCase());
+      const matchSearch = nomeMatch || nifMatch || emailMatch;
+      const matchPlano = filterPlano === 'todos' || c.plano === filterPlano;
+      const licCalc = calcularLicenca(c);
+      const bm = getCompanyBilling(c);
+      const matchStatus = filterStatus === 'todos' ||
+        (filterStatus === 'ativa' && licCalc.isAtiva) ||
+        (filterStatus === 'pendente' && licCalc.isPendente) ||
+        (filterStatus === 'expirada' && licCalc.statusNormalizado === 'EXPIRADA') ||
+        (filterStatus === 'suspensa' && String(c.status_licenca || '').toUpperCase() === 'SUSPENSA');
+      const matchFat = filterFaturacao === 'todos' ||
+        (filterFaturacao === 'emitindo' && bm.esta_a_emitir_faturas) ||
+        (filterFaturacao === 'sem_emissao' && !bm.esta_a_emitir_faturas) ||
+        (filterFaturacao === 'alerta_80' && ['ALERTA_80', 'CRITICO_90'].includes(bm.alerta_limiar)) ||
+        (filterFaturacao === 'limite_atingido' && bm.estado_faturacao === 'LIMITE_ATINGIDO') ||
+        (filterFaturacao === 'suspensa' && ['LICENCA_SUSPENSA', 'LICENCA_INATIVA'].includes(bm.estado_faturacao));
+      return matchSearch && matchPlano && matchStatus && matchFat;
+    });
 
-          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-400">
-            <Filter size={14} /> Plano:
+    return (
+      <div className="space-y-4">
+        <div className="bg-white border border-zinc-200 p-3.5 flex flex-wrap gap-3 justify-between items-center">
+          <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
+            <input
+              type="text"
+              placeholder="Pesquisar empresa, NIF ou email..."
+              className="w-full bg-zinc-50 border border-zinc-200 pl-9 pr-3 py-1.5 text-xs focus:outline-none focus:border-[#003366]"
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+            />
           </div>
-          <select 
-            value={filterPlano}
-            onChange={e => setFilterPlano(e.target.value)}
-            className="bg-zinc-100 text-zinc-700 px-3 py-2 text-[10px] font-black uppercase tracking-widest border border-zinc-200 outline-none cursor-pointer"
-          >
-            <option value="todos">Todos os Planos</option>
-            <option value="Básico">Básico</option>
-            <option value="Standard">Standard</option>
-            <option value="Profissional">Profissional</option>
-            <option value="Enterprise">Enterprise</option>
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={filterPlano}
+              onChange={e => setFilterPlano(e.target.value)}
+              className="bg-zinc-50 text-zinc-700 px-2.5 py-1.5 text-[10px] font-bold uppercase border border-zinc-200 outline-none cursor-pointer"
+            >
+              <option value="todos">Plano: Todos</option>
+              <option value="Básico">Básico</option>
+              <option value="Standard">Standard</option>
+              <option value="Profissional">Profissional</option>
+              <option value="Enterprise">Enterprise</option>
+            </select>
 
-          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-400 ml-2">
-            Status:
+            <select
+              value={filterStatus}
+              onChange={e => setFilterStatus(e.target.value)}
+              className="bg-zinc-50 text-zinc-700 px-2.5 py-1.5 text-[10px] font-bold uppercase border border-zinc-200 outline-none cursor-pointer"
+            >
+              <option value="todos">Licença: Todas</option>
+              <option value="ativa">Ativa / Trial</option>
+              <option value="pendente">Pendente</option>
+              <option value="expirada">Expirada</option>
+              <option value="suspensa">Suspensa</option>
+            </select>
+
+            <select
+              value={filterFaturacao}
+              onChange={e => setFilterFaturacao(e.target.value)}
+              className="bg-zinc-50 text-zinc-700 px-2.5 py-1.5 text-[10px] font-bold uppercase border border-zinc-200 outline-none cursor-pointer"
+            >
+              <option value="todos">Faturação: Todas</option>
+              <option value="emitindo">A Emitir Faturas</option>
+              <option value="sem_emissao">Sem Emissão (30d)</option>
+              <option value="alerta_80">Próxima do Limite (&ge;80%)</option>
+              <option value="limite_atingido">Limite Atingido (100%)</option>
+              <option value="suspensa">Bloqueada / Suspensa</option>
+            </select>
+
+            <button
+              onClick={() => setShowCreateCompanyModal(true)}
+              className="px-3.5 py-1.5 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus size={13} /> Nova Empresa
+            </button>
           </div>
-          <select 
-            value={filterStatus}
-            onChange={e => setFilterStatus(e.target.value)}
-            className="bg-zinc-100 text-zinc-700 px-3 py-2 text-[10px] font-black uppercase tracking-widest border border-zinc-200 outline-none cursor-pointer"
-          >
-            <option value="todos">Todos os Estados</option>
-            <option value="ativa">Ativa</option>
-            <option value="pendente">Pendente de Ativação</option>
-            <option value="expirada">Expirada</option>
-            <option value="suspensa">Suspensa</option>
-          </select>
         </div>
-      </div>
 
-      {/* Tabela Principal de Empresas */}
-      <div className="bg-white border border-zinc-200 overflow-x-auto shadow-xs">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-zinc-50 border-b border-zinc-200">
-              <th className="p-4 text-[10px] font-black text-zinc-500 uppercase tracking-widest">Empresa / NIF</th>
-              <th className="p-4 text-[10px] font-black text-zinc-500 uppercase tracking-widest">Contactos / Localização</th>
-              <th className="p-4 text-[10px] font-black text-zinc-500 uppercase tracking-widest text-center">Utilizadores</th>
-              <th className="p-4 text-[10px] font-black text-zinc-500 uppercase tracking-widest">Plano / Vencimento</th>
-              <th className="p-4 text-[10px] font-black text-zinc-500 uppercase tracking-widest">Estado Licença</th>
-              <th className="p-4 text-[10px] font-black text-zinc-500 uppercase tracking-widest text-center">Ações de Gestão</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100">
-            {safeCompanies
-              .filter(c => {
-                if (!c) return false;
-                const nomeMatch = (c.nome_empresa || '').toLowerCase().includes((searchTerm || '').toLowerCase());
-                const nifMatch = (c.nif || '').includes(searchTerm || '');
-                const emailMatch = (c.email || '').toLowerCase().includes((searchTerm || '').toLowerCase());
-                const matchSearch = nomeMatch || nifMatch || emailMatch;
-                const matchPlano = filterPlano === 'todos' || c.plano === filterPlano;
-                const licCalc = calcularLicenca(c);
-                const matchStatus = filterStatus === 'todos' || 
-                  (filterStatus === 'ativa' && licCalc.isAtiva) ||
-                  (filterStatus === 'pendente' && licCalc.isPendente) ||
-                  (filterStatus === 'expirada' && licCalc.statusNormalizado === 'EXPIRADA') ||
-                  (filterStatus === 'suspensa' && String(c.status_licenca || '').toUpperCase() === 'SUSPENSA');
-                return matchSearch && matchPlano && matchStatus;
-              })
-              .map((company) => {
+        <div className="bg-white border border-zinc-200 overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#003366] text-white text-[10px] font-bold uppercase tracking-wider">
+                <th className="px-3.5 py-2.5">Empresa / NIF</th>
+                <th className="px-3.5 py-2.5">Plano &amp; Validade</th>
+                <th className="px-3.5 py-2.5">Faturação (Mês / Período vs Limite)</th>
+                <th className="px-3.5 py-2.5">Estado Real</th>
+                <th className="px-3.5 py-2.5 text-center">Utiliz.</th>
+                <th className="px-3.5 py-2.5 text-center">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
+              {filteredList.map((company) => {
                 const lic = calcularLicenca(company);
+                const bm = getCompanyBilling(company);
+                const fatBadge = formatBillingStateLabel(bm.estado_faturacao);
+                const pct = Number(bm.percentual_utilizado || 0);
+                const barCls = pct >= 100 ? 'bg-rose-600' : pct >= 90 ? 'bg-orange-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500';
+
                 return (
-                  <tr key={company.id} className="hover:bg-zinc-50 transition-colors group">
-                    <td className="p-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-[#003366] text-white flex items-center justify-center font-black text-xs shrink-0 uppercase">
+                  <tr key={company.id} className="hover:bg-zinc-50/90 transition-colors">
+                    <td className="px-3.5 py-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 bg-[#003366] text-white flex items-center justify-center font-black text-[10px] shrink-0 uppercase">
                           {company.nome_empresa ? company.nome_empresa.substring(0, 2) : 'EP'}
                         </div>
-                        <div>
-                          <p className="font-black text-[#003366] text-sm leading-tight uppercase">{company.nome_empresa}</p>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <span className="text-[10px] text-zinc-400 font-mono font-bold tracking-tight">NIF: {company.nif || '5000000000'}</span>
-                            {company.tipo_empresa && (
-                              <span className="text-[9px] font-black uppercase text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
-                                {company.tipo_empresa}
-                              </span>
-                            )}
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#003366] text-xs uppercase truncate max-w-[220px]">{company.nome_empresa}</p>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-500">
+                            <span className="font-mono">NIF: {company.nif || '---'}</span>
+                            <span>• {company.provincia || 'Angola'}</span>
                           </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="p-4">
-                       <div className="flex flex-col gap-0.5">
-                          {(company.nome_administrador || company.responsavel) && (
-                            <span className="text-[10px] font-black uppercase text-[#003366]">
-                              Resp: {company.nome_administrador || company.responsavel}
+                          {(company as any).pending_upgrade && (
+                            <span className="inline-block mt-0.5 text-[9px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 border border-blue-200">
+                              Upgrade Pendente: {(company as any).pending_upgrade.plano}
                             </span>
                           )}
-                          <span className="text-xs font-bold text-zinc-700">
-                            {company.municipio || company.provincia ? `${company.municipio || ''}, ${company.provincia || 'Angola'}` : 'Angola'}
-                          </span>
-                          <span className="text-[10px] text-zinc-400 lowercase font-medium">{company.email || 'sem email'}</span>
-                       </div>
-                    </td>
-                    <td className="p-4 text-center">
-                       <button 
-                          onClick={() => {
-                             setSelectedCompany(company);
-                             setCompanySubTab('users');
-                          }}
-                          className="inline-flex flex-col items-center hover:bg-zinc-100 p-1.5 rounded transition-colors group cursor-pointer"
-                       >
-                          <div className="flex items-center gap-1.5">
-                            <Users size={14} className="text-[#003366]" />
-                            <span className="text-xs font-black text-[#003366]">{company.usuarios_count || 1}</span>
-                          </div>
-                          <span className="text-[8px] text-zinc-400 font-bold uppercase tracking-widest mt-0.5">Gestão</span>
-                       </button>
-                    </td>
-                    <td className="p-4">
-                      <div className="flex flex-col gap-1">
-                        <span className="text-[9px] font-black uppercase tracking-widest bg-zinc-100 text-zinc-700 px-2 py-0.5 w-fit border border-zinc-200">
-                          {company.plano || 'Profissional'}
-                        </span>
-                        <div className="flex items-center gap-1.5 mt-0.5 font-mono">
-                           <Clock size={12} className={lic.diasRestantes <= 7 ? 'text-red-500' : 'text-zinc-400'} />
-                           <span className={`text-[10px] font-black ${lic.diasRestantes <= 7 ? 'text-red-600' : 'text-zinc-600'}`}>
-                             {lic.dataFimStr} ({lic.diasRestantes}d)
-                           </span>
                         </div>
                       </div>
                     </td>
-                    <td className="p-4">
-                      <span className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full flex items-center gap-1.5 w-fit ${
-                        lic.isAtiva ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                        lic.isPendente ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                        'bg-red-50 text-red-700 border border-red-200'
-                      }`}>
-                        {lic.isAtiva ? <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> : <AlertTriangle size={12} />}
-                        {lic.statusNormalizado}
-                      </span>
+                    <td className="px-3.5 py-2.5">
+                      <div className="flex flex-col gap-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-black uppercase text-[#003366] bg-blue-50 px-1.5 py-0.5 border border-blue-100">
+                            {company.plano || 'Profissional'}
+                          </span>
+                          <span className={`text-[9px] font-bold uppercase ${lic.isAtiva ? 'text-emerald-700' : 'text-rose-600'}`}>
+                            {lic.statusNormalizado}
+                          </span>
+                        </div>
+                        <span className={`text-[10px] font-mono ${lic.diasRestantes <= 7 ? 'text-rose-600 font-bold' : 'text-zinc-500'}`}>
+                          Vence: {lic.dataFimStr} ({lic.diasRestantes}d)
+                        </span>
+                      </div>
                     </td>
-                    <td className="p-4">
-                      <div className="flex gap-1.5 justify-center">
-                        <button 
-                          onClick={() => {
-                            setSelectedCompany(company);
-                            setCompanySubTab('minisite');
-                          }}
-                          className="px-3 py-1.5 bg-[#F27D26] hover:bg-[#D96B1F] text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-xs cursor-pointer rounded-xs"
-                          title="Gerir Mini Site Oficial da Empresa"
+                    <td className="px-3.5 py-2.5 min-w-[230px]">
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[10px] font-mono">
+                          <span className="text-zinc-600">Mês: <strong>{safeFormatCurrency(bm.volume_mes_atual)}</strong></span>
+                          <span className="text-[#003366] font-bold">{bm.licenca_ilimitada ? 'Ilimitado' : `${pct}%`}</span>
+                        </div>
+                        <div className="w-full h-1.5 bg-zinc-200 overflow-hidden">
+                          <div className={`h-full ${barCls}`} style={{ width: `${bm.licenca_ilimitada ? 12 : Math.min(100, pct)}%` }} />
+                        </div>
+                        <div className="flex justify-between text-[9.5px] text-zinc-500 font-mono">
+                          <span>Período: {safeFormatCurrency(bm.volume_periodo_licenca)}</span>
+                          <span>Lim: {bm.licenca_ilimitada ? 'Ilimitado' : safeFormatCurrency(bm.limite_faturacao)}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3.5 py-2.5">
+                      <div className="flex flex-col gap-1 items-start">
+                        <span className={`text-[9px] font-bold uppercase px-2 py-0.5 border ${fatBadge.cls}`}>
+                          {fatBadge.text}
+                        </span>
+                        <span className={`text-[9px] font-semibold px-1.5 py-0.5 ${bm.esta_a_emitir_faturas ? 'bg-sky-50 text-sky-700' : 'bg-zinc-100 text-zinc-500'}`}>
+                          {bm.esta_a_emitir_faturas ? `Emitindo (${bm.total_documentos_validos} docs)` : 'Sem emissão recente'}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-center">
+                      <button
+                        onClick={() => { setSelectedCompany(company); setCompanySubTab('users'); }}
+                        className="inline-flex items-center gap-1 px-2 py-1 border border-zinc-200 hover:border-[#003366] text-[#003366] font-bold text-[11px] cursor-pointer"
+                      >
+                        <Users size={12} /> {company.usuarios_count || 1}
+                      </button>
+                    </td>
+                    <td className="px-3.5 py-2.5">
+                      <div className="flex gap-1 justify-center">
+                        <button
+                          onClick={() => { setSelectedCompany(company); setCompanySubTab('info'); }}
+                          className="px-2.5 py-1 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer"
+                          title="Abrir Ficha & Indicadores de Faturação"
                         >
-                          🟧 MINI SITE
+                          <Eye size={11} /> Ficha
                         </button>
-                        <button 
-                          onClick={() => {
-                            setSelectedCompany(company);
-                            setCompanySubTab('info');
-                          }}
-                          className="px-3 py-1.5 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-xs cursor-pointer"
-                          title="Abrir Painel de Gestão Completo"
+                        {bm.necessita_upgrade && (
+                          <button
+                            onClick={() => openUpgradeModalFor(company, 'apply', false)}
+                            className="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer"
+                            title="Fazer Upgrade de Licença"
+                          >
+                            <ArrowUpCircle size={11} /> Upgrade
+                          </button>
+                        )}
+                        <button
+                          onClick={() => { setSelectedCompany(company); setCompanySubTab('minisite'); }}
+                          className="px-2 py-1 bg-[#F27D26] hover:bg-[#D96B1F] text-white text-[10px] font-bold uppercase cursor-pointer"
+                          title="Mini Site"
                         >
-                          <Eye size={12} /> Gerir
+                          Site
                         </button>
-                        <button 
+                        <button
                           onClick={() => toggleCompanyStatus(company.id, company.status_licenca)}
-                          className={`p-1.5 border transition-all cursor-pointer ${lic.isAtiva ? 'text-red-500 border-red-200 hover:bg-red-600 hover:text-white' : 'text-emerald-600 border-emerald-200 hover:bg-emerald-600 hover:text-white'}`}
+                          className={`p-1 border cursor-pointer ${lic.isAtiva ? 'text-rose-600 border-rose-200 hover:bg-rose-600 hover:text-white' : 'text-emerald-600 border-emerald-200 hover:bg-emerald-600 hover:text-white'}`}
                           title={lic.isAtiva ? 'Suspender Acesso' : 'Ativar Licença'}
                         >
-                          {lic.isAtiva ? <ShieldAlert size={14} /> : <CheckCircle size={14} />}
+                          {lic.isAtiva ? <ShieldAlert size={13} /> : <CheckCircle size={13} />}
                         </button>
                       </div>
                     </td>
                   </tr>
                 );
               })}
-            {safeCompanies.length === 0 && (
-              <tr>
-                <td colSpan={6} className="p-16 text-center text-zinc-400 font-bold uppercase tracking-widest text-xs">
-                  Nenhuma empresa registada no ecossistema.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+              {filteredList.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="p-12 text-center text-zinc-400 font-bold uppercase tracking-wider text-xs">
+                    Nenhuma empresa encontrada com os filtros aplicados.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderLicencas = () => (
     <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500">
@@ -1342,87 +1516,224 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
   const renderCompanyDetailPanel = () => {
     if (!selectedCompany) return null;
     const lic = calcularLicenca(selectedCompany);
+    const bm = getCompanyBilling(selectedCompany);
+    const fatBadge = formatBillingStateLabel(bm.estado_faturacao);
+    const pct = Number(bm.percentual_utilizado || 0);
+    const pendingUp = (selectedCompany as any).pending_upgrade;
 
     return (
-      <div className="space-y-6 animate-in zoom-in-95 duration-300">
+      <div className="space-y-4">
         {/* Cabeçalho da Empresa */}
-        <div className="bg-white border border-zinc-200 p-6 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div className="flex items-center gap-4">
-            <button 
+        <div className="bg-white border border-zinc-200 px-5 py-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="flex items-center gap-3">
+            <button
               onClick={() => setSelectedCompany(null)}
-              className="p-2.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 transition-colors cursor-pointer"
+              className="p-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 transition-colors cursor-pointer"
               title="Voltar à lista de empresas"
             >
-              <XCircle size={20} />
+              <XCircle size={18} />
             </button>
             <div>
-              <div className="flex items-center gap-3">
-                <h2 className="text-xl font-black text-[#003366] uppercase tracking-tight">{selectedCompany.nome_empresa}</h2>
-                <span className={`px-2.5 py-0.5 text-[9px] font-black uppercase tracking-widest rounded ${
-                  lic.isAtiva ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-black text-[#003366] uppercase">{selectedCompany.nome_empresa}</h2>
+                <span className={`px-2 py-0.5 text-[9px] font-bold uppercase border ${
+                  lic.isAtiva ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'
                 }`}>
-                  {lic.statusNormalizado}
+                  Licença: {lic.statusNormalizado}
+                </span>
+                <span className={`px-2 py-0.5 text-[9px] font-bold uppercase border ${fatBadge.cls}`}>
+                  Faturação: {fatBadge.text}
+                </span>
+                <span className={`px-2 py-0.5 text-[9px] font-bold uppercase border ${bm.pode_emitir ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+                  {bm.pode_emitir ? 'Emissão Permitida' : 'Emissão Bloqueada'}
                 </span>
               </div>
-              <p className="text-xs text-zinc-500 font-mono mt-0.5">
-                NIF: <strong>{selectedCompany.nif || '5000000000'}</strong> • Email: {selectedCompany.email} • Tel: {selectedCompany.telefone || '---'}
+              <p className="text-[11px] text-zinc-500 font-mono mt-0.5">
+                NIF: <strong>{selectedCompany.nif || '---'}</strong> • Email: {selectedCompany.email} • Tel: {selectedCompany.telefone || '---'}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <button onClick={() => setShowEditCompanyModal(true)} className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer">
-              <Edit size={14} /> Editar Empresa
+          <div className="flex flex-wrap gap-1.5">
+            <button onClick={() => setShowEditCompanyModal(true)} className="px-2.5 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer">
+              <Edit size={13} /> Editar
             </button>
-            <button onClick={() => setShowActivateModal(true)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer">
-              <CheckCircle size={14} /> Ativar Licença
+            <button onClick={() => setShowActivateModal(true)} className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer">
+              <CheckCircle size={13} /> Ativar
             </button>
-            <button onClick={() => setShowDeactivateModal(true)} className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer">
-              <XCircle size={14} /> Desativar Licença
+            <button onClick={() => setShowDeactivateModal(true)} className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer">
+              <XCircle size={13} /> Desativar
             </button>
-            <button onClick={() => setShowUpgradeModal(true)} className="px-3 py-1.5 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer">
-              <ArrowUpCircle size={14} /> Upgrade
+            <button onClick={() => openUpgradeModalFor(selectedCompany, 'apply', false)} className="px-3 py-1.5 bg-[#003366] hover:bg-[#002244] text-white text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer">
+              <ArrowUpCircle size={13} /> Alterar / Upgrade
             </button>
-            <button onClick={() => setShowDowngradeModal(true)} className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer">
-              <ArrowDownCircle size={14} /> Downgrade
+            <button onClick={() => openUpgradeModalFor(selectedCompany, 'apply', true)} className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer">
+              <ArrowDownCircle size={13} /> Downgrade
             </button>
           </div>
         </div>
 
-        {/* BARRA VISUAL DA LICENÇA DA EMPRESA */}
-        <div className="bg-gradient-to-r from-[#003366] to-[#002244] text-white p-6 shadow-md space-y-4">
-          <div className="flex justify-between items-center text-xs">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="font-black uppercase tracking-widest text-sky-200">INÍCIO DO PERÍODO 🟢</span>
-              <span className="font-mono text-white ml-2">{lic.dataInicioStr}</span>
+        {/* ALERTA PROACTIVO DE LIMITE DE FATURAÇÃO (80% / 90% / 100%) */}
+        {bm.alerta_limiar !== 'NORMAL' && (
+          <div className={`p-4 border flex flex-wrap items-center justify-between gap-3 text-xs ${
+            bm.alerta_limiar === 'LIMITE_100'
+              ? 'bg-rose-50 border-rose-300 text-rose-900'
+              : bm.alerta_limiar === 'CRITICO_90'
+                ? 'bg-orange-50 border-orange-300 text-orange-900'
+                : 'bg-amber-50 border-amber-300 text-amber-900'
+          }`}>
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle size={18} className="shrink-0 mt-0.5" />
+              <div>
+                <div className="font-black uppercase">
+                  {bm.alerta_limiar === 'LIMITE_100'
+                    ? 'LIMITE DE FATURAÇÃO ATINGIDO (100%)'
+                    : bm.alerta_limiar === 'CRITICO_90'
+                      ? `PROXIMIDADE CRÍTICA DO LIMITE (${pct}% utilizado)`
+                      : `AVISO ANTECIPADO DE FATURAÇÃO (${pct}% utilizado)`}
+                </div>
+                <div className="text-[11px] mt-0.5">
+                  Faturado no período: <strong>{safeFormatCurrency(bm.volume_periodo_licenca)}</strong> •
+                  Limite do plano ({bm.plano_exibicao}): <strong>{safeFormatCurrency(bm.limite_faturacao)}</strong> •
+                  Saldo disponível: <strong>{safeFormatCurrency(bm.saldo_disponivel)}</strong>.
+                  {bm.recommended_upgrade && (
+                    <span> Recomendamos upgrade para <strong>{bm.recommended_upgrade.nome}</strong> (Limite: {bm.recommended_upgrade.limite_faturacao} AOA).</span>
+                  )}
+                </div>
+              </div>
             </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => openUpgradeModalFor(selectedCompany, 'request', false)}
+                className="px-3 py-1.5 border border-current text-[10px] font-bold uppercase hover:bg-black/5 cursor-pointer"
+              >
+                Registar Pedido Upgrade
+              </button>
+              <button
+                onClick={() => openUpgradeModalFor(selectedCompany, 'apply', false)}
+                className="px-3 py-1.5 bg-[#003366] text-white text-[10px] font-bold uppercase hover:bg-[#002244] cursor-pointer"
+              >
+                Atualizar Licença Agora
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* PEDIDO DE UPGRADE PENDENTE */}
+        {pendingUp && (
+          <div className="bg-blue-50 border border-blue-200 p-4 flex flex-wrap justify-between items-center gap-3 text-xs">
+            <div>
+              <div className="font-black text-[#003366] uppercase">
+                Pedido de Upgrade Pendente → Plano {pendingUp.plano} ({pendingUp.periodo})
+              </div>
+              <div className="text-[11px] text-zinc-600">
+                Solicitado por {pendingUp.solicitado_por} em {safeFormatDate(pendingUp.created_at)} • Valor ref.: {safeFormatCurrency(pendingUp.valor)} {pendingUp.observacoes ? `• ${pendingUp.observacoes}` : ''}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={async () => {
+                  const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/approve-upgrade`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ plano: pendingUp.plano, modalidade: pendingUp.periodo, valor_licenca: pendingUp.valor })
+                  });
+                  if (res?.success) {
+                    toast.success(`Upgrade para ${pendingUp.plano} aprovado e sincronizado!`);
+                    await loadData();
+                  } else {
+                    toast.error(res?.error || 'Erro ao aprovar upgrade.');
+                  }
+                }}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold uppercase cursor-pointer"
+              >
+                Aprovar Upgrade
+              </button>
+              <button
+                onClick={async () => {
+                  const motivo = prompt('Motivo da rejeição do pedido de upgrade:', 'Comprovativo ou requisitos pendentes') || 'Rejeitado pelo administrador';
+                  const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/reject-upgrade`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ motivo })
+                  });
+                  if (res?.success) {
+                    toast.success('Pedido de upgrade rejeitado.');
+                    await loadData();
+                  } else {
+                    toast.error(res?.error || 'Erro ao rejeitar pedido.');
+                  }
+                }}
+                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold uppercase cursor-pointer"
+              >
+                Rejeitar Pedido
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* INDICADORES COMPLETOS DE FATURAÇÃO E CONTROLO DA LICENÇA (TEMPO REAL) */}
+        <div className="bg-white border border-zinc-200 p-4 space-y-3">
+          <div className="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-100 pb-2.5">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-white mr-2">{lic.dataFimStr}</span>
-              <span className="font-black uppercase tracking-widest text-rose-300">🔴 FIM DO PERÍODO</span>
+              <BarChart2 size={16} className="text-[#003366]" />
+              <span className="text-xs font-black uppercase text-[#003366]">Indicadores Reais de Faturação &amp; Limite da Licença</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[10px]">
+              <span className={`px-2 py-0.5 font-bold border ${bm.esta_a_emitir_faturas ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-zinc-100 text-zinc-600 border-zinc-200'}`}>
+                {bm.esta_a_emitir_faturas ? `Emitindo Faturas (${bm.recent_30d_docs || 0} docs nos últimos 30d)` : 'Não Emite Faturas Recentemente'}
+              </span>
+              {bm.ultima_emissao_em && (
+                <span className="text-zinc-500 font-mono">Última emissão: {safeFormatDate(bm.ultima_emissao_em)}</span>
+              )}
+              <span className="text-zinc-500">Válidos: <strong>{bm.total_documentos_validos || 0}</strong> • NC: <strong>{bm.total_notas_credito || 0}</strong> • Anulados: <strong>{bm.total_anulados || 0}</strong></span>
             </div>
           </div>
 
-          {/* Barra de Progresso em Tempo Real */}
-          <div className="w-full bg-white/20 h-4 rounded-full overflow-hidden p-0.5 border border-white/20 relative">
-            <div 
-              className={`h-full rounded-full transition-all duration-500 ${
-                lic.percentualUtilizado >= 90 ? 'bg-rose-500' : lic.percentualUtilizado >= 70 ? 'bg-amber-400' : 'bg-emerald-400'
-              }`}
-              style={{ width: `${lic.percentualUtilizado}%` }}
-            />
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+            <div className="bg-zinc-50 border border-zinc-200 p-3">
+              <div className="text-[9.5px] font-bold uppercase text-zinc-400">Faturação Mês Atual</div>
+              <div className="text-sm font-black text-[#003366] font-mono mt-1">{safeFormatCurrency(bm.volume_mes_atual)}</div>
+            </div>
+            <div className="bg-zinc-50 border border-zinc-200 p-3">
+              <div className="text-[9.5px] font-bold uppercase text-zinc-400">Faturação Ano Atual</div>
+              <div className="text-sm font-black text-zinc-800 font-mono mt-1">{safeFormatCurrency(bm.volume_ano_atual)}</div>
+            </div>
+            <div className="bg-blue-50/60 border border-blue-200 p-3">
+              <div className="text-[9.5px] font-bold uppercase text-blue-700">Acumulado no Período</div>
+              <div className="text-sm font-black text-[#003366] font-mono mt-1">{safeFormatCurrency(bm.volume_periodo_licenca)}</div>
+            </div>
+            <div className="bg-zinc-50 border border-zinc-200 p-3">
+              <div className="text-[9.5px] font-bold uppercase text-zinc-400">Limite da Licença ({bm.plano_exibicao})</div>
+              <div className="text-sm font-black text-zinc-900 font-mono mt-1">{bm.licenca_ilimitada ? 'Ilimitado' : safeFormatCurrency(bm.limite_faturacao)}</div>
+            </div>
+            <div className="bg-emerald-50/60 border border-emerald-200 p-3">
+              <div className="text-[9.5px] font-bold uppercase text-emerald-700">Saldo Disponível</div>
+              <div className={`text-sm font-black font-mono mt-1 ${!bm.licenca_ilimitada && (bm.saldo_disponivel || 0) <= 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                {bm.licenca_ilimitada ? 'Ilimitado' : safeFormatCurrency(bm.saldo_disponivel)}
+              </div>
+            </div>
+            <div className="bg-zinc-50 border border-zinc-200 p-3">
+              <div className="text-[9.5px] font-bold uppercase text-zinc-400">Utilização / Emissão</div>
+              <div className="text-sm font-black text-[#003366] font-mono mt-1">{bm.licenca_ilimitada ? '0% (Ilimitado)' : `${pct}%`}</div>
+              <div className={`text-[9.5px] font-bold mt-0.5 ${bm.pode_emitir ? 'text-emerald-700' : 'text-rose-700'}`}>
+                {bm.pode_emitir ? 'Pode Emitir Documentos' : 'Emissão Bloqueada'}
+              </div>
+            </div>
           </div>
 
-          <div className="flex justify-between items-center text-xs font-mono font-bold text-sky-100">
-            <span>Restam {lic.diasRestantes} dias ({lic.diasDecorridos} dias decorridos de {lic.diasTotais}d totais)</span>
-            <span>Utilização: {lic.percentualUtilizado.toFixed(1)}%</span>
-          </div>
-
-          {/* Alerta de Antecedência */}
-          {lic.alertaNivel !== 'normal' && (
-            <div className="p-3 bg-white/10 border border-white/20 text-xs font-bold flex items-center gap-3 text-amber-200">
-              <AlertTriangle size={18} className="shrink-0 text-amber-400" />
-              <span>{lic.alertaMensagem}</span>
+          {!bm.licenca_ilimitada && (
+            <div className="space-y-1 pt-1">
+              <div className="w-full h-2.5 bg-zinc-200 overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-500 ${pct >= 100 ? 'bg-rose-600' : pct >= 90 ? 'bg-orange-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-600'}`}
+                  style={{ width: `${Math.min(100, pct)}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] text-zinc-500 font-mono">
+                <span>Período de Controlo: {lic.dataInicioStr} — {lic.dataFimStr} ({lic.diasRestantes} dias restantes)</span>
+                <span>{pct}% do teto utilizado</span>
+              </div>
             </div>
           )}
         </div>
@@ -1638,11 +1949,11 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
               <div className="p-6 bg-zinc-50 border border-zinc-200 space-y-4">
                 <h4 className="text-xs font-black text-[#003366] uppercase tracking-wider">Operações de Alteração de Plano (4 Planos Oficiais)</h4>
                 <div className="flex gap-4">
-                  <button onClick={() => setShowUpgradeModal(true)} className="flex-1 p-4 bg-[#003366] text-white font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 cursor-pointer shadow-sm hover:bg-[#002244] transition-colors">
-                    <ArrowUpCircle size={18} /> Solicitar Upgrade de Licença
+                  <button onClick={() => openUpgradeModalFor(selectedCompany, 'apply', false)} className="flex-1 p-3.5 bg-[#003366] text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-[#002244] transition-colors">
+                    <ArrowUpCircle size={16} /> Alterar Licença / Fazer Upgrade
                   </button>
-                  <button onClick={() => setShowDowngradeModal(true)} className="flex-1 p-4 bg-amber-600 text-white font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 cursor-pointer shadow-sm hover:bg-amber-700 transition-colors">
-                    <ArrowDownCircle size={18} /> Solicitar Downgrade de Licença
+                  <button onClick={() => openUpgradeModalFor(selectedCompany, 'apply', true)} className="flex-1 p-3.5 bg-amber-600 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer hover:bg-amber-700 transition-colors">
+                    <ArrowDownCircle size={16} /> Solicitar Downgrade de Licença
                   </button>
                 </div>
               </div>
@@ -3126,74 +3437,215 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         </div>
       )}
 
-      {/* MODAL UPGRADE / DOWNGRADE */}
-      {(showUpgradeModal || showDowngradeModal) && selectedCompany && (
-        <div className="fixed inset-0 bg-zinc-900/60 backdrop-blur-xs z-[200] flex items-center justify-center p-4">
-          <div className="bg-white border border-zinc-200 w-full max-w-md shadow-2xl p-6 space-y-4 text-xs">
-            <h3 className={`text-base font-black uppercase ${showUpgradeModal ? 'text-[#003366]' : 'text-amber-700'}`}>
-              {showUpgradeModal ? 'Upgrade de Licença' : 'Downgrade de Licença'}: {selectedCompany.nome_empresa}
-            </h3>
-            <form onSubmit={async (e) => {
-              e.preventDefault();
-              const form = e.target as any;
-              const targetEndpoint = showUpgradeModal ? 'upgrade' : 'downgrade';
-              try {
-                if (typeof fetchJson !== 'function') {
-                  toast.error('Cliente HTTP não configurado para alterar o plano no banco de dados.');
-                  return;
-                }
-                const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/${targetEndpoint}`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    plano: form.plano.value,
-                    novo_plano: form.plano.value,
-                    duracao_dias: Number(form.duracao_dias.value)
-                  })
-                });
-                if (!res || res.success !== true) {
-                  toast.error(res?.error || res?.message || 'Erro ao alterar plano no banco de dados.');
-                  return;
-                }
-                if (res.licenca || res.empresa) {
-                  setSelectedCompany(prev => prev ? ({
-                    ...prev,
-                    plano: res.licenca?.plano || res.empresa?.plano || form.plano.value || prev.plano,
-                    status_licenca: res.licenca?.status_licenca || res.empresa?.status_licenca || prev.status_licenca,
-                    data_inicio: res.licenca?.data_inicio || prev.data_inicio,
-                    data_fim: res.licenca?.data_fim || res.empresa?.data_expiracao_licenca || prev.data_fim,
-                    duracao_dias: res.licenca?.dias_trial ?? Number(form.duracao_dias.value) ?? prev.duracao_dias
-                  }) : null);
-                }
-                toast.success(`Plano atualizado para ${form.plano.value} no banco de dados!`);
-                setShowUpgradeModal(false);
-                setShowDowngradeModal(false);
-                await loadData();
-              } catch (err: any) {
-                toast.error(err?.message || 'Erro ao alterar plano.');
-              }
-            }} className="space-y-3">
-              <div>
-                <label className="block font-bold uppercase mb-1">Novo Plano</label>
-                <select name="plano" defaultValue={showUpgradeModal ? 'Enterprise' : 'Básico'} className="w-full bg-zinc-50 border p-2 font-bold">
-                  <option value="Básico">Básico</option>
-                  <option value="Standard">Standard</option>
-                  <option value="Profissional">Profissional</option>
-                  <option value="Enterprise">Enterprise</option>
-                </select>
+      {/* MODAL UPGRADE / DOWNGRADE OFICIAL COM LIMITES & CONDIÇÕES */}
+      {(showUpgradeModal || showDowngradeModal) && selectedCompany && (() => {
+        const bmModal = getCompanyBilling(selectedCompany);
+        const currentPlanSpec = officialPlans.find(p => String(p.nome).toLowerCase() === String(selectedCompany.plano || '').toLowerCase()) || officialPlans[0];
+        const chosenPlanSpec = officialPlans.find(p => String(p.nome).toLowerCase() === upgradeSelectedPlan.toLowerCase()) || officialPlans[officialPlans.length - 1];
+        const modalPrice = upgradeModalidad === 'Anual'
+          ? chosenPlanSpec?.preco_anual
+          : upgradeModalidad === 'Trimestral'
+            ? chosenPlanSpec?.preco_trimestral
+            : chosenPlanSpec?.preco_mensal;
+
+        return (
+          <div className="fixed inset-0 bg-zinc-900/60 backdrop-blur-xs z-[200] flex items-center justify-center p-4 overflow-y-auto">
+            <div className="bg-white border border-zinc-200 w-full max-w-2xl shadow-2xl p-6 space-y-4 text-xs my-6">
+              <div className="flex justify-between items-start border-b border-zinc-200 pb-3">
+                <div>
+                  <h3 className={`text-base font-black uppercase ${showUpgradeModal ? 'text-[#003366]' : 'text-amber-700'}`}>
+                    {showUpgradeModal ? 'Alterar Licença / Upgrade' : 'Downgrade de Licença'}: {selectedCompany.nome_empresa}
+                  </h3>
+                  <p className="text-[11px] text-zinc-500 mt-0.5">
+                    Licença atual: <strong>{selectedCompany.plano}</strong> • Faturado no período: <strong>{safeFormatCurrency(bmModal.volume_periodo_licenca)}</strong> / {bmModal.licenca_ilimitada ? 'Ilimitado' : safeFormatCurrency(bmModal.limite_faturacao)}
+                  </p>
+                </div>
+                <button type="button" onClick={() => { setShowUpgradeModal(false); setShowDowngradeModal(false); }} className="text-zinc-400 hover:text-zinc-700">
+                  <XCircle size={18} />
+                </button>
               </div>
-              <div>
-                <label className="block font-bold uppercase mb-1">Duração Adicional (Dias)</label>
-                <input type="number" name="duracao_dias" defaultValue={30} required className="w-full bg-zinc-50 border p-2 font-bold font-mono" />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {officialPlans.map(plan => {
+                  const isCurrent = String(plan.nome).toLowerCase() === String(selectedCompany.plano || '').toLowerCase();
+                  const isHigher = Number(plan.ordem || 0) > Number(currentPlanSpec?.ordem || 0);
+                  const isSelected = upgradeSelectedPlan === plan.nome;
+                  const priceForMod = upgradeModalidad === 'Anual' ? plan.preco_anual : upgradeModalidad === 'Trimestral' ? plan.preco_trimestral : plan.preco_mensal;
+                  return (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => setUpgradeSelectedPlan(plan.nome)}
+                      className={`p-3 border text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? 'border-[#003366] bg-blue-50/70 ring-1 ring-[#003366]'
+                          : 'border-zinc-200 bg-zinc-50/50 hover:bg-white'
+                      }`}
+                    >
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="font-black text-[#003366] uppercase">{plan.nome}</span>
+                        {isCurrent && <span className="text-[9px] font-bold bg-zinc-200 text-zinc-700 px-1.5 py-0.5">ATUAL</span>}
+                        {!isCurrent && isHigher && <span className="text-[9px] font-bold bg-emerald-100 text-emerald-800 px-1.5 py-0.5">UPGRADE</span>}
+                      </div>
+                      <div className="text-sm font-black text-zinc-900 font-mono mt-1">
+                        {safeFormatCurrency(priceForMod)} <span className="text-[10px] font-normal text-zinc-500">/ {upgradeModalidad}</span>
+                      </div>
+                      <div className="text-[10px] text-zinc-600 mt-1">
+                        Limite faturação: <strong>{plan.limite_faturacao === 'Ilimitado' ? 'Ilimitado' : `${plan.limite_faturacao} AOA`}</strong> • {plan.limite_usuarios || 'Ilimitado'} utilizadores
+                      </div>
+                      <div className="text-[9.5px] text-zinc-500 mt-0.5">{plan.condicoes || plan.descricao}</div>
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex justify-end gap-3 pt-4 border-t">
-                <button type="button" onClick={() => { setShowUpgradeModal(false); setShowDowngradeModal(false); }} className="px-4 py-2 uppercase font-bold cursor-pointer">Cancelar</button>
-                <button type="submit" className={`text-white px-5 py-2 uppercase font-bold cursor-pointer ${showUpgradeModal ? 'bg-[#003366]' : 'bg-amber-600'}`}>Aplicar Alteração</button>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div>
+                  <label className="block font-bold uppercase text-[10px] text-zinc-600 mb-1">Modalidade</label>
+                  <select
+                    value={upgradeModalidad}
+                    onChange={(e) => {
+                      const val = e.target.value as 'Mensal' | 'Trimestral' | 'Anual';
+                      setUpgradeModalidad(val);
+                      setUpgradeDurationDays(val === 'Anual' ? 365 : val === 'Trimestral' ? 90 : 30);
+                    }}
+                    className="w-full bg-zinc-50 border border-zinc-300 px-2.5 py-2 font-bold"
+                  >
+                    <option value="Mensal">Mensal (30 dias)</option>
+                    <option value="Trimestral">Trimestral (90 dias)</option>
+                    <option value="Anual">Anual (-10% • 365 dias)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold uppercase text-[10px] text-zinc-600 mb-1">Duração (Dias)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={upgradeDurationDays}
+                    onChange={(e) => setUpgradeDurationDays(Number(e.target.value || 30))}
+                    className="w-full bg-zinc-50 border border-zinc-300 px-2.5 py-2 font-bold font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold uppercase text-[10px] text-zinc-600 mb-1">Tipo de Operação</label>
+                  <select
+                    value={upgradeActionMode}
+                    onChange={(e) => setUpgradeActionMode(e.target.value as 'apply' | 'request')}
+                    className="w-full bg-zinc-50 border border-zinc-300 px-2.5 py-2 font-bold"
+                  >
+                    <option value="apply">Aprovar &amp; Ativar Agora</option>
+                    <option value="request">Registar Pedido (Pendente)</option>
+                  </select>
+                </div>
               </div>
-            </form>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold uppercase text-[10px] text-zinc-600 mb-1">Ref. Comprovativo / Pagamento</label>
+                  <input
+                    type="text"
+                    value={upgradePaymentRef}
+                    onChange={(e) => setUpgradePaymentRef(e.target.value)}
+                    placeholder="Ex: TRF-BAI-2026-0091"
+                    className="w-full bg-zinc-50 border border-zinc-300 px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold uppercase text-[10px] text-zinc-600 mb-1">Observações / Condições</label>
+                  <input
+                    type="text"
+                    value={upgradeNotes}
+                    onChange={(e) => setUpgradeNotes(e.target.value)}
+                    placeholder="Motivo ou observação da atualização..."
+                    className="w-full bg-zinc-50 border border-zinc-300 px-2.5 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="bg-zinc-50 border border-zinc-200 p-3 flex justify-between items-center">
+                <span className="text-[11px] text-zinc-600">
+                  Valor oficial calculado (<strong>{upgradeSelectedPlan} • {upgradeModalidad}</strong>):
+                </span>
+                <span className="text-base font-black text-[#003366] font-mono">{safeFormatCurrency(modalPrice)}</span>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200">
+                <button
+                  type="button"
+                  onClick={() => { setShowUpgradeModal(false); setShowDowngradeModal(false); }}
+                  className="px-4 py-2 border border-zinc-300 uppercase font-bold text-zinc-600 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={upgradeSubmitting}
+                  onClick={async () => {
+                    if (upgradeSubmitting) return;
+                    if (typeof fetchJson !== 'function') {
+                      toast.error('Cliente HTTP não configurado.');
+                      return;
+                    }
+                    setUpgradeSubmitting(true);
+                    try {
+                      const targetEndpoint = upgradeActionMode === 'request'
+                        ? 'request-upgrade'
+                        : (showUpgradeModal ? 'upgrade' : 'downgrade');
+                      const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/${targetEndpoint}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          plano: upgradeSelectedPlan,
+                          novo_plano: upgradeSelectedPlan,
+                          modalidade: upgradeModalidad,
+                          duracao_dias: Number(upgradeDurationDays || 30),
+                          valor_licenca: Number(modalPrice || 0),
+                          referencia_pagamento: upgradePaymentRef,
+                          observacoes: upgradeNotes
+                        })
+                      });
+                      if (!res || res.success !== true) {
+                        toast.error(res?.error || res?.message || 'Erro ao processar licença.');
+                        return;
+                      }
+                      if (res.billing_metrics) setCompanyBillingDetail(res.billing_metrics);
+                      if (res.licenca || res.empresa) {
+                        setSelectedCompany(prev => prev ? ({
+                          ...prev,
+                          plano: res.licenca?.plano || res.empresa?.plano || upgradeSelectedPlan || prev.plano,
+                          status_licenca: res.licenca?.status_licenca || res.empresa?.status_licenca || prev.status_licenca,
+                          data_inicio: res.licenca?.data_inicio || prev.data_inicio,
+                          data_fim: res.licenca?.data_fim || res.empresa?.data_expiracao_licenca || prev.data_fim,
+                          duracao_dias: res.licenca?.dias_trial ?? Number(upgradeDurationDays) ?? prev.duracao_dias
+                        }) : null);
+                      }
+                      toast.success(
+                        upgradeActionMode === 'request'
+                          ? `Pedido de upgrade para ${upgradeSelectedPlan} registado!`
+                          : `Licença atualizada para ${upgradeSelectedPlan} e sincronizada em todo o sistema!`
+                      );
+                      setShowUpgradeModal(false);
+                      setShowDowngradeModal(false);
+                      await loadData();
+                    } catch (err: any) {
+                      toast.error(err?.message || 'Erro ao alterar licença.');
+                    } finally {
+                      setUpgradeSubmitting(false);
+                    }
+                  }}
+                  className={`text-white px-5 py-2 uppercase font-bold disabled:opacity-50 cursor-pointer ${showUpgradeModal ? 'bg-[#003366] hover:bg-[#002244]' : 'bg-amber-600 hover:bg-amber-700'}`}
+                >
+                  {upgradeSubmitting
+                    ? 'A processar...'
+                    : upgradeActionMode === 'request'
+                      ? 'Registar Pedido de Upgrade'
+                      : 'Confirmar & Aplicar Licença'}
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* MODAL RESET UTILIZADOR */}
       {showUserResetModal && (

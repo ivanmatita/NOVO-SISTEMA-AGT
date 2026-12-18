@@ -229,6 +229,7 @@ import { ProcessedAttendanceListView, ProcessedAttendanceRecord } from './compon
 import { PerformanceKPIModule } from './components/PerformanceKPIModule';
 import { PersonalRegistryModule } from './components/PersonalRegistryModule';
 import { LaborRegistrationModule } from './components/LaborRegistrationModule';
+import { HRHomeDashboard } from './components/HRHomeDashboard';
 import { v5 as uuidv5 } from 'uuid';
 import RegimeExclusaoForm from './components/RegimeExclusaoForm';
 import ImpostoPorContaForm from './components/ImpostoPorContaForm';
@@ -6681,6 +6682,7 @@ const HRModule = ({
   }
   return (
     <div className="space-y-4">
+      {activeTab !== 'dashboard' && (
       <header className="no-print">
         <Breadcrumbs paths={['Home', 'Área Reservada', 'Recursos Humanos']} />
         <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4">
@@ -6693,17 +6695,9 @@ const HRModule = ({
             </div>
             <p className="text-zinc-500 text-xs mt-0.5">Gestão de colaboradores, assiduidade, salários, postos e qualificador ocupacional</p>
           </div>
-          {activeTab === 'dashboard' && (
-            <div className="w-full md:w-[500px] lg:w-[620px] xl:w-[700px] h-[72px] sm:h-[82px] overflow-hidden border border-[#003366]/20 shadow-sm bg-[#003366] shrink-0">
-              <img
-                src="/images/rh-banner.png"
-                alt="Recursos Humanos - Pessoas, o nosso maior valor"
-                className="w-full h-full object-cover object-center contrast-[1.06] saturate-[1.05]"
-              />
-            </div>
-          )}
         </div>
       </header>
+      )}
 
       {activeTab !== 'dashboard' && (
         <div className="flex flex-wrap items-center justify-between gap-2 no-print border-b border-zinc-200 pb-2">
@@ -8170,80 +8164,28 @@ const HRModule = ({
           let globalColorIdx = 0;
 
           return (
-            <div className="space-y-4">
-              {/* Indicadores Resumo (Leves & Limpos) */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="bg-white border border-zinc-200/90 border-l-4 border-l-[#003366] p-3.5 shadow-xs flex items-center justify-between">
-                  <div>
-                    <div className="text-[10px] font-bold uppercase text-zinc-400">Colaboradores Activos</div>
-                    <div className="text-lg font-extrabold text-[#003366] mt-0.5">{activeEmployees.length} <span className="text-xs font-semibold text-emerald-600">• {inssCount} INSS</span></div>
-                  </div>
-                  <div className="w-9 h-9 bg-blue-50 text-[#003366] border border-blue-100 flex items-center justify-center shrink-0"><Users size={16} /></div>
-                </div>
-                <div className="bg-white border border-zinc-200/90 border-l-4 border-l-emerald-600 p-3.5 shadow-xs flex items-center justify-between">
-                  <div>
-                    <div className="text-[10px] font-bold uppercase text-zinc-400">Processados ({selectedMonth})</div>
-                    <div className="text-lg font-extrabold text-emerald-700 mt-0.5">{monthProcCount} <span className="text-xs font-semibold text-zinc-600">• {formatCurrency(totalNetMonth)}</span></div>
-                  </div>
-                  <div className="w-9 h-9 bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center shrink-0"><Calculator size={16} /></div>
-                </div>
-                <div className="bg-white border border-zinc-200/90 border-l-4 border-l-amber-500 p-3.5 shadow-xs flex items-center justify-between">
-                  <div>
-                    <div className="text-[10px] font-bold uppercase text-zinc-400">Postos de Trabalho</div>
-                    <div className="text-lg font-extrabold text-amber-700 mt-0.5">{workSites.length}</div>
-                  </div>
-                  <div className="w-9 h-9 bg-amber-50 text-amber-700 border border-amber-100 flex items-center justify-center shrink-0"><Monitor size={16} /></div>
-                </div>
-                <div className="bg-white border border-zinc-200/90 border-l-4 border-l-indigo-600 p-3.5 shadow-xs flex items-center justify-between">
-                  <div>
-                    <div className="text-[10px] font-bold uppercase text-zinc-400">Qualificador / Profissões</div>
-                    <div className="text-lg font-extrabold text-indigo-700 mt-0.5">{qualificadores.length} / {professions.length}</div>
-                  </div>
-                  <div className="w-9 h-9 bg-indigo-50 text-indigo-700 border border-indigo-100 flex items-center justify-center shrink-0"><Layers size={16} /></div>
-                </div>
-              </div>
-
-              {/* Painel Unificado de Secções (Organizado, Leve e Colorido por Acção) */}
-              <div className="bg-white border border-zinc-200/90 p-5 shadow-xs space-y-5">
-                {sections.map((sec) => {
-                  const secTabs = sec.ids
-                    .map(id => tabs.find(t => t.id === id))
-                    .filter((t): t is typeof tabs[number] => Boolean(t));
-                  return (
-                    <div key={sec.title} className="space-y-2.5">
-                      <div className={`flex items-center gap-2 border-b pb-1.5 ${sec.accent}`}>
-                        <span className={`w-2 h-2 rounded-full ${sec.dot}`} />
-                        <h3 className="text-[11px] font-black uppercase tracking-wider">{sec.title}</h3>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                        {secTabs.map((tab) => {
-                          const badgePalette = cardPalettes[globalColorIdx % cardPalettes.length];
-                          globalColorIdx += 1;
-                          return (
-                            <button
-                              key={tab.id}
-                              onClick={() => {
-                                if (tab.id === 'contracts') setContractView('emit');
-                                setActiveTab(tab.id);
-                              }}
-                              className="flex items-center gap-3 p-2.5 bg-zinc-50/40 hover:bg-white border border-zinc-200/80 hover:border-[#003366]/40 hover:shadow-sm transition-all text-left group cursor-pointer"
-                            >
-                              <div className={`w-8 h-8 border flex items-center justify-center shrink-0 transition-colors ${badgePalette}`}>
-                                {tab.icon}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="text-[10px] font-bold uppercase text-zinc-800 group-hover:text-[#003366] truncate">{tab.label}</div>
-                                <div className="text-[9px] text-zinc-500 truncate">{tab.description}</div>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <HRHomeDashboard
+              companyName={companyData?.nome_empresa || companyData?.name || companyName}
+              userName={user?.nome || user?.name || user?.email?.split('@')[0] || 'Admin RH'}
+              userRole={user?.role || 'Administrador'}
+              userAvatar={(user as any)?.avatar_url || ''}
+              fiscalYear={fiscalYear}
+              selectedMonth={selectedMonth}
+              activeCount={activeEmployees.length}
+              dismissedCount={localEmployees.filter(e => isEmpDismissed(e)).length}
+              inssCount={inssCount}
+              monthProcCount={monthProcCount}
+              totalNetMonth={totalNetMonth}
+              workSitesCount={workSites.length}
+              professionsCount={professions.length}
+              terminationsCount={laborTerminations.length}
+              formatCurrency={formatCurrency}
+              onNavigate={(tabId) => setActiveTab(tabId)}
+              onOpenEmitContract={() => {
+                setContractView('emit');
+                setActiveTab('contracts');
+              }}
+            />
           );
         })()}
 
@@ -29487,7 +29429,10 @@ const CreateInvoice = ({ clients, products, workSites, fiscalSeries, activeTaxes
       onSuccess(savedDoc);
     } else {
       const errorData = await res.json().catch(() => ({ error: 'Erro desconhecido ao emitir documento' }));
-      alert('Erro ao emitir documento: ' + (errorData.error || 'Erro desconhecido'));
+      if (errorData?.code === 'BILLING_LIMIT_REACHED') {
+        toast.error(errorData.error || 'Limite máximo de faturação da licença atingido. Efetue upgrade para continuar.');
+      }
+      alert((errorData?.code === 'BILLING_LIMIT_REACHED' ? '⚠️ ' : 'Erro ao emitir documento: ') + (errorData.error || 'Erro desconhecido'));
     }
   };
 

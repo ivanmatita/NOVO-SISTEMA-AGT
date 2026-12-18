@@ -1349,6 +1349,11 @@ const POSPage = ({
           body: JSON.stringify(invoicePayload)
         });
       } catch (apiErr: any) {
+        const msg = String(apiErr?.message || '');
+        if (msg.includes('BILLING_LIMIT_REACHED') || msg.includes('LICENSE_READ_ONLY') || msg.includes('Status: 403')) {
+          alert('Emissão bloqueada: Limite de faturação da licença atingido ou licença em modo somente leitura. Verifique a sua licença ou efetue upgrade.');
+          return;
+        }
         console.warn("Using local invoice fallback for POS:", apiErr);
         const autoSeq = completedSales.length + 1;
         const abbr = documentType === 'Fatura Recibo' ? 'FR' : (documentType === 'Fatura Simplificada' ? 'FS' : 'FT');

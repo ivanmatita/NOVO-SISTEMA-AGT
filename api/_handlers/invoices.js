@@ -6,6 +6,10 @@
 
 import { getEnvConfig, setCORS } from '../_env.js';
 import { authenticateRequest, validateCompanyLicense } from '../_auth.js';
+import {
+  getCompanyBillingSnapshot,
+  ensureBillingThresholdAlerts
+} from '../_billingControl.js';
 
 function getDocTypeAbbr(type) {
   if (!type) return 'FT';
@@ -275,6 +279,33 @@ export default async function handler(req, res) {
       const clientName = (body.client_name || body.cliente_nome || 'Consumidor Final').trim();
       const clientNif = (body.client_nif || body.cliente_nif || body.nif || '999999999').trim();
 
+      // CONTROLO TRANSACIONAL DE VOLUME DE FATURAÇÃO POR LICENÇA (FT, FR, ND, FS, VD)
+      const isPositiveBillingDoc = ['FT', 'FR', 'ND', 'FS', 'VD'].includes(docTypeAbbr);
+      if (isPositiveBillingDoc) {
+        const preSnapshot = await getCompanyBillingSnapshot(companyId, config, authHeader);
+        const maxLim = preSnapshot?.limite_faturacao;
+        const projectedTotal = Number(preSnapshot?.volume_periodo_licenca || 0) + Math.max(0, totalVal);
+        if (maxLim !== null && maxLim > 0 && (preSnapshot.volume_periodo_licenca >= maxLim || projectedTotal > maxLim)) {
+          await ensureBillingThresholdAlerts(
+            companyId,
+            {
+              ...preSnapshot,
+              alerta_limiar: 'LIMITE_100',
+              percentual_utilizado: Math.max(100, preSnapshot.percentual_utilizado || 100)
+            },
+            config,
+            authHeader,
+            auth.user?.email || 'Sistema AGT'
+          );
+          return res.status(403).json({
+            error: `LIMITE DE FATURAÇÃO ATINGIDO: A licença ${preSnapshot.plano_exibicao} permite até ${maxLim.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA no período contratado (já faturado: ${Number(preSnapshot.volume_periodo_licenca || 0).toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA). Efetue o upgrade da licença para continuar a emitir.`,
+            code: 'BILLING_LIMIT_REACHED',
+            billing: preSnapshot,
+            recommended_upgrade: preSnapshot.recommended_upgrade
+          });
+        }
+      }
+
       const newDocId = body.id || crypto.randomUUID();
       const nowIso = new Date().toISOString();
       const isValidUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val);
@@ -355,6 +386,18 @@ export default async function handler(req, res) {
       }
 
       const resultDoc = Array.isArray(inserted) ? inserted[0] : inserted;
+
+      // Atualizar verificação e alertas antecipados (80% / 90% / 100%) após cada emissão
+      if (['FT', 'FR', 'ND', 'FS', 'VD', 'NC'].includes(docTypeAbbr)) {
+        getCompanyBillingSnapshot(companyId, config, authHeader)
+          .then(snap => {
+            if (snap && snap.alerta_limiar !== 'NORMAL') {
+              return ensureBillingThresholdAlerts(companyId, snap, config, authHeader, auth.user?.email || 'Emissão Faturação');
+            }
+          })
+          .catch(() => {});
+      }
+
       return res.status(200).json(resultDoc);
     }
 

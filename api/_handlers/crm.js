@@ -1,5 +1,13 @@
 import { getEnvConfig, setCORS } from '../_env.js';
 import { authenticateRequest } from '../_auth.js';
+import {
+  fetchOfficialPlansCatalog,
+  calculateCompanyBillingFromDocs,
+  getCompanyBillingSnapshot,
+  ensureBillingThresholdAlerts,
+  resolvePlanSpec,
+  resolvePlanPrice
+} from '../_billingControl.js';
 
 export default async function handler(req, res) {
   setCORS(res);
@@ -44,18 +52,43 @@ export default async function handler(req, res) {
         const compData = await compRes.json();
         const rawCompanies = Array.isArray(compData) ? compData : [];
 
-        // Fetch licenses & user counts in parallel
-        const [licRes, perfRes] = await Promise.all([
+        // Fetch licenses, user counts, invoices, plans & recent upgrade history in parallel
+        const [licRes, perfRes, docsRes, catalog, histRes] = await Promise.all([
           fetch(`${config.supabaseUrl}/rest/v1/licencas_empresas?select=*&limit=1000`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }).then(r => r.ok ? r.json() : []).catch(() => []),
           fetch(`${config.supabaseUrl}/rest/v1/perfis?select=empresa_id&limit=1000`, {
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+          }).then(r => r.ok ? r.json() : []).catch(() => []),
+          fetch(`${config.supabaseUrl}/rest/v1/documentos_emitidos?select=id,empresa_id,tipo_documento,document_type,numero_documento,total,valor_total,estado,status,documento_anulado,is_draft,data_emissao,created_at&limit=10000`, {
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+          }).then(r => r.ok ? r.json() : []).catch(() => []),
+          fetchOfficialPlansCatalog(config, authHeader),
+          fetch(`${config.supabaseUrl}/rest/v1/historico_licencas?select=id,empresa_id,acao,plano,status,descricao,motivo,usuario,metadata,created_at&order=created_at.desc&limit=500`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }).then(r => r.ok ? r.json() : []).catch(() => [])
         ]);
 
         const rawLicenses = Array.isArray(licRes) ? licRes : [];
         const rawPerfis = Array.isArray(perfRes) ? perfRes : [];
+        const rawDocs = Array.isArray(docsRes) ? docsRes : [];
+        const rawHist = Array.isArray(histRes) ? histRes : [];
+
+        const docsByEmpresa = new Map();
+        for (const d of rawDocs) {
+          const eid = String(d?.empresa_id || '');
+          if (!eid) continue;
+          if (!docsByEmpresa.has(eid)) docsByEmpresa.set(eid, []);
+          docsByEmpresa.get(eid).push(d);
+        }
+
+        const histByEmpresa = new Map();
+        for (const h of rawHist) {
+          const eid = String(h?.empresa_id || '');
+          if (!eid) continue;
+          if (!histByEmpresa.has(eid)) histByEmpresa.set(eid, []);
+          histByEmpresa.get(eid).push(h);
+        }
 
         const normalizeOfficialPlan = (raw) => {
           if (!raw) return 'Sem Plano';
@@ -69,9 +102,10 @@ export default async function handler(req, res) {
         };
 
         const companies = rawCompanies.map(c => {
-          const companyLics = rawLicenses.filter(l => String(l.empresa_id) === String(c.id));
+          const eid = String(c.id);
+          const companyLics = rawLicenses.filter(l => String(l.empresa_id) === eid);
           const lic = companyLics.find(l => l.licenca_ativa === true || ['ativa', 'active'].includes(String(l.status_licenca || '').toLowerCase())) || companyLics[0];
-          const userCount = rawPerfis.filter(p => String(p.empresa_id) === String(c.id)).length;
+          const userCount = rawPerfis.filter(p => String(p.empresa_id) === eid).length;
 
           const rawPlano = lic?.plano || lic?.tipo_plano || lic?.tipo_licenca || c.plano;
           const normPlan = normalizeOfficialPlan(rawPlano);
@@ -97,6 +131,30 @@ export default async function handler(req, res) {
             }
           }
 
+          const companyDocs = docsByEmpresa.get(eid) || [];
+          const billingMetrics = calculateCompanyBillingFromDocs({
+            companyRow: c,
+            licenseRow: lic,
+            docs: companyDocs,
+            catalog
+          });
+
+          // Descobrir último pedido de upgrade pendente (não resolvido/rejeitado posteriormente)
+          const compHist = histByEmpresa.get(eid) || [];
+          const lastReqIdx = compHist.findIndex(h => String(h.acao || '').toUpperCase() === 'SOLICITACAO_UPGRADE');
+          const lastResIdx = compHist.findIndex(h => ['UPGRADE_APROVADO', 'REJEICAO_UPGRADE', 'UPGRADE_PLANO'].includes(String(h.acao || '').toUpperCase()));
+          const pendingUpgrade = (lastReqIdx >= 0 && (lastResIdx < 0 || lastReqIdx < lastResIdx))
+            ? {
+                id: compHist[lastReqIdx].id,
+                plano: compHist[lastReqIdx].plano || compHist[lastReqIdx].metadata?.requested_plan || 'Enterprise',
+                periodo: compHist[lastReqIdx].metadata?.periodo || 'Mensal',
+                valor: compHist[lastReqIdx].metadata?.valor || 0,
+                solicitado_por: compHist[lastReqIdx].usuario || 'Empresa',
+                observacoes: compHist[lastReqIdx].motivo || compHist[lastReqIdx].descricao || '',
+                created_at: compHist[lastReqIdx].created_at
+              }
+            : null;
+
           return {
             ...c,
             id: c.id,
@@ -117,33 +175,73 @@ export default async function handler(req, res) {
             trial_fim: lic?.trial_fim || c.trial_fim || null,
             duracao_dias: duracaoDias,
             dias_trial: lic?.dias_trial ?? null,
-            usuarios_count: userCount
+            usuarios_count: userCount,
+            billing_metrics: billingMetrics,
+            pending_upgrade: pendingUpgrade
           };
         });
 
         return res.status(200).json(companies);
       }
 
-      // 2. /api/crm/stats
-      if (pathname === 'stats') {
-        const [compRes, licRes] = await Promise.all([
-          fetch(`${config.supabaseUrl}/rest/v1/empresas?select=id,status_licenca,plano,licenca_ativa&limit=1000`, {
-            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
-          }).then(r => r.ok ? r.json() : []).catch(() => []),
-          fetch(`${config.supabaseUrl}/rest/v1/licencas_empresas?select=empresa_id,status_licenca,valor_licenca,licenca_ativa,plano,created_at&order=created_at.desc&limit=1000`, {
+      // 1B. /api/crm/plans - Planos Oficiais de Sistema com Limites de Faturação
+      if (pathname === 'plans') {
+        const plans = await fetchOfficialPlansCatalog(config, authHeader);
+        return res.status(200).json(plans);
+      }
+
+      // 1C. /api/crm/companies/:id/billing - Detalhe transacional e disparo idempotente de alertas
+      if (pathname.startsWith('companies/') && pathname.endsWith('/billing')) {
+        const targetId = pathname.split('/')[1];
+        const [snapshot, plans, histRes] = await Promise.all([
+          getCompanyBillingSnapshot(targetId, config, authHeader),
+          fetchOfficialPlansCatalog(config, authHeader),
+          fetch(`${config.supabaseUrl}/rest/v1/historico_licencas?empresa_id=eq.${encodeURIComponent(targetId)}&order=created_at.desc&limit=50`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }).then(r => r.ok ? r.json() : []).catch(() => [])
+        ]);
+        if (snapshot && snapshot.alerta_limiar !== 'NORMAL') {
+          await ensureBillingThresholdAlerts(targetId, snapshot, config, authHeader, auth.user?.email || 'CRM IMATEC');
+        }
+        return res.status(200).json({
+          empresa_id: targetId,
+          billing_metrics: snapshot,
+          official_plans: plans,
+          historico: Array.isArray(histRes) ? histRes : []
+        });
+      }
+
+      // 2. /api/crm/stats
+      if (pathname === 'stats') {
+        const [compRes, licRes, docsRes, catalog] = await Promise.all([
+          fetch(`${config.supabaseUrl}/rest/v1/empresas?select=id,status_licenca,plano,licenca_ativa,ativo,created_at,data_expiracao_licenca,trial_inicio,trial_fim&limit=1000`, {
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+          }).then(r => r.ok ? r.json() : []).catch(() => []),
+          fetch(`${config.supabaseUrl}/rest/v1/licencas_empresas?select=*&order=created_at.desc&limit=1000`, {
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+          }).then(r => r.ok ? r.json() : []).catch(() => []),
+          fetch(`${config.supabaseUrl}/rest/v1/documentos_emitidos?select=id,empresa_id,tipo_documento,document_type,numero_documento,total,valor_total,estado,status,documento_anulado,is_draft,data_emissao,created_at&limit=10000`, {
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
+          }).then(r => r.ok ? r.json() : []).catch(() => []),
+          fetchOfficialPlansCatalog(config, authHeader)
         ]);
 
         const safeComp = Array.isArray(compRes) ? compRes : [];
         const safeLic = Array.isArray(licRes) ? licRes : [];
+        const safeDocs = Array.isArray(docsRes) ? docsRes : [];
 
-        // Mapear a licença mais relevante por empresa (DB real, sem multiplicar valores inventados)
         const latestLicByComp = new Map();
         for (const l of safeLic) {
           if (!latestLicByComp.has(String(l.empresa_id))) {
             latestLicByComp.set(String(l.empresa_id), l);
           }
+        }
+        const docsByComp = new Map();
+        for (const d of safeDocs) {
+          const eid = String(d?.empresa_id || '');
+          if (!eid) continue;
+          if (!docsByComp.has(eid)) docsByComp.set(eid, []);
+          docsByComp.get(eid).push(d);
         }
 
         let active = 0;
@@ -151,9 +249,16 @@ export default async function handler(req, res) {
         let pendentes = 0;
         let trial = 0;
         let receitaTotal = 0;
+        let faturacaoMesGlobal = 0;
+        let faturacaoAnoGlobal = 0;
+        let empresasEmitindo = 0;
+        let empresasSemEmissao = 0;
+        let empresasAlerta80 = 0;
+        let empresasLimiteAtingido = 0;
 
         for (const c of safeComp) {
-          const lic = latestLicByComp.get(String(c.id));
+          const eid = String(c.id);
+          const lic = latestLicByComp.get(eid);
           const st = String(lic?.status_licenca || c.status_licenca || '').toLowerCase();
           const pl = String(lic?.plano || c.plano || '').toLowerCase();
           if (st === 'ativa' || st === 'active' || lic?.licenca_ativa === true) active++;
@@ -161,6 +266,19 @@ export default async function handler(req, res) {
           else if (st === 'trial' || st === 'em_teste' || pl.includes('trial')) trial++;
           else if (st === 'pendente') pendentes++;
           receitaTotal += Number(lic?.valor_licenca ?? c.valor_licenca ?? 0) || 0;
+
+          const bm = calculateCompanyBillingFromDocs({
+            companyRow: c,
+            licenseRow: lic,
+            docs: docsByComp.get(eid) || [],
+            catalog
+          });
+          faturacaoMesGlobal += bm.volume_mes_atual;
+          faturacaoAnoGlobal += bm.volume_ano_atual;
+          if (bm.esta_a_emitir_faturas) empresasEmitindo++;
+          else empresasSemEmissao++;
+          if (bm.alerta_limiar === 'LIMITE_100') empresasLimiteAtingido++;
+          else if (bm.alerta_limiar === 'ALERTA_80' || bm.alerta_limiar === 'CRITICO_90') empresasAlerta80++;
         }
 
         const stats = {
@@ -169,7 +287,13 @@ export default async function handler(req, res) {
           vencidas,
           pendentes,
           trial,
-          receitaTotal
+          receitaTotal,
+          faturacao_mes_global: Math.round(faturacaoMesGlobal * 100) / 100,
+          faturacao_ano_global: Math.round(faturacaoAnoGlobal * 100) / 100,
+          empresas_emitindo: empresasEmitindo,
+          empresas_sem_emissao: empresasSemEmissao,
+          empresas_alerta_80: empresasAlerta80,
+          empresas_limite_atingido: empresasLimiteAtingido
         };
 
         return res.status(200).json(stats);
@@ -1399,20 +1523,129 @@ export default async function handler(req, res) {
         });
       }
 
-      // Upgrade / Downgrade: /api/crm/companies/:id/upgrade ou /downgrade
-      if (pathname.includes('/upgrade') || pathname.includes('/downgrade')) {
+      // Solicitar / Aprovar / Rejeitar Pedido de Upgrade no CRM
+      if (pathname.includes('/request-upgrade')) {
+        const targetId = pathname.split('/')[1];
+        const catalog = await fetchOfficialPlansCatalog(config, authHeader);
+        const planSpec = resolvePlanSpec(body.plano || body.novo_plano || 'Standard', '', catalog);
+        const modalidade = body.modalidade || 'Mensal';
+        const valor = body.valor_licenca !== undefined ? Number(body.valor_licenca) : resolvePlanPrice(planSpec, modalidade);
+        const duracaoDias = Math.max(1, Number(body.duracao_dias || (modalidade === 'Anual' ? 365 : modalidade === 'Trimestral' ? 90 : 30)));
+        const now = new Date();
+        const userEmail = auth.user?.email || 'SuperAdmin CRM';
+
+        await Promise.all([
+          fetch(`${config.supabaseUrl}/rest/v1/historico_licencas`, {
+            method: 'POST',
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json' },
+            body: JSON.stringify([{
+              empresa_id: targetId,
+              acao: 'SOLICITACAO_UPGRADE',
+              plano: planSpec.nome,
+              status: 'PENDENTE',
+              descricao: `Pedido de Upgrade registado para Plano ${planSpec.nome} (${modalidade} • ${duracaoDias}d). Valor: ${Number(valor).toLocaleString('pt-AO')} AOA. ${body.observacoes || ''}`.trim(),
+              motivo: body.observacoes || `Solicitação de upgrade para ${planSpec.nome}`,
+              usuario: userEmail,
+              alterado_por: userEmail,
+              metadata: {
+                status: 'PENDENTE',
+                requested_plan: planSpec.nome,
+                modalidade,
+                duracao_dias: duracaoDias,
+                valor,
+                limite_faturacao: planSpec.limite_faturacao,
+                referencia_pagamento: body.referencia_pagamento || null
+              },
+              created_at: now.toISOString()
+            }])
+          }),
+          fetch(`${config.supabaseUrl}/rest/v1/logs_auditoria`, {
+            method: 'POST',
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json' },
+            body: JSON.stringify([{
+              empresa_id: targetId,
+              user_id: auth.user?.id,
+              user_email: userEmail,
+              action: 'SOLICITACAO_UPGRADE',
+              acao: 'SOLICITACAO_UPGRADE',
+              modulo: 'CRM / Licenciamento',
+              detalhes: `Pedido de upgrade para ${planSpec.nome} (${modalidade}, ${valor} AOA)`,
+              created_at: now.toISOString()
+            }])
+          })
+        ]).catch(() => {});
+
+        return res.status(200).json({
+          success: true,
+          message: `Pedido de upgrade para o plano ${planSpec.nome} registado com sucesso.`,
+          requested_plan: planSpec.nome,
+          valor,
+          modalidade
+        });
+      }
+
+      if (pathname.includes('/reject-upgrade')) {
+        if (!auth.isSuperAdmin) {
+          return res.status(403).json({ error: 'Apenas o Super Administrador pode rejeitar pedidos de upgrade.' });
+        }
+        const targetId = pathname.split('/')[1];
+        const motivo = body.motivo || 'Pedido de upgrade rejeitado após análise.';
+        const now = new Date().toISOString();
+        const userEmail = auth.user?.email || 'SuperAdmin CRM';
+
+        await Promise.all([
+          fetch(`${config.supabaseUrl}/rest/v1/historico_licencas`, {
+            method: 'POST',
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json' },
+            body: JSON.stringify([{
+              empresa_id: targetId,
+              acao: 'REJEICAO_UPGRADE',
+              status: 'REJEITADO',
+              descricao: `Pedido de upgrade rejeitado por ${userEmail}. Motivo: ${motivo}`,
+              motivo,
+              usuario: userEmail,
+              alterado_por: userEmail,
+              created_at: now
+            }])
+          }),
+          fetch(`${config.supabaseUrl}/rest/v1/logs_auditoria`, {
+            method: 'POST',
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json' },
+            body: JSON.stringify([{
+              empresa_id: targetId,
+              user_id: auth.user?.id,
+              user_email: userEmail,
+              action: 'REJEICAO_UPGRADE',
+              acao: 'REJEICAO_UPGRADE',
+              modulo: 'CRM / Licenciamento',
+              detalhes: motivo,
+              created_at: now
+            }])
+          })
+        ]).catch(() => {});
+
+        return res.status(200).json({ success: true, message: 'Pedido de upgrade rejeitado.' });
+      }
+
+      // Upgrade / Downgrade / Approve-Upgrade: /api/crm/companies/:id/upgrade ou /downgrade ou /approve-upgrade
+      if (pathname.includes('/upgrade') || pathname.includes('/downgrade') || pathname.includes('/approve-upgrade')) {
         if (!auth.isSuperAdmin) {
           return res.status(403).json({ error: 'Apenas o Super Administrador pode alterar o plano das empresas.' });
         }
 
         const targetId = pathname.split('/')[1];
-        const novoPlano = body.plano || body.novo_plano || 'Enterprise';
-        const duracaoDias = Math.max(1, Number(body.duracao_dias || 30));
-        const PLAN_PRICES = { 'Básico': 25000, 'Standard': 55000, 'Profissional': 65000, 'Enterprise': 150000 };
-        const valorLicenca = body.valor_licenca !== undefined ? Number(body.valor_licenca) : (PLAN_PRICES[novoPlano] || 65000);
+        const catalog = await fetchOfficialPlansCatalog(config, authHeader);
+        const planSpec = resolvePlanSpec(body.plano || body.novo_plano || 'Enterprise', '', catalog);
+        const novoPlano = planSpec.nome;
+        const modalidade = body.modalidade || 'Mensal';
+        const defaultDays = modalidade.toLowerCase().includes('anual') ? 365 : modalidade.toLowerCase().includes('trimes') ? 90 : 30;
+        const duracaoDias = Math.max(1, Number(body.duracao_dias || defaultDays));
+        const valorLicenca = body.valor_licenca !== undefined ? Number(body.valor_licenca) : resolvePlanPrice(planSpec, modalidade);
+        const refPag = body.referencia_pagamento ? ` • Ref. Pagamento: ${body.referencia_pagamento}` : '';
         const now = new Date();
         const endDate = new Date(now.getTime() + duracaoDias * 24 * 60 * 60 * 1000);
-        const isUpgrade = pathname.includes('/upgrade');
+        const isApprove = pathname.includes('/approve-upgrade');
+        const isUpgrade = pathname.includes('/upgrade') || isApprove;
         const userEmail = auth.user?.email || 'SuperAdmin CRM';
 
         const empUpdRes = await fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}`, {
@@ -1436,6 +1669,7 @@ export default async function handler(req, res) {
           plano: novoPlano,
           tipo_plano: novoPlano,
           tipo_licenca: novoPlano,
+          modalidade,
           status_licenca: 'ATIVA',
           estado: 'ativa',
           licenca_ativa: true,
@@ -1447,19 +1681,20 @@ export default async function handler(req, res) {
           data_validade: endDate.toISOString().split('T')[0],
           data_expiracao: endDate.toISOString(),
           data_aprovacao: now.toISOString(),
+          data_pagamento: now.toISOString(),
           aprovado_por: userEmail,
-          observacoes_admin: `Plano alterado para ${novoPlano} (${duracaoDias} dias) pelo SuperAdmin`,
+          observacoes_admin: `Plano ${novoPlano} (${modalidade} • ${duracaoDias} dias) ativado por ${userEmail}${refPag}`,
           updated_at: now.toISOString()
         });
 
-        // Verificação real SELECT pós-gravação
-        const [verifyEmpRes, verifyLicRes] = await Promise.all([
+        const [verifyEmpRes, verifyLicRes, updatedBilling] = await Promise.all([
           fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}&select=*&limit=1`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }),
           fetch(`${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetId}&select=*&limit=1`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
-          })
+          }),
+          getCompanyBillingSnapshot(targetId, config, authHeader, { catalog })
         ]);
         const verifyEmp = await verifyEmpRes.json();
         const verifyLic = await verifyLicRes.json();
@@ -1470,16 +1705,16 @@ export default async function handler(req, res) {
           return res.status(500).json({ success: false, error: 'Falha na confirmação de gravação no banco Supabase.' });
         }
 
-        // Auditoria persistente
+        const acaoLabel = isApprove ? 'UPGRADE_APROVADO' : (isUpgrade ? 'UPGRADE_PLANO' : 'DOWNGRADE_PLANO');
         await fetch(`${config.supabaseUrl}/rest/v1/historico_licencas`, {
           method: 'POST',
           headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             empresa_id: targetId,
-            acao: isUpgrade ? 'UPGRADE_PLANO' : 'DOWNGRADE_PLANO',
+            acao: acaoLabel,
             plano: novoPlano,
-            descricao: `Plano alterado para ${novoPlano} (${duracaoDias} dias) pelo SuperAdmin`,
-            motivo: `Alteração de plano para ${novoPlano}`,
+            descricao: `Plano alterado para ${novoPlano} (${modalidade} • ${duracaoDias} dias) • Valor: ${Number(valorLicenca).toLocaleString('pt-AO')} AOA${refPag} • Limite: ${planSpec.limite_faturacao}`,
+            motivo: body.observacoes || `Alteração de plano para ${novoPlano}`,
             usuario: userEmail,
             alterado_por: userEmail,
             status: 'RESOLVIDO',
@@ -1494,9 +1729,9 @@ export default async function handler(req, res) {
             empresa_id: targetId,
             user_id: auth.user?.id,
             user_email: userEmail,
-            action: isUpgrade ? 'UPGRADE_PLANO' : 'DOWNGRADE_PLANO',
-            acao: isUpgrade ? 'UPGRADE_PLANO' : 'DOWNGRADE_PLANO',
-            detalhes: `Novo Plano: ${novoPlano} | Validade: ${endDate.toISOString()}`,
+            action: acaoLabel,
+            acao: acaoLabel,
+            detalhes: `Novo Plano: ${novoPlano} (${modalidade}) | Limite: ${planSpec.limite_faturacao} | Validade: ${endDate.toISOString()}${refPag}`,
             modulo: 'CRM / Licenciamento',
             created_at: now.toISOString()
           })
@@ -1506,7 +1741,8 @@ export default async function handler(req, res) {
           success: true,
           plano: novoPlano,
           empresa: confirmedEmp,
-          licenca: confirmedLic
+          licenca: confirmedLic,
+          billing_metrics: updatedBilling
         });
       }
 

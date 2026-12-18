@@ -1,11 +1,19 @@
 /**
  * api/licencas.js
- * Handler Serverless de Gest�o, Solicita��o e Aprova��o de Licen�as SaaS.
+ * Handler Serverless de Gestão, Solicitação, Consumo e Aprovação de Licenças SaaS.
  * 100% Nativo, isolamento multi-tenant seguro e auditoria completa.
  */
 
 import { getEnvConfig, setCORS } from '../_env.js';
 import { authenticateRequest } from '../_auth.js';
+import {
+  fetchOfficialPlansCatalog,
+  getCompanyBillingSnapshot,
+  ensureBillingThresholdAlerts,
+  OFFICIAL_PLAN_CATALOG,
+  resolvePlanPrice,
+  resolvePlanSpec
+} from '../_billingControl.js';
 
 export default async function handler(req, res) {
   setCORS(res);
@@ -24,59 +32,55 @@ export default async function handler(req, res) {
     pathname = req.url || '';
   }
 
-  // 1. Autentica��o obrigat�ria
   // Endpoint público para consulta dos 4 planos comerciais oficiais (Fonte Única Supabase)
   if ((pathname === '/api/planos' || pathname.startsWith('/api/planos')) && req.method === 'GET') {
-    try {
-      const planRes = await fetch(`${config.supabaseUrl}/rest/v1/planos_sistema?select=*&order=preco_mensal.asc`, {
-        headers: { 'apikey': config.serviceRoleKey, 'Authorization': `Bearer ${config.serviceRoleKey}` }
-      });
-      const plans = await planRes.json();
-      if (Array.isArray(plans) && plans.length > 0) {
-        return res.status(200).json(plans);
-      }
-    } catch (e) {}
-
-    // Fallback garantido para os 4 planos oficiais padrão
-    return res.status(200).json([
-      { id: 'basico', codigo: 'BASICO', nome: 'Básico', descricao: 'Ideal para pequenas empresas, prestadores de serviços e negócios em início de atividade.', preco_mensal: 25000, preco_trimestral: 75000, preco_anual: 270000, ativo: true, destaque: false, limite_usuarios: '5', limite_faturacao: '10.000.000,00' },
-      { id: 'standard', codigo: 'STANDARD', nome: 'Standard', descricao: 'Equilíbrio ideal para empresas em expansão que necessitam de controlo comercial e recursos humanos.', preco_mensal: 55000, preco_trimestral: 165000, preco_anual: 594000, ativo: true, destaque: false, tag_destaque: 'EQUILÍBRIO', limite_usuarios: '15', limite_faturacao: '50.000.000,00' },
-      { id: 'profissional', codigo: 'PROFISSIONAL', nome: 'Profissional', descricao: 'Potência total para médias e grandes empresas com múltiplos departamentos e requisitos avançados da AGT.', preco_mensal: 65000, preco_trimestral: 195000, preco_anual: 702000, ativo: true, destaque: true, tag_destaque: 'MAIS POPULAR', limite_usuarios: '50', limite_faturacao: '200.000.000,00' },
-      { id: 'enterprise', codigo: 'ENTERPRISE', nome: 'Enterprise', descricao: 'A solução definitiva para grandes corporações, grupos empresariais e operações com alto volume de dados.', preco_mensal: 150000, preco_trimestral: 450000, preco_anual: 1620000, ativo: true, destaque: false, tag_destaque: 'RECOMENDADO', limite_usuarios: 'Ilimitado', limite_faturacao: 'Ilimitado' }
-    ]);
+    const plans = await fetchOfficialPlansCatalog(config, `Bearer ${config.serviceRoleKey}`);
+    return res.status(200).json(Array.isArray(plans) && plans.length > 0 ? plans : OFFICIAL_PLAN_CATALOG);
   }
 
   const auth = await authenticateRequest(req);
   if (!auth.authenticated) {
-    return res.status(401).json({ error: auth.message || 'N�o autenticado.' });
+    return res.status(401).json({ error: auth.message || 'Não autenticado.' });
   }
 
   const { user, empresa_id, isSuperAdmin } = auth;
+  const srvAuth = `Bearer ${config.serviceRoleKey}`;
 
-  // --- GET /api/licencas -------------------------------------------------------
+  // --- GET /api/licencas e /api/licencas/consumo ---------------------------------
   if (req.method === 'GET') {
     try {
-      if (isSuperAdmin) {
-        // Admin global: lista todas as licen�as com dados da empresa
+      const reqEmpId = searchParams.get('empresa_id');
+      if (!isSuperAdmin && reqEmpId && empresa_id && String(reqEmpId) !== String(empresa_id)) {
+        return res.status(403).json({
+          error: 'Acesso negado: não é permitido consultar licenças ou faturação de outra empresa.',
+          code: 'FORBIDDEN_CROSS_TENANT'
+        });
+      }
+
+      if (pathname.includes('/consumo')) {
+        const targetId = isSuperAdmin ? (reqEmpId || empresa_id) : empresa_id;
+        if (!targetId) return res.status(400).json({ error: 'Empresa não identificada.' });
+        const snapshot = await getCompanyBillingSnapshot(targetId, config, srvAuth);
+        if (snapshot && snapshot.alerta_limiar !== 'NORMAL') {
+          ensureBillingThresholdAlerts(targetId, snapshot, config, srvAuth, user?.email || 'Sistema IMATEC').catch(() => {});
+        }
+        return res.status(200).json({
+          empresa_id: targetId,
+          billing_metrics: snapshot,
+          official_plans: await fetchOfficialPlansCatalog(config, srvAuth)
+        });
+      }
+
+      if (isSuperAdmin && !reqEmpId) {
         const licRes = await fetch(
           `${config.supabaseUrl}/rest/v1/licencas_empresas?select=*,empresas(id,nome,nome_empresa,nif,email,telefone)&order=created_at.desc`,
-          {
-            headers: {
-              'apikey': config.serviceRoleKey,
-              'Authorization': `Bearer ${config.serviceRoleKey}`
-            }
-          }
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': srvAuth } }
         );
         const allLicencas = await licRes.json();
 
         const histRes = await fetch(
           `${config.supabaseUrl}/rest/v1/historico_licencas?select=*&order=created_at.desc&limit=50`,
-          {
-            headers: {
-              'apikey': config.serviceRoleKey,
-              'Authorization': `Bearer ${config.serviceRoleKey}`
-            }
-          }
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': srvAuth } }
         );
         const historico = await histRes.json();
 
@@ -86,37 +90,37 @@ export default async function handler(req, res) {
           historico: Array.isArray(historico) ? historico : []
         });
       } else {
-        // Utilizador da empresa: apenas a sua pr�pria licen�a e hist�rico
-        if (!empresa_id) {
-          return res.status(400).json({ error: 'Empresa n�o associada a este utilizador.' });
+        const targetId = isSuperAdmin ? (reqEmpId || empresa_id) : empresa_id;
+        if (!targetId) {
+          return res.status(400).json({ error: 'Empresa não associada a este utilizador.' });
         }
 
-        const licRes = await fetch(
-          `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${empresa_id}&select=*&limit=1`,
-          {
-            headers: {
-              'apikey': config.serviceRoleKey,
-              'Authorization': `Bearer ${config.serviceRoleKey}`
-            }
-          }
-        );
+        const [licRes, histRes, snapshot, officialPlans] = await Promise.all([
+          fetch(
+            `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetId}&select=*&order=created_at.desc&limit=1`,
+            { headers: { 'apikey': config.serviceRoleKey, 'Authorization': srvAuth } }
+          ),
+          fetch(
+            `${config.supabaseUrl}/rest/v1/historico_licencas?empresa_id=eq.${targetId}&select=*&order=created_at.desc&limit=30`,
+            { headers: { 'apikey': config.serviceRoleKey, 'Authorization': srvAuth } }
+          ),
+          getCompanyBillingSnapshot(targetId, config, srvAuth),
+          fetchOfficialPlansCatalog(config, srvAuth)
+        ]);
+
         const licList = await licRes.json();
         const minhaLicenca = Array.isArray(licList) && licList.length > 0 ? licList[0] : null;
-
-        const histRes = await fetch(
-          `${config.supabaseUrl}/rest/v1/historico_licencas?empresa_id=eq.${empresa_id}&select=*&order=created_at.desc&limit=20`,
-          {
-            headers: {
-              'apikey': config.serviceRoleKey,
-              'Authorization': `Bearer ${config.serviceRoleKey}`
-            }
-          }
-        );
         const historico = await histRes.json();
 
+        if (snapshot && snapshot.alerta_limiar !== 'NORMAL') {
+          ensureBillingThresholdAlerts(targetId, snapshot, config, srvAuth, user?.email || 'Sistema IMATEC').catch(() => {});
+        }
+
         return res.status(200).json({
-          isSuperAdmin: false,
+          isSuperAdmin: Boolean(isSuperAdmin),
           licenca: minhaLicenca,
+          billing_metrics: snapshot,
+          official_plans: officialPlans,
           historico: Array.isArray(historico) ? historico : []
         });
       }
@@ -129,62 +133,93 @@ export default async function handler(req, res) {
   if (pathname.includes('solicitar') && req.method === 'POST') {
     try {
       if (!empresa_id) {
-        return res.status(400).json({ error: 'Empresa n�o identificada.' });
+        return res.status(400).json({ error: 'Empresa não identificada.' });
       }
 
-      const { plano = 'basico', tipo_licenca, valor = 0, valor_licenca, observacao = '', observacoes = '', periodo = 'mensal', periodo_meses = 1 } = req.body || {};
-      const targetPlano = tipo_licenca || plano || 'basico';
-      const targetValor = valor_licenca || valor || 0;
+      const { plano = 'basico', tipo_licenca, valor = 0, valor_licenca, observacao = '', observacoes = '', periodo = 'Mensal', periodo_meses = 1 } = req.body || {};
+      const catalog = await fetchOfficialPlansCatalog(config, srvAuth);
+      const planSpec = resolvePlanSpec(tipo_licenca || plano || 'Básico', '', catalog);
+      const targetPlano = planSpec.nome;
+      const targetValor = Number(valor_licenca || valor || resolvePlanPrice(planSpec, periodo) || 0);
       const targetObs = observacao || observacoes || '';
       const nowIso = new Date().toISOString();
 
-      await fetch(
-        `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${empresa_id}`,
-        {
-          method: 'PATCH',
-          headers: {
-            'apikey': config.serviceRoleKey,
-            'Authorization': `Bearer ${config.serviceRoleKey}`,
-            'Content-Type': 'application/json',
-            'Prefer': 'return=representation'
-          },
-          body: JSON.stringify({
-            plano: targetPlano,
-            tipo_plano: targetPlano,
-            tipo_licenca: targetPlano,
-            valor_licenca: targetValor,
-            estado: 'pendente_ativacao',
-            status_licenca: 'pendente_ativacao',
-            solicitante_id: user.id,
-            solicitante_email: user.email,
-            data_solicitacao: nowIso,
-            observacoes_admin: targetObs,
-            updated_at: nowIso
-          })
-        }
+      const curLicRes = await fetch(
+        `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${empresa_id}&select=*&limit=1`,
+        { headers: { 'apikey': config.serviceRoleKey, 'Authorization': srvAuth } }
       );
+      const curLicRows = await curLicRes.json().catch(() => []);
+      const curLic = Array.isArray(curLicRows) && curLicRows[0] ? curLicRows[0] : null;
+      const curStatus = String(curLic?.status_licenca || curLic?.estado || '').toLowerCase();
+      const currentlyActive = curLic?.licenca_ativa === true || ['ativa', 'active', 'trial', 'em_teste'].includes(curStatus);
 
+      if (!currentlyActive) {
+        await fetch(
+          `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${empresa_id}`,
+          {
+            method: 'PATCH',
+            headers: {
+              'apikey': config.serviceRoleKey,
+              'Authorization': srvAuth,
+              'Content-Type': 'application/json',
+              'Prefer': 'return=representation'
+            },
+            body: JSON.stringify({
+              plano: targetPlano,
+              tipo_plano: targetPlano,
+              tipo_licenca: targetPlano,
+              valor_licenca: targetValor,
+              estado: 'pendente_ativacao',
+              status_licenca: 'pendente_ativacao',
+              solicitante_id: user.id,
+              solicitante_email: user.email,
+              data_solicitacao: nowIso,
+              observacoes_admin: targetObs,
+              updated_at: nowIso
+            })
+          }
+        );
+      }
+
+      const acaoNome = currentlyActive ? 'SOLICITACAO_UPGRADE' : 'solicitacao';
       await fetch(`${config.supabaseUrl}/rest/v1/historico_licencas`, {
         method: 'POST',
         headers: {
           'apikey': config.serviceRoleKey,
-          'Authorization': `Bearer ${config.serviceRoleKey}`,
+          'Authorization': srvAuth,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify([{
           empresa_id,
           plano: targetPlano,
-          acao: 'solicitacao',
-          descricao: `Solicita��o de ativa��o de licen�a (${targetPlano}, ${periodo}). Valor: ${targetValor} AOA.`,
+          acao: acaoNome,
+          status: 'PENDENTE',
+          descricao: `${currentlyActive ? 'Solicitação de Upgrade' : 'Solicitação de ativação'} (${targetPlano}, ${periodo}). Valor: ${Number(targetValor).toLocaleString('pt-AO')} AOA. ${targetObs}`.trim(),
+          motivo: targetObs || (currentlyActive ? `Pedido de Upgrade para ${targetPlano}` : 'Ativação inicial'),
           usuario: user.email,
-          metadata: { periodo, periodo_meses, valor: targetValor, observacoes: targetObs, solicitante: user.email }
+          alterado_por: user.email,
+          metadata: {
+            status: 'PENDENTE',
+            requested_plan: targetPlano,
+            periodo,
+            periodo_meses,
+            valor: targetValor,
+            limite_faturacao: planSpec.limite_faturacao,
+            observacoes: targetObs,
+            solicitante: user.email
+          },
+          created_at: nowIso
         }])
       });
 
       return res.status(200).json({
         success: true,
-        message: 'Solicita��o de ativa��o enviada com sucesso.',
-        estado: 'pendente_ativacao'
+        message: currentlyActive
+          ? `Pedido de upgrade para o plano ${targetPlano} registado com sucesso e em aguardo de aprovação.`
+          : 'Solicitação de ativação enviada com sucesso.',
+        estado: currentlyActive ? 'upgrade_pendente' : 'pendente_ativacao',
+        plano_solicitado: targetPlano,
+        valor: targetValor
       });
     } catch (err) {
       return res.status(500).json({ error: err.message });
@@ -195,7 +230,7 @@ export default async function handler(req, res) {
   if (pathname.includes('comprovativo') && req.method === 'POST') {
     try {
       if (!empresa_id) {
-        return res.status(400).json({ error: 'Empresa n�o identificada.' });
+        return res.status(400).json({ error: 'Empresa não identificada.' });
       }
 
       const { comprovativo_url, comprovativo_nome, valor = 0, montante, banco, numero_transacao } = req.body || {};
@@ -208,7 +243,7 @@ export default async function handler(req, res) {
           method: 'PATCH',
           headers: {
             'apikey': config.serviceRoleKey,
-            'Authorization': `Bearer ${config.serviceRoleKey}`,
+            'Authorization': srvAuth,
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({
@@ -228,13 +263,13 @@ export default async function handler(req, res) {
         method: 'POST',
         headers: {
           'apikey': config.serviceRoleKey,
-          'Authorization': `Bearer ${config.serviceRoleKey}`,
+          'Authorization': srvAuth,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify([{
           empresa_id,
           acao: 'comprovativo_enviado',
-          descricao: `Comprovativo de pagamento enviado. Banco: ${banco || 'N/D'}, Transa��o: ${numero_transacao || 'N/D'}, Montante: ${targetValor} AOA.`,
+          descricao: `Comprovativo de pagamento enviado. Banco: ${banco || 'N/D'}, Transação: ${numero_transacao || 'N/D'}, Montante: ${targetValor} AOA.`,
           usuario: user.email,
           metadata: { comprovativo_url, comprovativo_nome, banco, numero_transacao, valor: targetValor }
         }])
@@ -242,7 +277,7 @@ export default async function handler(req, res) {
 
       return res.status(200).json({
         success: true,
-        message: 'Comprovativo enviado com sucesso. Aguardando aprova��o do Administrador Global.',
+        message: 'Comprovativo enviado com sucesso. Aguardando aprovação do Administrador Global.',
         estado: 'comprovativo_enviado'
       });
     } catch (err) {
@@ -255,7 +290,7 @@ export default async function handler(req, res) {
     try {
       if (!isSuperAdmin) {
         return res.status(403).json({
-          error: 'Acesso negado: Apenas o Administrador Global do Sistema pode aprovar ou gerir licen�as.',
+          error: 'Acesso negado: Apenas o Administrador Global do Sistema pode aprovar ou gerir licenças.',
           code: 'APENAS_ADMIN_GLOBAL'
         });
       }
@@ -264,7 +299,7 @@ export default async function handler(req, res) {
         empresa_id: targetEmpresaIdBody,
         id: licenseId,
         acao = 'activar',
-        plano = 'profissional',
+        plano = 'Profissional',
         periodo_meses = 1,
         valor = 0,
         motivo = '',
@@ -275,11 +310,10 @@ export default async function handler(req, res) {
 
       let targetEmpresaId = targetEmpresaIdBody;
 
-      // Se passou licenseId em vez de empresa_id, buscar a empresa correspondente
       if (!targetEmpresaId && licenseId) {
         const checkLic = await fetch(
           `${config.supabaseUrl}/rest/v1/licencas_empresas?id=eq.${licenseId}&select=empresa_id&limit=1`,
-          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': `Bearer ${config.serviceRoleKey}` } }
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': srvAuth } }
         );
         const licData = await checkLic.json();
         if (Array.isArray(licData) && licData.length > 0) {
@@ -288,42 +322,44 @@ export default async function handler(req, res) {
       }
 
       if (!targetEmpresaId) {
-        return res.status(400).json({ error: 'empresa_id ou licen�a v�lida � obrigat�ria.' });
+        return res.status(400).json({ error: 'empresa_id ou licença válida é obrigatória.' });
       }
 
       const now = new Date();
       const nowIso = now.toISOString();
 
-      if (acao === 'activar' || acao === 'aprovar') {
+      if (acao === 'activar' || acao === 'aprovar' || acao === 'aprovar_upgrade') {
+        const catalog = await fetchOfficialPlansCatalog(config, srvAuth);
+        const planSpec = resolvePlanSpec(plano, '', catalog);
+        const resolvedPlano = planSpec.nome;
+        const resolvedValor = Number(valor || resolvePlanPrice(planSpec, Number(periodo_meses) >= 12 ? 'Anual' : Number(periodo_meses) >= 3 ? 'Trimestral' : 'Mensal'));
         const dataInicio = now.toISOString().split('T')[0];
         const dataFimDate = new Date(now.getTime() + (Number(periodo_meses) || 1) * 30 * 24 * 60 * 60 * 1000);
         const dataFim = dataFimDate.toISOString().split('T')[0];
 
-        // Atualizar licencas_empresas
-        // REGRA DA PARTE 4: estado='ativa', producao_elegivel=true, producao_liberada=false (aguarda Parte 5)
         await fetch(
           `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetEmpresaId}`,
           {
             method: 'PATCH',
             headers: {
               'apikey': config.serviceRoleKey,
-              'Authorization': `Bearer ${config.serviceRoleKey}`,
+              'Authorization': srvAuth,
               'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-              plano,
-              tipo_plano: plano,
-              tipo_licenca: plano,
+              plano: resolvedPlano,
+              tipo_plano: resolvedPlano,
+              tipo_licenca: resolvedPlano,
               estado: 'ativa',
               status_licenca: 'ativa',
               ativo: true,
               licenca_ativa: true,
               producao_elegivel: true,
-              producao_liberada: false, // Bloqueado aguardando Parte 5
-              valor_licenca: valor,
+              valor_licenca: resolvedValor,
               data_inicio: dataInicio,
               data_fim: dataFim,
               data_validade: dataFim,
+              data_expiracao: dataFimDate.toISOString(),
               data_pagamento: nowIso,
               aprovado_por: user.email,
               data_aprovacao: nowIso,
@@ -333,64 +369,65 @@ export default async function handler(req, res) {
           }
         );
 
-        // Atualizar tabela empresas
         await fetch(
           `${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetEmpresaId}`,
           {
             method: 'PATCH',
             headers: {
               'apikey': config.serviceRoleKey,
-              'Authorization': `Bearer ${config.serviceRoleKey}`,
+              'Authorization': srvAuth,
               'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-              plano,
-              status_licenca: 'ativa',
+              plano: resolvedPlano,
+              status_licenca: 'ATIVA',
+              licenca_ativa: true,
+              ativo: true,
               producao_elegivel: true,
-              producao_liberada: false, // Bloqueado aguardando Parte 5
               data_expiracao_licenca: dataFimDate.toISOString(),
               updated_at: nowIso
             })
           }
         );
 
-        // Auditoria no hist�rico
         await fetch(`${config.supabaseUrl}/rest/v1/historico_licencas`, {
           method: 'POST',
           headers: {
             'apikey': config.serviceRoleKey,
-            'Authorization': `Bearer ${config.serviceRoleKey}`,
+            'Authorization': srvAuth,
             'Content-Type': 'application/json'
           },
           body: JSON.stringify([{
             empresa_id: targetEmpresaId,
-            plano,
+            plano: resolvedPlano,
             data_inicio: dataInicio,
             data_fim: dataFim,
-            acao: 'aprovacao',
-            descricao: `Licen�a APROVADA pelo Administrador Global (${user.email}). Plano: ${plano}, Per�odo: ${periodo_meses} meses. Produ��o eleg�vel marcada; Acesso a Produ��o permanece bloqueado at� � migra��o da Parte 5.`,
+            acao: acao === 'aprovar_upgrade' ? 'UPGRADE_APROVADO' : 'aprovacao',
+            status: 'RESOLVIDO',
+            descricao: `Licença APROVADA pelo Administrador Global (${user.email}). Plano: ${resolvedPlano}, Período: ${periodo_meses} meses.`,
             usuario: user.email,
+            alterado_por: user.email,
             metadata: {
               aprovado_por: user.email,
               referencia_pagamento,
-              valor,
+              valor: resolvedValor,
               periodo_meses,
-              producao_elegivel: true,
-              producao_liberada: false
-            }
+              producao_elegivel: true
+            },
+            created_at: nowIso
           }])
         });
 
         return res.status(200).json({
           success: true,
-          message: 'Licen�a aprovada com sucesso! Empresa marcada como eleg�vel para Produ��o. Acesso � Produ��o permanece bloqueado at� � migra��o da Parte 5.',
+          message: 'Licença aprovada e sincronizada com sucesso!',
           licenca: {
             estado: 'ativa',
-            plano,
+            plano: resolvedPlano,
+            valor_licenca: resolvedValor,
             data_inicio: dataInicio,
             data_fim: dataFim,
-            producao_elegivel: true,
-            producao_liberada: false
+            producao_elegivel: true
           }
         });
       } else if (acao === 'bloquear' || acao === 'suspender') {
@@ -400,7 +437,7 @@ export default async function handler(req, res) {
             method: 'PATCH',
             headers: {
               'apikey': config.serviceRoleKey,
-              'Authorization': `Bearer ${config.serviceRoleKey}`,
+              'Authorization': srvAuth,
               'Content-Type': 'application/json'
             },
             body: JSON.stringify({
@@ -408,7 +445,7 @@ export default async function handler(req, res) {
               status_licenca: 'suspensa',
               ativo: false,
               licenca_ativa: false,
-              motivo_rejeicao: motivo || 'Suspens�o pelo Administrador Global',
+              motivo_rejeicao: motivo || 'Suspensão pelo Administrador Global',
               updated_at: nowIso
             })
           }
@@ -418,62 +455,67 @@ export default async function handler(req, res) {
           method: 'POST',
           headers: {
             'apikey': config.serviceRoleKey,
-            'Authorization': `Bearer ${config.serviceRoleKey}`,
+            'Authorization': srvAuth,
             'Content-Type': 'application/json'
           },
           body: JSON.stringify([{
             empresa_id: targetEmpresaId,
             acao: 'suspensao',
-            descricao: `Licen�a BLOQUEADA/SUSPENSA por ${user.email}. Motivo: ${motivo || 'N/D'}`,
+            descricao: `Licença BLOQUEADA/SUSPENSA por ${user.email}. Motivo: ${motivo || 'N/D'}`,
             usuario: user.email,
             motivo
           }])
         });
 
-        return res.status(200).json({ success: true, message: 'Licen�a suspensa com sucesso.', estado: 'suspensa' });
-      } else if (acao === 'rejeitar') {
-        await fetch(
-          `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetEmpresaId}`,
-          {
-            method: 'PATCH',
-            headers: {
-              'apikey': config.serviceRoleKey,
-              'Authorization': `Bearer ${config.serviceRoleKey}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              estado: 'rejeitada',
-              status_licenca: 'rejeitada',
-              motivo_rejeicao: motivo || 'Comprovativo rejeitado',
-              updated_at: nowIso
-            })
-          }
-        );
+        return res.status(200).json({ success: true, message: 'Licença suspensa com sucesso.', estado: 'suspensa' });
+      } else if (acao === 'rejeitar' || acao === 'rejeitar_upgrade') {
+        if (acao !== 'rejeitar_upgrade') {
+          await fetch(
+            `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetEmpresaId}`,
+            {
+              method: 'PATCH',
+              headers: {
+                'apikey': config.serviceRoleKey,
+                'Authorization': srvAuth,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                estado: 'rejeitada',
+                status_licenca: 'rejeitada',
+                motivo_rejeicao: motivo || 'Comprovativo rejeitado',
+                updated_at: nowIso
+              })
+            }
+          );
+        }
 
         await fetch(`${config.supabaseUrl}/rest/v1/historico_licencas`, {
           method: 'POST',
           headers: {
             'apikey': config.serviceRoleKey,
-            'Authorization': `Bearer ${config.serviceRoleKey}`,
+            'Authorization': srvAuth,
             'Content-Type': 'application/json'
           },
           body: JSON.stringify([{
             empresa_id: targetEmpresaId,
-            acao: 'rejeicao',
-            descricao: `Solicita��o REJEITADA por ${user.email}. Motivo: ${motivo}`,
+            acao: acao === 'rejeitar_upgrade' ? 'REJEICAO_UPGRADE' : 'rejeicao',
+            status: 'REJEITADO',
+            descricao: `${acao === 'rejeitar_upgrade' ? 'Pedido de Upgrade' : 'Solicitação'} REJEITADA por ${user.email}. Motivo: ${motivo || 'N/D'}`,
             usuario: user.email,
-            motivo
+            alterado_por: user.email,
+            motivo,
+            created_at: nowIso
           }])
         });
 
-        return res.status(200).json({ success: true, message: 'Solicita��o rejeitada.', estado: 'rejeitada' });
+        return res.status(200).json({ success: true, message: 'Solicitação rejeitada.', estado: 'rejeitada' });
       }
 
-      return res.status(400).json({ error: 'A��o n�o reconhecida.' });
+      return res.status(400).json({ error: 'Ação não reconhecida.' });
     } catch (err) {
       return res.status(500).json({ error: err.message });
     }
   }
 
-  return res.status(404).json({ error: 'Rota n�o encontrada.' });
+  return res.status(404).json({ error: 'Rota não encontrada.' });
 }

@@ -59,6 +59,13 @@ export const LicencasModule: React.FC<LicencasModuleProps> = ({ user, userProfil
   const [licencas, setLicencas] = useState<any[]>([]);
   const [ocorrencias, setOcorrencias] = useState<any[]>([]);
   const [comprovativos, setComprovativos] = useState<any[]>([]);
+  const [billingMetrics, setBillingMetrics] = useState<any>(null);
+  const [officialPlans, setOfficialPlans] = useState<any[]>([
+    { id: 'basico', nome: 'Básico', preco_mensal: 25000, limite_usuarios: 5, limite_faturacao: '10.000.000,00' },
+    { id: 'standard', nome: 'Standard', preco_mensal: 55000, limite_usuarios: 15, limite_faturacao: '50.000.000,00' },
+    { id: 'profissional', nome: 'Profissional', preco_mensal: 65000, limite_usuarios: 50, limite_faturacao: '200.000.000,00' },
+    { id: 'enterprise', nome: 'Enterprise', preco_mensal: 150000, limite_usuarios: null, limite_faturacao: 'Ilimitado' }
+  ]);
   const [loading, setLoading] = useState(true);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   
@@ -103,13 +110,24 @@ export const LicencasModule: React.FC<LicencasModuleProps> = ({ user, userProfil
         historicoTimeout
       ]).catch(() => ({ data: null, error: null })) as any;
 
-      // Fallback or API check via backend (com dados do config-empresa)
+      // Fallback or API check via backend (com dados do config-empresa + consumo real de faturação)
       const [apiLicRes, configEmpRes] = await Promise.all([
-        fetchWithAuth('/api/licencas').then(r => r.ok ? r.json() : []).catch(() => []),
+        fetchWithAuth('/api/licencas').then(r => r.ok ? r.json() : null).catch(() => null),
         fetchWithAuth('/api/config-empresa').then(r => r.ok ? r.json() : null).catch(() => null)
       ]);
 
-      let mergedList = (supaLicencas && supaLicencas.length > 0) ? supaLicencas : apiLicRes;
+      if (apiLicRes?.billing_metrics) {
+        setBillingMetrics(apiLicRes.billing_metrics);
+      }
+      if (Array.isArray(apiLicRes?.official_plans) && apiLicRes.official_plans.length > 0) {
+        setOfficialPlans(apiLicRes.official_plans);
+      }
+
+      const apiLicArray = Array.isArray(apiLicRes)
+        ? apiLicRes
+        : (Array.isArray(apiLicRes?.licencas) ? apiLicRes.licencas : (apiLicRes?.licenca ? [apiLicRes.licenca] : []));
+
+      let mergedList = (supaLicencas && supaLicencas.length > 0) ? supaLicencas : apiLicArray;
 
       // Filter list for non-superadmins to only show their company license
       if (!isSuperAdmin && Array.isArray(mergedList) && mergedList.length > 0) {
@@ -387,6 +405,83 @@ export const LicencasModule: React.FC<LicencasModuleProps> = ({ user, userProfil
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* VOLUME DE FATURAÇÃO & CONTROLO DE LIMITE DA LICENÇA (TEMPO REAL) */}
+      {!isSuperAdmin && billingMetrics && (
+        <div className="bg-white border border-zinc-200 p-5 space-y-3 shadow-xs">
+          <div className="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-100 pb-2.5">
+            <div>
+              <h4 className="text-xs font-black text-[#003366] uppercase tracking-wider">Controlo de Volume de Faturação da Licença</h4>
+              <p className="text-[11px] text-zinc-500">Sincronizado automaticamente com as faturas emitidas pela sua empresa</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className={`px-2.5 py-0.5 text-[10px] font-bold uppercase border ${
+                billingMetrics.estado_faturacao === 'LIMITE_ATINGIDO'
+                  ? 'bg-rose-100 text-rose-800 border-rose-300'
+                  : billingMetrics.estado_faturacao === 'PROXIMA_DO_LIMITE'
+                    ? 'bg-amber-100 text-amber-800 border-amber-300'
+                    : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+              }`}>
+                {billingMetrics.estado_faturacao === 'LIMITE_ATINGIDO'
+                  ? 'LIMITE ATINGIDO'
+                  : billingMetrics.estado_faturacao === 'PROXIMA_DO_LIMITE'
+                    ? 'PRÓXIMA DO LIMITE'
+                    : 'FATURAÇÃO ATIVA'}
+              </span>
+              {billingMetrics.alerta_limiar !== 'NORMAL' && (
+                <button
+                  onClick={() => setShowApplyModal(true)}
+                  className="bg-[#003366] text-white px-3 py-1 text-[10px] font-bold uppercase hover:bg-[#002244] cursor-pointer"
+                >
+                  Solicitar Upgrade
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+            <div className="bg-zinc-50 border border-zinc-200 p-3">
+              <span className="text-[9.5px] font-bold uppercase text-zinc-400 block">Mês Atual</span>
+              <span className="text-sm font-black text-[#003366] font-mono">{Number(billingMetrics.volume_mes_atual || 0).toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA</span>
+            </div>
+            <div className="bg-zinc-50 border border-zinc-200 p-3">
+              <span className="text-[9.5px] font-bold uppercase text-zinc-400 block">Ano Atual</span>
+              <span className="text-sm font-black text-zinc-800 font-mono">{Number(billingMetrics.volume_ano_atual || 0).toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA</span>
+            </div>
+            <div className="bg-blue-50/60 border border-blue-200 p-3">
+              <span className="text-[9.5px] font-bold uppercase text-blue-700 block">Acumulado no Período</span>
+              <span className="text-sm font-black text-[#003366] font-mono">{Number(billingMetrics.volume_periodo_licenca || 0).toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA</span>
+            </div>
+            <div className="bg-zinc-50 border border-zinc-200 p-3">
+              <span className="text-[9.5px] font-bold uppercase text-zinc-400 block">Limite ({billingMetrics.plano_exibicao})</span>
+              <span className="text-sm font-black text-zinc-900 font-mono">{billingMetrics.limite_faturacao_formatado}</span>
+            </div>
+            <div className="bg-emerald-50/60 border border-emerald-200 p-3">
+              <span className="text-[9.5px] font-bold uppercase text-emerald-700 block">Saldo Disponível</span>
+              <span className={`text-sm font-black font-mono ${!billingMetrics.licenca_ilimitada && (billingMetrics.saldo_disponivel || 0) <= 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                {billingMetrics.licenca_ilimitada ? 'Ilimitado' : `${Number(billingMetrics.saldo_disponivel || 0).toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA`}
+              </span>
+            </div>
+          </div>
+
+          {!billingMetrics.licenca_ilimitada && (
+            <div className="space-y-1">
+              <div className="w-full h-2.5 bg-zinc-200 overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-500 ${
+                    billingMetrics.percentual_utilizado >= 100 ? 'bg-rose-600' : billingMetrics.percentual_utilizado >= 90 ? 'bg-orange-500' : billingMetrics.percentual_utilizado >= 80 ? 'bg-amber-500' : 'bg-emerald-600'
+                  }`}
+                  style={{ width: `${Math.min(100, Number(billingMetrics.percentual_utilizado || 0))}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] font-mono text-zinc-500">
+                <span>Consumo do Limite: <strong>{billingMetrics.percentual_utilizado}%</strong></span>
+                <span>{billingMetrics.pode_emitir ? 'Emissão de documentos permitida' : (billingMetrics.motivo_bloqueio_emissao || 'Emissão bloqueada')}</span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

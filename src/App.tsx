@@ -27,6 +27,7 @@ import { GestaoComprasList, CompraDoc } from './components/purchases/GestaoCompr
 import { GestaoComprasForm } from './components/purchases/GestaoComprasForm';
 import { ListaOrdenadaDocModule } from './components/purchases/ListaOrdenadaDocModule';
 import { StockAtualModule } from './components/stock/StockAtualModule';
+import { BarcodeSvg, generateBarcodeFromSku } from './components/stock/BarcodeSvg';
 import { StockProductPicker } from './components/stock/StockProductPicker';
 import { StockEntradasReport } from './components/stock/StockEntradasReport';
 import { StockEnterpriseShell } from './components/stock/StockEnterpriseShell';
@@ -34601,12 +34602,21 @@ const ProductList = ({
   const [stockFilter, setStockFilter] = useState<'all' | 'positive' | 'negative' | 'low'>('all');
   const [warehouseFilter, setWarehouseFilter] = useState<string>('all');
   const [tipoActividade, setTipoActividade] = useState<string>('');
+  const [barcodeDraft, setBarcodeDraft] = useState<string>('');
+  const [barcodeManualOverride, setBarcodeManualOverride] = useState<boolean>(false);
 
   useEffect(() => {
     if (editingProduct) {
       setTipoActividade((editingProduct as any).tipologia || (editingProduct as any).tipo_actividade || 'comercio');
+      const existingBarcode = String(editingProduct.barcode || '').trim();
+      const existingSku = String(editingProduct.referente || '').trim();
+      const generatedFromSku = existingSku ? generateBarcodeFromSku(existingSku, editingProduct.name) : '';
+      setBarcodeDraft(existingBarcode || generatedFromSku);
+      setBarcodeManualOverride(Boolean(existingBarcode && generatedFromSku && existingBarcode !== generatedFromSku));
     } else {
       setTipoActividade('');
+      setBarcodeDraft('');
+      setBarcodeManualOverride(false);
     }
   }, [editingProduct, showForm]);
 
@@ -35580,10 +35590,13 @@ const ProductList = ({
                   return;
                 }
 
+                const resolvedSku = String(data.referente || '').trim();
+                const resolvedBarcode = String(data.barcode || barcodeDraft || '').trim() || generateBarcodeFromSku(resolvedSku, String(data.name || ''));
+
                 const payload: any = {
                   name: data.name,
                   nome: data.name,
-                  referente: data.referente || '',
+                  referente: resolvedSku || resolvedBarcode,
                   price: Number(data.price),
                   preco: Number(data.price),
                   cost_price: Number(data.cost_price),
@@ -35596,7 +35609,7 @@ const ProductList = ({
                   categoria: data.category,
                   unit: data.unit,
                   unidade: data.unit,
-                  barcode: data.barcode || '',
+                  barcode: resolvedBarcode,
                   data_registo: data.data_registo || new Date().toISOString().split('T')[0],
                   warehouse_id: data.warehouse_id ? Number(data.warehouse_id) : null,
                   empresa_id: currentCompanyId,
@@ -35752,7 +35765,10 @@ const ProductList = ({
                           const reader = new FileReader();
                           reader.onload = (ev) => {
                             const preview = document.getElementById('product-prev') as HTMLImageElement;
-                            if (preview) preview.src = ev.target?.result as string;
+                            if (preview) {
+                              preview.src = ev.target?.result as string;
+                              preview.classList.remove('hidden');
+                            }
                           };
                           reader.readAsDataURL(file);
                         }
@@ -35811,6 +35827,12 @@ const ProductList = ({
                     <input 
                       name="referente" 
                       defaultValue={editingProduct?.referente} 
+                      onChange={(e) => {
+                        const skuVal = e.target.value;
+                        if (!barcodeManualOverride) {
+                          setBarcodeDraft(skuVal.trim() ? generateBarcodeFromSku(skuVal) : '');
+                        }
+                      }}
                       placeholder={
                         tipoActividade === 'farmacia' ? 'Ex: Paracetamol 500mg - 20 comprimidos' :
                         tipoActividade === 'stand_automovel' ? 'Ex: OEM-90915-10001, Ref: PA-402' :
@@ -35984,17 +36006,41 @@ const ProductList = ({
                     </select>
                   </div>
 
-                  {/* 9. BARCODE */}
+                  {/* 9. BARCODE (GERADO AUTOMATICAMENTE DA REFERÊNCIA / SKU) */}
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-                      {tipoActividade === 'hotelaria' ? 'Código de Identificação / Chave' : 'Código de Barras / Barcode'}
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                        {tipoActividade === 'hotelaria' ? 'Código de Identificação / Chave' : 'Código de Barras (Auto SKU)'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const form = document.querySelector('form') as HTMLFormElement | null;
+                          const skuInput = form?.querySelector('input[name="referente"]') as HTMLInputElement | null;
+                          const nameInput = form?.querySelector('input[name="name"]') as HTMLInputElement | null;
+                          setBarcodeManualOverride(false);
+                          setBarcodeDraft(generateBarcodeFromSku(skuInput?.value, nameInput?.value));
+                        }}
+                        className="text-[9px] font-black uppercase text-[#003366] hover:underline cursor-pointer"
+                      >
+                        Gerar do SKU
+                      </button>
+                    </div>
                     <input 
                       name="barcode" 
-                      defaultValue={editingProduct?.barcode} 
-                      placeholder="Ex: 5601234567890"
-                      className="w-full bg-zinc-50 border border-zinc-200 p-2 text-xs focus:outline-none focus:border-[#003366] font-medium" 
+                      value={barcodeDraft}
+                      onChange={(e) => {
+                        setBarcodeDraft(e.target.value);
+                        setBarcodeManualOverride(Boolean(e.target.value.trim()));
+                      }}
+                      placeholder="Gerado automaticamente da Referência / SKU"
+                      className="w-full bg-zinc-50 border border-zinc-200 p-2 text-xs focus:outline-none focus:border-[#003366] font-mono font-bold" 
                     />
+                    {barcodeDraft && (
+                      <div className="bg-white border border-zinc-200 px-2 py-1 flex items-center justify-center">
+                        <BarcodeSvg value={barcodeDraft} height={26} showText />
+                      </div>
+                    )}
                   </div>
 
                   {/* 10. DATA DE REGISTO */}

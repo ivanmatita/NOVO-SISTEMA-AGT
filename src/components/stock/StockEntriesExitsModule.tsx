@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -9,6 +9,7 @@ import {
   PackageMinus,
   PackagePlus,
   QrCode,
+  RefreshCw,
   Search,
   ShieldAlert,
 } from 'lucide-react';
@@ -21,6 +22,8 @@ import {
   stockEnterpriseService,
 } from '../../services/stockEnterpriseService';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 
 interface StockEntriesExitsModuleProps {
@@ -45,6 +48,40 @@ export const StockEntriesExitsModule: React.FC<StockEntriesExitsModuleProps> = (
   canOperate,
   onRefresh,
 }) => {
+  const { user } = useAuth();
+  const empresaId = String(user?.empresa_id || (user as any)?.company_id || '');
+  const [liveMovements, setLiveMovements] = useState<StockMovement[] | null>(null);
+  const [loadingLive, setLoadingLive] = useState(false);
+
+  const loadAllMovementsFromDb = useCallback(async () => {
+    if (!empresaId) return;
+    setLoadingLive(true);
+    try {
+      const { data, error } = await supabase
+        .from('movimentacoes_stock')
+        .select('*')
+        .eq('empresa_id', empresaId)
+        .order('created_at', { ascending: false })
+        .limit(1000);
+      if (!error && Array.isArray(data)) {
+        setLiveMovements(data as StockMovement[]);
+      }
+    } catch {
+      // fallback gracefully to prop stockMovements
+    } finally {
+      setLoadingLive(false);
+    }
+  }, [empresaId]);
+
+  useEffect(() => {
+    loadAllMovementsFromDb();
+  }, [loadAllMovementsFromDb, stockMovements.length]);
+
+  const effectiveMovements = useMemo(
+    () => (liveMovements && liveMovements.length >= stockMovements.length ? liveMovements : stockMovements),
+    [liveMovements, stockMovements]
+  );
+
   const [selectedProdId, setSelectedProdId] = useState<string>('');
   const [armazemId, setArmazemId] = useState<string>(warehouses[0]?.id ? String(warehouses[0].id) : '');
   const [subtipo, setSubtipo] = useState<string>(
@@ -175,7 +212,7 @@ export const StockEntriesExitsModule: React.FC<StockEntriesExitsModuleProps> = (
     const endMs = endDate ? new Date(`${endDate}T23:59:59.999`).getTime() : null;
     const q = search.toLowerCase().trim();
 
-    return stockMovements.filter((m) => {
+    return effectiveMovements.filter((m) => {
       const ts = new Date(m.created_at).getTime();
       if (startMs && ts < startMs) return false;
       if (endMs && ts > endMs) return false;
@@ -189,24 +226,24 @@ export const StockEntriesExitsModule: React.FC<StockEntriesExitsModuleProps> = (
       if (typeFilter === 'transfer' && m.type !== 'transfer') return false;
       if (typeFilter === 'perdas' && m.type !== 'loss' && m.subtipo !== 'perda' && m.subtipo !== 'dano') return false;
       if (q) {
-        const prod = products.find((p) => String(p.id) === String(m.product_id));
-        const txt = `${m.product_name || prod?.name || prod?.nome || ''} ${m.description || ''} ${m.numero_documento || ''} ${m.reference_id || ''} ${m.lote_codigo || ''}`.toLowerCase();
+        const prod = products.find((p) => String(p.id) === String(m.product_id || (m as any).produto_id));
+        const txt = `${m.product_name || prod?.name || prod?.nome || ''} ${prod?.referente || ''} ${prod?.barcode || ''} ${m.description || ''} ${m.motivo || ''} ${m.numero_documento || ''} ${m.reference_id || ''} ${m.lote_codigo || ''} ${m.fornecedor_nome || ''} ${m.cliente_nome || ''} ${m.created_by_nome || ''}`.toLowerCase();
         if (!txt.includes(q)) return false;
       }
       return true;
     });
-  }, [stockMovements, products, startDate, endDate, whFilter, typeFilter, search]);
+  }, [effectiveMovements, products, startDate, endDate, whFilter, typeFilter, search]);
 
   // Cálculos detalhados de entradas e saídas por produto
   const breakdownRows = useMemo(
     () =>
-      computeProductMovementBreakdown(physicalProducts, stockMovements, warehouses, saldos, {
+      computeProductMovementBreakdown(physicalProducts, effectiveMovements, warehouses, saldos, {
         warehouseId: whFilter,
         startDate,
         endDate,
         search,
       }),
-    [physicalProducts, stockMovements, warehouses, saldos, whFilter, startDate, endDate, search]
+    [physicalProducts, effectiveMovements, warehouses, saldos, whFilter, startDate, endDate, search]
   );
 
   const totals = useMemo(() => {
@@ -533,43 +570,43 @@ export const StockEntriesExitsModule: React.FC<StockEntriesExitsModuleProps> = (
         </div>
       )}
 
-      {/* Resumo Financeiro + Cálculos de Entradas e Saídas */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
-        <div className="bg-white border border-zinc-200 p-3">
-          <div className="text-[10px] font-black uppercase text-zinc-400">Stock Inicial (Período)</div>
-          <div className="text-lg font-black text-zinc-800">{totals.inicial.toLocaleString('pt-PT')}</div>
+      {/* Resumo Financeiro Compacto + Leve */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase text-zinc-400">Stock Inicial</div>
+          <div className="text-base font-black text-zinc-800 font-mono mt-0.5">{totals.inicial.toLocaleString('pt-PT')}</div>
         </div>
-        <div className="bg-white border border-emerald-200 bg-emerald-50/30 p-3">
-          <div className="text-[10px] font-black uppercase text-emerald-700">Total Entradas</div>
-          <div className="text-lg font-black text-emerald-700">+{totals.entradas.toLocaleString('pt-PT')}</div>
-          <div className="text-[10px] font-bold text-emerald-800 truncate">{formatKz(totals.valEntradas)}</div>
+        <div className="bg-emerald-50/40 border border-emerald-200 rounded-lg p-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase text-emerald-700">Entradas (+)</div>
+          <div className="text-base font-black text-emerald-700 font-mono mt-0.5">+{totals.entradas.toLocaleString('pt-PT')}</div>
+          <div className="text-[10px] font-semibold text-emerald-800 truncate">{formatKz(totals.valEntradas)}</div>
         </div>
-        <div className="bg-white border border-red-200 bg-red-50/30 p-3">
-          <div className="text-[10px] font-black uppercase text-red-700">Total Saídas</div>
-          <div className="text-lg font-black text-red-700">-{totals.saidas.toLocaleString('pt-PT')}</div>
-          <div className="text-[10px] font-bold text-red-800 truncate">{formatKz(totals.valSaidas)}</div>
+        <div className="bg-rose-50/40 border border-rose-200 rounded-lg p-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase text-rose-700">Saídas (-)</div>
+          <div className="text-base font-black text-rose-700 font-mono mt-0.5">-{totals.saidas.toLocaleString('pt-PT')}</div>
+          <div className="text-[10px] font-semibold text-rose-800 truncate">{formatKz(totals.valSaidas)}</div>
         </div>
-        <div className="bg-white border border-zinc-200 p-3">
-          <div className="text-[10px] font-black uppercase text-zinc-400">Ajustes (+ / -)</div>
-          <div className="text-sm font-black text-zinc-800 mt-1">
+        <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase text-zinc-400">Ajustes &amp; Perdas</div>
+          <div className="text-sm font-black text-zinc-800 font-mono mt-0.5">
             <span className="text-emerald-700">+{totals.ajustesPos}</span> /{' '}
-            <span className="text-red-600">-{totals.ajustesNeg}</span>
+            <span className="text-rose-600">-{totals.ajustesNeg}</span>
           </div>
           <div className="text-[10px] text-zinc-500">Perdas: {totals.perdas}</div>
         </div>
-        <div className="bg-white border border-zinc-200 p-3">
-          <div className="text-[10px] font-black uppercase text-zinc-400">Saldo Final Stock</div>
-          <div className="text-lg font-black text-[#003366]">{totals.saldo.toLocaleString('pt-PT')}</div>
+        <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase text-zinc-400">Saldo Actual</div>
+          <div className="text-base font-black text-[#003366] font-mono mt-0.5">{totals.saldo.toLocaleString('pt-PT')}</div>
         </div>
-        <div className="bg-white border border-zinc-200 p-3">
-          <div className="text-[10px] font-black uppercase text-zinc-400">Valor Stock (Custo)</div>
-          <div className="text-sm font-black text-[#003366] mt-1 truncate">{formatKz(totals.valorCusto)}</div>
-          <div className="text-[10px] text-emerald-700 font-bold truncate">Venda: {formatKz(totals.valorVenda)}</div>
+        <div className="bg-blue-50/40 border border-blue-200 rounded-lg p-3 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase text-blue-700">Valorização</div>
+          <div className="text-sm font-black text-[#003366] font-mono mt-0.5 truncate">{formatKz(totals.valorCusto)}</div>
+          <div className="text-[10px] text-emerald-700 font-semibold truncate">Venda: {formatKz(totals.valorVenda)}</div>
         </div>
       </div>
 
-      {/* Filtros + Seletor de Vista (Cálculos por Produto vs Diário Movimento-a-Movimento) */}
-      <div className="bg-white border border-zinc-200 p-3 flex flex-wrap items-center justify-between gap-2">
+      {/* Filtros + Seletor de Vista (Diário Completo do Banco vs Cálculos por Produto) */}
+      <div className="bg-white border border-zinc-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex border border-zinc-200 bg-zinc-50 p-0.5">
             <button
@@ -645,13 +682,24 @@ export const StockEntriesExitsModule: React.FC<StockEntriesExitsModuleProps> = (
           />
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportMovementsExcel}
-          className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
-        >
-          <Download size={13} /> Excel Completo
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={loadAllMovementsFromDb}
+            disabled={loadingLive}
+            className="bg-zinc-100 hover:bg-zinc-200 text-zinc-700 px-2.5 py-1.5 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
+            title="Sincronizar todos os movimentos do Supabase"
+          >
+            <RefreshCw size={13} className={loadingLive ? 'animate-spin text-blue-600' : ''} /> Sincronizar
+          </button>
+          <button
+            type="button"
+            onClick={handleExportMovementsExcel}
+            className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download size={13} /> Excel Completo
+          </button>
+        </div>
       </div>
 
       {/* Tabela 1: Cálculos Detalhados de Entrada e Saída por Produto */}
@@ -713,75 +761,107 @@ export const StockEntriesExitsModule: React.FC<StockEntriesExitsModuleProps> = (
           </table>
         </div>
       ) : (
-        /* Tabela 2: Diário Movimento-a-Movimento (Entradas & Saídas detalhadas) */
-        <div className="bg-white border border-zinc-200 overflow-x-auto shadow-2xs">
+        /* Tabela 2: Diário Movimento-a-Movimento Completo (Todos os Campos do Banco de Dados) */
+        <div className="bg-white border border-zinc-200 rounded-lg overflow-x-auto shadow-2xs">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#003366] text-white text-[10px] font-black uppercase tracking-wider">
+              <tr className="bg-[#003366] text-white text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
                 <th className="px-3 py-2.5">Data / Hora</th>
-                <th className="px-3 py-2.5">Produto</th>
+                <th className="px-3 py-2.5">Artigo &amp; Ref./SKU</th>
                 <th className="px-3 py-2.5">Tipo / Subtipo</th>
-                <th className="px-3 py-2.5">Armazém</th>
+                <th className="px-3 py-2.5">Armazém (Orig. → Dest.)</th>
                 <th className="px-3 py-2.5 text-right">Qtd</th>
-                <th className="px-3 py-2.5 text-right">Custo/Preço</th>
-                <th className="px-3 py-2.5 text-right">Valor Total</th>
-                <th className="px-3 py-2.5 text-center">Ant. → Atual</th>
-                <th className="px-3 py-2.5">Doc / Lote</th>
-                <th className="px-3 py-2.5">Descrição / Utilizador</th>
+                <th className="px-3 py-2.5 text-right">Custo / Valor</th>
+                <th className="px-3 py-2.5 text-center">Stock Ant. → Actual</th>
+                <th className="px-3 py-2.5">Documento / Parceiro</th>
+                <th className="px-3 py-2.5">Lote / Série / Validade</th>
+                <th className="px-3 py-2.5">Descrição &amp; Responsável</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
-              {filteredMovements.map((m) => {
-                const prod = products.find((p) => String(p.id) === String(m.product_id));
+              {filteredMovements.map((m: any) => {
+                const prod = products.find((p) => String(p.id) === String(m.product_id || m.produto_id));
                 const inbound = isInboundMovement(m);
-                const unitVal = Number(m.custo_unitario || m.unit_price || 0);
-                const totalVal = Number(m.valor_total || Number(m.quantity || 0) * unitVal);
-                const whName =
+                const qtyVal = Number(m.quantity ?? m.quantidade ?? 0);
+                const unitVal = Number(m.custo_unitario ?? m.unit_price ?? 0);
+                const totalVal = Number(m.valor_total ?? qtyVal * unitVal);
+                const whOrig =
                   m.warehouse_name ||
-                  warehouses.find((w) => String(w.id) === String(m.armazem_id || m.warehouse_id || ''))?.name ||
+                  warehouses.find((w) => String(w.id) === String(m.armazem_origem_id || m.armazem_id || m.warehouse_id || ''))?.name ||
                   'Geral';
+                const whDest =
+                  m.to_warehouse_name ||
+                  warehouses.find((w) => String(w.id) === String(m.armazem_destino_id || m.to_warehouse_id || ''))?.name ||
+                  '';
+                const docInfo = [m.documento_origem, m.numero_documento || m.reference_id || m.referencia].filter(Boolean).join(' • ');
+                const partner = m.fornecedor_nome || m.cliente_nome || '';
+                const loteInfo = [
+                  m.lote_codigo ? `Lote: ${m.lote_codigo}` : '',
+                  m.serial_number ? `S/N: ${m.serial_number}` : '',
+                  m.data_validade ? `Val: ${new Date(m.data_validade).toLocaleDateString('pt-PT')}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' | ');
+                const fullDesc = [m.description || m.motivo, m.observacoes].filter(Boolean).join(' — ');
                 return (
-                  <tr key={m.id} className="hover:bg-zinc-50">
-                    <td className="px-3 py-2 text-zinc-500 whitespace-nowrap">
+                  <tr key={m.id} className="hover:bg-blue-50/30 transition-colors">
+                    <td className="px-3 py-2 text-zinc-500 whitespace-nowrap font-mono text-[11px]">
                       {new Date(m.created_at).toLocaleString('pt-PT')}
                     </td>
-                    <td className="px-3 py-2 font-bold text-zinc-900">
-                      {m.product_name || prod?.name || prod?.nome || 'Produto'}
-                    </td>
                     <td className="px-3 py-2">
+                      <div className="font-bold text-zinc-900">
+                        {m.product_name || prod?.name || prod?.nome || 'Produto'}
+                      </div>
+                      <div className="text-[10px] text-zinc-400 font-mono">
+                        {prod?.referente || prod?.barcode || prod?.sku || `ID #${m.product_id || m.produto_id || '-'}`}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-black uppercase ${
-                          m.type === 'transfer'
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                          m.type === 'transfer' || m.tipo === 'transferencia'
                             ? 'bg-blue-50 text-blue-700'
                             : inbound
                             ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-red-50 text-red-700'
+                            : 'bg-rose-50 text-rose-700'
                         }`}
                       >
                         {inbound ? <ArrowDownLeft size={11} /> : <ArrowUpRight size={11} />}
-                        {m.subtipo || m.type}
+                        {m.subtipo || m.type || m.tipo}
                       </span>
+                      {m.origem && (
+                        <div className="text-[9px] text-zinc-400 font-bold uppercase mt-0.5">{m.origem}</div>
+                      )}
                     </td>
-                    <td className="px-3 py-2 text-zinc-600">
-                      {whName}
-                      {m.to_warehouse_name ? ` → ${m.to_warehouse_name}` : ''}
+                    <td className="px-3 py-2 text-zinc-700 text-[11px]">
+                      <span className="font-semibold">{whOrig}</span>
+                      {whDest ? <span className="text-blue-700 font-bold"> → {whDest}</span> : ''}
                     </td>
-                    <td className={`px-3 py-2 text-right font-black ${inbound ? 'text-emerald-700' : 'text-red-600'}`}>
-                      {inbound ? '+' : '-'}{m.quantity}
+                    <td className={`px-3 py-2 text-right font-black font-mono ${inbound ? 'text-emerald-700' : 'text-rose-600'}`}>
+                      {inbound ? '+' : '-'}{qtyVal}
                     </td>
-                    <td className="px-3 py-2 text-right font-mono">{formatKz(unitVal)}</td>
-                    <td className="px-3 py-2 text-right font-bold text-[#003366]">{formatKz(totalVal)}</td>
-                    <td className="px-3 py-2 text-center font-mono text-[11px]">
-                      <span className="text-zinc-400">{m.previous_stock}</span> →{' '}
-                      <strong className="text-[#003366]">{m.current_stock}</strong>
+                    <td className="px-3 py-2 text-right font-mono">
+                      <div className="font-bold text-[#003366]">{formatKz(totalVal)}</div>
+                      <div className="text-[10px] text-zinc-400">Unit: {formatKz(unitVal)}</div>
+                    </td>
+                    <td className="px-3 py-2 text-center font-mono text-[11px] whitespace-nowrap">
+                      <span className="text-zinc-400">{m.previous_stock ?? '—'}</span> →{' '}
+                      <strong className="text-[#003366]">{m.current_stock ?? '—'}</strong>
+                    </td>
+                    <td className="px-3 py-2 text-[10px]">
+                      <div className="font-mono font-bold text-zinc-700">{docInfo || '---'}</div>
+                      {partner && <div className="text-zinc-500 font-medium">{partner}</div>}
                     </td>
                     <td className="px-3 py-2 font-mono text-[10px] text-zinc-500">
-                      {m.numero_documento || m.reference_id || '---'}
-                      {m.lote_codigo ? ` | Lote: ${m.lote_codigo}` : ''}
+                      {loteInfo || '—'}
                     </td>
-                    <td className="px-3 py-2 text-zinc-500">
-                      <div className="truncate max-w-xs">{m.description || '---'}</div>
-                      <div className="text-[10px] text-zinc-400">{m.created_by_nome || m.created_by_username || ''}</div>
+                    <td className="px-3 py-2 text-zinc-600 max-w-xs">
+                      <div className="text-[11px] leading-snug line-clamp-2" title={fullDesc}>
+                        {fullDesc || 'Movimento de stock registado'}
+                      </div>
+                      <div className="text-[10px] text-zinc-400 font-medium mt-0.5">
+                        {m.created_by_nome || m.created_by_username || 'Sistema'}
+                      </div>
                     </td>
                   </tr>
                 );

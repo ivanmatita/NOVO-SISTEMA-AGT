@@ -3,11 +3,13 @@ import {
   ShoppingCart, Package, Building2, Calculator,
   Search, Filter, RefreshCw, Plus, ArrowRightLeft, SlidersHorizontal,
   FileText, Eye, AlertTriangle, CheckCircle2, ShieldAlert, Download,
-  Layers, ChevronRight, ChevronLeft, Home, TrendingUp, TrendingDown, Clock, Box, Pencil, Camera, Image as ImageIcon, Upload
+  Layers, ChevronRight, ChevronLeft, Home, TrendingUp, TrendingDown, Clock, Box, Pencil, Camera, Image as ImageIcon, Upload,
+  Barcode, Printer
 } from 'lucide-react';
 import { Product, Warehouse, StockMovement } from '../../types';
 import { StockEntradasReport } from './StockEntradasReport';
 import { ProductIndividualStockReport } from './ProductIndividualStockReport';
+import { BarcodeSvg, BarcodePrintModal, generateBarcodeFromSku } from './BarcodeSvg';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'react-hot-toast';
@@ -47,6 +49,14 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
   const [filterStatus, setFilterStatus] = useState<'all' | 'positive' | 'negative' | 'low'>('all');
   const [loadingFresh, setLoadingFresh] = useState<boolean>(false);
   const [selectedProductForReport, setSelectedProductForReport] = useState<Product | null>(null);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [barcodeModalProduct, setBarcodeModalProduct] = useState<{
+    name: string;
+    sku?: string;
+    barcode: string;
+    price?: number;
+    unit?: string;
+  } | null>(null);
   
   // Paginação
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -249,8 +259,9 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
       return {
         product: prod,
         hasPresence: hasPresenceInWarehouse,
-        codigo: (prod as any).codigo || (prod as any).code || (prod as any).barcode || `ART-${String(prod.id).substring(0, 5).toUpperCase()}`,
-        referencia: (prod as any).referencia || (prod as any).reference || '',
+        codigo: (prod as any).codigo || (prod as any).code || (prod as any).referente || (prod as any).barcode || `ART-${String(prod.id).substring(0, 5).toUpperCase()}`,
+        referencia: (prod as any).referente || (prod as any).referencia || (prod as any).reference || '',
+        barcode: String((prod as any).barcode || '').trim() || generateBarcodeFromSku((prod as any).referente || (prod as any).sku || (prod as any).codigo, prod.name),
         nome: prod.name || (prod as any).nome || 'Produto sem nome',
         descricao: (prod as any).description || (prod as any).descricao || '—',
         categoria: prod.category || (prod as any).categoria || 'Geral',
@@ -283,6 +294,7 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
         item.descricao.toLowerCase().includes(q) ||
         item.codigo.toLowerCase().includes(q) ||
         item.referencia.toLowerCase().includes(q) ||
+        item.barcode.toLowerCase().includes(q) ||
         item.categoria.toLowerCase().includes(q) ||
         item.origem.toLowerCase().includes(q);
 
@@ -534,6 +546,7 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
               <tr className="bg-[#003366] text-white text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
                 <th className="py-2.5 px-2">Produto</th>
                 <th className="py-2.5 px-2">Cód. / Ref.</th>
+                <th className="py-2.5 px-2 text-center">Código de Barras</th>
                 <th className="py-2.5 px-2 text-center">Un.</th>
                 <th className="py-2.5 px-2">Armazém</th>
                 <th className="py-2.5 px-2 text-right bg-[#002244]">Qtd Actual</th>
@@ -542,13 +555,19 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
                 <th className="py-2.5 px-2 text-right">Preço Venda</th>
                 <th className="py-2.5 px-2 text-right bg-[#002244]">Total Stock</th>
                 <th className="py-2.5 px-2 text-center">Estado</th>
-                <th className="py-2.5 px-2 text-center">Imagem</th>
                 <th className="py-2.5 px-2 text-center">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200 text-zinc-700">
               {paginatedList.map((item) => {
-                const prodImg = (item.product as any)?.image_url || (item.product as any)?.image || (item.product as any)?.imagem_url || (item.product as any)?.foto_url;
+                const rawImg =
+                  (item.product as any)?.image_url ||
+                  (item.product as any)?.imagem_url ||
+                  (item.product as any)?.image ||
+                  (item.product as any)?.imagem ||
+                  (item.product as any)?.foto_url ||
+                  (item.product as any)?.foto;
+                const prodImg = rawImg && !brokenImages[String(item.product.id)] ? rawImg : '';
                 const isUploadingThis = uploadingProdId === item.product.id;
 
                 return (
@@ -556,27 +575,65 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
                   key={item.product.id}
                   className="hover:bg-blue-50/40 transition-colors"
                 >
-                  {/* 1. Nome do Produto (com descrição se aplicável) */}
+                  {/* 1. Imagem à esquerda + Nome do Produto */}
                   <td className="py-2 px-2 font-bold text-zinc-900">
-                    <div className="flex flex-col gap-0.5 max-w-[200px]">
-                      <div className="flex items-center gap-1">
-                        <span className="truncate font-semibold text-zinc-900 text-xs" title={item.nome}>
-                          {item.nome}
-                        </span>
-                        {(item.origem === 'PRODUÇÃO' || item.origem === 'PRODUCAO' || item.producaoId) && (
-                          <span
-                            className="shrink-0 px-1 py-0.2 bg-indigo-50 text-indigo-700 border border-indigo-200 text-[8px] font-black uppercase tracking-wider rounded"
-                            title="Artigo registado via Produção"
+                    <div className="flex items-center gap-2.5 max-w-[260px]">
+                      <div className="shrink-0">
+                        {prodImg ? (
+                          <div
+                            className="relative group cursor-pointer"
+                            onClick={() => handleTriggerUpload(item.product.id)}
+                            title="Clique para alterar a imagem do produto"
                           >
-                            Prod
+                            <img
+                              src={prodImg}
+                              alt={item.nome}
+                              onError={() =>
+                                setBrokenImages((prev) => ({ ...prev, [String(item.product.id)]: true }))
+                              }
+                              className="w-10 h-10 rounded-lg object-cover border border-zinc-200 shadow-2xs bg-zinc-50 group-hover:opacity-80 transition-opacity"
+                            />
+                            <div className="absolute inset-0 bg-black/40 rounded-lg opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
+                              <Camera size={12} />
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleTriggerUpload(item.product.id)}
+                            disabled={isUploadingThis}
+                            className="w-10 h-10 rounded-lg border border-dashed border-zinc-300 hover:border-blue-500 bg-zinc-50 hover:bg-blue-50 text-zinc-400 hover:text-blue-600 flex items-center justify-center transition-colors cursor-pointer"
+                            title="Carregar imagem do produto"
+                          >
+                            {isUploadingThis ? (
+                              <RefreshCw size={13} className="animate-spin text-blue-600" />
+                            ) : (
+                              <Camera size={14} />
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <div className="flex items-center gap-1">
+                          <span className="truncate font-semibold text-zinc-900 text-xs" title={item.nome}>
+                            {item.nome}
+                          </span>
+                          {(item.origem === 'PRODUÇÃO' || item.origem === 'PRODUCAO' || item.producaoId) && (
+                            <span
+                              className="shrink-0 px-1 py-0.2 bg-indigo-50 text-indigo-700 border border-indigo-200 text-[8px] font-black uppercase tracking-wider rounded"
+                              title="Artigo registado via Produção"
+                            >
+                              Prod
+                            </span>
+                          )}
+                        </div>
+                        {item.descricao && item.descricao.trim() !== item.nome.trim() && (
+                          <span className="truncate text-[10px] text-zinc-400 font-normal" title={item.descricao}>
+                            {item.descricao}
                           </span>
                         )}
                       </div>
-                      {item.descricao && item.descricao.trim() !== item.nome.trim() && (
-                        <span className="truncate text-[10px] text-zinc-400 font-normal" title={item.descricao}>
-                          {item.descricao}
-                        </span>
-                      )}
                     </div>
                   </td>
 
@@ -586,6 +643,30 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
                     {item.referencia && item.referencia !== item.codigo && (
                       <span className="text-[9px] text-zinc-400 font-normal block">{item.referencia}</span>
                     )}
+                  </td>
+
+                  {/* 3. Código de Barras visualizável & imprimível */}
+                  <td className="py-1.5 px-2 text-center whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBarcodeModalProduct({
+                          name: item.nome,
+                          sku: item.referencia || item.codigo,
+                          barcode: item.barcode,
+                          price: item.precoVenda,
+                          unit: item.unidade,
+                        })
+                      }
+                      className="inline-flex flex-col items-center gap-0.5 px-2 py-1 rounded border border-zinc-200 bg-white hover:border-[#003366] hover:bg-blue-50/40 transition-colors cursor-pointer group"
+                      title="Visualizar e imprimir código de barras"
+                    >
+                      <BarcodeSvg value={item.barcode} height={18} showText={false} className="w-24" />
+                      <span className="text-[9px] font-mono font-bold text-zinc-600 group-hover:text-[#003366] flex items-center gap-1">
+                        {item.barcode}
+                        <Printer size={9} className="opacity-70" />
+                      </span>
+                    </button>
                   </td>
 
                   {/* 3. Unidade de medida */}
@@ -646,45 +727,25 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
                     )}
                   </td>
 
-                  {/* 11. Imagem do Produto no lado direito com upload */}
-                  <td className="py-2 px-2 text-center whitespace-nowrap">
-                    <div className="flex items-center justify-center">
-                      {prodImg ? (
-                        <div 
-                          className="relative group cursor-pointer"
-                          onClick={() => handleTriggerUpload(item.product.id)}
-                          title="Clique para alterar a imagem do produto"
-                        >
-                          <img
-                            src={prodImg}
-                            alt={item.nome}
-                            className="w-8 h-8 rounded-lg object-cover border border-zinc-200 shadow-2xs group-hover:opacity-80 transition-opacity"
-                          />
-                          <div className="absolute inset-0 bg-black/40 rounded-lg opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
-                            <Camera size={12} />
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleTriggerUpload(item.product.id)}
-                          disabled={isUploadingThis}
-                          className="w-8 h-8 rounded-lg border border-dashed border-zinc-300 hover:border-blue-500 bg-zinc-50 hover:bg-blue-50 text-zinc-400 hover:text-blue-600 flex items-center justify-center transition-colors cursor-pointer"
-                          title="Carregar imagem do produto"
-                        >
-                          {isUploadingThis ? (
-                            <RefreshCw size={12} className="animate-spin text-blue-600" />
-                          ) : (
-                            <Camera size={13} />
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </td>
-
                   {/* 12. Ações */}
                   <td className="py-2 px-2 text-center whitespace-nowrap">
                     <div className="flex items-center justify-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBarcodeModalProduct({
+                            name: item.nome,
+                            sku: item.referencia || item.codigo,
+                            barcode: item.barcode,
+                            price: item.precoVenda,
+                            unit: item.unidade,
+                          })
+                        }
+                        className="p-1 bg-zinc-100 hover:bg-[#003366] text-zinc-700 hover:text-white rounded transition-colors"
+                        title="Visualizar & Imprimir Código de Barras"
+                      >
+                        <Barcode size={13} />
+                      </button>
                       {/* Botão de Editar Produto Obrigatório */}
                       {onEditProduct && (
                         <button
@@ -807,6 +868,12 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
         </div>
 
       </div>
+
+      <BarcodePrintModal
+        isOpen={Boolean(barcodeModalProduct)}
+        onClose={() => setBarcodeModalProduct(null)}
+        product={barcodeModalProduct}
+      />
 
     </div>
   );

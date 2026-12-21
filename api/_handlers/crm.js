@@ -20,7 +20,11 @@ export default async function handler(req, res) {
     }
 
     // REGRA DE OURO CRM GLOBAL: Acesso exclusivo à administração global Imatec Angola
-    if (!auth.isGlobalSuperAdmin) {
+    // (exceção controlada apenas para pedido de upgrade da própria empresa autenticada)
+    const preUrlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const prePath = preUrlObj.pathname.replace(/^\/api\/crm\/?/, '');
+    const isSelfUpgradeRequest = req.method === 'POST' && /^companies\/[^/]+\/request-upgrade\/?$/.test(prePath);
+    if (!auth.isGlobalSuperAdmin && !isSelfUpgradeRequest) {
       return res.status(403).json({ 
         error: 'Acesso negado: Apenas a Administração Central (Imatec Angola) possui permissão para aceder e gerir o CRM Global.',
         code: 'FORBIDDEN_GLOBAL_ADMIN_ONLY'
@@ -862,38 +866,63 @@ export default async function handler(req, res) {
         });
       }
 
+      // Helper resiliente contra colunas opcionais ausentes no PostgREST (PGRST204)
+      const safeRestWrite = async (restUrl, method, payloadObj, extraHeaders = {}) => {
+        const cleanObj = Object.fromEntries(Object.entries(payloadObj || {}).filter(([, v]) => v !== undefined));
+        let attemptPayload = { ...cleanObj };
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const r = await fetch(restUrl, {
+            method,
+            headers: {
+              'apikey': config.serviceRoleKey,
+              'Authorization': authHeader,
+              'Content-Type': 'application/json',
+              'Prefer': 'return=representation',
+              ...extraHeaders
+            },
+            body: JSON.stringify(attemptPayload)
+          });
+          const data = await r.json().catch(() => null);
+          if (r.ok) return { ok: true, status: r.status, data };
+          const msg = String(data?.message || data?.error || data?.details || '');
+          const colMatch = msg.match(/Could not find the ['"]([^'"]+)['"] column/i) || msg.match(/column ['"]?([a-zA-Z0-9_]+)['"]? of/i);
+          if (colMatch && colMatch[1] && Object.prototype.hasOwnProperty.call(attemptPayload, colMatch[1])) {
+            delete attemptPayload[colMatch[1]];
+            continue;
+          }
+          return { ok: false, status: r.status, data, error: msg || `HTTP ${r.status}` };
+        }
+        return { ok: false, status: 400, error: 'Excesso de tentativas ao sincronizar campos na base de dados.' };
+      };
+
       // Helper local para sincronização garantida de licenças com validação real de erro HTTP
       const syncLicenca = async (targetId, licPayload) => {
         const cleanPayload = Object.fromEntries(Object.entries(licPayload).filter(([, v]) => v !== undefined));
+        // 'modalidade' não existe na tabela licencas_empresas (armazenada em observacoes_admin / historico_licencas)
+        delete cleanPayload.modalidade;
         const checkRes = await fetch(
-          `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetId}&select=id&limit=1`,
+          `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${encodeURIComponent(targetId)}&select=id&limit=1`,
           { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
         );
         const checkList = await checkRes.json().catch(() => []);
         const exists = Array.isArray(checkList) && checkList.length > 0;
 
-        const resLic = exists
-          ? await fetch(
-              `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetId}`,
-              {
-                method: 'PATCH',
-                headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
-                body: JSON.stringify(cleanPayload)
-              }
+        const wr = exists
+          ? await safeRestWrite(
+              `${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${encodeURIComponent(targetId)}`,
+              'PATCH',
+              cleanPayload
             )
-          : await fetch(
+          : await safeRestWrite(
               `${config.supabaseUrl}/rest/v1/licencas_empresas`,
-              {
-                method: 'POST',
-                headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation,resolution=merge-duplicates' },
-                body: JSON.stringify({ empresa_id: targetId, ...cleanPayload })
-              }
+              'POST',
+              { empresa_id: targetId, ...cleanPayload },
+              { 'Prefer': 'return=representation,resolution=merge-duplicates' }
             );
-        const parsed = await resLic.json().catch(() => null);
-        if (!resLic.ok) {
-          throw new Error(parsed?.message || parsed?.error || `Falha ao gravar em licencas_empresas (HTTP ${resLic.status})`);
+        if (!wr.ok) {
+          throw new Error(wr.error || `Falha ao gravar em licencas_empresas (HTTP ${wr.status})`);
         }
-        return parsed;
+        return wr.data;
       };
 
       // Toggle status utilizador: POST /api/crm/users/:id/toggle-status
@@ -1648,28 +1677,26 @@ export default async function handler(req, res) {
         const isUpgrade = pathname.includes('/upgrade') || isApprove;
         const userEmail = auth.user?.email || 'SuperAdmin CRM';
 
-        const empUpdRes = await fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}`, {
-          method: 'PATCH',
-          headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
-          body: JSON.stringify({
+        const empUpd = await safeRestWrite(
+          `${config.supabaseUrl}/rest/v1/empresas?id=eq.${encodeURIComponent(targetId)}`,
+          'PATCH',
+          {
             plano: novoPlano,
             status_licenca: 'ATIVA',
             licenca_ativa: true,
             ativo: true,
             data_expiracao_licenca: endDate.toISOString(),
             updated_at: now.toISOString()
-          })
-        });
-        if (!empUpdRes.ok) {
-          const empErr = await empUpdRes.json().catch(() => ({}));
-          return res.status(500).json({ success: false, error: empErr?.message || 'Erro ao atualizar plano na tabela empresas.' });
+          }
+        );
+        if (!empUpd.ok) {
+          return res.status(500).json({ success: false, error: empUpd.error || 'Erro ao atualizar plano na tabela empresas.' });
         }
 
         await syncLicenca(targetId, {
           plano: novoPlano,
           tipo_plano: novoPlano,
           tipo_licenca: novoPlano,
-          modalidade,
           status_licenca: 'ATIVA',
           estado: 'ativa',
           licenca_ativa: true,
@@ -1688,13 +1715,13 @@ export default async function handler(req, res) {
         });
 
         const [verifyEmpRes, verifyLicRes, updatedBilling] = await Promise.all([
-          fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${targetId}&select=*&limit=1`, {
+          fetch(`${config.supabaseUrl}/rest/v1/empresas?id=eq.${encodeURIComponent(targetId)}&select=*&limit=1`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }),
-          fetch(`${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${targetId}&select=*&limit=1`, {
+          fetch(`${config.supabaseUrl}/rest/v1/licencas_empresas?empresa_id=eq.${encodeURIComponent(targetId)}&select=*&limit=1`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader }
           }),
-          getCompanyBillingSnapshot(targetId, config, authHeader, { catalog })
+          getCompanyBillingSnapshot(targetId, config, authHeader, { catalog }).catch(() => null)
         ]);
         const verifyEmp = await verifyEmpRes.json();
         const verifyLic = await verifyLicRes.json();
@@ -2203,6 +2230,9 @@ export default async function handler(req, res) {
     return res.status(200).json([]);
   } catch (err) {
     console.error('[API CRM Error]:', err);
+    if (req.method !== 'GET') {
+      return res.status(500).json({ success: false, error: err?.message || 'Erro ao processar operação no CRM.' });
+    }
     return res.status(200).json([]);
   }
 }

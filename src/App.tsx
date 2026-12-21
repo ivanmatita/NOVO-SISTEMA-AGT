@@ -65,6 +65,7 @@ import { useExercise } from './contexts/ExerciseContext';
 import { useMedia } from './hooks/useMedia';
 import { useCaixas } from './hooks/useCaixas';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { AcessosFlyoutPanel } from './components/AcessosFlyoutPanel';
 import { 
   FileSearch,
   Key,
@@ -3525,11 +3526,14 @@ const isImatecAuthorizedAdmin = (user: any, companyData?: any): boolean => {
 };
 const hasModulePermission = (user: any, moduleId: string): boolean => {
   if (!user) return false;
-  
+
   if (moduleId === 'crm_empresas') {
+    if (user?.is_switched_context) {
+      return isImatecAuthorizedAdmin(user, user?.company);
+    }
     const isMaster = user?.email?.toLowerCase() === 'fffm333atitaifvan7@gmail.com' ||
                       user?.role === 'superadmin' || user?.role === 'super_admin' || (user as any)?.is_super_admin === true;
-    const currentNif = String(user?.empresa_nif || '').replace(/\D/g, '').trim();
+    const currentNif = String(user?.empresa_nif || user?.company?.nif || '').replace(/\D/g, '').trim();
     const isOwnerImatec = currentNif === '5002123665' || user?.empresa_id === '2ebafa88-9a6e-4243-b127-b146410815eb';
     const isStagingAdmin = isStagingEnvironment() && (
       user?.is_admin === true || user?.role === 'admin' ||
@@ -3539,7 +3543,22 @@ const hasModulePermission = (user: any, moduleId: string): boolean => {
     return isMaster || isOwnerImatec || isStagingAdmin;
   }
 
-  // Permite acesso a todos os módulos e funcionalidades para utilizadores autenticados
+  // Respeitar permissões reais da empresa activa quando o utilizador tem perfil restrito
+  const roleLower = String(user?.role || '').toLowerCase().trim();
+  const isPrivilegedAdmin =
+    user?.is_admin === true ||
+    (!user?.is_switched_context && ((user as any)?.is_super_admin === true || ['superadmin', 'super_admin'].includes(roleLower))) ||
+    ['admin', 'admin_empresa', 'proprietario'].includes(roleLower) ||
+    Number(user?.level || 0) >= 10;
+
+  if (!isPrivilegedAdmin && Array.isArray(user?.permission_areas) && user.permission_areas.length > 0) {
+    if (moduleId === 'dashboard') return true;
+    const mapped = mapPermissionAreasFromDB(user.permission_areas);
+    if (mapped.length > 0) {
+      return mapped.includes(moduleId);
+    }
+  }
+
   return true;
 };
 
@@ -3776,6 +3795,8 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
     return ((window as any).__IMATEC_ACTIVE_SUBTAB__ as { moduleId: string; subTabId: string }) || null;
   });
   const [flyoutPosition, setFlyoutPosition] = useState<{ top: number; left: number }>({ top: 16, left: 328 });
+  const [acessosOpen, setAcessosOpen] = useState(false);
+  const [acessosFlyoutPos, setAcessosFlyoutPos] = useState<{ top: number; left: number }>({ top: 140, left: 328 });
 
   useEffect(() => {
     const syncSelected = (e: CustomEvent) => {
@@ -3820,14 +3841,17 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
         const { data } = await supabase.auth.getUser();
         const supabaseUser = data?.user;
         if (!supabaseUser) return;
-        
-        const { data: profile } = await supabase
-          .from('perfis')
-          .select('empresa_id')
-          .or(`id.eq.${supabaseUser.id},user_id.eq.${supabaseUser.id}`)
-          .maybeSingle();
 
-        const targetEmpresaId = profile?.empresa_id || user?.empresa_id;
+        let targetEmpresaId = user?.empresa_id;
+        if (!targetEmpresaId && !user?.is_switched_context) {
+          const { data: profile } = await supabase
+            .from('perfis')
+            .select('empresa_id')
+            .or(`id.eq.${supabaseUser.id},user_id.eq.${supabaseUser.id}`)
+            .maybeSingle();
+          targetEmpresaId = profile?.empresa_id;
+        }
+        setProfileImg(null);
           
         if (targetEmpresaId) {
           const { data: avatarData } = await supabase
@@ -4015,8 +4039,50 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
       <div className="flex-1 px-3 py-4 space-y-1 pb-8">
         <h3 className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-3 px-2">Menu Principal</h3>
         <nav className="space-y-1">
+          {/* Botão Acessos — imediatamente acima de Painel de Bordo */}
+          <div className="mb-0.5 relative">
+            <button
+              type="button"
+              data-sidebar-menu="acessos"
+              onClick={(e) => {
+                e.stopPropagation();
+                setExpandedMenu(null);
+                if (acessosOpen) {
+                  setAcessosOpen(false);
+                } else {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const panelWidth = Math.min(420, window.innerWidth - 24);
+                  const clampedLeft = window.innerWidth >= 640
+                    ? Math.min(rect.right + 10, Math.max(12, window.innerWidth - panelWidth - 12))
+                    : Math.max(12, Math.round((window.innerWidth - panelWidth) / 2));
+                  const clampedTop = Math.max(12, Math.min(rect.top, window.innerHeight - 520));
+                  setAcessosFlyoutPos({ top: clampedTop, left: clampedLeft });
+                  setAcessosOpen(true);
+                }
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-none transition-all duration-200 relative group cursor-pointer ${
+                acessosOpen
+                  ? 'bg-[#1d56bf] text-white font-semibold shadow-lg border-l-4 border-sky-300 ring-1 ring-white/25'
+                  : 'bg-[#123375] text-zinc-200 hover:bg-[#1a4da6] hover:text-white'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <Building2 size={18} className={acessosOpen ? 'text-white shrink-0' : 'text-zinc-300 shrink-0'} />
+                <span className="text-sm truncate">Acessos</span>
+                {user?.is_switched_context && (
+                  <span className="ml-1 text-[8px] font-black bg-emerald-500/25 border border-emerald-300/40 text-emerald-200 px-1.5 py-0.5 rounded-full uppercase tracking-tighter shrink-0">
+                    Alternado
+                  </span>
+                )}
+              </div>
+              <ChevronRight size={14} className={acessosOpen ? 'text-white rotate-90 transition-transform' : 'text-zinc-400 group-hover:text-white transition-transform'} />
+            </button>
+          </div>
           {SIDEBAR_MENU_ITEMS.filter(item => {
             if (item.id === 'crm_empresas') {
+              if (user?.is_switched_context) {
+                return isImatecAuthorizedAdmin(user, companyData);
+              }
               const currentNif = String(companyData?.nif || user?.empresa_nif || '').replace(/\D/g, '').trim();
               const isMaster = user?.email?.toLowerCase() === 'fffm333atitaifvan7@gmail.com' ||
                                 user?.role === 'superadmin' || user?.role === 'super_admin' || (user as any)?.is_super_admin === true;
@@ -4031,7 +4097,7 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
               );
               return isSuper || isStagingAdmin;
             }
-            // Ã rea selecionada = aparece no menu. Ã rea NÃO selecionada = NÃO aparece no menu!
+            // Área selecionada = aparece no menu. Área NÃO selecionada = NÃO aparece no menu!
             return hasModulePermission(user, item.id);
           }).map((item) => {
             const hasSub = SIDEBAR_SUBMENUS[item.id] && SIDEBAR_SUBMENUS[item.id].length > 0;
@@ -4044,6 +4110,7 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
                   data-sidebar-menu={item.id}
                   onClick={(e) => {
                     e.stopPropagation();
+                    setAcessosOpen(false);
                     if (hasSub) {
                       if (isExpanded) {
                         setExpandedMenu(null);
@@ -4093,6 +4160,15 @@ const Sidebar = ({ activeTab, setActiveTab, companyData }: {
             );
           })}
         </nav>
+        <AcessosFlyoutPanel
+          isOpen={acessosOpen}
+          onClose={() => setAcessosOpen(false)}
+          position={acessosFlyoutPos}
+          onSwitched={() => {
+            setSelectedSubTab(null);
+            setActiveTab('dashboard');
+          }}
+        />
         {expandedMenu && SIDEBAR_SUBMENUS[expandedMenu] && (
           <>
             <div
@@ -36767,6 +36843,23 @@ function AuthenticatedApp({
       setIssuedDocuments([]);
       setEmployees([]);
       setFiscalSeries([]);
+      setCaixas([]);
+      setCaixaMovements([]);
+      setStockMovements([]);
+      setWarehouses([]);
+      setWorkSites([]);
+      setWorkSiteMovements([]);
+      setPurchases([]);
+      setSuppliers([]);
+      setActiveTaxes([]);
+      setGlobalUsers([]);
+      setHrProcessedReceipts([]);
+      setHrProcessedAttendance({});
+      setHrAttendanceDone({});
+      setHrPayrollInputs({});
+      if (prevEmpresaIdRef.current && nextEmpresaId && nextEmpresaId !== prevEmpresaIdRef.current) {
+        setActiveTab('dashboard');
+      }
       clearTenantCache();
     }
     prevEmpresaIdRef.current = nextEmpresaId;

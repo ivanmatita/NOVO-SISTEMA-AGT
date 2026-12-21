@@ -575,6 +575,9 @@ export default async function handler(req, res) {
       perfil: auth.perfil,
       empresa: empresa,
       empresa_id: auth.empresa_id,
+      principal_empresa_id: auth.principal_empresa_id || auth.empresa_id,
+      is_switched_context: Boolean(auth.is_switched_context),
+      active_access_id: auth.switched_access_id || null,
       isSuperAdmin: auth.isSuperAdmin
     });
   } catch (err) {

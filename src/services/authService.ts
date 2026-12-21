@@ -687,6 +687,17 @@ export const authService = {
 
   async logout() {
     try {
+      const currentSession = await this.getSessionSafe().catch(() => null);
+      if (currentSession?.access_token) {
+        await fetch('/api/acessos/reset', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${currentSession.access_token}`
+          },
+          body: JSON.stringify({})
+        }).catch(() => {});
+      }
       clearTenantCache();
       sessionCache = null;
       inFlightSessionPromise = null;
@@ -769,7 +780,14 @@ export const authService = {
         }
 
         if (res.ok) {
-          const { user: userAuth, perfil, empresa } = await res.json();
+          const {
+            user: userAuth,
+            perfil,
+            empresa,
+            principal_empresa_id,
+            is_switched_context,
+            active_access_id
+          } = await res.json();
           if (perfil && empresa) {
             console.log('[AuthService] Recuperado via API (Bypass RLS):', empresa.nome_empresa);
             return {
@@ -777,6 +795,11 @@ export const authService = {
               username: perfil.nome || perfil.username || empresa.nome_empresa || userAuth.email?.split('@')[0] || 'Usuário',
               email: userAuth.email || '',
               empresa_id: perfil.empresa_id,
+              company_id: perfil.empresa_id,
+              empresa_nif: empresa.nif || '',
+              principal_empresa_id: principal_empresa_id || perfil.principal_empresa_id || perfil.empresa_id,
+              is_switched_context: Boolean(is_switched_context || perfil.is_switched_context),
+              active_access_id: active_access_id || perfil.active_access_id || null,
               role: perfil.role || 'admin',
               created_at: empresa.created_at || userAuth.created_at,
               company: empresa,

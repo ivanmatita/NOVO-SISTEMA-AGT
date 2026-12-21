@@ -7,6 +7,7 @@
 
 import { setCORS } from './_env.js';
 import authSaasHandler from './_handlers/auth-saas.js';
+import acessosHandler from './_handlers/acessos.js';
 import configEmpresaHandler from './_handlers/config-empresa.js';
 import crmHandler from './_handlers/crm.js';
 import exerciciosFiscaisHandler from './_handlers/exercicios-fiscais.js';
@@ -50,6 +51,11 @@ export default async function handler(req, res) {
   // 1. Autenticação e Onboarding SaaS
   if (pathname.startsWith('/api/auth') || pathname === '/api/auth') {
     return authSaasHandler(req, res);
+  }
+
+  // 1.5. Gestão Segura de Acessos a Múltiplas Empresas
+  if (pathname.startsWith('/api/acessos') || pathname === '/api/acessos') {
+    return acessosHandler(req, res);
   }
 
   // 2. CRM Global (Exclusivo Super Admin / Imatec Angola)

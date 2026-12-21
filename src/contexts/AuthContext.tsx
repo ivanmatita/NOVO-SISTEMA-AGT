@@ -236,14 +236,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshUser = async () => {
     try {
       const curr = await authService.getCurrentUser();
+      userRef.current = curr;
       setUser(curr);
     } catch (err) {
       console.error('Erro ao atualizar usuário:', err);
     }
   };
 
+  const switchCompanyAccess = async (accessId: string | null): Promise<{ success: boolean; message?: string }> => {
+    const { fetchWithAuth } = await import('../lib/fetchWithAuth');
+    const endpoint = accessId ? '/api/acessos/switch' : '/api/acessos/reset';
+    const res = await fetchWithAuth(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(accessId ? { access_id: accessId } : { target: 'principal' })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.error || 'Não foi possível alternar para a empresa seleccionada.');
+    }
+
+    // Limpar caches e estados temporários da empresa anterior sem terminar a sessão
+    clearTenantCache();
+    try {
+      (supabase as any).removeAllChannels?.();
+      localStorage.removeItem('companyLogo');
+      localStorage.removeItem('profileImg');
+      (window as any).__IMATEC_ACTIVE_SUBTAB__ = null;
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '#dashboard');
+      }
+    } catch {}
+
+    const curr = await authService.getCurrentUser();
+    if (!curr) {
+      throw new Error('Não foi possível recarregar o contexto da nova empresa.');
+    }
+    userRef.current = curr;
+    setUser(curr);
+    try {
+      window.dispatchEvent(new CustomEvent('tenant_context_switched', {
+        detail: { empresa_id: curr.empresa_id, is_switched_context: Boolean(curr.is_switched_context) }
+      }));
+    } catch {}
+
+    return { success: true, message: data.message };
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, forgotPassword, updatePassword, error, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, forgotPassword, updatePassword, error, refreshUser, switchCompanyAccess }}>
       {children}
     </AuthContext.Provider>
   );
@@ -262,7 +303,8 @@ export const useAuth = (): AuthContextType => {
       forgotPassword: async () => {},
       updatePassword: async () => {},
       error: null,
-      refreshUser: async () => {}
+      refreshUser: async () => {},
+      switchCompanyAccess: async () => ({ success: false })
     };
   }
   return context;

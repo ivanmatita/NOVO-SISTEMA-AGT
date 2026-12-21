@@ -5,7 +5,7 @@
 
 import { getEnvConfig } from './_env.js';
 
-export async function authenticateRequest(req) {
+export async function authenticateRequest(req, options = {}) {
   const config = getEnvConfig(req);
   const authHeader = req?.headers?.authorization || req?.headers?.Authorization || '';
   const token = authHeader.replace(/^Bearer\s+/i, '').trim();
@@ -168,16 +168,104 @@ export async function authenticateRequest(req) {
     }
 
     const isGlobalSuperAdmin = isMasterEmail || isExplicitSuperAdmin || isImatecCompanyAdmin;
-    const isCompanyAdmin = !isGlobalSuperAdmin && (role === 'admin' || role === 'admin_empresa' || role === 'proprietario' || perfil?.is_admin === true || Number(perfil?.level || 0) >= 10);
+    const isPrincipalCompanyAdmin = !isGlobalSuperAdmin && (role === 'admin' || role === 'admin_empresa' || role === 'proprietario' || perfil?.is_admin === true || Number(perfil?.level || 0) >= 10);
+    let effectiveEmpresaId = empresa_id;
+    let effectivePerfil = perfil
+      ? { ...perfil, empresa_id: empresa_id || perfil.empresa_id, company_id: empresa_id || perfil.company_id }
+      : { id: user.id, email: user.email, role, empresa_id, is_admin: isPrincipalCompanyAdmin };
+    let effectiveIsGlobalSuperAdmin = isGlobalSuperAdmin;
+    let isSwitchedContext = false;
+    let switchedAccessId = null;
+    const principalEmpresaId = empresa_id;
+
+    // Verificar troca de contexto multi-empresa validada no servidor (empresa_sessoes_contexto + empresa_acessos)
+    if (!options?.skipContextSwitch && user?.id) {
+      try {
+        const ctxRes = await fetch(
+          `${resolvedUrl}/rest/v1/empresa_sessoes_contexto?user_id=eq.${user.id}&select=*&limit=1`,
+          { headers: { 'apikey': resolvedServiceKey, 'Authorization': `Bearer ${resolvedServiceKey}` } }
+        );
+        const ctxList = ctxRes.ok ? await ctxRes.json().catch(() => []) : [];
+        const ctx = Array.isArray(ctxList) && ctxList[0] ? ctxList[0] : null;
+
+        if (ctx && ctx.is_principal === false && ctx.active_empresa_id && ctx.source_access_id) {
+          const [accRes, targetEmpRes] = await Promise.all([
+            fetch(
+              `${resolvedUrl}/rest/v1/empresa_acessos?id=eq.${ctx.source_access_id}&principal_user_id=eq.${user.id}&empresa_id=eq.${ctx.active_empresa_id}&limit=1`,
+              { headers: { 'apikey': resolvedServiceKey, 'Authorization': `Bearer ${resolvedServiceKey}` } }
+            ).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+            fetch(
+              `${resolvedUrl}/rest/v1/empresas?id=eq.${ctx.active_empresa_id}&select=id,ativo,permite_acesso_multiempresa&limit=1`,
+              { headers: { 'apikey': resolvedServiceKey, 'Authorization': `Bearer ${resolvedServiceKey}` } }
+            ).then((r) => (r.ok ? r.json() : [])).catch(() => [])
+          ]);
+
+          const acc = Array.isArray(accRes) && accRes[0] ? accRes[0] : null;
+          const targetEmp = Array.isArray(targetEmpRes) && targetEmpRes[0] ? targetEmpRes[0] : null;
+
+          let targetPerfil = null;
+          if (acc?.target_perfil_id) {
+            const tpArr = await fetch(
+              `${resolvedUrl}/rest/v1/perfis?id=eq.${acc.target_perfil_id}&select=*&limit=1`,
+              { headers: { 'apikey': resolvedServiceKey, 'Authorization': `Bearer ${resolvedServiceKey}` } }
+            ).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+            targetPerfil = Array.isArray(tpArr) && tpArr[0] ? tpArr[0] : null;
+          }
+
+          const targetPerfilOk = !targetPerfil || (targetPerfil.ativo !== false && targetPerfil.is_active !== false && targetPerfil.autorizar_acesso_multiempresa !== false);
+          const companyOk = targetEmp && targetEmp.ativo !== false && targetEmp.permite_acesso_multiempresa !== false;
+          const accessOk = acc && acc.is_active === true && acc.estado === 'ativo';
+
+          if (accessOk && companyOk && targetPerfilOk) {
+            const targetRoleRaw = String(targetPerfil?.role || acc.role || 'user').toLowerCase();
+            const safeTargetRole = (targetRoleRaw === 'superadmin' || targetRoleRaw === 'super_admin') ? 'admin' : targetRoleRaw;
+            const targetIsAdmin = Boolean(targetPerfil ? (targetPerfil.is_admin === true || ['admin', 'admin_empresa', 'proprietario'].includes(safeTargetRole)) : acc.is_admin);
+            const targetLevel = Number(targetPerfil?.level || acc.level || (targetIsAdmin ? 10 : 1));
+            const targetPerms = targetPerfil
+              ? (targetPerfil.permission_areas ?? targetPerfil.permissions ?? targetPerfil.permissoes ?? acc.permission_areas ?? [])
+              : (acc.permission_areas ?? []);
+
+            effectiveEmpresaId = String(ctx.active_empresa_id);
+            effectiveIsGlobalSuperAdmin = false; // Nunca conceder privilégios globais ao alternar para outra empresa
+            isSwitchedContext = true;
+            switchedAccessId = acc.id;
+            effectivePerfil = {
+              ...effectivePerfil,
+              empresa_id: effectiveEmpresaId,
+              company_id: effectiveEmpresaId,
+              principal_empresa_id: principalEmpresaId,
+              is_switched_context: true,
+              active_access_id: acc.id,
+              role: safeTargetRole,
+              is_admin: targetIsAdmin,
+              is_super_admin: false,
+              level: targetLevel,
+              permission_areas: targetPerms,
+              permissions: targetPerms,
+              permissoes: targetPerms
+            };
+          }
+        }
+      } catch (ctxErr) {
+        console.warn('[auth] Aviso ao validar empresa_sessoes_contexto:', ctxErr?.message);
+      }
+    }
+
+    const effectiveCompanyAdmin = isSwitchedContext
+      ? Boolean(effectivePerfil.is_admin)
+      : (!effectiveIsGlobalSuperAdmin && (role === 'admin' || role === 'admin_empresa' || role === 'proprietario' || perfil?.is_admin === true || Number(perfil?.level || 0) >= 10));
 
     return {
       authenticated: true,
       user,
-      perfil: perfil ? { ...perfil, empresa_id: empresa_id || perfil.empresa_id, company_id: empresa_id || perfil.company_id } : { id: user.id, email: user.email, role, empresa_id, is_admin: isCompanyAdmin },
-      empresa_id,
-      isSuperAdmin: isGlobalSuperAdmin,
-      isGlobalSuperAdmin,
-      isCompanyAdmin,
+      perfil: effectivePerfil,
+      empresa_id: effectiveEmpresaId,
+      principal_empresa_id: principalEmpresaId,
+      is_switched_context: isSwitchedContext,
+      switched_access_id: switchedAccessId,
+      isSuperAdmin: effectiveIsGlobalSuperAdmin,
+      isGlobalSuperAdmin: effectiveIsGlobalSuperAdmin,
+      isCompanyAdmin: effectiveCompanyAdmin,
       resolvedConfig: { supabaseUrl: resolvedUrl, anonKey: resolvedAnonKey, serviceRoleKey: resolvedServiceKey },
       token,
       error: null

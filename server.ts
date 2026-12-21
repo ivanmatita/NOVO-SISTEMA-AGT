@@ -32,6 +32,7 @@ import stockAgentsHandler from "./api/_handlers/stock-agents.js";
 import stockProducaoHandler from "./api/_handlers/stock-producao.js";
 import migracaoHandler from "./api/_handlers/migracao.js";
 import crmHandler from "./api/_handlers/crm.js";
+import acessosHandler from "./api/_handlers/acessos.js";
 import { getCompanyBillingSnapshot, ensureBillingThresholdAlerts } from "./api/_billingControl.js";
 
 // ================================================================
@@ -285,6 +286,34 @@ async function getAuthUserContext(req: express.Request) {
             if (ownedCompany && String(ownedCompany.id) === String(activeCompanyId)) {
                 resolvedRole = 'admin';
             }
+
+            // Resolver contexto activo multi-empresa validado pelo servidor
+            try {
+                const { data: ctx } = await resolvedAdminClient
+                    .from('empresa_sessoes_contexto')
+                    .select('*')
+                    .eq('user_id', user.id)
+                    .maybeSingle();
+                if (ctx && ctx.is_principal === false && ctx.active_empresa_id && ctx.source_access_id) {
+                    const { data: acc } = await resolvedAdminClient
+                        .from('empresa_acessos')
+                        .select('*')
+                        .eq('id', ctx.source_access_id)
+                        .eq('principal_user_id', user.id)
+                        .eq('empresa_id', ctx.active_empresa_id)
+                        .maybeSingle();
+                    const { data: empTarget } = await resolvedAdminClient
+                        .from('empresas')
+                        .select('id, ativo, permite_acesso_multiempresa')
+                        .eq('id', ctx.active_empresa_id)
+                        .maybeSingle();
+                    if (acc && acc.is_active && acc.estado === 'ativo' && empTarget && empTarget.ativo !== false && empTarget.permite_acesso_multiempresa !== false) {
+                        activeCompanyId = String(ctx.active_empresa_id);
+                        resolvedRole = String(acc.role || 'user').toLowerCase();
+                        if (resolvedRole === 'superadmin' || resolvedRole === 'super_admin') resolvedRole = 'admin';
+                    }
+                }
+            } catch {}
 
             return {
                 userId: user.id,
@@ -1059,13 +1088,53 @@ app.use((req, res, next) => {
       const companyId = perfil?.company_id || perfil?.empresa_id;
 
       if (companyId) {
+        let effectiveCompanyId = companyId;
+        let principalEmpresaId = companyId;
+        let isSwitchedContext = false;
+        let switchedAccessId: string | null = null;
+        let switchedAcc: any = null;
+        let switchedTargetPerfil: any = null;
+
+        try {
+          const { data: ctx } = await client
+            .from('empresa_sessoes_contexto')
+            .select('*')
+            .eq('user_id', user.id)
+            .maybeSingle();
+          if (ctx && ctx.is_principal === false && ctx.active_empresa_id && ctx.source_access_id) {
+            const { data: acc } = await client
+              .from('empresa_acessos')
+              .select('*')
+              .eq('id', ctx.source_access_id)
+              .eq('principal_user_id', user.id)
+              .eq('empresa_id', ctx.active_empresa_id)
+              .maybeSingle();
+            const { data: empOk } = await client
+              .from('empresas')
+              .select('id, ativo, permite_acesso_multiempresa')
+              .eq('id', ctx.active_empresa_id)
+              .maybeSingle();
+            const { data: tp } = acc?.target_perfil_id
+              ? await client.from('perfis').select('*').eq('id', acc.target_perfil_id).maybeSingle()
+              : { data: null };
+            const tpOk = !tp || (tp.ativo !== false && tp.is_active !== false && tp.autorizar_acesso_multiempresa !== false);
+            if (acc && acc.is_active && acc.estado === 'ativo' && empOk && empOk.ativo !== false && empOk.permite_acesso_multiempresa !== false && tpOk) {
+              effectiveCompanyId = String(ctx.active_empresa_id);
+              isSwitchedContext = true;
+              switchedAccessId = acc.id;
+              switchedAcc = acc;
+              switchedTargetPerfil = tp;
+            }
+          }
+        } catch {}
+
         let { data: empresa } = await client
           .from('empresas')
           .select('*')
-          .eq('id', companyId)
+          .eq('id', effectiveCompanyId)
           .maybeSingle();
 
-        if (!empresa && encodedUserEmail) {
+        if (!empresa && !isSwitchedContext && encodedUserEmail) {
           const { data: fallbackEmp } = await client
             .from('empresas')
             .select('*')
@@ -1076,34 +1145,55 @@ app.use((req, res, next) => {
 
         // Load permission_areas from system_users for normal user restriction
         let sysUser = null;
-        try {
-          const { data: su } = await client
-            .from('system_users')
-            .select('permission_areas, is_admin, level')
-            .eq('id', user.id)
-            .maybeSingle();
-          sysUser = su;
-        } catch (_) {}
+        if (!isSwitchedContext) {
+          try {
+            const { data: su } = await client
+              .from('system_users')
+              .select('permission_areas, is_admin, level')
+              .eq('id', user.id)
+              .maybeSingle();
+            sysUser = su;
+          } catch (_) {}
+        }
 
         if (perfil && (perfil.ativo === false || perfil.is_active === false)) {
           return res.status(403).json({ error: "CONTA_BLOQUEADA", message: "O seu acesso foi bloqueado. Contacte o administrador da sua empresa para obter mais informações." });
         }
 
-        const effectiveCompanyId = empresa?.id || companyId;
+        const finalCompanyId = empresa?.id || effectiveCompanyId;
+        const targetRoleRaw = isSwitchedContext
+          ? String(switchedTargetPerfil?.role || switchedAcc?.role || 'user').toLowerCase()
+          : String(perfil?.role || 'user').toLowerCase();
+        const safeRole = (isSwitchedContext && (targetRoleRaw === 'superadmin' || targetRoleRaw === 'super_admin')) ? 'admin' : targetRoleRaw;
+        const resolvedIsAdmin = isSwitchedContext
+          ? Boolean(switchedTargetPerfil ? (switchedTargetPerfil.is_admin || ['admin', 'admin_empresa', 'proprietario'].includes(safeRole)) : switchedAcc?.is_admin)
+          : Boolean(perfil?.is_admin || perfil?.role === 'admin' || sysUser?.is_admin || false);
+        const resolvedPerms = isSwitchedContext
+          ? (switchedTargetPerfil ? (switchedTargetPerfil.permission_areas ?? switchedTargetPerfil.permissions ?? switchedTargetPerfil.permissoes ?? switchedAcc?.permission_areas ?? []) : (switchedAcc?.permission_areas ?? []))
+          : (perfil?.permission_areas || sysUser?.permission_areas || []);
+        const resolvedLevel = isSwitchedContext
+          ? Number(switchedTargetPerfil?.level || switchedAcc?.level || (resolvedIsAdmin ? 10 : 1))
+          : Number(perfil?.level || sysUser?.level || (perfil?.role === 'admin' ? 10 : 1));
+
         const enrichedPerfil = {
           ...perfil,
-          empresa_id: effectiveCompanyId,
-          company_id: effectiveCompanyId,
-          permission_areas: perfil?.permission_areas || sysUser?.permission_areas || [],
-          is_admin: perfil?.is_admin || perfil?.role === 'admin' || sysUser?.is_admin || false,
-          level: perfil?.level || sysUser?.level || (perfil?.role === 'admin' ? 10 : 1)
+          empresa_id: finalCompanyId,
+          company_id: finalCompanyId,
+          principal_empresa_id: principalEmpresaId,
+          is_switched_context: isSwitchedContext,
+          active_access_id: switchedAccessId,
+          role: safeRole,
+          permission_areas: resolvedPerms,
+          is_admin: resolvedIsAdmin,
+          is_super_admin: isSwitchedContext ? false : Boolean(perfil?.is_super_admin),
+          level: resolvedLevel
         };
 
         void addAuditLog(
           user.id,
           user.email || null,
-          "Login efetuado / Sessão validada",
-          effectiveCompanyId,
+          isSwitchedContext ? "Sessão validada (Contexto Multiempresa)" : "Login efetuado / Sessão validada",
+          finalCompanyId,
           (req.ip || req.headers['x-forwarded-for'] || '').toString(),
           (req.headers['user-agent'] || '').toString(),
           client
@@ -1117,8 +1207,11 @@ app.use((req, res, next) => {
           user: user,
           perfil: enrichedPerfil,
           empresa: empresa,
-          empresa_id: effectiveCompanyId,
-          isSuperAdmin: isMasterEmail || ['superadmin', 'admin_master', 'super_admin'].includes(roleLower) || Boolean(perfil?.is_super_admin)
+          empresa_id: finalCompanyId,
+          principal_empresa_id: principalEmpresaId,
+          is_switched_context: isSwitchedContext,
+          active_access_id: switchedAccessId,
+          isSuperAdmin: isSwitchedContext ? false : (isMasterEmail || ['superadmin', 'admin_master', 'super_admin'].includes(roleLower) || Boolean(perfil?.is_super_admin))
         });
       }
 
@@ -12435,6 +12528,9 @@ app.use((req, res, next) => {
     }
   });
 
+  // CRM & Multiempresa Acessos handlers
+  app.all("/api/acessos", (req, res) => acessosHandler(req, res));
+  app.all("/api/acessos/*", (req, res) => acessosHandler(req, res));
   app.get("/api/crm/audit/resets", (req, res) => crmHandler(req, res));
 
   // Comprovativos de Pagamento CRM (GET & POST)

@@ -34,10 +34,13 @@ export interface User {
   empresa_id: string;
   company_id?: string;
   empresa_nif?: string;
+  principal_empresa_id?: string;
+  is_switched_context?: boolean;
+  active_access_id?: string | null;
   role: string;
   created_at?: string;
   company?: any;
-  permission_areas?: string[];
+  permission_areas?: string[] | null;
   nome_empresa?: string;
   empresa_nome?: string;
   is_admin?: boolean;
@@ -54,6 +57,7 @@ export interface AuthContextType {
   updatePassword: (password: string) => Promise<void>;
   error: string | null;
   refreshUser: () => Promise<void>;
+  switchCompanyAccess: (accessId: string | null) => Promise<{ success: boolean; message?: string }>;
 }
 
 export interface Caixa {

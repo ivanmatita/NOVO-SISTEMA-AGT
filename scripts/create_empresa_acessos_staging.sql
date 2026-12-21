@@ -253,11 +253,11 @@ BEGIN
       RETURN true;
     END IF;
     v_role := lower(coalesce(auth.jwt() -> 'user_metadata' ->> 'role', ''));
-    IF v_role IN ('super_admin', 'superadmin', 'admin_master') THEN
+    IF v_role IN ('super_admin', 'superadmin', 'admin_master', 'suporte_tecnico') THEN
       RETURN true;
     END IF;
     v_role := lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', ''));
-    IF v_role IN ('super_admin', 'superadmin', 'admin_master') THEN
+    IF v_role IN ('super_admin', 'superadmin', 'admin_master', 'suporte_tecnico') THEN
       RETURN true;
     END IF;
   EXCEPTION WHEN OTHERS THEN
@@ -269,7 +269,7 @@ BEGIN
   WHERE (id = v_uid OR user_id = v_uid)
   LIMIT 1;
 
-  IF v_role IN ('super_admin', 'superadmin', 'admin_master')
+  IF v_role IN ('super_admin', 'superadmin', 'admin_master', 'suporte_tecnico')
      OR v_email = 'fffm333atitaifvan7@gmail.com'
      OR v_email LIKE '%@imatec.ao' THEN
     RETURN true;

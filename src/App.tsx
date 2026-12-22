@@ -3730,6 +3730,8 @@ const SIDEBAR_SUBMENUS: Record<string, Array<{ id: string; label: string; descri
   hr: [
     { id: 'dashboard', label: 'Painel de RH', description: 'Visão geral do efectivo e indicadores de pessoal', icon: LayoutDashboard },
     { id: 'list', label: 'Colaboradores', description: 'Cadastro completo, fichas e dados dos trabalhadores', icon: Users },
+    { id: 'personal_registry', label: 'Cadastro Pessoal', description: 'Dossier completo com histórico, movimento, salários e ocorrências', icon: FolderOpen },
+    { id: 'cadastro_geral', label: 'Cadastro Geral', description: 'Ficha oficial de cadastro com documentos, ocorrência, situação profissional e assiduidade', icon: FileText },
     { id: 'active_employees', label: 'Trabalhadores Activos', description: 'Listagem operacional de colaboradores em serviço', icon: UserCheck },
     { id: 'contracts', label: 'Gestão de Contratos', description: 'Controle de vínculos laborais, prazos e renovações', icon: FileSignature },
     { id: 'attendance_map', label: 'Assiduidade & Picagem', description: 'Controle mensal de presenças, faltas e horas extras', icon: Clock },
@@ -3761,7 +3763,15 @@ const SIDEBAR_SUBMENUS: Record<string, Array<{ id: string; label: string; descri
     { id: 'stand_automovel', label: 'Stand Automóvel', description: 'Stock de viaturas, fichas técnicas e vendas automóveis', icon: Car }
   ],
   farmacia: [
-    { id: 'farmacia', label: 'Farmácia & Balcão', description: 'Medicamentos, lotes, validades e dispensa farmacêutica', icon: Pill }
+    { id: 'dashboard', label: 'Dashboard Farmácia', description: 'Visão geral, resumo diário, vendas dos últimos 7 dias e serviços ARMED', icon: Pill },
+    { id: 'medicamentos', label: 'Medicamentos & Genéricos', description: 'Catálogo farmacológico, princípios activos, DCI, stock e PVP', icon: Package },
+    { id: 'lotes', label: 'Lotes & Validades (FEFO)', description: 'Controlo rigoroso de lotes, datas de caducidade e prioridade FEFO', icon: Calendar },
+    { id: 'dispensa', label: 'Dispensa & Atendimento', description: 'Atendimento orientado ao utente, posologia e facturação integrada', icon: ShieldCheck },
+    { id: 'receitas', label: 'Receitas & Prescrições', description: 'Validação de receitas médicas, prescritores e guias de terapêutica', icon: FileText },
+    { id: 'clinica', label: 'Clínica, Frio & ARMED', description: 'Cadeia de frio (2°C–8°C), farmacovigilância RAM e auditoria BPF', icon: Activity },
+    { id: 'compras', label: 'Recepção de Lotes', description: 'Registo de entradas de medicamentos, fornecedores e facturas', icon: ShoppingCart },
+    { id: 'inventario', label: 'Inventário & Alertas', description: 'Contagem física cíclica, quebras, avarias e caducidades sanitárias', icon: Layers },
+    { id: 'relatorios', label: 'Relatórios & Mapas ARMED', description: 'Mapas periódicos de consumo de psicotrópicos, antibióticos e vendas', icon: BarChart3 }
   ],
   mini_site: [
     { id: 'mini_site', label: 'Mini Site Oficial', description: 'Personalização e publicação da montra digital da empresa', icon: Globe }
@@ -11743,7 +11753,7 @@ const HRModule = ({
           );
         })()}
 
-        {activeTab === 'personal_registry' && (
+        {(activeTab === 'personal_registry' || activeTab === 'cadastro_geral') && (
           <PersonalRegistryModule
             empresaId={companyData?.id || user?.empresa_id || ''}
             companyData={companyData}
@@ -11765,6 +11775,7 @@ const HRModule = ({
             uploadingPhotoEmpId={uploadingPhotoEmpId}
             onOpenOfficialReceipt={(rcpt) => setSelectedReceipt(rcpt)}
             onRefreshHRData={fetchHRData}
+            defaultView={activeTab === 'cadastro_geral' ? 'cadastro_geral' : 'dossier'}
           />
         )}
 
@@ -32005,10 +32016,9 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
     return true;
   });
 
-  const tabs = [
-    { id: 'historico', label: 'Gestão de Compras', icon: History },
-    { id: 'pendentes', label: 'Compras Pendentes', icon: Clock },
-    { id: 'fornecedores', label: 'Fornecedores', icon: Users },
+  const navCards = [
+    { id: 'pendentes', label: 'Compras Pendentes', icon: Clock, count: filteredPendingPurchases.length },
+    { id: 'fornecedores', label: 'Fornecedores', icon: Users, count: suppliers.length },
     { id: 'lista_documentos', label: 'Lista de Documentos Compras', icon: FileText },
     { id: 'listagem_ordenada', label: 'Listagem Ordenada de Doc', icon: LayoutList },
     { id: 'antiguidades', label: 'Antiguidades de Dívidas', icon: FileClock },
@@ -32017,40 +32027,70 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
   ];
 
   return (
-    <div className="space-y-8 min-h-screen">
-      <div className="flex justify-between items-center py-2">
-        <div className="flex items-center gap-6">
-          <div className="w-16 h-16 bg-[#003366] text-white flex items-center justify-center shadow-xl">
-            <ShoppingCart size={32} />
+    <div className="space-y-4 min-h-screen bg-[#f5f8fd] -m-4 sm:-m-6 p-4 sm:p-6">
+      {/* Hero Banner - Gestão de Compras */}
+      <div className="relative rounded-2xl overflow-hidden shadow-md min-h-[126px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
+        <img
+          src="/compras-hero-banner.jpg"
+          alt="Gestão de Compras"
+          className="absolute right-0 top-0 h-full w-full sm:w-[58%] object-cover object-center opacity-85"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#073a82] via-[#0b4ea4]/92 sm:via-[#0b4ea4]/75 to-transparent" />
+        <div className="relative z-10 px-6 py-5 flex items-center justify-between w-full gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-white/12 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
+              <ShoppingCart size={30} strokeWidth={1.8} />
+            </div>
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Gestão de Compras</h2>
+              <p className="text-blue-100 text-xs sm:text-sm font-medium mt-0.5">
+                Controlo de entrada de mercadorias e fornecedores
+              </p>
+              <div className="w-12 h-0.5 bg-white/40 rounded-full mt-2" />
+            </div>
           </div>
-          <div>
-            <h2 className="text-4xl font-black text-[#003366] tracking-tight">Gestão de Compras</h2>
-            <p className="text-zinc-400 text-sm font-bold uppercase tracking-widest mt-1">Controlo de entrada de mercadorias e fornecedores</p>
-          </div>
+          {activeSubTab !== 'historico' && (
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('historico')}
+              className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-bold flex items-center gap-1.5 backdrop-blur-xs transition-all cursor-pointer shrink-0"
+            >
+              <History size={14} />
+              <span>Ver Lista Geral</span>
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="flex gap-8 border-b border-zinc-200">
-        {tabs.map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveSubTab(tab.id)}
-            className={`flex items-center gap-2 pb-5 text-sm font-bold uppercase tracking-widest transition-all relative ${
-              activeSubTab === tab.id 
-                ? 'text-[#003366]' 
-                : 'text-zinc-400 hover:text-zinc-600'
-            }`}
-          >
-            <tab.icon size={18} className={activeSubTab === tab.id ? 'text-[#003366]' : 'text-zinc-400'} />
-            {tab.label}
-            {activeSubTab === tab.id && (
-              <motion.div 
-                layoutId="activeSubTabPurchases"
-                className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#003366]" 
-              />
-            )}
-          </button>
-        ))}
+      {/* 7 Navigation Action Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+        {navCards.map((card) => {
+          const isActive = activeSubTab === card.id;
+          return (
+            <button
+              key={card.id}
+              type="button"
+              onClick={() => setActiveSubTab(isActive ? 'historico' : card.id)}
+              className={`group relative rounded-xl border px-3 py-3 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer ${
+                isActive
+                  ? 'bg-[#eff5ff] border-[#1565d8] ring-2 ring-[#1565d8]/20 shadow-sm'
+                  : 'bg-white border-slate-200/80 hover:border-blue-300 hover:shadow-sm'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-1.5">
+                <card.icon size={19} className={isActive ? 'text-[#0a52be]' : 'text-[#1565d8] group-hover:scale-110 transition-transform'} />
+                {typeof card.count === 'number' && (
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#1565d8] text-white text-[10px] font-black shadow-2xs">
+                    {card.count}
+                  </span>
+                )}
+              </div>
+              <span className={`text-[11px] font-bold leading-tight ${isActive ? 'text-[#003366]' : 'text-slate-700'}`}>
+                {card.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {activeSubTab === 'historico' && (

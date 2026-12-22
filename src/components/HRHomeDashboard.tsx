@@ -534,6 +534,17 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
               </button>
             ))}
           </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-blue-100/70">
+            <span className="text-[10.5px] text-zinc-500">Consulte também o dossier completo de cada colaborador</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('cadastro_geral')}
+              className="text-[11px] font-extrabold text-[#0d4a8a] hover:text-[#1d63b8] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Abrir Cadastro Geral</span>
+              <ArrowRight size={12} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -571,6 +582,17 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
                 <div className="text-[11px] font-extrabold text-[#0d3b72] leading-tight">{tile.title}</div>
               </button>
             ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-blue-100/70">
+            <span className="text-[10.5px] text-zinc-500">Consulte também o dossier completo de cada colaborador</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('cadastro_geral')}
+              className="text-[11px] font-extrabold text-[#0d4a8a] hover:text-[#1d63b8] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Abrir Cadastro Geral</span>
+              <ArrowRight size={12} />
+            </button>
           </div>
         </div>
 

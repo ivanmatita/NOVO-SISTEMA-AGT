@@ -59,14 +59,19 @@ const ModalBase = ({ title, icon: Icon, onClose, children, onSubmit, submitting 
 );
 
 // ─── KPI ─────────────────────────────────────────────────────────────────────
-const KPI = ({ label, value, sub, icon: Icon, color, bg }: any) => (
-  <div className="bg-white border border-zinc-200 p-5 flex items-center justify-between hover:shadow-md transition-all">
-    <div>
-      <p className="text-[10px] font-black text-zinc-400 uppercase tracking-wider">{label}</p>
-      <p className="text-2xl font-black text-zinc-900 mt-1">{value}</p>
-      {sub && <p className="text-[10px] text-zinc-500 font-semibold mt-0.5">{sub}</p>}
+const KPI = ({ label, value, sub, icon: Icon, color, bg, accentBar = 'bg-blue-500' }: any) => (
+  <div className="bg-white border border-slate-200/80 rounded-2xl p-3.5 flex flex-col justify-between hover:shadow-md transition-all relative overflow-hidden">
+    <div className="flex items-start justify-between gap-2">
+      <div className={`w-8 h-8 rounded-xl ${bg} flex items-center justify-center shrink-0`}>
+        <Icon size={16} className={color} />
+      </div>
     </div>
-    <div className={`w-12 h-12 ${bg} flex items-center justify-center`}><Icon size={22} className={color} /></div>
+    <div className="mt-2.5">
+      <p className="text-[11px] font-semibold text-slate-500 truncate">{label}</p>
+      <p className="text-xl font-black text-slate-900 mt-0.5 tracking-tight truncate">{value}</p>
+      {sub && <p className={`text-[10px] font-semibold mt-0.5 ${color}`}>{sub}</p>}
+    </div>
+    <div className={`h-1 w-full rounded-full mt-2.5 opacity-80 ${accentBar}`} />
   </div>
 );
 
@@ -604,48 +609,104 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
     'Bloqueado': 'bg-gray-100 border-gray-300',
   };
 
+  const todayIso = new Date().toISOString().split('T')[0];
+  const todayReservas = reservas.filter(r =>
+    r.data_checkin === todayIso || r.data_checkout === todayIso ||
+    (r.data_checkin <= todayIso && r.data_checkout >= todayIso && !['Cancelada', 'Check-out', 'No-show'].includes(r.status))
+  );
+  const activeReservasCount = reservas.filter(r => !['Cancelada', 'Check-out', 'No-show'].includes(r.status)).length;
+
+  const classifyRoomGroup = (tipoRaw: string) => {
+    const t = String(tipoRaw || '').toLowerCase();
+    if (t.includes('deluxe') || t.includes('superior') || t.includes('exec')) return 'deluxe';
+    if (t.includes('suite') || t.includes('suíte') || t.includes('presid')) return 'suites';
+    if (t.includes('famil') || t.includes('tripl') || t.includes('quad') || t.includes('villa')) return 'familiar';
+    return 'standard';
+  };
+  const roomGroups = {
+    standard: rooms.filter(r => classifyRoomGroup(r.tipo) === 'standard'),
+    deluxe: rooms.filter(r => classifyRoomGroup(r.tipo) === 'deluxe'),
+    suites: rooms.filter(r => classifyRoomGroup(r.tipo) === 'suites'),
+    familiar: rooms.filter(r => classifyRoomGroup(r.tipo) === 'familiar'),
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-indigo-900 p-6 relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-white rounded-full -translate-y-32 translate-x-32" />
-          <div className="absolute bottom-0 left-0 w-48 h-48 bg-white rounded-full translate-y-24 -translate-x-24" />
+    <div className="space-y-4 bg-[#f3f7fc] -m-4 sm:-m-6 p-4 sm:p-6 min-h-screen">
+      {/* Slim Top Context Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <div>
+          <h2 className="text-base sm:text-lg font-black text-[#0a3c7e] leading-tight">Gestão Especializada</h2>
+          <p className="text-[11px] text-slate-500">Soluções completas para o seu negócio {companyData?.nome_empresa ? `• ${companyData.nome_empresa}` : ''}</p>
         </div>
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3 mb-1">
-              <Bed size={28} className="text-white" />
-              <h2 className="text-2xl font-black text-white tracking-tight">Gestão Hoteleira Pro</h2>
-            </div>
-            <p className="text-indigo-200 text-sm">Front Desk, Reservas, Housekeeping, Room Service e Relatórios Financeiros.</p>
+        <div className="flex items-center gap-2 bg-white border border-slate-200/80 rounded-full py-1 px-3 shadow-2xs">
+          <div className="w-6 h-6 rounded-full bg-[#0a3c7e] text-white text-[10px] font-black flex items-center justify-center">
+            {String(authUser?.email || 'HT').slice(0, 2).toUpperCase()}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {onEmitirFatura && (
-              <button onClick={onEmitirFatura}
-                className="bg-emerald-500 hover:bg-emerald-600 text-white px-5 py-2.5 text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all shadow-lg">
-                <FileText size={15} /> Emitir Fatura <ArrowRight size={13} />
-              </button>
-            )}
-            <button onClick={() => { setEditingItem(null); setShowReservaModal(true); }}
-              className="bg-white/10 hover:bg-white/20 text-white px-4 py-2.5 text-xs font-black uppercase flex items-center gap-2 transition-all">
-              <Plus size={14} /> Nova Reserva
-            </button>
-            <button onClick={fetchAll} className="bg-white/10 hover:bg-white/20 text-white px-4 py-2.5 text-xs font-bold uppercase flex items-center gap-2 transition-all">
-              <RefreshCw size={14} /> Atualizar
-            </button>
+          <span className="text-xs font-bold text-slate-700 max-w-[140px] truncate">
+            {(authUser as any)?.nome || authUser?.email?.split('@')[0] || 'Gestão Hotel'}
+          </span>
+        </div>
+      </div>
+
+      {/* Hero Banner - Gestão Hoteleira Pro */}
+      <div className="relative rounded-2xl overflow-hidden shadow-md min-h-[126px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
+        <img
+          src="/hotel-hero-banner.jpg"
+          alt="Gestão Hoteleira Pro"
+          className="absolute right-0 top-0 h-full w-full sm:w-[58%] object-cover object-center opacity-90"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#073a82] via-[#0b4ea4]/92 sm:via-[#0b4ea4]/75 to-transparent" />
+        <div className="relative z-10 px-6 py-5 flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-white/12 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
+            <Bed size={30} strokeWidth={1.8} />
+          </div>
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Gestão Hoteleira Pro</h2>
+            <p className="text-blue-100 text-xs sm:text-sm font-medium mt-0.5">
+              Front Desk, Reservas, Housekeeping, Room Service e Relatórios Financeiros.
+            </p>
+            <div className="w-12 h-0.5 bg-white/40 rounded-full mt-2" />
           </div>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 overflow-x-auto pb-1 scrollbar-hide bg-white border border-zinc-200 p-1">
+      {/* Primary Action Buttons */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button
+          onClick={() => { setEditingItem(null); setShowReservaModal(true); }}
+          className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#0e58c5] to-[#1c74e4] hover:from-[#08449c] hover:to-[#0e58c5] text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+        >
+          <Plus size={14} /> Nova Reserva
+        </button>
+        <button
+          onClick={fetchAll}
+          className="px-4 py-2 rounded-xl bg-[#e7effa] hover:bg-[#dae7f8] border border-blue-200 text-[#0a4ba8] text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Atualizar
+        </button>
+        {onEmitirFatura && (
+          <button
+            onClick={onEmitirFatura}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer ml-auto"
+          >
+            <FileText size={14} /> Emitir Fatura <ArrowRight size={13} />
+          </button>
+        )}
+      </div>
+
+      {/* Navigation Pills */}
+      <div className="flex flex-wrap gap-2">
         {TABS.map(tab => (
-          <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-1.5 px-3 py-2 text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-all flex-shrink-0 ${
-              activeTab === tab.id ? 'bg-indigo-700 text-white' : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800'
-            }`}>
-            <tab.icon size={13} /> {tab.label}
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeTab === tab.id
+                ? 'bg-[#0e5cc9] text-white shadow-sm'
+                : 'bg-white border border-slate-200/80 text-slate-600 hover:border-blue-300 hover:text-[#0a3c7e]'
+            }`}
+          >
+            <tab.icon size={14} /> {tab.label}
           </button>
         ))}
       </div>
@@ -655,114 +716,167 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
 
           {/* ── DASHBOARD ── */}
           {activeTab === 'dashboard' && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <KPI label="Total Quartos" value={totalRooms} sub={`${available} disponíveis`} icon={Bed} color="text-indigo-700" bg="bg-indigo-50" />
-                <KPI label="Taxa Ocupação" value={`${occupancy}%`} sub={`${occupied} ocupados`} icon={TrendingUp} color="text-emerald-700" bg="bg-emerald-50" />
-                <KPI label="Check-ins Hoje" value={checkinsToday} sub="chegadas" icon={LogIn} color="text-blue-700" bg="bg-blue-50" />
-                <KPI label="Check-outs Hoje" value={checkoutsToday} sub="partidas" icon={LogOut} color="text-rose-700" bg="bg-rose-50" />
-                <KPI label="Receita Total" value={fmt(totalRevenue)} sub="reservas ativas" icon={DollarSign} color="text-emerald-700" bg="bg-emerald-50" />
-                <KPI label="Serviços Pendentes" value={pendingServices} sub="room service" icon={Coffee} color="text-amber-700" bg="bg-amber-50" />
-                <KPI label="Housekeeping" value={hkPending} sub="tarefas pendentes" icon={ClipboardList} color="text-purple-700" bg="bg-purple-50" />
-                <KPI label="Reservas Ativas" value={reservas.filter(r => !['Cancelada','Check-out','No-show'].includes(r.status)).length} sub="total" icon={Calendar} color="text-cyan-700" bg="bg-cyan-50" />
+            <div className="space-y-4">
+              {/* 8 KPI Cards Row */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5">
+                <KPI label="Total Quartos" value={totalRooms} sub={`${available} disponíveis`} icon={Bed} color="text-blue-600" bg="bg-blue-50" accentBar="bg-blue-500" />
+                <KPI label="Taxa Ocupação" value={`${occupancy}%`} sub={`${occupied} ocupados`} icon={TrendingUp} color="text-emerald-600" bg="bg-emerald-50" accentBar="bg-emerald-500" />
+                <KPI label="Check-ins Hoje" value={checkinsToday} sub="chegadas" icon={LogIn} color="text-violet-600" bg="bg-violet-50" accentBar="bg-violet-500" />
+                <KPI label="Check-outs Hoje" value={checkoutsToday} sub="partidas" icon={LogOut} color="text-amber-600" bg="bg-amber-50" accentBar="bg-amber-400" />
+                <KPI label="Receita Total" value={fmt(totalRevenue)} sub="reservas ativas" icon={DollarSign} color="text-emerald-600" bg="bg-emerald-50" accentBar="bg-emerald-500" />
+                <KPI label="Serviços Pendentes" value={pendingServices} sub="room service" icon={Coffee} color="text-cyan-600" bg="bg-cyan-50" accentBar="bg-cyan-500" />
+                <KPI label="Housekeeping" value={hkPending} sub="tarefas pendentes" icon={ClipboardList} color="text-indigo-600" bg="bg-indigo-50" accentBar="bg-indigo-500" />
+                <KPI label="Reservas Ativas" value={activeReservasCount} sub="total" icon={Users} color="text-purple-600" bg="bg-purple-50" accentBar="bg-purple-500" />
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-white border border-zinc-200 p-5">
-                  <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider mb-4">Receita Mensal (6 Meses)</h3>
-                  <div className="h-[220px] w-full min-w-[100px] min-h-[220px]">
-                    <ResponsiveContainer width="100%" height={220} minWidth={100} minHeight={220} debounce={50}>
-                      <AreaChart data={monthlyRevenue}>
-                        <defs>
-                          <linearGradient id="colorHotel" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#4338ca" stopOpacity={0.3} />
-                            <stop offset="95%" stopColor="#4338ca" stopOpacity={0} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                        <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-                        <YAxis tick={{ fontSize: 10 }} />
-                        <Tooltip formatter={(v: any) => fmt(v)} />
-                        <Area type="monotone" dataKey="receita" stroke="#4338ca" fill="url(#colorHotel)" name="Receita" />
-                      </AreaChart>
-                    </ResponsiveContainer>
+              {/* Bottom 3-Column Bento Grid Matching Reference Image */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {/* Ocupação dos Quartos Circular Gauge */}
+                <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between shadow-2xs">
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <div className="flex items-center gap-2">
+                      <BarChart3 size={16} className="text-[#0e5cc9]" />
+                      <h3 className="text-xs sm:text-sm font-black text-slate-900">Ocupação dos Quartos</h3>
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                      Últimos 30 dias
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-around gap-4 my-2">
+                    <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
+                      <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+                        <circle cx="60" cy="60" r="48" fill="none" stroke="#e2e8f0" strokeWidth="14" />
+                        <circle
+                          cx="60"
+                          cy="60"
+                          r="48"
+                          fill="none"
+                          stroke="#0e5cc9"
+                          strokeWidth="14"
+                          strokeLinecap="round"
+                          strokeDasharray={`${Math.PI * 96}`}
+                          strokeDashoffset={`${Math.PI * 96 * (1 - Math.min(100, Math.max(0, occupancy)) / 100)}`}
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                        <span className="text-2xl font-black text-slate-900 leading-none">{occupancy}%</span>
+                        <span className="text-[11px] text-slate-500 font-medium mt-1">Ocupação</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 text-xs min-w-[125px]">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="flex items-center gap-2 text-slate-600 font-medium">
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#0e5cc9]" /> Ocupados
+                        </span>
+                        <span className="font-black text-slate-900">{occupied}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="flex items-center gap-2 text-slate-600 font-medium">
+                          <span className="w-2.5 h-2.5 rounded-full bg-slate-200" /> Disponíveis
+                        </span>
+                        <span className="font-black text-slate-900">{available}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="flex items-center gap-2 text-slate-600 font-medium">
+                          <span className="w-2.5 h-2.5 rounded-full bg-slate-400" /> Total
+                        </span>
+                        <span className="font-black text-slate-900">{totalRooms}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 bg-[#eef4fd] border border-blue-100 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-slate-700 font-medium">
+                    <AlertCircle size={14} className="text-[#0e5cc9] shrink-0" />
+                    <span>Taxa de ocupação actual: <strong className="text-slate-900">{occupancy}%</strong></span>
                   </div>
                 </div>
 
-                <div className="bg-white border border-zinc-200 p-5">
-                  <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider mb-4">Estado dos Quartos</h3>
-                  {roomStatusData.length > 0 ? (
-                    <div className="h-[220px] w-full min-w-[100px] min-h-[220px]">
-                      <ResponsiveContainer width="100%" height={220} minWidth={100} minHeight={220} debounce={50}>
-                        <PieChart>
-                          <Pie data={roomStatusData} cx="50%" cy="50%" outerRadius={80} dataKey="value" label={({ name, value }) => `${name}: ${value}`} labelLine={false}>
-                            {roomStatusData.map((_: any, i: number) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                          </Pie>
-                          <Tooltip />
-                          <Legend />
-                        </PieChart>
-                      </ResponsiveContainer>
+                {/* Reservas de Hoje */}
+                <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between shadow-2xs">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2">
+                      <Calendar size={16} className="text-[#0e5cc9]" />
+                      <h3 className="text-xs sm:text-sm font-black text-slate-900">Reservas de Hoje</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('reservas')}
+                      className="text-[11px] font-bold text-[#0e5cc9] hover:underline cursor-pointer"
+                    >
+                      Ver Todas
+                    </button>
+                  </div>
+
+                  {todayReservas.length === 0 ? (
+                    <div className="flex-1 flex flex-col items-center justify-center text-center py-6 space-y-2">
+                      <div className="w-20 h-16 rounded-2xl bg-[#f0f6ff] flex items-center justify-center relative">
+                        <Calendar size={34} className="text-[#1a6ae2]" />
+                        <Clock size={16} className="text-[#0a3c7e] bg-white rounded-full p-0.5 absolute bottom-2 right-3 shadow-xs" />
+                      </div>
+                      <p className="text-sm font-black text-slate-900 pt-1">Nenhuma reserva hoje</p>
+                      <p className="text-xs text-slate-500">Não existem reservas para este dia.</p>
                     </div>
                   ) : (
-                    <div className="h-[220px] flex items-center justify-center text-zinc-400 italic text-sm">Adicione quartos para ver o gráfico.</div>
-                  )}
-                </div>
-              </div>
-
-              {/* Alerts */}
-              <div className="bg-white border border-zinc-200 p-5">
-                <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider mb-4 flex items-center gap-2">
-                  <AlertCircle size={14} className="text-amber-500" /> Alertas do Dia
-                </h3>
-                <div className="space-y-2">
-                  {checkinsToday > 0 && (
-                    <div className="flex items-center gap-3 p-3 bg-blue-50 border-l-4 border-blue-500">
-                      <LogIn size={14} className="text-blue-600" />
-                      <p className="text-xs font-semibold text-blue-800">{checkinsToday} check-in(s) previstos para hoje.</p>
-                    </div>
-                  )}
-                  {checkoutsToday > 0 && (
-                    <div className="flex items-center gap-3 p-3 bg-rose-50 border-l-4 border-rose-500">
-                      <LogOut size={14} className="text-rose-600" />
-                      <p className="text-xs font-semibold text-rose-800">{checkoutsToday} check-out(s) previstos para hoje.</p>
-                    </div>
-                  )}
-                  {hkPending > 0 && (
-                    <div className="flex items-center gap-3 p-3 bg-amber-50 border-l-4 border-amber-500">
-                      <ClipboardList size={14} className="text-amber-600" />
-                      <p className="text-xs font-semibold text-amber-800">{hkPending} tarefa(s) de housekeeping pendentes.</p>
-                    </div>
-                  )}
-                  {pendingServices > 0 && (
-                    <div className="flex items-center gap-3 p-3 bg-purple-50 border-l-4 border-purple-500">
-                      <Coffee size={14} className="text-purple-600" />
-                      <p className="text-xs font-semibold text-purple-800">{pendingServices} pedido(s) de room service pendentes.</p>
-                    </div>
-                  )}
-                  {checkinsToday === 0 && checkoutsToday === 0 && hkPending === 0 && pendingServices === 0 && (
-                    <div className="flex items-center gap-3 p-3 bg-emerald-50 border-l-4 border-emerald-500">
-                      <CheckCircle size={14} className="text-emerald-600" />
-                      <p className="text-xs font-semibold text-emerald-800">Sem alertas urgentes — operação normal.</p>
+                    <div className="space-y-2 flex-1 overflow-y-auto max-h-[210px]">
+                      {todayReservas.slice(0, 5).map(r => (
+                        <div key={r.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 truncate">{r.hospede_nome}</p>
+                            <p className="text-[10px] text-slate-500">
+                              Qto {r.quarto_numero || '—'} • {r.data_checkin} → {r.data_checkout}
+                            </p>
+                          </div>
+                          <Badge status={r.status} />
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
-              </div>
 
-              {/* Quick actions */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {[
-                  { label: 'Nova Reserva', icon: Calendar, action: () => { setEditingItem(null); setShowReservaModal(true); } },
-                  { label: 'Novo Quarto', icon: Bed, action: () => { setEditingItem(null); setShowRoomModal(true); setActiveTab('quartos'); } },
-                  { label: 'Room Service', icon: Coffee, action: () => { setEditingItem(null); setShowServiceModal(true); setActiveTab('servicos'); } },
-                  { label: 'Housekeeping', icon: ClipboardList, action: () => { setEditingItem(null); setShowHkModal(true); setActiveTab('housekeeping'); } },
-                ].map((a, i) => (
-                  <button key={i} onClick={a.action} className="bg-white border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/50 p-4 flex flex-col items-center gap-2 text-center transition-all group">
-                    <div className="w-10 h-10 bg-zinc-100 group-hover:bg-indigo-700 flex items-center justify-center transition-all">
-                      <a.icon size={18} className="text-zinc-500 group-hover:text-white transition-all" />
+                {/* Estado dos Quartos 2x2 Category Cards */}
+                <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between shadow-2xs">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2">
+                      <Bed size={16} className="text-[#0e5cc9]" />
+                      <h3 className="text-xs sm:text-sm font-black text-slate-900">Estado dos Quartos</h3>
                     </div>
-                    <p className="text-[10px] font-black uppercase text-zinc-600 group-hover:text-indigo-700 transition-colors">{a.label}</p>
-                  </button>
-                ))}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('quartos')}
+                      className="text-[11px] font-bold text-[#0e5cc9] hover:underline cursor-pointer"
+                    >
+                      Mapa
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 flex-1">
+                    {[
+                      { label: 'Quartos Standard', list: roomGroups.standard, iconBg: 'bg-blue-50', iconColor: 'text-blue-600', textAccent: 'text-blue-600', bar: 'bg-blue-500' },
+                      { label: 'Quartos Deluxe', list: roomGroups.deluxe, iconBg: 'bg-emerald-50', iconColor: 'text-emerald-600', textAccent: 'text-emerald-600', bar: 'bg-emerald-500' },
+                      { label: 'Suites', list: roomGroups.suites, iconBg: 'bg-purple-50', iconColor: 'text-purple-600', textAccent: 'text-purple-600', bar: 'bg-purple-500' },
+                      { label: 'Quartos Familiares', list: roomGroups.familiar, iconBg: 'bg-amber-50', iconColor: 'text-amber-600', textAccent: 'text-amber-600', bar: 'bg-amber-400' },
+                    ].map(grp => {
+                      const dispCount = grp.list.filter(r => r.status === 'Disponível').length;
+                      return (
+                        <div key={grp.label} className="rounded-xl border border-slate-200/80 bg-[#fbfdff] p-3 flex flex-col justify-between text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <span className={`w-6 h-6 rounded-lg ${grp.iconBg} flex items-center justify-center shrink-0`}>
+                              <Bed size={13} className={grp.iconColor} />
+                            </span>
+                            <span className="text-[11px] font-bold text-slate-700 truncate">{grp.label}</span>
+                          </div>
+                          <div className="my-1.5">
+                            <div className="text-xl font-black text-slate-900 leading-none">{grp.list.length}</div>
+                            <div className={`text-[10px] font-semibold mt-1 ${grp.textAccent}`}>{dispCount} disponíveis</div>
+                          </div>
+                          <div className={`h-1 w-full rounded-full opacity-75 ${grp.bar}`} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
           )}

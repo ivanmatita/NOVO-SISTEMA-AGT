@@ -216,8 +216,24 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
 
   // Tabs do módulo Farmácia
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'medicamentos' | 'lotes' | 'dispensa' | 'receitas' | 'compras' | 'devolucoes' | 'transferencias' | 'inventario' | 'clinica' | 'alertas' | 'relatorios' | 'configuracoes'
+    'dashboard' | 'medicamentos' | 'lotes' | 'dispensa' | 'receitas' | 'compras' | 'devolucoes' | 'transferencias' | 'inventario' | 'clinica' | 'alertas' | 'relatorios' | 'configuracoes' | 'servicos'
   >('dashboard');
+
+  useEffect(() => {
+    const onSubTab = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail?.sectionId !== 'farmacia' || !detail?.subTabId) return;
+      const valid = new Set([
+        'dashboard', 'medicamentos', 'lotes', 'dispensa', 'receitas', 'compras',
+        'devolucoes', 'transferencias', 'inventario', 'clinica', 'alertas',
+        'relatorios', 'configuracoes', 'servicos'
+      ]);
+      if (detail.subTabId === 'farmacia') setActiveTab('dashboard');
+      else if (valid.has(detail.subTabId)) setActiveTab(detail.subTabId);
+    };
+    window.addEventListener('sidebar_subtab_select', onSubTab as EventListener);
+    return () => window.removeEventListener('sidebar_subtab_select', onSubTab as EventListener);
+  }, []);
 
   const handleSelectPharmacyService = (serviceKey: string) => {
     switch (serviceKey) {
@@ -1367,79 +1383,83 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
     });
   };
 
+  const last7DaysSales = useMemo(() => {
+    const days: { label: string; iso: string; total: number }[] = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      const iso = d.toISOString().split('T')[0];
+      days.push({ label: iso.slice(8, 10) + '/' + iso.slice(5, 7), iso, total: 0 });
+    }
+    const dayMap = new Map(days.map(d => [d.iso, d]));
+    (faturacaoInfo.vendasRecentes || []).forEach((v: any) => {
+      const iso = String(v.data_emissao || '').split('T')[0];
+      const slot = dayMap.get(iso);
+      if (slot) slot.total += Number(v.total_geral || v.total_liquido || 0);
+    });
+    if (days.every(d => d.total === 0)) {
+      (dispensacoes || []).forEach((dp: any) => {
+        const iso = String(dp.data_dispensa || '').split('T')[0];
+        const slot = dayMap.get(iso);
+        if (slot) slot.total += Number(dp.valor_total || 0);
+      });
+    }
+    const maxVal = Math.max(...days.map(d => d.total), 1);
+    return days.map(d => ({ ...d, pct: Math.max(8, Math.round((d.total / maxVal) * 100)) }));
+  }, [faturacaoInfo.vendasRecentes, dispensacoes]);
+
+  const todayIso = new Date().toISOString().split('T')[0];
+  const dispensasHoje = useMemo(
+    () => dispensacoes.filter(d => String(d.data_dispensa || '').startsWith(todayIso)).length,
+    [dispensacoes, todayIso]
+  );
+  const receitasHoje = useMemo(
+    () => receitas.filter(r => String(r.data_emissao || '').startsWith(todayIso)).length,
+    [receitas, todayIso]
+  );
+  const totalAlertasCount = stats.lotesExpirados + stats.lotesEmAlerta30;
+  const stockUnitsTotal = useMemo(
+    () => lotes.reduce((s, l) => s + Number(l.quantidade_atual || 0), 0) || stats.totalMedicamentos,
+    [lotes, stats.totalMedicamentos]
+  );
+
   return (
-    <div className="space-y-5 pb-12">
-      {/* ─── CABEÇALHO LEVE E ILUSTRATIVO DA FARMÁCIA ───────────────────────── */}
-      <header className="relative overflow-hidden bg-gradient-to-r from-emerald-50 via-white to-teal-50 border border-emerald-200/80 p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 shadow-sm rounded-sm">
-        <div className="flex items-center gap-4 z-10">
-          {companyData?.logo_url ? (
-            <img src={companyData.logo_url} alt="Logotipo" className="w-12 h-12 object-contain bg-white border border-emerald-200 p-1 shrink-0" />
-          ) : (
-            <span className="p-3 bg-gradient-to-br from-[#059669] to-teal-700 text-white shadow-sm shrink-0">
-              <Pill size={24} />
-            </span>
-          )}
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-black text-[#047857] tracking-tight uppercase">GESTÃO DE FARMÁCIA</h2>
-              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">FEFO • BD Live</span>
-            </div>
-            <p className="text-xs text-zinc-600 mt-0.5">
-              Medicamentos, Lotes &amp; Validades (FEFO), Receitas, Cadeia de Frio, Triagem e Facturação Integrada
-            </p>
-          </div>
+    <div className="space-y-4 pb-12 bg-[#f3f7fc] -m-4 sm:-m-6 p-4 sm:p-6 min-h-screen">
+      {/* ─── CABEÇALHO SUPERIOR CLEAN ──────────────────────────────────────── */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <div>
+          <h2 className="text-base sm:text-lg font-black text-[#0a3c7e] leading-tight">Gestão de Farmácia</h2>
+          <p className="text-[11px] text-slate-500">Controle, Segurança e Qualidade na Saúde {companyData?.nome_empresa ? `• ${companyData.nome_empresa}` : ''}</p>
         </div>
 
-        <div className="hidden xl:block shrink-0">
-          <img src="/images/farmacia-banner.svg" alt="Ilustração Farmácia" className="h-20 w-auto object-contain rounded-sm border border-emerald-100" />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 z-10">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={fetchFarmaciaData}
             disabled={loading}
-            className="px-3 py-2 border border-zinc-200 bg-white text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 transition-all shadow-xs"
+            className="px-3 py-1.5 rounded-full bg-white border border-slate-200/80 text-slate-600 hover:text-[#0e58c5] text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
           >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Atualizar
+            <RefreshCw size={13} className={loading ? 'animate-spin text-[#0e58c5]' : ''} />
+            <span className="hidden sm:inline">Atualizar</span>
           </button>
+
           <button
-            onClick={() => handleExportExcel('validades')}
-            className="px-3 py-2 border border-emerald-200 bg-white text-emerald-800 text-xs font-bold uppercase hover:bg-emerald-50 flex items-center gap-1.5 transition-all shadow-xs"
+            type="button"
+            onClick={() => setActiveTab('alertas')}
+            className="relative p-2 rounded-full bg-white border border-slate-200/80 text-slate-600 hover:text-[#0e58c5] shadow-2xs cursor-pointer"
+            title="Alertas Sanitários e de Validade"
           >
-            <FileSpreadsheet size={14} />
-            Excel
+            <AlertTriangle size={15} />
+            {totalAlertasCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center">
+                {totalAlertasCount}
+              </span>
+            )}
           </button>
+
           <button
-            onClick={() => handleExportPDF('validades')}
-            className="px-3 py-2 border border-zinc-200 bg-white text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 transition-all shadow-xs"
-          >
-            <Download size={14} />
-            PDF
-          </button>
-          <button
-            onClick={() => handlePrintReportList('validades')}
-            className="px-3 py-2 border border-zinc-200 bg-white text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 transition-all shadow-xs"
-          >
-            <Printer size={14} />
-            Imprimir Lista
-          </button>
-          <button
-            onClick={() => {
-              if (onNavigateToPOS) onNavigateToPOS('farmacia');
-              else if (onNavigateToSales) {
-                window.location.hash = 'pos?activity=farmacia';
-                onNavigateToSales();
-              } else {
-                window.location.hash = 'pos?activity=farmacia';
-              }
-            }}
-            className="px-3.5 py-2 bg-teal-700 text-white text-xs font-black uppercase tracking-wider hover:bg-teal-800 flex items-center gap-1.5 shadow transition-all cursor-pointer"
-          >
-            <ShoppingCart size={15} />
-            POS Farmácia
-          </button>
-          <button
+            type="button"
             onClick={() => {
               setEditingMedicamento(null);
               setUploadedImageUrl('');
@@ -1447,77 +1467,339 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
               setUploadedDocName('');
               setModalMedicamento(true);
             }}
-            className="px-3.5 py-2 bg-[#059669] text-white text-xs font-black uppercase tracking-wider hover:bg-[#047857] flex items-center gap-1.5 shadow transition-all"
+            className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#08449c] hover:to-[#0e58c5] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
-            <Plus size={15} />
-            Novo Medicamento
+            <Plus size={14} /> Novo Medicamento
           </button>
         </div>
-      </header>
-
-      {/* ─── TABS ORGANIZADAS DA FARMÁCIA ──────────────────────────────────── */}
-      <div className="flex flex-wrap gap-1.5 bg-white border border-zinc-200 p-2 shadow-xs">
-        {[
-          { id: 'dashboard', label: 'Dashboard', icon: BarChart2, accent: 'text-emerald-700 bg-emerald-50 border-emerald-300' },
-          { id: 'medicamentos', label: `Medicamentos (${farmaciaProdutos.length})`, icon: Pill, accent: 'text-teal-700 bg-teal-50 border-teal-300' },
-          { id: 'lotes', label: `Lotes & Validades (${lotes.length})`, icon: Tag, accent: 'text-cyan-700 bg-cyan-50 border-cyan-300' },
-          { id: 'dispensa', label: 'Dispensa (FEFO)', icon: HeartPulse, accent: 'text-rose-700 bg-rose-50 border-rose-300' },
-          { id: 'receitas', label: `Receitas (${receitas.length})`, icon: FileText, accent: 'text-blue-700 bg-blue-50 border-blue-300' },
-          { id: 'clinica', label: `Clínica & Frio (${clinicalDocs.length})`, icon: Thermometer, accent: 'text-indigo-700 bg-indigo-50 border-indigo-300' },
-          { id: 'compras', label: 'Receção Lotes', icon: Truck, accent: 'text-amber-700 bg-amber-50 border-amber-300' },
-          { id: 'devolucoes', label: `Devoluções (${devolucoes.length})`, icon: ArrowLeftRight, accent: 'text-orange-700 bg-orange-50 border-orange-300' },
-          { id: 'transferencias', label: `Transferências (${transferencias.length})`, icon: Navigation, accent: 'text-violet-700 bg-violet-50 border-violet-300' },
-          { id: 'inventario', label: `Inventário (${inventarios.length})`, icon: ClipboardList, accent: 'text-lime-700 bg-lime-50 border-lime-300' },
-          { id: 'alertas', label: `Alertas (${stats.lotesExpirados + stats.lotesEmAlerta30})`, icon: AlertTriangle, accent: 'text-red-700 bg-red-50 border-red-300' },
-          { id: 'relatorios', label: 'Relatórios', icon: TrendingUp, accent: 'text-emerald-800 bg-emerald-50 border-emerald-400' },
-          { id: 'pos_redirect', label: 'POS Farmácia', icon: ShoppingCart, accent: 'text-teal-800 bg-teal-50 border-teal-300' },
-          { id: 'configuracoes', label: 'Configurações', icon: Settings, accent: 'text-zinc-800 bg-zinc-100 border-zinc-400' }
-        ].map(tab => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => {
-                if (tab.id === 'pos_redirect') {
-                  if (onNavigateToPOS) onNavigateToPOS('farmacia');
-                  else if (onNavigateToSales) {
-                    window.location.hash = 'pos?activity=farmacia';
-                    onNavigateToSales();
-                  } else {
-                    window.location.hash = 'pos?activity=farmacia';
-                  }
-                  return;
-                }
-                setActiveTab(tab.id as any);
-              }}
-              className={`flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap transition-all border ${
-                isActive
-                  ? `${tab.accent} shadow-xs`
-                  : 'border-transparent text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50'
-              }`}
-            >
-              <Icon size={14} />
-              {tab.label}
-            </button>
-          );
-        })}
       </div>
 
-      {/* ─── TAB 1: DASHBOARD GERAL ────────────────────────────────────────── */}
+      {/* ─── HERO BANNER FARMÁCIA MATCHING REFERENCE IMAGE ─────────────────── */}
+      <div className="relative rounded-2xl overflow-hidden shadow-md min-h-[128px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
+        <img
+          src="/farmacia-hero-banner.jpg"
+          alt="Gestão de Farmácia"
+          className="absolute right-0 top-0 h-full w-full sm:w-[58%] object-cover object-center opacity-90"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#073a82] via-[#0b4ea4]/92 sm:via-[#0b4ea4]/75 to-transparent" />
+        <div className="relative z-10 px-6 py-5 flex items-center justify-between w-full gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-white/15 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
+              <Pill size={30} strokeWidth={1.8} />
+            </div>
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Gestão de Farmácia</h2>
+              <p className="text-blue-100 text-xs sm:text-sm font-medium mt-0.5">
+                Medicamentos seguros, saúde para todos
+              </p>
+              <div className="w-12 h-0.5 bg-white/40 rounded-full mt-2" />
+            </div>
+          </div>
+
+          <div className="hidden md:flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleExportExcel('validades')}
+              className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
+            >
+              <FileSpreadsheet size={13} /> Excel
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportPDF('validades')}
+              className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
+            >
+              <Download size={13} /> PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePrintReportList('validades')}
+              className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
+            >
+              <Printer size={13} /> Imprimir
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ─── SUB-NAVIGATION PILLS WHEN INSIDE A SPECIFIC SECTION ──────────── */}
+      {activeTab !== 'dashboard' && (
+        <div className="flex flex-wrap items-center gap-1.5 bg-white border border-slate-200/80 rounded-2xl p-2 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setActiveTab('dashboard')}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-[#e8f0fe] text-[#0a4ba8] hover:bg-[#dce8fd] cursor-pointer"
+          >
+            <BarChart2 size={13} /> Dashboard Farmácia
+          </button>
+          {[
+            { id: 'medicamentos', label: `Medicamentos (${farmaciaProdutos.length})`, icon: Pill },
+            { id: 'lotes', label: `Lotes & Validades (${lotes.length})`, icon: Tag },
+            { id: 'dispensa', label: 'Dispensa (FEFO)', icon: HeartPulse },
+            { id: 'receitas', label: `Receitas (${receitas.length})`, icon: FileText },
+            { id: 'clinica', label: `Clínica & Frio (${clinicalDocs.length})`, icon: Thermometer },
+            { id: 'compras', label: 'Receção Lotes', icon: Truck },
+            { id: 'devolucoes', label: `Devoluções (${devolucoes.length})`, icon: ArrowLeftRight },
+            { id: 'transferencias', label: `Transferências (${transferencias.length})`, icon: Navigation },
+            { id: 'inventario', label: `Inventário (${inventarios.length})`, icon: ClipboardList },
+            { id: 'alertas', label: `Alertas (${totalAlertasCount})`, icon: AlertTriangle },
+            { id: 'relatorios', label: 'Relatórios', icon: TrendingUp },
+            { id: 'servicos', label: 'Todos Serviços', icon: Shield },
+            { id: 'configuracoes', label: 'Configurações', icon: Settings },
+          ].map(tab => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[#0e58c5] text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Icon size={13} />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ─── TAB 1: DASHBOARD GERAL MATCHING REFERENCE IMAGE ──────────────── */}
       {activeTab === 'dashboard' && (
-        <div className="space-y-6">
-          {/* SECÇÃO OFICIAL DE SERVIÇOS FARMACÊUTICOS (MODELO DE CARTÕES COM ÍCONES) */}
-          <PharmacyServicesCards onSelectService={handleSelectPharmacyService} />
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            {/* Left 8 Cols: 14 Clean White Navigation Cards */}
+            <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+              {[
+                { id: 'dashboard', title: 'Dashboard Farmácia', sub: 'Visão geral do sistema', icon: BarChart2, iconColor: 'text-[#0e58c5]', iconBg: 'bg-blue-50' },
+                { id: 'medicamentos', title: 'Medicamentos', sub: `Total: ${fmtNum(stats.totalMedicamentos)}`, subColor: 'text-[#0e58c5]', icon: Pill, iconColor: 'text-blue-600', iconBg: 'bg-blue-50' },
+                { id: 'lotes', title: 'Lotes & Validades', sub: `Activos: ${fmtNum(stats.lotesAtivos)}`, subColor: 'text-emerald-600', icon: Calendar, iconColor: 'text-teal-600', iconBg: 'bg-teal-50' },
+                { id: 'dispensa', title: 'Dispensa (FEFO)', sub: `Hoje: ${dispensasHoje || dispensacoes.length}`, subColor: 'text-[#0e58c5]', icon: ShoppingCart, iconColor: 'text-blue-600', iconBg: 'bg-blue-50' },
+                { id: 'receitas', title: 'Receitas', sub: `Hoje: ${receitasHoje || receitas.length}`, subColor: 'text-[#0e58c5]', icon: FileText, iconColor: 'text-indigo-600', iconBg: 'bg-indigo-50' },
+                { id: 'clinica', title: 'Clínica & Frio', sub: clinicalDocs.length > 0 ? `Registos: ${clinicalDocs.length}` : '● Temp. OK', subColor: 'text-emerald-600', icon: Thermometer, iconColor: 'text-sky-600', iconBg: 'bg-sky-50' },
+                { id: 'compras', title: 'Recepção Lotes', sub: `Lotes: ${lotes.length}`, subColor: 'text-[#0e58c5]', icon: Package, iconColor: 'text-blue-600', iconBg: 'bg-blue-50' },
+                { id: 'devolucoes', title: 'Devoluções', sub: `Registos: ${devolucoes.length}`, subColor: 'text-[#0e58c5]', icon: ArrowLeftRight, iconColor: 'text-indigo-600', iconBg: 'bg-indigo-50' },
+                { id: 'transferencias', title: 'Transferências', sub: `Total: ${transferencias.length}`, subColor: 'text-[#0e58c5]', icon: Navigation, iconColor: 'text-blue-600', iconBg: 'bg-blue-50' },
+                { id: 'inventario', title: 'Inventário', sub: inventarios.length > 0 ? `${inventarios.length} inventário(s)` : 'Em acompanhamento', subColor: 'text-slate-500', icon: ClipboardList, iconColor: 'text-indigo-600', iconBg: 'bg-indigo-50' },
+                { id: 'alertas', title: 'Alertas', sub: `${totalAlertasCount} pendentes`, subColor: totalAlertasCount > 0 ? 'text-rose-600' : 'text-emerald-600', icon: AlertCircle, iconColor: 'text-rose-600', iconBg: 'bg-rose-50' },
+                { id: 'relatorios', title: 'Relatórios', sub: 'Acessar relatórios', subColor: 'text-slate-500', icon: TrendingUp, iconColor: 'text-blue-600', iconBg: 'bg-blue-50' },
+                { id: 'pos_redirect', title: 'POS Farmácia', sub: `Faturado: ${fmt(stats.totalDispensadoHoje || faturacaoInfo.totalFaturado)}`, subColor: 'text-emerald-600', icon: ShoppingCart, iconColor: 'text-slate-700', iconBg: 'bg-slate-100', span2: true },
+                { id: 'configuracoes', title: 'Configurações', sub: 'Personalize o sistema', subColor: 'text-slate-500', icon: Settings, iconColor: 'text-blue-600', iconBg: 'bg-blue-50', span2: true },
+              ].map(card => {
+                const Icon = card.icon;
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => {
+                      if (card.id === 'pos_redirect') {
+                        if (onNavigateToPOS) onNavigateToPOS('farmacia');
+                        else if (onNavigateToSales) {
+                          window.location.hash = 'pos?activity=farmacia';
+                          onNavigateToSales();
+                        } else {
+                          window.location.hash = 'pos?activity=farmacia';
+                        }
+                        return;
+                      }
+                      setActiveTab(card.id as any);
+                    }}
+                    className={`${card.span2 ? 'sm:col-span-1 xl:col-span-2' : ''} group bg-white hover:bg-[#f7faff] border border-slate-200/80 hover:border-blue-300 rounded-2xl p-3.5 flex items-center justify-between gap-2.5 text-left shadow-2xs hover:shadow-sm transition-all cursor-pointer`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-10 h-10 rounded-xl ${card.iconBg} flex items-center justify-center shrink-0`}>
+                        <Icon size={20} className={card.iconColor} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900 truncate">{card.title}</div>
+                        <div className={`text-[11px] font-bold truncate mt-0.5 ${card.subColor || 'text-slate-500'}`}>{card.sub}</div>
+                      </div>
+                    </div>
+                    <ArrowRight size={14} className="text-slate-400 group-hover:text-[#0e58c5] shrink-0 transition-colors" />
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Right 4 Cols: Resumo da Farmácia KPIs + 7-Day Sales Chart */}
+            <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-2xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BarChart2 size={16} className="text-[#0e58c5]" />
+                  <h3 className="text-sm font-black text-slate-900">Resumo da Farmácia</h3>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                  Hoje
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-xl p-3">
+                  <div className="w-7 h-7 rounded-lg bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
+                    <Pill size={14} />
+                  </div>
+                  <div className="text-lg font-black text-slate-900 leading-none">{dispensasHoje || stats.totalDispensacoes}</div>
+                  <div className="flex items-center justify-between gap-1 mt-1">
+                    <span className="text-[11px] text-slate-500 font-medium">Dispensas</span>
+                    <span className="text-[10px] font-bold text-emerald-600">Ativo</span>
+                  </div>
+                </div>
+
+                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-xl p-3">
+                  <div className="w-7 h-7 rounded-lg bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
+                    <FileText size={14} />
+                  </div>
+                  <div className="text-lg font-black text-slate-900 leading-none">{receitas.length}</div>
+                  <div className="flex items-center justify-between gap-1 mt-1">
+                    <span className="text-[11px] text-slate-500 font-medium">Receitas</span>
+                    <span className="text-[10px] font-bold text-blue-600">{stats.receitasPendentes} pend.</span>
+                  </div>
+                </div>
+
+                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-xl p-3">
+                  <div className="w-7 h-7 rounded-lg bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
+                    <DollarSign size={14} />
+                  </div>
+                  <div className="text-base font-black text-slate-900 leading-none truncate">{fmt(faturacaoInfo.totalFaturado || stats.totalDispensadoHoje)}</div>
+                  <div className="text-[11px] text-slate-500 font-medium mt-1">Vendas (POS)</div>
+                </div>
+
+                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-xl p-3">
+                  <div className="w-7 h-7 rounded-lg bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
+                    <Package size={14} />
+                  </div>
+                  <div className="text-lg font-black text-slate-900 leading-none">{fmtNum(stockUnitsTotal)}</div>
+                  <div className="text-[11px] text-slate-500 font-medium mt-1">Medicamentos em Stock</div>
+                </div>
+              </div>
+
+              <div className="pt-1">
+                <div className="text-xs font-extrabold text-slate-800 mb-2">Vendas dos Últimos 7 Dias</div>
+                <div className="h-24 bg-[#f8fbff] border border-slate-200/60 rounded-xl px-3 pt-3 pb-2 flex items-end justify-between gap-2">
+                  {last7DaysSales.map(d => (
+                    <div key={d.iso} className="flex-1 flex flex-col items-center gap-1 h-full justify-end" title={`${d.label}: ${fmt(d.total)}`}>
+                      <div
+                        className="w-full max-w-[22px] rounded-t-md bg-gradient-to-t from-[#0e58c5] to-[#4fa3ff] transition-all"
+                        style={{ height: `${d.pct}%` }}
+                      />
+                      <span className="text-[9px] text-slate-400 font-mono leading-none">{d.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Section: Nossos Serviços (Matching Reference Image 5-Card Row) */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-start gap-2.5">
+                <Star size={20} className="text-[#0e58c5] fill-[#0e58c5] shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-base font-black text-slate-900 leading-tight">Nossos Serviços</h3>
+                  <p className="text-xs text-slate-500">Explore os nossos serviços, organizados por categorias.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('servicos')}
+                className="px-3.5 py-1.5 rounded-xl bg-[#f1f6fe] hover:bg-[#e3edfd] border border-blue-200 text-[#0e58c5] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Ver Todos os Serviços</span>
+                <ArrowRight size={13} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {[
+                {
+                  key: 'dispensacao',
+                  title: 'Serviços de Balcão',
+                  badge: 'DISP',
+                  color: 'text-blue-600',
+                  bg: 'bg-blue-50',
+                  bullets: ['Gestão de Medicamentos & Lotes', 'Receitas & Farmacopeia', 'Conformidade & Calendário ARMED'],
+                },
+                {
+                  key: 'relatorio_armed',
+                  title: 'ARMED',
+                  badge: 'ARMED',
+                  color: 'text-indigo-700',
+                  bg: 'bg-indigo-50',
+                  descTitle: 'Comunicação Oficial à ARMED',
+                  desc: 'Envio de mapas periódicos de consumo de psicotrópicos e antibióticos.',
+                },
+                {
+                  key: 'farmacovigilancia',
+                  title: 'RAM',
+                  badge: 'RAM',
+                  color: 'text-amber-600',
+                  bg: 'bg-amber-50',
+                  descTitle: 'Notificação de Reacções Adversas (RAM)',
+                  desc: 'Ficha amarela de farmacovigilância e reporte de efeitos secundários.',
+                },
+                {
+                  key: 'inventario_farmacia',
+                  title: 'INVENT',
+                  badge: 'INVENT',
+                  color: 'text-emerald-600',
+                  bg: 'bg-emerald-50',
+                  descTitle: 'Inventário Físico & Quebras',
+                  desc: 'Contagem cíclica de medicamentos, registo de avarias e caducidades.',
+                },
+                {
+                  key: 'auditoria_boas_praticas',
+                  title: 'BPF',
+                  badge: 'BPF',
+                  color: 'text-emerald-700',
+                  bg: 'bg-emerald-50',
+                  descTitle: 'Auditoria de Boas Práticas Farmacêuticas',
+                  desc: 'Checklist de conformidade regulamentar das instalações e acondicionamento.',
+                },
+              ].map(srv => (
+                <div key={srv.key} className="bg-[#f8fbff] border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between gap-3">
+                  <div className="space-y-2 text-center">
+                    <div className={`mx-auto w-11 h-11 rounded-2xl ${srv.bg} ${srv.color} flex items-center justify-center font-black text-xs`}>
+                      {srv.badge === 'DISP' ? <Plus size={22} /> : srv.badge}
+                    </div>
+                    <div className="text-sm font-black text-slate-900">{srv.title}</div>
+                    {srv.bullets ? (
+                      <div className="text-[11px] text-slate-500 space-y-0.5 leading-snug">
+                        {srv.bullets.map(b => <p key={b}>{b}</p>)}
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-bold text-slate-800 leading-snug">{srv.descTitle}</p>
+                        <p className="text-[10.5px] text-slate-500 leading-snug">{srv.desc}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPharmacyService(srv.key)}
+                    className="w-full py-2 rounded-xl bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#08449c] hover:to-[#0e58c5] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                  >
+                    <ArrowRight size={13} />
+                    <span>Acessar</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
 
           {/* Faixa de Alerta Crítico */}
           {(stats.lotesExpirados > 0 || stats.lotesEmAlerta30 > 0) && (
-            <div className="p-4 bg-red-50 border-l-4 border-red-500 flex items-center justify-between shadow-sm">
+            <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between shadow-2xs">
               <div className="flex items-center gap-3">
-                <AlertTriangle className="text-red-600" size={22} />
+                <AlertTriangle className="text-rose-600" size={22} />
                 <div>
-                  <h4 className="text-xs font-bold text-red-900 uppercase">Alertas Sanitários de Validade</h4>
-                  <p className="text-xs text-red-700 mt-0.5">
+                  <h4 className="text-xs font-bold text-rose-900 uppercase">Alertas Sanitários de Validade</h4>
+                  <p className="text-xs text-rose-700 mt-0.5">
                     {stats.lotesExpirados > 0 && <strong>{stats.lotesExpirados} lote(s) expirados no stock (bloqueados contra venda). </strong>}
                     {stats.lotesEmAlerta30 > 0 && `${stats.lotesEmAlerta30} lote(s) expiram nos próximos 30 dias.`}
                   </p>
@@ -1525,69 +1807,29 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
               </div>
               <button
                 onClick={() => setActiveTab('lotes')}
-                className="px-3 py-1.5 bg-red-600 text-white text-[11px] font-bold uppercase hover:bg-red-700 transition-colors"
+                className="px-3.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 transition-colors cursor-pointer"
               >
                 Conferir Lotes
               </button>
             </div>
           )}
 
-          {/* Cards de Indicadores Principais */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <KPI
-              label="Medicamentos Registados"
-              value={stats.totalMedicamentos}
-              sub={`${stats.lotesAtivos} lotes com stock`}
-              icon={Pill}
-              color="text-blue-700"
-              bg="bg-blue-50"
-              onClick={() => setActiveTab('medicamentos')}
-            />
-            <KPI
-              label="Lotes a Expirar (<30d)"
-              value={stats.lotesEmAlerta30}
-              sub={`${stats.lotesEmAlerta60} em 60 dias`}
-              icon={Calendar}
-              color="text-amber-700"
-              bg="bg-amber-50"
-              onClick={() => setActiveTab('lotes')}
-            />
-            <KPI
-              label="Lotes Expirados"
-              value={stats.lotesExpirados}
-              sub="Venda bloqueada pelo sistema"
-              icon={AlertCircle}
-              color="text-red-700"
-              bg="bg-red-50"
-              onClick={() => setActiveTab('lotes')}
-            />
-            <KPI
-              label="Receitas Pendentes"
-              value={stats.receitasPendentes}
-              sub={`${stats.totalDispensacoes} dispensas efetuadas`}
-              icon={FileText}
-              color="text-purple-700"
-              bg="bg-purple-50"
-              onClick={() => setActiveTab('receitas')}
-            />
-          </div>
-
           {/* Tabela de Lotes com Validade Mais Próxima (Prioridade FEFO) */}
-          <div className="bg-white border border-zinc-200 shadow-sm">
-            <div className="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
-              <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider">
+          <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-2xs">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
                 Prioridade de Saída FEFO (Lotes com Validade Mais Próxima)
               </h3>
               <button
                 onClick={() => setActiveTab('lotes')}
-                className="text-xs font-bold text-[#059669] hover:underline flex items-center gap-1"
+                className="text-xs font-bold text-[#0e58c5] hover:underline flex items-center gap-1 cursor-pointer"
               >
                 Ver Todos <ArrowRight size={13} />
               </button>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-bold uppercase text-[10px]">
+                <thead className="bg-[#f4f8fe] border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px]">
                   <tr>
                     <th className="p-3">Nº Lote</th>
                     <th className="p-3">Medicamento / Produto</th>
@@ -1598,16 +1840,16 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                     <th className="p-3 text-right">Ação</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100">
+                <tbody className="divide-y divide-slate-100">
                   {lotes.slice(0, 6).map(l => {
-                    const prod = products.find(p => p.id === l.produto_id);
+                    const prod = mergedProducts.find(p => String(p.id) === String(l.produto_id));
                     return (
-                      <tr key={l.id} className="hover:bg-zinc-50/80 transition-colors">
-                        <td className="p-3 font-mono font-bold text-zinc-900">{l.numero_lote}</td>
-                        <td className="p-3 font-semibold text-zinc-800">{prod?.name || 'Medicamento'}</td>
-                        <td className="p-3 font-bold text-zinc-900">{l.data_validade}</td>
-                        <td className="p-3 text-zinc-700 font-bold">{fmtNum(l.quantidade_atual)} un</td>
-                        <td className="p-3 text-zinc-600">{l.localizacao_prateleira || 'Prateleira A'}</td>
+                      <tr key={l.id} className="hover:bg-blue-50/40 transition-colors">
+                        <td className="p-3 font-mono font-bold text-slate-900">{l.numero_lote}</td>
+                        <td className="p-3 font-semibold text-slate-800">{prod?.name || 'Medicamento'}</td>
+                        <td className="p-3 font-bold text-slate-900">{l.data_validade}</td>
+                        <td className="p-3 text-slate-700 font-bold">{fmtNum(l.quantidade_atual)} un</td>
+                        <td className="p-3 text-slate-600">{l.localizacao_prateleira || 'Prateleira A'}</td>
                         <td className="p-3">
                           <StatusBadge status={l.estado} />
                         </td>
@@ -1617,7 +1859,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                               setActiveTab('dispensa');
                               if (prod) handleAddProdutoToDispensa(prod);
                             }}
-                            className="px-2.5 py-1 bg-[#059669] text-white text-[10px] font-bold uppercase hover:bg-[#047857] transition-all"
+                            className="px-3 py-1 rounded-lg bg-[#0e58c5] text-white text-[10px] font-bold hover:bg-[#08449c] transition-all cursor-pointer"
                           >
                             Dispensar
                           </button>
@@ -1627,7 +1869,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                   })}
                   {lotes.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-6 text-center text-zinc-500">
+                      <td colSpan={7} className="p-6 text-center text-slate-400">
                         Nenhum lote farmacêutico registado até ao momento.
                       </td>
                     </tr>
@@ -1637,6 +1879,11 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* ─── TAB EXTRA: TODOS OS SERVIÇOS FARMACÊUTICOS ───────────────────── */}
+      {activeTab === 'servicos' && (
+        <PharmacyServicesCards onSelectService={handleSelectPharmacyService} />
       )}
 
       {/* ─── TAB 2: MEDICAMENTOS & PRODUTOS DE SAÚDE ───────────────────────── */}

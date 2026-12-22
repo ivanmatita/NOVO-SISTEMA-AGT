@@ -69,6 +69,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
 
   // Formulário "Adicionar Novo Acesso"
   const [showAddForm, setShowAddForm] = useState(false);
+  const [searchFilter, setSearchFilter] = useState('');
   const [utilizador, setUtilizador] = useState('');
   const [senha, setSenha] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -227,16 +228,16 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
         data-sidebar-acessos-panel="true"
         onClick={(e) => e.stopPropagation()}
         style={{ top: panelTop, left: position.left }}
-        className="fixed w-[420px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] bg-white border border-blue-200 rounded-xl shadow-2xl z-[9999] flex flex-col overflow-hidden animate-in fade-in duration-150"
+        className="fixed w-[410px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] bg-white border border-slate-200/90 rounded-2xl shadow-[0_20px_50px_rgba(0,51,102,0.16)] z-[9999] flex flex-col overflow-hidden animate-in fade-in duration-150"
       >
         {/* Header Claro & Profissional */}
-        <div className="bg-white border-b border-slate-200 px-4 py-3.5 flex items-start justify-between gap-3 shrink-0">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-blue-50 border border-blue-100 text-[#1a4da6] flex items-center justify-center shrink-0">
-              <Link2 size={18} />
+        <div className="bg-gradient-to-r from-[#f8fbff] to-white border-b border-slate-100 px-4 py-3.5 flex items-start justify-between gap-3 shrink-0">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1a4da6] to-[#003366] text-white flex items-center justify-center shadow-xs shrink-0">
+              <Link2 size={17} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-black text-[#003366] tracking-tight">Acessos às Empresas</h3>
+              <h3 className="text-[14px] font-black text-[#003366] tracking-tight leading-tight">Acessos às Empresas</h3>
               <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
                 Gerencie e aceda às suas contas empresariais autorizadas num único lugar.
               </p>
@@ -253,28 +254,33 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
           </button>
         </div>
 
-        {/* Barra de Ação Superior */}
-        <div className="px-4 py-2.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+        {/* Barra de Ação Superior Única e Leve */}
+        <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
               setShowAddForm((prev) => !prev);
               setFeedback(null);
             }}
-            className="bg-[#1a4da6] hover:bg-[#003366] text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              showAddForm
+                ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                : 'bg-gradient-to-r from-[#1a4da6] to-[#0f62d8] hover:from-[#003366] hover:to-[#1a4da6] text-white shadow-xs'
+            }`}
           >
-            <Plus size={14} />
-            <span>+ Adicionar Novo Acesso</span>
+            <Plus size={14} className={showAddForm ? 'rotate-45 transition-transform' : 'transition-transform'} />
+            <span>{showAddForm ? 'Fechar Formulário' : 'Adicionar Novo Acesso'}</span>
           </button>
 
           <button
             type="button"
             onClick={loadAcessos}
             disabled={loading}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-[#1a4da6] hover:bg-white border border-transparent hover:border-slate-200 transition-colors cursor-pointer"
+            className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-500 hover:text-[#1a4da6] bg-white border border-slate-200/80 hover:border-blue-200 flex items-center gap-1 transition-colors cursor-pointer"
             title="Actualizar lista"
           >
-            <RefreshCw size={14} className={loading ? 'animate-spin text-[#1a4da6]' : ''} />
+            <RefreshCw size={13} className={loading ? 'animate-spin text-[#1a4da6]' : ''} />
+            <span className="hidden sm:inline">Actualizar</span>
           </button>
         </div>
 
@@ -431,23 +437,55 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
           )}
 
           {/* Lista de Empresas Associadas */}
+          {acessos.length >= 2 && (
+            <div className="relative">
+              <input
+                type="text"
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+                placeholder="Filtrar empresa associada..."
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-[#1a4da6] focus:bg-white transition-colors"
+              />
+            </div>
+          )}
+
           {loading && acessos.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-500">
               <RefreshCw size={18} className="animate-spin mx-auto mb-2 text-[#1a4da6]" />
               A carregar empresas associadas...
             </div>
           ) : acessos.length === 0 ? (
-            <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center bg-slate-50/50 space-y-2">
+            <div className="border border-dashed border-slate-200 rounded-2xl p-6 text-center bg-slate-50/50 space-y-2.5">
               <div className="w-11 h-11 rounded-full bg-blue-50 text-[#1a4da6] flex items-center justify-center mx-auto">
                 <Building2 size={22} />
               </div>
               <p className="text-xs text-slate-600 leading-relaxed max-w-[290px] mx-auto">
                 Ainda não existem outras empresas associadas. Adicione um acesso para gerir as suas contas empresariais.
               </p>
+              {!showAddForm && (
+                <button
+                  type="button"
+                  onClick={() => { setShowAddForm(true); setFeedback(null); }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-blue-200 hover:bg-blue-50 text-[#1a4da6] text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                >
+                  <Plus size={13} />
+                  <span>Adicionar Novo Acesso</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-2.5">
-              {acessos.map((item) => {
+              {acessos
+                .filter((item) => {
+                  const q = searchFilter.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    String(item.empresa_nome || '').toLowerCase().includes(q) ||
+                    String(item.target_username || '').toLowerCase().includes(q) ||
+                    String(item.empresa_nif || '').toLowerCase().includes(q)
+                  );
+                })
+                .map((item) => {
                 const isSelected = Boolean(item.is_current || (!isPrincipalContext && String(activeEmpresaId) === String(item.empresa_id)));
                 const isConfirmingRemove = confirmRemoveId === item.id;
 
@@ -578,21 +616,6 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
               })}
             </div>
           )}
-        </div>
-
-        {/* Rodapé com Botão + Adicionar Novo Acesso */}
-        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setShowAddForm(true);
-              setFeedback(null);
-            }}
-            className="w-full py-2 rounded-lg border border-blue-200 bg-white hover:bg-blue-50 text-[#1a4da6] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Plus size={14} />
-            <span>+ Adicionar Novo Acesso</span>
-          </button>
         </div>
       </div>
     </>

@@ -114,7 +114,13 @@ export default async function handler(req, res) {
           : Promise.resolve([])
       ]);
 
-      const rawAcessos = Array.isArray(acessosRes) ? acessosRes : [];
+      const rawAcessos = (Array.isArray(acessosRes) ? acessosRes : []).filter((a) => {
+        if (String(a.principal_user_id || '') !== principalUserId) return false;
+        if (a.principal_empresa_id && principalEmpresaId && String(a.principal_empresa_id) !== String(principalEmpresaId)) {
+          return false;
+        }
+        return true;
+      });
       const ctx = Array.isArray(ctxRes) && ctxRes[0] ? ctxRes[0] : null;
       const principalEmpresa = Array.isArray(principalEmpRes) && principalEmpRes[0] ? principalEmpRes[0] : null;
 
@@ -397,6 +403,7 @@ export default async function handler(req, res) {
 
       const accessPayload = {
         principal_user_id: principalUserId,
+        principal_empresa_id: principalEmpresaId || null,
         principal_email: auth.user.email || null,
         target_user_id: verifiedUid,
         target_perfil_id: officialPerfil.id || null,

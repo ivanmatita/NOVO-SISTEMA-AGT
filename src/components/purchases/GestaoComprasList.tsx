@@ -905,56 +905,40 @@ export const GestaoComprasList: React.FC<Props> = ({
   return (
     <div className="space-y-3">
       {/* ------------------------------------------------------------------ */}
-      {/* Header Bar */}
+      {/* Header Action Toolbar (Clean Pill Buttons matching Reference)       */}
       {/* ------------------------------------------------------------------ */}
-      <div className="flex flex-wrap gap-3 items-center justify-between">
-        {/* Search */}
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
-          <input
-            type="text"
-            placeholder="Fornecedor, Nº Doc, Tipo Doc, Referência..."
-            value={filters.search}
-            onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
-            className="w-full pl-8 pr-3 py-1.5 bg-white border border-zinc-200 text-xs font-medium text-zinc-800 focus:outline-none focus:border-[#003366] rounded-none shadow-sm"
-          />
-        </div>
-
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap gap-2.5 items-center justify-between">
+        <div className="flex flex-wrap items-center gap-2">
           {onScanQr && (
             <button
               type="button"
               onClick={onScanQr}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black uppercase tracking-wider transition-all shadow-sm border border-emerald-600"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
               title="Digitalizar documento de compra ou ler QR Code"
             >
-              <Camera size={13} />
+              <Camera size={14} />
               Digitalizar / QR
             </button>
           )}
 
           <button
+            type="button"
             onClick={() => setShowFilters(s => !s)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border transition-all ${showFilters ? 'bg-[#003366] text-white border-[#003366]' : 'bg-white text-zinc-600 border-zinc-200 hover:border-[#003366]'}`}
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+              showFilters
+                ? 'bg-[#e8f0fe] text-[#0b4eb3] border-[#bdd4fb]'
+                : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
+            }`}
           >
             <Filter size={13} />
             Filtros
-            <ChevronDown size={12} className={`transition-transform ${showFilters ? 'rotate-180' : ''}`} />
-          </button>
-
-          <button
-            onClick={fetchDocs}
-            className="p-1.5 bg-white border border-zinc-200 text-zinc-500 hover:text-[#003366] hover:border-[#003366] transition-all"
-            title="Actualizar dados"
-          >
-            <RefreshCw size={14} />
           </button>
 
           {onNavigateToStock && (
             <button
               type="button"
               onClick={onNavigateToStock}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider transition-all shadow-sm border border-blue-500 cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] text-white text-xs font-black uppercase tracking-wider shadow-xs transition-all cursor-pointer"
               title="Consultar Gestão de Stock & Inventário"
             >
               <Package size={14} />
@@ -962,9 +946,32 @@ export const GestaoComprasList: React.FC<Props> = ({
             </button>
           )}
 
+          <div className="relative min-w-[190px] sm:w-56">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+            <input
+              type="text"
+              placeholder="Pesquisar nº doc ou fornecedor..."
+              value={filters.search}
+              onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
+              className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
           <button
+            type="button"
+            onClick={fetchDocs}
+            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-[#0e58c5] hover:border-blue-300 transition-all cursor-pointer"
+            title="Actualizar dados"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin text-[#0e58c5]' : ''} />
+          </button>
+
+          <button
+            type="button"
             onClick={onNewPurchase}
-            className="flex items-center gap-1.5 px-4 py-1.5 bg-[#003366] hover:bg-[#002244] text-white text-xs font-black uppercase tracking-wider transition-all shadow-sm"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
           >
             <Plus size={14} />
             Registar Compra
@@ -973,172 +980,198 @@ export const GestaoComprasList: React.FC<Props> = ({
       </div>
 
       {/* ------------------------------------------------------------------ */}
-      {/* Filters Bar */}
+      {/* Clean White Filter Box Matching Reference Image                    */}
       {/* ------------------------------------------------------------------ */}
       {showFilters && (
-        <div className="bg-white border border-zinc-200 p-3 flex flex-wrap gap-3 shadow-sm">
-          <div className="space-y-0.5">
-            <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider block">Tipo Documento</label>
-            <select
-              value={filters.docType}
-              onChange={e => { setFilters(f => ({ ...f, docType: e.target.value })); setPage(0); }}
-              className="bg-zinc-50 border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:border-[#003366] min-w-[160px]"
-            >
-              <option value="">Todos</option>
-              <option value="Fatura">Fatura (FT)</option>
-              <option value="Fatura Recibo">Fatura / Recibo (FR)</option>
-              <option value="Recibo">Recibo (RC)</option>
-              <option value="Nota de Crédito">Nota de Crédito (NC)</option>
-              <option value="Nota de Débito">Nota de Débito (ND)</option>
-              <option value="Guia de Entrada">Guia de Entrada (GE)</option>
-            </select>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 mb-1 block">Tipo Documento</label>
+              <select
+                value={filters.docType}
+                onChange={e => { setFilters(f => ({ ...f, docType: e.target.value })); setPage(0); }}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+              >
+                <option value="">Todos</option>
+                <option value="Fatura">Fatura (FT)</option>
+                <option value="Fatura Recibo">Fatura / Recibo (FR)</option>
+                <option value="Recibo">Recibo (RC)</option>
+                <option value="Nota de Crédito">Nota de Crédito (NC)</option>
+                <option value="Nota de Débito">Nota de Débito (ND)</option>
+                <option value="Guia de Entrada">Guia de Entrada (GE)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 mb-1 block">Fornecedor</label>
+              <select
+                value={filters.supplierId}
+                onChange={e => { setFilters(f => ({ ...f, supplierId: e.target.value })); setPage(0); }}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+              >
+                <option value="">Todos os Fornecedores</option>
+                {suppliers.map(s => (
+                  <option key={s.id} value={String(s.id)}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 mb-1 block">Moeda</label>
+              <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1">
+                {[
+                  { val: '', label: 'Todas' },
+                  { val: 'AOA', label: 'AOA' },
+                  { val: 'USD', label: 'USD' },
+                  { val: 'EUR', label: 'EUR' },
+                ].map(m => {
+                  const active = filters.currency === m.val;
+                  return (
+                    <button
+                      key={m.label}
+                      type="button"
+                      onClick={() => { setFilters(f => ({ ...f, currency: m.val })); setPage(0); }}
+                      className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#0e58c5] text-white shadow-2xs'
+                          : 'text-slate-600 hover:bg-white'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 mb-1 block">Estado</label>
+              <select
+                value={filters.status}
+                onChange={e => { setFilters(f => ({ ...f, status: e.target.value })); setPage(0); }}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+              >
+                <option value="">Todos</option>
+                <option value="pendente">Pendentes</option>
+                <option value="pago">Pagos</option>
+                <option value="anulado">Anulados</option>
+              </select>
+            </div>
           </div>
 
-          <div className="space-y-0.5">
-            <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider block">Fornecedor</label>
-            <select
-              value={filters.supplierId}
-              onChange={e => { setFilters(f => ({ ...f, supplierId: e.target.value })); setPage(0); }}
-              className="bg-zinc-50 border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:border-[#003366] min-w-[180px]"
-            >
-              <option value="">Todos os Fornecedores</option>
-              {suppliers.map(s => (
-                <option key={s.id} value={String(s.id)}>{s.name}</option>
-              ))}
-            </select>
-          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 mb-1 block">De</label>
+              <input
+                type="date"
+                value={filters.dateFrom}
+                onChange={e => { setFilters(f => ({ ...f, dateFrom: e.target.value })); setPage(0); }}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+              />
+            </div>
 
-          <div className="space-y-0.5">
-            <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider block">Moeda</label>
-            <select
-              value={filters.currency}
-              onChange={e => { setFilters(f => ({ ...f, currency: e.target.value })); setPage(0); }}
-              className="bg-zinc-50 border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:border-[#003366]"
-            >
-              <option value="">Todas</option>
-              <option value="AOA">AOA</option>
-              <option value="USD">USD</option>
-              <option value="EUR">EUR</option>
-            </select>
-          </div>
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 mb-1 block">Até</label>
+              <input
+                type="date"
+                value={filters.dateTo}
+                onChange={e => { setFilters(f => ({ ...f, dateTo: e.target.value })); setPage(0); }}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+              />
+            </div>
 
-          <div className="space-y-0.5">
-            <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider block">Estado</label>
-            <select
-              value={filters.status}
-              onChange={e => { setFilters(f => ({ ...f, status: e.target.value })); setPage(0); }}
-              className="bg-zinc-50 border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:border-[#003366]"
-            >
-              <option value="">Todos</option>
-              <option value="pendente">Pendentes</option>
-              <option value="pago">Pagos</option>
-              <option value="anulado">Anulados</option>
-            </select>
-          </div>
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 mb-1 block">Local de Trabalho</label>
+              <select
+                value={filters.workSiteId}
+                onChange={e => { setFilters(f => ({ ...f, workSiteId: e.target.value })); setPage(0); }}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+              >
+                <option value="">Todos os Locais</option>
+                {workSites.map(ws => (
+                  <option key={ws.id} value={String(ws.id)}>{ws.name || ws.title || String(ws.id)}</option>
+                ))}
+              </select>
+            </div>
 
-          <div className="space-y-0.5">
-            <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider block">De</label>
-            <input
-              type="date"
-              value={filters.dateFrom}
-              onChange={e => { setFilters(f => ({ ...f, dateFrom: e.target.value })); setPage(0); }}
-              className="bg-zinc-50 border border-zinc-200 px-2 py-1 text-xs text-zinc-800 focus:outline-none focus:border-[#003366]"
-            />
-          </div>
-
-          <div className="space-y-0.5">
-            <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider block">Até</label>
-            <input
-              type="date"
-              value={filters.dateTo}
-              onChange={e => { setFilters(f => ({ ...f, dateTo: e.target.value })); setPage(0); }}
-              className="bg-zinc-50 border border-zinc-200 px-2 py-1 text-xs text-zinc-800 focus:outline-none focus:border-[#003366]"
-            />
-          </div>
-
-          <div className="space-y-0.5">
-            <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider block">Local de Trabalho</label>
-            <select
-              value={filters.workSiteId}
-              onChange={e => { setFilters(f => ({ ...f, workSiteId: e.target.value })); setPage(0); }}
-              className="bg-zinc-50 border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-800 focus:outline-none focus:border-[#003366] min-w-[160px]"
-            >
-              <option value="">Todos os Locais</option>
-              {workSites.map(ws => (
-                <option key={ws.id} value={String(ws.id)}>{ws.name || ws.title || String(ws.id)}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-end">
-            <button
-              onClick={() => { setFilters({ search: '', supplierId: '', docType: '', dateFrom: '', dateTo: '', currency: '', status: '', workSiteId: '' }); setPage(0); }}
-              className="px-3 py-1 text-[10px] font-black text-zinc-500 border border-zinc-200 hover:text-red-600 hover:border-red-200 transition-all uppercase tracking-wider"
-            >
-              Limpar
-            </button>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setFilters({ search: '', supplierId: '', docType: '', dateFrom: '', dateTo: '', currency: '', status: '', workSiteId: '' }); setPage(0); }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <RefreshCw size={12} />
+                Limpar
+              </button>
+              <button
+                type="button"
+                onClick={() => { setPage(0); fetchDocs(); }}
+                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+              >
+                <Search size={13} />
+                Pesquisar
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {/* ------------------------------------------------------------------ */}
-      {/* Summary row */}
+      {/* Documents Table Card (Matching Reference Image)                    */}
       {/* ------------------------------------------------------------------ */}
-      <div className="flex items-center justify-between text-[10px] text-zinc-500 font-bold uppercase tracking-wider px-0.5">
-        <span>{totalCount} documento{totalCount !== 1 ? 's' : ''} encontrado{totalCount !== 1 ? 's' : ''} • Exercício {fiscalYear}</span>
-        {totalPages > 1 && (
-          <span>Pág. {page + 1} de {totalPages}</span>
-        )}
-      </div>
+      <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+        <div className="px-4 py-2.5 bg-[#f4f8fe] border-b border-slate-200/80 flex items-center justify-between text-xs text-slate-700 font-bold">
+          <span className="flex items-center gap-2">
+            <span className="w-4 h-4 rounded-full bg-[#0e58c5] text-white text-[10px] font-black inline-flex items-center justify-center">i</span>
+            <span>{totalCount} documento{totalCount !== 1 ? 's' : ''} encontrado{totalCount !== 1 ? 's' : ''} • Exercício {fiscalYear}</span>
+          </span>
+          {totalPages > 1 && (
+            <span className="text-[11px] text-slate-500">Pág. {page + 1} de {totalPages}</span>
+          )}
+        </div>
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Header Banner - Visual Reference "Factura/recibo FORNECEDORES"     */}
-      {/* ------------------------------------------------------------------ */}
-      <div className="w-full bg-gradient-to-b from-[#e8ecf1] via-[#d5dbe3] to-[#c2cbd6] border border-[#a8b5c4] rounded-t-md py-2 px-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]">
-        <h2 className="text-xs md:text-sm font-bold text-zinc-900 tracking-wide uppercase">
-          Factura/recibo FORNECEDORES
-        </h2>
-      </div>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Compact Table (Reference Image Structure) */}
-      {/* ------------------------------------------------------------------ */}
-      <div className="bg-white border border-[#a8b5c4] border-t-0 overflow-x-auto shadow-sm">
-        <table className="w-full border-collapse text-left whitespace-nowrap" style={{ minWidth: 950 }}>
-          <thead>
-            <tr className="bg-white text-zinc-900 text-[11px] font-bold border-b border-zinc-200">
-              <th className="px-3 py-2 border-r border-zinc-200 text-center w-16">MovID</th>
-              <th className="px-3 py-2 border-r border-zinc-200">Data Valor</th>
-              <th className="px-3 py-2 border-r border-zinc-200">Data</th>
-              <th className="px-3 py-2 border-r border-zinc-200">
-                <div className="leading-tight">
-                  <div>Centro Custos</div>
-                  <div>Caixa</div>
-                </div>
-              </th>
-              <th className="px-3 py-2 border-r border-zinc-200">DOC Nº</th>
-              <th className="px-3 py-2 border-r border-zinc-200">Fornecedor</th>
-              <th className="px-3 py-2 border-r border-zinc-200 text-right">Valor</th>
-              <th className="px-3 py-2 border-r border-zinc-200 text-center">Hash</th>
-              <th className="px-3 py-2 border-r border-zinc-200 text-center">RSA</th>
-              <th className="px-3 py-2 text-right">Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && (
-              <tr>
-                <td colSpan={10} className="px-4 py-8 text-center text-zinc-400 text-xs font-bold uppercase tracking-wider">
-                  A carregar compras reais do banco de dados...
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left whitespace-nowrap" style={{ minWidth: 960 }}>
+            <thead>
+              <tr className="bg-[#e7effa] text-[#11315d] text-[11px] font-bold border-b border-slate-200">
+                <th className="px-3 py-2.5 text-center w-16">MovID</th>
+                <th className="px-3 py-2.5">Data Valor</th>
+                <th className="px-3 py-2.5">Data</th>
+                <th className="px-3 py-2.5">Centro Custos</th>
+                <th className="px-3 py-2.5">Caixa</th>
+                <th className="px-3 py-2.5">DOC Nº</th>
+                <th className="px-3 py-2.5">Fornecedor</th>
+                <th className="px-3 py-2.5 text-right">Valor</th>
+                <th className="px-3 py-2.5 text-center">Hash</th>
+                <th className="px-3 py-2.5 text-center">RSA</th>
+                <th className="px-3 py-2.5 text-right">Ações</th>
               </tr>
-            )}
-            {!loading && docs.length === 0 && (
-              <tr>
-                <td colSpan={10} className="px-4 py-12 text-center text-zinc-400 text-xs font-bold uppercase tracking-widest italic">
-                  Nenhum documento de compra encontrado para os filtros selecionados.
-                </td>
-              </tr>
-            )}
+            </thead>
+            <tbody>
+              {loading && (
+                <tr>
+                  <td colSpan={11} className="px-4 py-10 text-center text-slate-400 text-xs font-bold">
+                    A carregar compras reais do banco de dados...
+                  </td>
+                </tr>
+              )}
+              {!loading && docs.length === 0 && (
+                <tr>
+                  <td colSpan={11} className="px-4 py-10 text-center">
+                    <div className="flex flex-col items-center justify-center gap-2 py-2">
+                      <div className="w-16 h-12 rounded-2xl bg-[#eef4fd] text-[#0e58c5] flex items-center justify-center">
+                        <FileText size={26} />
+                      </div>
+                      <p className="text-sm font-black text-slate-800">
+                        Nenhum documento de compra encontrado para os filtros selecionados.
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Tente ajustar os filtros ou registar uma nova compra.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              )}
             {!loading && docs.map((doc, idx) => {
               const anulado = isAnulado(doc);
               const temRecibo = !!(doc.recibo_emitido || doc.tem_recibo);
@@ -1186,8 +1219,8 @@ export const GestaoComprasList: React.FC<Props> = ({
                     {fmtDate(getDocDate(doc))}
                   </td>
 
-                  {/* 4. Centro Custos / Caixa — click to open inline edit */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100 max-w-[180px]">
+                  {/* 4. Centro Custos */}
+                  <td className="px-3 py-1.5 border-r border-zinc-100 max-w-[160px]">
                     <button
                       className="block w-full text-left group/cc"
                       title="Clique para editar Centro de Custos"
@@ -1202,6 +1235,10 @@ export const GestaoComprasList: React.FC<Props> = ({
                         {cc || <span className="text-zinc-400 italic normal-case font-normal">—</span>}
                       </div>
                     </button>
+                  </td>
+
+                  {/* 5. Caixa */}
+                  <td className="px-3 py-1.5 border-r border-zinc-100 max-w-[130px]">
                     <button
                       className="block w-full text-left group/cx"
                       title="Clique para editar Caixa"
@@ -1212,7 +1249,7 @@ export const GestaoComprasList: React.FC<Props> = ({
                         value: doc.caixa_id || doc.caixa || '',
                       })}
                     >
-                      <div className="text-zinc-600 text-[10px] truncate uppercase tracking-tight group-hover/cx:text-blue-600 transition-colors">
+                      <div className="text-zinc-700 font-semibold text-[11px] truncate uppercase tracking-tight group-hover/cx:text-blue-600 transition-colors">
                         {caixa || <span className="text-zinc-400 italic normal-case font-normal">—</span>}
                       </div>
                     </button>
@@ -1373,6 +1410,7 @@ export const GestaoComprasList: React.FC<Props> = ({
             </tfoot>
           )}
         </table>
+        </div>
       </div>
 
       {/* ------------------------------------------------------------------ */}

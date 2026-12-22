@@ -2,12 +2,30 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Search, Printer, ArrowLeft, Edit, User as UserIcon, Briefcase,
   CreditCard, Clock, AlertTriangle, FileText, Upload, Shield,
-  DollarSign, CheckCircle2, Lock, Plus, Building2, MapPin
+  DollarSign, CheckCircle2, Lock, Plus, Building2, MapPin,
+  ChevronDown, ChevronRight, X, Paperclip
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { contractService } from '../services/contractService';
 import { toast } from 'react-hot-toast';
 import { Employee, WorkSite } from '../types';
+
+const CADASTRO_PERSONAL_DOCS = [
+  'Bilhete de Identidade',
+  'Cartão INSS',
+  'Cartão Contribuinte',
+  'Atestado Médico',
+  'Registo Criminal',
+  'DRM - Situação Militar',
+  'Carta de Condução',
+  'Curriculum',
+  'Certificado de Habilitações',
+  'Comprovativo Bancário',
+  'Ficha Assinada',
+  'Contrato',
+  'Parecer da Polícia Nacional',
+  'Outros'
+];
 
 interface PersonalRegistryModuleProps {
   empresaId: string;
@@ -30,6 +48,7 @@ interface PersonalRegistryModuleProps {
   uploadingPhotoEmpId: string | number | null;
   onOpenOfficialReceipt?: (receipt: any) => void;
   onRefreshHRData?: () => void;
+  defaultView?: 'dossier' | 'cadastro_geral';
 }
 
 const fmtCurrency = (val: number | string | undefined) =>
@@ -62,18 +81,54 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
   onQuickPhotoUpload,
   uploadingPhotoEmpId,
   onOpenOfficialReceipt,
-  onRefreshHRData
+  onRefreshHRData,
+  defaultView = 'dossier'
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'dismissed'>('all');
-  const [sectionTab, setSectionTab] = useState<'geral' | 'salarios' | 'assiduidade' | 'comportamento' | 'contratos'>('geral');
+  const [sectionTab, setSectionTab] = useState<'geral' | 'cadastro_geral' | 'salarios' | 'assiduidade' | 'comportamento' | 'contratos'>(
+    defaultView === 'cadastro_geral' ? 'cadastro_geral' : 'geral'
+  );
+
+  useEffect(() => {
+    setSectionTab(defaultView === 'cadastro_geral' ? 'cadastro_geral' : 'geral');
+  }, [defaultView]);
 
   const [dbContracts, setDbContracts] = useState<any[]>([]);
   const [dbPayrolls, setDbPayrolls] = useState<any[]>([]);
   const [dbAttendances, setDbAttendances] = useState<any[]>([]);
   const [dbOccurrences, setDbOccurrences] = useState<any[]>([]);
   const [dbLaborDocs, setDbLaborDocs] = useState<any[]>([]);
+  const [dbCadastroEntries, setDbCadastroEntries] = useState<Record<string, any[]>>({
+    acertos: [],
+    multas: [],
+    abonos: [],
+    complementares: [],
+    equipamentos: []
+  });
   const [loadingRealtime, setLoadingRealtime] = useState(false);
+
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const toggleCadastroSection = (key: string) =>
+    setCollapsedSections(prev => ({ ...prev, [key]: !prev[key] }));
+
+  const [attMonthFilter, setAttMonthFilter] = useState<string>(() => {
+    const now = new Date();
+    return `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+  });
+
+  const [cadastroModal, setCadastroModal] = useState<{
+    category: 'ocorrencia' | 'acerto' | 'multa' | 'abono' | 'complementar' | 'equipamento';
+    title: string;
+  } | null>(null);
+  const [cadDate, setCadDate] = useState(new Date().toISOString().split('T')[0]);
+  const [cadDesc, setCadDesc] = useState('');
+  const [cadValor, setCadValor] = useState('');
+  const [cadDocNo, setCadDocNo] = useState('');
+  const [cadQty, setCadQty] = useState('1');
+  const [cadUn, setCadUn] = useState('UN');
+  const [cadMandante, setCadMandante] = useState('');
+  const [savingCad, setSavingCad] = useState(false);
 
   const [showOccForm, setShowOccForm] = useState(false);
   const [occType, setOccType] = useState<'Elogio' | 'Mérito' | 'Advertência Verbal' | 'Advertência Escrita' | 'Ocorrência'>('Ocorrência');
@@ -130,7 +185,16 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
           .from('documentos_empresa')
           .select('*')
           .eq('empresa_id', empresaId)
-          .in('tipo', ['rh_ocorrencia_comportamental', 'labor_registration_doc', 'labor_registration_info'])
+          .in('tipo', [
+            'rh_ocorrencia_comportamental',
+            'labor_registration_doc',
+            'labor_registration_info',
+            'rh_acerto_gratificacao',
+            'rh_multa_penalizacao',
+            'rh_abono_adiantamento',
+            'rh_doc_complementar',
+            'rh_equipamento_entregue'
+          ])
           .eq('ativo', true)
           .order('created_at', { ascending: false })
       ]);
@@ -154,6 +218,13 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
       const allDocs = Array.isArray(docsRes.data) ? docsRes.data : [];
       const occs: any[] = [];
       const lDocs: any[] = [];
+      const cadMap: Record<string, any[]> = {
+        acertos: [],
+        multas: [],
+        abonos: [],
+        complementares: [],
+        equipamentos: []
+      };
       for (const d of allDocs) {
         if (d.tipo === 'rh_ocorrencia_comportamental') {
           try {
@@ -176,10 +247,31 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
               lDocs.push({ ...parsed, id: d.id, created_at: d.created_at });
             }
           } catch {}
+        } else if (
+          [
+            'rh_acerto_gratificacao',
+            'rh_multa_penalizacao',
+            'rh_abono_adiantamento',
+            'rh_doc_complementar',
+            'rh_equipamento_entregue'
+          ].includes(d.tipo)
+        ) {
+          try {
+            const parsed = JSON.parse(d.descricao || '{}');
+            if (String(parsed.employee_id || d.titulo_documento) === empIdStr) {
+              const row = { ...parsed, id: d.id, created_at: d.created_at };
+              if (d.tipo === 'rh_acerto_gratificacao') cadMap.acertos.push(row);
+              else if (d.tipo === 'rh_multa_penalizacao') cadMap.multas.push(row);
+              else if (d.tipo === 'rh_abono_adiantamento') cadMap.abonos.push(row);
+              else if (d.tipo === 'rh_doc_complementar') cadMap.complementares.push(row);
+              else if (d.tipo === 'rh_equipamento_entregue') cadMap.equipamentos.push(row);
+            }
+          } catch {}
         }
       }
       setDbOccurrences(occs);
       setDbLaborDocs(lDocs);
+      setDbCadastroEntries(cadMap);
     } catch (err) {
       console.error('[PersonalRegistry] Erro ao sincronizar dados em tempo real:', err);
     } finally {
@@ -214,8 +306,14 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
           <div className="flex items-center gap-3">
             {resolvedLogo && <img src={resolvedLogo} alt="Logo" className="h-9 w-auto object-contain border border-zinc-200 p-0.5 bg-white" />}
             <div>
-              <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wider">Cadastro Pessoal de Colaboradores</h3>
-              <p className="text-[11px] text-zinc-500">Dossier individual completo conectado em tempo real à base de dados ({employees.length} colaboradores)</p>
+              <h3 className="text-sm font-bold text-[#003366] uppercase tracking-wider">
+                {defaultView === 'cadastro_geral' ? 'Cadastro Geral de Funcionários' : 'Cadastro Pessoal de Colaboradores'}
+              </h3>
+              <p className="text-[11px] text-zinc-500">
+                {defaultView === 'cadastro_geral'
+                  ? `Seleccione um colaborador para abrir a Ficha Oficial de Cadastro Geral em tempo real (${employees.length} colaboradores)`
+                  : `Dossier individual completo conectado em tempo real à base de dados (${employees.length} colaboradores)`}
+              </p>
             </div>
           </div>
 
@@ -260,7 +358,7 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
                 <button
                   key={emp.id}
                   onClick={() => {
-                    setSectionTab('geral');
+                    setSectionTab(defaultView === 'cadastro_geral' ? 'cadastro_geral' : 'geral');
                     onSelectEmployee(emp);
                   }}
                   className={`border p-3.5 flex items-center gap-3 text-left transition-all cursor-pointer ${
@@ -359,6 +457,160 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
     } finally {
       setSavingOcc(false);
     }
+  };
+
+  const handleSaveCadastroEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cadastroModal || !selectedEmployee || isDismissed) return;
+    if (!cadDesc.trim() || savingCad) return;
+    setSavingCad(true);
+    const tipoMap: Record<string, string> = {
+      ocorrencia: 'rh_ocorrencia_comportamental',
+      acerto: 'rh_acerto_gratificacao',
+      multa: 'rh_multa_penalizacao',
+      abono: 'rh_abono_adiantamento',
+      complementar: 'rh_doc_complementar',
+      equipamento: 'rh_equipamento_entregue'
+    };
+    try {
+      const payload = {
+        employee_id: String(selectedEmployee.id),
+        employee_name: selectedEmployee.name,
+        type: cadastroModal.title,
+        date: cadDate,
+        description: cadDesc.trim(),
+        valor: Number(cadValor || 0),
+        doc_no: cadDocNo.trim() || undefined,
+        qtd: Number(cadQty || 1),
+        un: cadUn.trim() || 'UN',
+        responsible: cadMandante.trim() || currentUserEmail || 'Direcção / RH'
+      };
+      const { error } = await supabase.from('documentos_empresa').insert([{
+        empresa_id: empresaId,
+        tipo: tipoMap[cadastroModal.category],
+        titulo_documento: String(selectedEmployee.id),
+        nome: `${cadastroModal.title} - ${selectedEmployee.name}`,
+        descricao: JSON.stringify(payload),
+        data_emissao: cadDate,
+        ativo: true
+      }]);
+      if (error) throw error;
+      toast.success(`${cadastroModal.title} registado no banco de dados!`);
+      setCadDesc('');
+      setCadValor('');
+      setCadDocNo('');
+      setCadMandante('');
+      setCadastroModal(null);
+      await loadEmployeeRealtimeDB(selectedEmployee);
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao guardar registo no Cadastro Geral.');
+    } finally {
+      setSavingCad(false);
+    }
+  };
+
+  const handleQuickPersonalDocUpload = async (docCategory: string, file: File) => {
+    if (!selectedEmployee || !empresaId || isDismissed) return;
+    try {
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+        const payload = {
+          employee_id: String(selectedEmployee.id),
+          doc_category: docCategory,
+          file_name: file.name,
+          file_url: dataUrl,
+          uploaded_by: currentUserEmail || 'RH'
+        };
+        const { error } = await supabase.from('documentos_empresa').insert([{
+          empresa_id: empresaId,
+          tipo: 'labor_registration_doc',
+          titulo_documento: String(selectedEmployee.id),
+          nome: `${docCategory} - ${selectedEmployee.name}`,
+          descricao: JSON.stringify(payload),
+          data_emissao: new Date().toISOString().split('T')[0],
+          ativo: true
+        }]);
+        if (error) throw error;
+        toast.success(`Documento "${docCategory}" anexado ao cadastro!`);
+        await loadEmployeeRealtimeDB(selectedEmployee);
+      };
+      reader.readAsDataURL(file);
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao anexar documento.');
+    }
+  };
+
+  const personalDocMatches = (categoryName: string) => {
+    const norm = categoryName.toLowerCase();
+    const docHit = dbLaborDocs.find((d: any) =>
+      String(d.doc_category || '').toLowerCase().includes(norm) ||
+      norm.includes(String(d.doc_category || '').toLowerCase())
+    );
+    if (docHit) return { present: true, url: docHit.file_url || '', label: docHit.file_name || 'Anexo' };
+    if (norm === 'bilhete de identidade' && selectedEmployee.bi) return { present: true, url: '', label: selectedEmployee.bi };
+    if (norm === 'cartão inss' && selectedEmployee.inss_number) return { present: true, url: '', label: selectedEmployee.inss_number };
+    if (norm === 'cartão contribuinte' && selectedEmployee.nif) return { present: true, url: '', label: selectedEmployee.nif };
+    if (norm === 'comprovativo bancário' && (selectedEmployee.iban || selectedEmployee.bank_account)) return { present: true, url: '', label: selectedEmployee.iban || selectedEmployee.bank_account };
+    if (norm === 'contrato' && (dbContracts.length > 0 || selectedEmployee.contract_type)) return { present: true, url: '', label: dbContracts[0]?.contract_type || selectedEmployee.contract_type };
+    return { present: false, url: '', label: '' };
+  };
+
+  const handlePrintCadastroGeralOnly = () => {
+    const win = window.open('', '_blank');
+    if (!win) return;
+    const docsCount = CADASTRO_PERSONAL_DOCS.filter(d => personalDocMatches(d).present).length;
+    const docsRows = CADASTRO_PERSONAL_DOCS.map(d => {
+      const m = personalDocMatches(d);
+      return `<tr><td style="text-align:center;color:${m.present ? '#059669' : '#dc2626'};font-weight:bold;">${m.present ? '✓' : 'X'}</td><td>${d} ${m.label ? `<span style="color:#666">(${m.label})</span>` : ''}</td></tr>`;
+    }).join('');
+    const sitRows = [
+      selectedEmployee.hired_at ? `<tr><td>${fmtDate(selectedEmployee.hired_at)}</td><td>Admitido ao serviço com a categoria profissional de ${selectedEmployee.role || 'COLABORADOR'}, vencimento ${fmtCurrency(selectedEmployee.salary)}.</td><td>Chef. R.H</td></tr>` : '',
+      selectedEmployee.inss_number ? `<tr><td>${fmtDate(selectedEmployee.hired_at)}</td><td>Segurança Social: ACTIVADO (Nº INSS ${selectedEmployee.inss_number})</td><td>Sistema RH</td></tr>` : '',
+      ...empTransfers.map(t => `<tr><td>${fmtDate(t.date || t.created_at)}</td><td>Alocação permanente no posto ${t.to_worksite || empWsName}</td><td>Direcção</td></tr>`),
+    ].join('');
+    const salRows = mergedReceipts.map(r => `
+      <tr>
+        <td>${fmtDate(r.paymentDate)}</td>
+        <td>${r.period}</td>
+        <td style="text-align:right;">${fmtCurrency(r.calculations?.totalNet ?? 0)}</td>
+        <td>${r.status === 'paid' ? fmtDate(r.paymentDate) : '<span style="color:#dc2626">Por quitar</span>'}</td>
+        <td>${r.id ? String(r.id).slice(0, 8) : '---'}</td>
+      </tr>
+    `).join('');
+
+    win.document.write(`
+      <html><head><title>CADASTRO FUNCIONÁRIO - ${selectedEmployee.name}</title>
+      <style>
+        @page { size: A4 portrait; margin: 12mm; }
+        body { font-family: Arial, sans-serif; color: #111; font-size: 10px; line-height: 1.35; }
+        .top { display:flex; justify-content:space-between; border-bottom: 1.5px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
+        .sec { margin-top: 8px; }
+        .sec-title { font-weight: bold; font-size: 10.5px; border-bottom: 1px solid #333; padding: 2px 4px; display:flex; justify-content:space-between; background:#f4f4f5; }
+        table { width: 100%; border-collapse: collapse; font-size: 9.5px; }
+        th { text-align:left; background:#e4e4e7; padding: 3px 5px; border-bottom: 1px solid #999; }
+        td { padding: 3px 5px; border-bottom: 1px solid #e4e4e7; }
+      </style></head>
+      <body onload="window.print();">
+        <div class="top">
+          <div>
+            <div style="font-size:15px;font-weight:bold;">CADASTRO FUNCIONÁRIO</div>
+            <div><strong>NOME:</strong> ${selectedEmployee.name}</div>
+            <div><strong>PROFISSÃO:</strong> ${selectedEmployee.role || selectedEmployee.profession_name || '---'}</div>
+            <div><strong>Data Admissão:</strong> ${fmtDate(selectedEmployee.hired_at)}</div>
+            <div style="font-size:12px;font-weight:bold;margin-top:4px;">ID.Nº ${selectedEmployee.agente_no || String(selectedEmployee.id).slice(0, 6)}</div>
+          </div>
+          <div style="text-align:right;">
+            <div>Elaborado: Contrato geral e prestação de serviço</div>
+            <div style="margin-top:4px;font-size:9px;color:#555;">Cadastro emitido em ${new Date().toLocaleDateString('pt-PT')}</div>
+          </div>
+        </div>
+        <div class="sec"><div class="sec-title"><span>Documentos Pessoais</span><span>${docsCount}/${CADASTRO_PERSONAL_DOCS.length}</span></div><table><tbody>${docsRows}</tbody></table></div>
+        <div class="sec"><div class="sec-title"><span>Situação Profissional</span><span>${dbContracts.length + 1}</span></div><table><thead><tr><th>Data</th><th>Descrição</th><th>Responsável</th></tr></thead><tbody>${sitRows}</tbody></table></div>
+        <div class="sec"><div class="sec-title"><span>Histórico de Vencimentos</span><span>${mergedReceipts.length}</span></div><table><thead><tr><th>Data Process.</th><th>Mês Vencimento</th><th style="text-align:right;">Valor</th><th>Data</th><th>Doc Nº</th></tr></thead><tbody>${salRows || '<tr><td colspan="5">Sem vencimentos processados.</td></tr>'}</tbody></table></div>
+      </body></html>
+    `);
+    win.document.close();
   };
 
   const handlePrintDossierOnly = () => {
@@ -527,6 +779,7 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
         {/* Sub-Navigation Pills */}
         <div className="flex flex-wrap gap-1.5 pt-3 no-print">
           {[
+            { id: 'cadastro_geral', label: 'Cadastro Geral', icon: <Shield size={12} /> },
             { id: 'geral', label: 'Dados Pessoais & Fiscais', icon: <UserIcon size={12} /> },
             { id: 'salarios', label: `Salários & Transferências (${mergedReceipts.length})`, icon: <DollarSign size={12} /> },
             { id: 'assiduidade', label: `Assiduidade, Faltas & Posto (${mergedAttendances.length})`, icon: <Clock size={12} /> },
@@ -549,6 +802,681 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
       </div>
 
       {/* Section Content */}
+      {sectionTab === 'cadastro_geral' && (() => {
+        const docsCompletedCount = CADASTRO_PERSONAL_DOCS.filter(d => personalDocMatches(d).present).length;
+        const bankOccRows = (selectedEmployee.bank_name || selectedEmployee.iban || selectedEmployee.bank_account)
+          ? [{
+              id: 'bank-auto',
+              date: selectedEmployee.hired_at,
+              description: `Registo Bancário: Titular=${selectedEmployee.name} / Banco=${selectedEmployee.bank_name || '---'} / Conta=${selectedEmployee.bank_account || '---'} / IBAN=${selectedEmployee.iban || '---'}`,
+              responsible: 'Sistema RH'
+            }]
+          : [];
+        const allOccRows = [...bankOccRows, ...dbOccurrences];
+
+        const sitProfRows: { date?: string; description: string; responsible: string }[] = [];
+        if (selectedEmployee.hired_at) {
+          sitProfRows.push({
+            date: selectedEmployee.hired_at,
+            description: `Admitido ao serviço com a categoria profissional de ${(selectedEmployee.role || selectedEmployee.profession_name || 'Colaborador').toUpperCase()}, com vencimento base de ${fmtCurrency(selectedEmployee.salary)}.`,
+            responsible: 'Chef. R.H'
+          });
+        }
+        sitProfRows.push({
+          date: selectedEmployee.hired_at,
+          description: `Alocado ao posto permanente em ${empWsName}.`,
+          responsible: 'Chef. R.H'
+        });
+        dbContracts.forEach((c: any) => {
+          sitProfRows.push({
+            date: c.start_date || c.created_at,
+            description: `Contrato de trabalho (${c.contract_type || 'Efectivo'}) emitido para ${c.role || selectedEmployee.role || 'função'}, salário ${fmtCurrency(c.salary || selectedEmployee.salary)}.`,
+            responsible: 'Direcção / RH'
+          });
+        });
+        empTransfers.forEach((t: any) => {
+          sitProfRows.push({
+            date: t.date || t.created_at,
+            description: `Movimentação de posto de trabalho: ${t.from_worksite || 'Origem'} → ${t.to_worksite || empWsName}.`,
+            responsible: t.approved_by || 'Chef. R.H'
+          });
+        });
+        if (selectedEmployee.inss_number) {
+          sitProfRows.push({
+            date: selectedEmployee.hired_at,
+            description: `Segurança Social: ACTIVADO • Nº INSS ${selectedEmployee.inss_number}${selectedEmployee.inss_number_antigo ? ` (Antigo: ${selectedEmployee.inss_number_antigo})` : ''}.`,
+            responsible: 'Direcção / RH'
+          });
+        }
+        if (isDismissed) {
+          sitProfRows.push({
+            date: selectedEmployee.dismissed_at,
+            description: `Extinção de vínculo laboral: ${(selectedEmployee as any).dismissal_reason || 'Rescisão contratual'}.`,
+            responsible: 'Direcção'
+          });
+        }
+
+        const allMultas = [
+          ...empPenalties.map((p: any, i: number) => ({
+            reg: i + 1,
+            date: p.date || p.created_at,
+            description: p.reason || p.observation || 'Dias Não Trabalhados / Penalização',
+            valor: Number(p.amount || 0),
+            mandante: p.ordered_by || 'Direcção / RH'
+          })),
+          ...dbCadastroEntries.multas.map((m: any, i: number) => ({
+            reg: empPenalties.length + i + 1,
+            date: m.date,
+            description: m.description,
+            valor: Number(m.valor || 0),
+            mandante: m.responsible || 'Direcção / RH'
+          }))
+        ];
+
+        const activeAttendanceRow = mergedAttendances.find((a: any) => String(a.mes_referencia || '').includes(attMonthFilter.split('/')[1])) || mergedAttendances[0] || null;
+        const attMap = activeAttendanceRow?.mapa || {};
+
+        return (
+          <div className="bg-white border border-slate-300 shadow-xs p-5 space-y-3 text-[11px] text-zinc-900">
+            {/* Botão Imprimir centralizado no topo igual à imagem */}
+            <div className="flex items-center justify-between gap-2 no-print">
+              <div className="text-[10px] text-slate-500">
+                Ficha oficial ligada em tempo real ao banco de dados •{' '}
+                <select
+                  value={String(selectedEmployee.id)}
+                  onChange={(e) => {
+                    const next = employees.find(emp => String(emp.id) === e.target.value);
+                    if (next) onSelectEmployee(next);
+                  }}
+                  className="border border-slate-200 rounded px-2 py-0.5 text-[11px] font-bold text-[#003366] bg-slate-50"
+                >
+                  {employees.map(emp => (
+                    <option key={emp.id} value={String(emp.id)}>{emp.name}</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={handlePrintCadastroGeralOnly}
+                className="px-5 py-1 rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-400 text-zinc-800 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
+              >
+                <Printer size={12} /> Imprimir
+              </button>
+            </div>
+
+            {/* Cabeçalho CADASTRO FUNCIONÁRIO */}
+            <div className="flex flex-wrap justify-between items-start gap-4 border-b border-zinc-300 pb-3">
+              <div className="space-y-1">
+                <div className="text-base sm:text-lg font-black tracking-tight text-zinc-900 uppercase">
+                  CADASTRO FUNCIONÁRIO
+                </div>
+                <div className="grid grid-cols-[95px_1fr] gap-y-0.5 text-[11px]">
+                  <span className="text-zinc-500 font-semibold">NOME:</span>
+                  <span className="font-bold uppercase text-zinc-900">{selectedEmployee.name}</span>
+                  <span className="text-zinc-500 font-semibold">PROFISSÃO:</span>
+                  <span className="font-semibold uppercase text-zinc-800">{selectedEmployee.role || selectedEmployee.profession_name || '---'}</span>
+                  <span className="text-zinc-500 font-semibold">Data Admissão:</span>
+                  <span className="font-mono">{fmtDate(selectedEmployee.hired_at)}</span>
+                </div>
+                <div className="pt-1 flex items-baseline gap-4">
+                  <span className="text-sm font-black text-zinc-900">
+                    ID.Nº {selectedEmployee.agente_no || String(selectedEmployee.id).slice(0, 6)}
+                  </span>
+                  <span className="text-[10px] text-zinc-500">
+                    Cadastro emitido em {new Date().toLocaleDateString('pt-PT')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col items-end gap-2">
+                <div className="text-[10.5px] font-semibold text-zinc-600">
+                  Elaborado: Contrato geral e prestação de serviço
+                </div>
+                <label
+                  title={isDismissed ? 'Colaborador demitido' : 'Clique para carregar fotografia'}
+                  className={`relative w-24 h-24 border border-zinc-300 bg-zinc-50 flex items-center justify-center overflow-hidden ${isDismissed ? '' : 'cursor-pointer hover:border-[#003366]'}`}
+                >
+                  {empPhoto ? (
+                    <img referrerPolicy="no-referrer" src={empPhoto} alt={selectedEmployee.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-[11px] font-semibold text-zinc-500 -rotate-25 text-center leading-tight px-1 select-none">
+                      Imagem Indisponível
+                    </span>
+                  )}
+                  {!isDismissed && (
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) onQuickPhotoUpload(selectedEmployee, f);
+                      }}
+                    />
+                  )}
+                </label>
+              </div>
+            </div>
+
+            {/* 1. Documentos Pessoais (0/14 ... 14/14) */}
+            <div className="border-b border-zinc-300">
+              <button
+                type="button"
+                onClick={() => toggleCadastroSection('docs')}
+                className="w-full flex items-center justify-between py-1.5 text-left font-bold text-xs text-zinc-900 hover:bg-zinc-50 cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5">
+                  {collapsedSections.docs ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                  <span>Documentos Pessoais</span>
+                </span>
+                <span className="font-mono text-xs">{docsCompletedCount}/{CADASTRO_PERSONAL_DOCS.length}</span>
+              </button>
+              {!collapsedSections.docs && (
+                <table className="w-full border-collapse text-[11px]">
+                  <thead>
+                    <tr className="bg-zinc-200/80 text-zinc-800 border-y border-zinc-400">
+                      <th className="py-1 px-2 w-14 text-center font-bold">Status</th>
+                      <th className="py-1 px-2 font-bold">Descrição</th>
+                      <th className="py-1 px-2 w-20 text-right font-bold no-print">Anexo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CADASTRO_PERSONAL_DOCS.map((docLabel, i) => {
+                      const match = personalDocMatches(docLabel);
+                      return (
+                        <tr key={docLabel} className={i % 2 === 1 ? 'bg-zinc-100/70' : 'bg-white'}>
+                          <td className="py-1 px-2 text-center font-black">
+                            {match.present ? (
+                              <span className="text-emerald-600">✓</span>
+                            ) : (
+                              <span className="text-red-600">✕</span>
+                            )}
+                          </td>
+                          <td className="py-1 px-2 font-medium text-zinc-800">
+                            {docLabel}
+                            {match.label && (
+                              <span className="ml-2 text-[10px] text-zinc-500 font-mono">({match.label})</span>
+                            )}
+                          </td>
+                          <td className="py-1 px-2 text-right no-print">
+                            <div className="inline-flex items-center gap-1.5">
+                              {match.url && (
+                                <a
+                                  href={match.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-[10px] text-[#003366] hover:underline font-bold"
+                                  title="Visualizar anexo"
+                                >
+                                  Ver
+                                </a>
+                              )}
+                              {!isDismissed && (
+                                <label className="text-zinc-500 hover:text-[#003366] cursor-pointer" title={`Anexar ${docLabel}`}>
+                                  <Paperclip size={12} />
+                                  <input
+                                    type="file"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      if (f) handleQuickPersonalDocUpload(docLabel, f);
+                                    }}
+                                  />
+                                </label>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* 2. Ocorrências */}
+            <div className="border-b border-zinc-300">
+              <div className="flex items-center justify-between py-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleCadastroSection('ocorrencias')}
+                  className="flex items-center gap-1.5 font-bold text-xs text-zinc-900 cursor-pointer"
+                >
+                  {collapsedSections.ocorrencias ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                  <span>Ocorrências</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs font-bold">{allOccRows.length}</span>
+                  {!isDismissed && (
+                    <button
+                      type="button"
+                      onClick={() => setCadastroModal({ category: 'ocorrencia', title: 'Ocorrência' })}
+                      className="w-5 h-5 rounded bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center no-print cursor-pointer"
+                      title="Registar Ocorrência"
+                    >
+                      <Plus size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {!collapsedSections.ocorrencias && (
+                <table className="w-full border-collapse text-[11px]">
+                  <thead>
+                    <tr className="bg-zinc-200/80 text-zinc-800 border-y border-zinc-400">
+                      <th className="py-1 px-2 w-24 font-bold">Data</th>
+                      <th className="py-1 px-2 font-bold">Descrição</th>
+                      <th className="py-1 px-2 w-36 text-right font-bold">Responsável</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {allOccRows.length === 0 ? (
+                      <tr><td colSpan={3} className="py-2 px-2 text-zinc-400 italic">Sem ocorrências registadas.</td></tr>
+                    ) : allOccRows.map((o, i) => (
+                      <tr key={o.id || i} className={i % 2 === 1 ? 'bg-zinc-100/70' : 'bg-white'}>
+                        <td className="py-1 px-2 font-mono">{fmtDate(o.date)}</td>
+                        <td className="py-1 px-2">{o.description}</td>
+                        <td className="py-1 px-2 text-right">{o.responsible}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* 3. Situação Profissional */}
+            <div className="border-b border-zinc-300">
+              <button
+                type="button"
+                onClick={() => toggleCadastroSection('situacao')}
+                className="w-full flex items-center justify-between py-1.5 text-left font-bold text-xs text-zinc-900 cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5">
+                  {collapsedSections.situacao ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                  <span>Situação Profissional</span>
+                </span>
+                <span className="font-mono text-xs">{sitProfRows.length}</span>
+              </button>
+              {!collapsedSections.situacao && (
+                <table className="w-full border-collapse text-[11px]">
+                  <thead>
+                    <tr className="bg-zinc-200/80 text-zinc-800 border-y border-zinc-400">
+                      <th className="py-1 px-2 w-24 font-bold">Data</th>
+                      <th className="py-1 px-2 font-bold">Descrição</th>
+                      <th className="py-1 px-2 w-36 text-right font-bold">Responsável</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sitProfRows.map((s, i) => (
+                      <tr key={i} className={i % 2 === 1 ? 'bg-zinc-100/70' : 'bg-white'}>
+                        <td className="py-1 px-2 font-mono align-top">{fmtDate(s.date)}</td>
+                        <td className="py-1 px-2">{s.description}</td>
+                        <td className="py-1 px-2 text-right align-top">{s.responsible}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* 4. Histórico de Vencimentos */}
+            <div className="border-b border-zinc-300">
+              <div className="flex items-center justify-between py-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleCadastroSection('vencimentos')}
+                  className="flex items-center gap-1.5 font-bold text-xs text-zinc-900 cursor-pointer"
+                >
+                  {collapsedSections.vencimentos ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                  <span>Histórico de Vencimentos</span>
+                </button>
+                <span className="font-mono text-xs font-bold">{mergedReceipts.length}</span>
+              </div>
+              {!collapsedSections.vencimentos && (
+                <table className="w-full border-collapse text-[11px]">
+                  <thead>
+                    <tr className="bg-zinc-200/80 text-zinc-800 border-y border-zinc-400">
+                      <th className="py-1 px-2 font-bold">Data Process.</th>
+                      <th className="py-1 px-2 font-bold">Mês Vencimento</th>
+                      <th className="py-1 px-2 text-right font-bold">Valor</th>
+                      <th className="py-1 px-2 font-bold">Data</th>
+                      <th className="py-1 px-2 font-bold">Doc Nº</th>
+                      <th className="py-1 px-2 font-bold">Caixa</th>
+                      <th className="py-1 px-2 font-bold">Titular</th>
+                      <th className="py-1 px-2 w-8 no-print"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mergedReceipts.length === 0 ? (
+                      <tr><td colSpan={8} className="py-2 px-2 text-zinc-400 italic">Nenhum processamento salarial registado.</td></tr>
+                    ) : mergedReceipts.map((r, i) => {
+                      const transferMatch = empPayTransfers.find(o => o.month === r.period) || empPayTransfers[0];
+                      return (
+                        <tr key={r.id || i} className={i % 2 === 1 ? 'bg-zinc-100/70' : 'bg-white'}>
+                          <td className="py-1 px-2 font-mono">{fmtDate(r.paymentDate)}</td>
+                          <td className="py-1 px-2 font-semibold">{r.period}</td>
+                          <td className="py-1 px-2 text-right font-mono font-bold">{fmtCurrency(r.calculations?.totalNet ?? 0)}</td>
+                          <td className="py-1 px-2">
+                            {r.status === 'paid' ? (
+                              <span className="font-mono text-emerald-700">{fmtDate(r.paymentDate)}</span>
+                            ) : (
+                              <span className="text-red-600 font-semibold">Por quitar</span>
+                            )}
+                          </td>
+                          <td className="py-1 px-2 font-mono">{transferMatch?.id || (r.id ? String(r.id).slice(0, 6) : '---')}</td>
+                          <td className="py-1 px-2">{transferMatch?.caixaName || '---'}</td>
+                          <td className="py-1 px-2 truncate max-w-[140px]">{selectedEmployee.name}</td>
+                          <td className="py-1 px-2 text-right no-print">
+                            {onOpenOfficialReceipt && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenOfficialReceipt(r)}
+                                className="text-[#003366] hover:text-blue-800 cursor-pointer"
+                                title="Abrir Recibo Oficial"
+                              >
+                                <Printer size={12} />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* 5. Acertos e Gratificações | 6. Multas | 7. Abonos */}
+            {[
+              {
+                key: 'acertos',
+                title: 'Acertos e Gratificações',
+                category: 'acerto' as const,
+                rows: dbCadastroEntries.acertos.map((a, idx) => ({
+                  reg: idx + 1,
+                  date: a.date,
+                  description: a.description,
+                  valor: Number(a.valor || 0),
+                  mandante: a.responsible || 'Direcção'
+                }))
+              },
+              {
+                key: 'multas',
+                title: 'Multas e Penalizações',
+                category: 'multa' as const,
+                rows: allMultas
+              },
+              {
+                key: 'abonos',
+                title: 'Abonos e Adiantamentos',
+                category: 'abono' as const,
+                rows: dbCadastroEntries.abonos.map((a, idx) => ({
+                  reg: idx + 1,
+                  date: a.date,
+                  description: a.description,
+                  valor: Number(a.valor || 0),
+                  mandante: a.responsible || 'Direcção'
+                }))
+              }
+            ].map(sec => (
+              <div key={sec.key} className="border-b border-zinc-300">
+                <div className="flex items-center justify-between py-1.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleCadastroSection(sec.key)}
+                    className="flex items-center gap-1.5 font-bold text-xs text-zinc-900 cursor-pointer"
+                  >
+                    {collapsedSections[sec.key] ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                    <span>{sec.title}</span>
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold">{sec.rows.length}</span>
+                    {!isDismissed && (
+                      <button
+                        type="button"
+                        onClick={() => setCadastroModal({ category: sec.category, title: sec.title })}
+                        className="w-5 h-5 rounded bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center no-print cursor-pointer"
+                        title={`Adicionar em ${sec.title}`}
+                      >
+                        <Plus size={12} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {!collapsedSections[sec.key] && (
+                  <table className="w-full border-collapse text-[11px]">
+                    <thead>
+                      <tr className="bg-zinc-200/80 text-zinc-800 border-y border-zinc-400">
+                        <th className="py-1 px-2 w-12 font-bold">Reg</th>
+                        <th className="py-1 px-2 w-24 font-bold">Data</th>
+                        <th className="py-1 px-2 font-bold">Descrição</th>
+                        <th className="py-1 px-2 w-28 text-right font-bold">Valor</th>
+                        <th className="py-1 px-2 w-36 text-right font-bold">Mandante</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sec.rows.length === 0 ? (
+                        <tr><td colSpan={5} className="py-1.5 px-2 text-zinc-400 italic">Sem registos.</td></tr>
+                      ) : sec.rows.map((r, i) => (
+                        <tr key={i} className={i % 2 === 1 ? 'bg-zinc-100/70' : 'bg-white'}>
+                          <td className="py-1 px-2 font-mono">{r.reg}</td>
+                          <td className="py-1 px-2 font-mono">{fmtDate(r.date)}</td>
+                          <td className="py-1 px-2">{r.description}</td>
+                          <td className="py-1 px-2 text-right font-mono font-semibold">{fmtCurrency(r.valor)}</td>
+                          <td className="py-1 px-2 text-right">{r.mandante}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            ))}
+
+            {/* 8. Documentos Complementares */}
+            <div className="border-b border-zinc-300">
+              <div className="flex items-center justify-between py-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleCadastroSection('complementares')}
+                  className="flex items-center gap-1.5 font-bold text-xs text-zinc-900 cursor-pointer"
+                >
+                  {collapsedSections.complementares ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                  <span>Documentos Complementares</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs font-bold">{dbCadastroEntries.complementares.length}</span>
+                  {!isDismissed && (
+                    <button
+                      type="button"
+                      onClick={() => setCadastroModal({ category: 'complementar', title: 'Documento Complementar' })}
+                      className="w-5 h-5 rounded bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center no-print cursor-pointer"
+                      title="Adicionar Documento Complementar"
+                    >
+                      <Plus size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {!collapsedSections.complementares && (
+                <table className="w-full border-collapse text-[11px]">
+                  <thead>
+                    <tr className="bg-zinc-200/80 text-zinc-800 border-y border-zinc-400">
+                      <th className="py-1 px-2 w-24 font-bold">Data</th>
+                      <th className="py-1 px-2 font-bold">Descrição</th>
+                      <th className="py-1 px-2 w-36 text-right font-bold">Mandante</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dbCadastroEntries.complementares.length === 0 ? (
+                      <tr><td colSpan={3} className="py-1.5 px-2 text-zinc-400 italic">Sem documentos complementares registados.</td></tr>
+                    ) : dbCadastroEntries.complementares.map((d, i) => (
+                      <tr key={d.id || i} className={i % 2 === 1 ? 'bg-zinc-100/70' : 'bg-white'}>
+                        <td className="py-1 px-2 font-mono">{fmtDate(d.date)}</td>
+                        <td className="py-1 px-2">{d.description}</td>
+                        <td className="py-1 px-2 text-right">{d.responsible}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* 9. Equipamento Entregue */}
+            <div className="border-b border-zinc-300">
+              <div className="flex items-center justify-between py-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleCadastroSection('equipamentos')}
+                  className="flex items-center gap-1.5 font-bold text-xs text-zinc-900 cursor-pointer"
+                >
+                  {collapsedSections.equipamentos ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                  <span>Equipamento Entregue</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs font-bold">{dbCadastroEntries.equipamentos.length}</span>
+                  {!isDismissed && (
+                    <button
+                      type="button"
+                      onClick={() => setCadastroModal({ category: 'equipamento', title: 'Equipamento Entregue' })}
+                      className="w-5 h-5 rounded bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center no-print cursor-pointer"
+                      title="Registar Equipamento Entregue"
+                    >
+                      <Plus size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {!collapsedSections.equipamentos && (
+                <table className="w-full border-collapse text-[11px]">
+                  <thead>
+                    <tr className="bg-zinc-200/80 text-zinc-800 border-y border-zinc-400">
+                      <th className="py-1 px-2 w-24 font-bold">Data</th>
+                      <th className="py-1 px-2 w-20 font-bold">Doc. Nº</th>
+                      <th className="py-1 px-2 w-12 font-bold">Qtd</th>
+                      <th className="py-1 px-2 w-12 font-bold">Un</th>
+                      <th className="py-1 px-2 font-bold">Descrição</th>
+                      <th className="py-1 px-2 w-24 text-right font-bold">Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dbCadastroEntries.equipamentos.length === 0 ? (
+                      <tr><td colSpan={6} className="py-1.5 px-2 text-zinc-400 italic">Sem equipamento entregue registado.</td></tr>
+                    ) : dbCadastroEntries.equipamentos.map((eq, i) => (
+                      <tr key={eq.id || i} className={i % 2 === 1 ? 'bg-zinc-100/70' : 'bg-white'}>
+                        <td className="py-1 px-2 font-mono">{fmtDate(eq.date)}</td>
+                        <td className="py-1 px-2 font-mono">{eq.doc_no || '---'}</td>
+                        <td className="py-1 px-2 font-mono">{eq.qtd || 1}</td>
+                        <td className="py-1 px-2">{eq.un || 'UN'}</td>
+                        <td className="py-1 px-2">{eq.description}</td>
+                        <td className="py-1 px-2 text-right font-mono">{fmtCurrency(eq.valor)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* 10. Assiduidade Mensal (01..31 + Legenda) */}
+            <div className="pt-2 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-xs text-zinc-900">Assiduidade: {attMonthFilter}</span>
+                <input
+                  type="text"
+                  value={attMonthFilter}
+                  onChange={(e) => setAttMonthFilter(e.target.value)}
+                  className="border border-zinc-300 px-2 py-0.5 text-[10px] font-mono w-20 text-center no-print"
+                  placeholder="MM/YYYY"
+                />
+              </div>
+              <div className="overflow-x-auto">
+                <div className="grid grid-cols-[repeat(31,minmax(20px,1fr))] border border-zinc-300 text-center text-[9.5px] font-mono">
+                  {Array.from({ length: 31 }, (_, i) => i + 1).map(day => {
+                    const st = attMap[String(day)] || attMap[String(day).padStart(2, '0')] || '';
+                    return (
+                      <div key={day} className="border-r border-zinc-200 last:border-r-0">
+                        <div className="bg-zinc-100 border-b border-zinc-200 py-0.5 font-bold text-zinc-700">
+                          {String(day).padStart(2, '0')}
+                        </div>
+                        <div className="py-1 font-bold text-[#003366]">
+                          {st || '-'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 text-[10px] text-zinc-600 pt-1 border-t border-zinc-200">
+                <div className="flex flex-wrap gap-4">
+                  <span><strong>S</strong> - Serviço</span>
+                  <span><strong>F</strong> - Falta injustificada</span>
+                  <span><strong>J</strong> - Falta justificada</span>
+                  <span><strong>D</strong> - Folga</span>
+                  <span><strong>G</strong> - Férias</span>
+                </div>
+                <span className="text-zinc-400 italic">Fim da Listagem</span>
+              </div>
+            </div>
+
+            {/* Modal para adicionar registo no Cadastro Geral conectado ao Supabase */}
+            {cadastroModal && (
+              <div className="fixed inset-0 z-[260] bg-black/45 flex items-center justify-center p-4 no-print">
+                <form onSubmit={handleSaveCadastroEntry} className="bg-white border border-zinc-300 rounded-xl w-full max-w-md shadow-2xl overflow-hidden">
+                  <div className="bg-[#003366] text-white px-4 py-3 flex justify-between items-center">
+                    <span className="text-xs font-bold uppercase">{cadastroModal.title} — {selectedEmployee.name}</span>
+                    <button type="button" onClick={() => setCadastroModal(null)} className="text-white/80 hover:text-white cursor-pointer">
+                      <X size={16} />
+                    </button>
+                  </div>
+                  <div className="p-4 space-y-3 text-xs">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">Data</label>
+                        <input type="date" required value={cadDate} onChange={(e) => setCadDate(e.target.value)} className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">Mandante / Responsável</label>
+                        <input type="text" value={cadMandante} onChange={(e) => setCadMandante(e.target.value)} placeholder="Direcção / RH" className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                      </div>
+                    </div>
+
+                    {['acerto', 'multa', 'abono', 'equipamento'].includes(cadastroModal.category) && (
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">Valor (AOA)</label>
+                          <input type="number" step="0.01" value={cadValor} onChange={(e) => setCadValor(e.target.value)} placeholder="0.00" className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                        </div>
+                        {cadastroModal.category === 'equipamento' && (
+                          <>
+                            <div>
+                              <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">Qtd</label>
+                              <input type="number" min="1" value={cadQty} onChange={(e) => setCadQty(e.target.value)} className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">Doc. Nº</label>
+                              <input type="text" value={cadDocNo} onChange={(e) => setCadDocNo(e.target.value)} placeholder="EPI-001" className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">Descrição</label>
+                      <textarea required rows={3} value={cadDesc} onChange={(e) => setCadDesc(e.target.value)} placeholder="Descreva os detalhes do registo..." className="w-full border border-zinc-300 px-2.5 py-1.5" />
+                    </div>
+                  </div>
+                  <div className="px-4 py-3 bg-zinc-50 border-t border-zinc-200 flex justify-end gap-2">
+                    <button type="button" onClick={() => setCadastroModal(null)} className="px-3 py-1.5 border border-zinc-300 text-xs font-bold cursor-pointer">Cancelar</button>
+                    <button type="submit" disabled={savingCad} className="px-4 py-1.5 bg-[#003366] text-white text-xs font-bold uppercase cursor-pointer">
+                      {savingCad ? 'A guardar...' : 'Guardar na BD'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {sectionTab === 'geral' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="bg-white border border-zinc-200 p-4 space-y-2">

@@ -11,6 +11,7 @@ ALTER TABLE public.perfis ADD COLUMN IF NOT EXISTS autorizar_acesso_multiempresa
 CREATE TABLE IF NOT EXISTS public.empresa_acessos (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   principal_user_id uuid NOT NULL,
+  principal_empresa_id uuid,
   principal_email text,
   target_user_id uuid NOT NULL,
   target_perfil_id uuid,
@@ -33,7 +34,9 @@ CREATE TABLE IF NOT EXISTS public.empresa_acessos (
   CONSTRAINT empresa_acessos_principal_empresa_unique UNIQUE (principal_user_id, empresa_id)
 );
 
+ALTER TABLE public.empresa_acessos ADD COLUMN IF NOT EXISTS principal_empresa_id uuid;
 CREATE INDEX IF NOT EXISTS idx_empresa_acessos_principal ON public.empresa_acessos(principal_user_id);
+CREATE INDEX IF NOT EXISTS idx_empresa_acessos_principal_empresa ON public.empresa_acessos(principal_empresa_id);
 CREATE INDEX IF NOT EXISTS idx_empresa_acessos_empresa ON public.empresa_acessos(empresa_id);
 CREATE INDEX IF NOT EXISTS idx_empresa_acessos_target ON public.empresa_acessos(target_user_id);
 
@@ -71,11 +74,7 @@ ALTER TABLE public.empresa_acessos_auditoria ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "empresa_acessos_select_own" ON public.empresa_acessos;
 CREATE POLICY "empresa_acessos_select_own" ON public.empresa_acessos
   FOR SELECT TO authenticated
-  USING (
-    principal_user_id = auth.uid()
-    OR target_user_id = auth.uid()
-    OR autorizado_por_user_id = auth.uid()
-  );
+  USING (principal_user_id = auth.uid());
 
 DROP POLICY IF EXISTS "empresa_acessos_service_role" ON public.empresa_acessos;
 CREATE POLICY "empresa_acessos_service_role" ON public.empresa_acessos

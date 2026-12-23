@@ -203,15 +203,19 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
 
       const payRows = Array.isArray(payrollRes.data)
         ? payrollRes.data.filter((r: any) =>
-            String(r.colaborador_id) === empIdStr ||
-            String(r.dados_processamento?.employee?.id) === empIdStr ||
-            String(r.dados_processamento?.employee_id) === empIdStr
+            String(r.colaborador_id || '') === empIdStr ||
+            String(r.employee_id || '') === empIdStr ||
+            String(r.dados_processamento?.employee?.id || '') === empIdStr ||
+            String(r.dados_processamento?.employee_id || '') === empIdStr
           )
         : [];
       setDbPayrolls(payRows);
 
       const attRows = Array.isArray(attRes.data)
-        ? attRes.data.filter((a: any) => String(a.colaborador_id) === empIdStr)
+        ? attRes.data.filter((a: any) =>
+            String(a.colaborador_id || '') === empIdStr ||
+            String(a.employee_id || '') === empIdStr
+          )
         : [];
       setDbAttendances(attRows);
 
@@ -394,18 +398,28 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
   const mergedReceipts = dbPayrolls.length > 0
     ? dbPayrolls.map(item => {
         const pd = item.dados_processamento || {};
+        const realBase = pd.calculations?.base ?? item.salario_base ?? selectedEmployee.salary ?? 0;
+        const realGross = pd.calculations?.totalGross ?? item.salario_bruto ?? item.total_bruto ?? realBase;
+        const realInss = pd.calculations?.inss_worker ?? item.inss_trabalhador ?? item.inss_colaborador ?? 0;
+        const realIrt = pd.calculations?.irt ?? item.irt ?? 0;
+        const realNet = pd.calculations?.totalNet ?? item.salario_liquido ?? item.liquido ?? item.total_liquido ?? 0;
+        const isPaid = Boolean(item.pago || pd.status === 'paid' || String(item.status || item.estado || '').toLowerCase() === 'paid' || String(item.status || item.estado || '').toLowerCase() === 'pago');
         return {
           ...pd,
           id: pd.id || item.id,
-          period: pd.period || item.mes_referencia || item.periodo || '---',
+          period: pd.period || item.mes_referencia || item.mes_ano || item.periodo || (item.mes && item.ano ? `${String(item.mes).padStart(2, '0')}/${item.ano}` : '---'),
           employee: pd.employee || selectedEmployee,
-          calculations: pd.calculations || {
-            totalGross: Number(item.total_bruto || selectedEmployee.salary || 0),
-            totalDeductions: Number(item.total_descontos || 0),
-            totalNet: Number(item.total_liquido || selectedEmployee.salary || 0),
+          calculations: {
+            ...(pd.calculations || {}),
+            base: Number(realBase || 0),
+            totalGross: Number(realGross || 0),
+            inss_worker: Number(realInss || 0),
+            irt: Number(realIrt || 0),
+            totalDeductions: Number(pd.calculations?.totalDeductions ?? (Number(realInss || 0) + Number(realIrt || 0) + Number(item.desconto_faltas || 0) + Number(item.outros_descontos || 0))),
+            totalNet: Number(realNet || 0),
           },
-          status: pd.status || item.status || 'processed',
-          paymentDate: pd.paymentDate || item.updated_at
+          status: isPaid ? 'paid' : (pd.status || item.status || item.estado || 'processed'),
+          paymentDate: item.data_pagamento || pd.paymentDate || item.created_at || item.updated_at
         };
       })
     : (processedReceipts || []).filter(r => String(r?.employee?.id ?? r?.employee_id ?? r?.id) === String(selectedEmployee.id));
@@ -804,55 +818,47 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
       {/* Section Content */}
       {sectionTab === 'cadastro_geral' && (() => {
         const docsCompletedCount = CADASTRO_PERSONAL_DOCS.filter(d => personalDocMatches(d).present).length;
-        const bankOccRows = (selectedEmployee.bank_name || selectedEmployee.iban || selectedEmployee.bank_account)
-          ? [{
-              id: 'bank-auto',
-              date: selectedEmployee.hired_at,
-              description: `Registo Bancário: Titular=${selectedEmployee.name} / Banco=${selectedEmployee.bank_name || '---'} / Conta=${selectedEmployee.bank_account || '---'} / IBAN=${selectedEmployee.iban || '---'}`,
-              responsible: 'Sistema RH'
-            }]
-          : [];
-        const allOccRows = [...bankOccRows, ...dbOccurrences];
+        const allOccRows = [...dbOccurrences];
 
         const sitProfRows: { date?: string; description: string; responsible: string }[] = [];
         if (selectedEmployee.hired_at) {
+          const roleTxt = selectedEmployee.role || selectedEmployee.profession_name;
+          const wsReal = (workSites || []).find(w => String(w.id) === String(selectedEmployee.local_trabalho_id))?.title || selectedEmployee.department;
           sitProfRows.push({
             date: selectedEmployee.hired_at,
-            description: `Admitido ao serviço com a categoria profissional de ${(selectedEmployee.role || selectedEmployee.profession_name || 'Colaborador').toUpperCase()}, com vencimento base de ${fmtCurrency(selectedEmployee.salary)}.`,
-            responsible: 'Chef. R.H'
+            description: `Admissão${roleTxt ? ` — Categoria: ${roleTxt}` : ''}${wsReal ? ` — Posto: ${wsReal}` : ''}${Number(selectedEmployee.salary || 0) > 0 ? ` — Vencimento Base: ${fmtCurrency(selectedEmployee.salary)}` : ''}`,
+            responsible: selectedEmployee.solicitante_admissao || 'RH'
           });
         }
-        sitProfRows.push({
-          date: selectedEmployee.hired_at,
-          description: `Alocado ao posto permanente em ${empWsName}.`,
-          responsible: 'Chef. R.H'
-        });
         dbContracts.forEach((c: any) => {
+          const cType = c.contract_type || c.tipo_contrato || c.tipo || 'Contrato';
+          const cRole = c.role || c.cargo || c.funcao || selectedEmployee.role || '';
+          const cSal = Number(c.salary || c.salario_base || c.salario || 0);
           sitProfRows.push({
-            date: c.start_date || c.created_at,
-            description: `Contrato de trabalho (${c.contract_type || 'Efectivo'}) emitido para ${c.role || selectedEmployee.role || 'função'}, salário ${fmtCurrency(c.salary || selectedEmployee.salary)}.`,
-            responsible: 'Direcção / RH'
+            date: c.start_date || c.data_inicio || c.created_at,
+            description: `${cType}${cRole ? ` — ${cRole}` : ''}${cSal > 0 ? ` — ${fmtCurrency(cSal)}` : ''}${c.status || c.estado ? ` (${c.status || c.estado})` : ''}`,
+            responsible: c.representative_name || 'RH'
           });
         });
         empTransfers.forEach((t: any) => {
           sitProfRows.push({
             date: t.date || t.created_at,
-            description: `Movimentação de posto de trabalho: ${t.from_worksite || 'Origem'} → ${t.to_worksite || empWsName}.`,
-            responsible: t.approved_by || 'Chef. R.H'
+            description: `Transferência de posto: ${t.from_worksite || '---'} → ${t.to_worksite || '---'}${t.reason ? ` (${t.reason})` : ''}`,
+            responsible: t.approved_by || 'RH'
           });
         });
         if (selectedEmployee.inss_number) {
           sitProfRows.push({
-            date: selectedEmployee.hired_at,
-            description: `Segurança Social: ACTIVADO • Nº INSS ${selectedEmployee.inss_number}${selectedEmployee.inss_number_antigo ? ` (Antigo: ${selectedEmployee.inss_number_antigo})` : ''}.`,
-            responsible: 'Direcção / RH'
+            date: selectedEmployee.hired_at || (selectedEmployee as any).created_at,
+            description: `Segurança Social — Nº INSS: ${selectedEmployee.inss_number}${selectedEmployee.inss_number_antigo ? ` (Antigo: ${selectedEmployee.inss_number_antigo})` : ''}`,
+            responsible: 'INSS / RH'
           });
         }
-        if (isDismissed) {
+        if (isDismissed && (selectedEmployee.dismissed_at || (selectedEmployee as any).dismissal_reason)) {
           sitProfRows.push({
             date: selectedEmployee.dismissed_at,
-            description: `Extinção de vínculo laboral: ${(selectedEmployee as any).dismissal_reason || 'Rescisão contratual'}.`,
-            responsible: 'Direcção'
+            description: `Extinção de Vínculo Laboral${(selectedEmployee as any).dismissal_reason ? `: ${(selectedEmployee as any).dismissal_reason}` : ''}`,
+            responsible: (selectedEmployee as any).dismissal_ordered_by || 'Direcção'
           });
         }
 
@@ -860,20 +866,26 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
           ...empPenalties.map((p: any, i: number) => ({
             reg: i + 1,
             date: p.date || p.created_at,
-            description: p.reason || p.observation || 'Dias Não Trabalhados / Penalização',
+            description: p.reason || p.observation || 'Penalização',
             valor: Number(p.amount || 0),
-            mandante: p.ordered_by || 'Direcção / RH'
+            mandante: p.ordered_by || 'RH'
           })),
           ...dbCadastroEntries.multas.map((m: any, i: number) => ({
             reg: empPenalties.length + i + 1,
             date: m.date,
             description: m.description,
             valor: Number(m.valor || 0),
-            mandante: m.responsible || 'Direcção / RH'
+            mandante: m.responsible || 'RH'
           }))
         ];
 
-        const activeAttendanceRow = mergedAttendances.find((a: any) => String(a.mes_referencia || '').includes(attMonthFilter.split('/')[1])) || mergedAttendances[0] || null;
+        const [filterMM, filterYYYY] = attMonthFilter.split('/');
+        const activeAttendanceRow = mergedAttendances.find((a: any) => {
+          const ref = String(a.mes_referencia || '').trim();
+          if (ref === attMonthFilter) return true;
+          if (a.mes && a.ano && String(a.mes).padStart(2, '0') === filterMM && String(a.ano) === filterYYYY) return true;
+          return false;
+        }) || null;
         const attMap = activeAttendanceRow?.mapa || {};
 
         return (
@@ -888,7 +900,7 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
                     const next = employees.find(emp => String(emp.id) === e.target.value);
                     if (next) onSelectEmployee(next);
                   }}
-                  className="border border-slate-200 rounded px-2 py-0.5 text-[11px] font-bold text-[#003366] bg-slate-50"
+                  className="border border-slate-200 rounded-none px-2 py-0.5 text-[11px] font-bold text-[#003366] bg-slate-50"
                 >
                   {employees.map(emp => (
                     <option key={emp.id} value={String(emp.id)}>{emp.name}</option>
@@ -898,7 +910,7 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
               <button
                 type="button"
                 onClick={handlePrintCadastroGeralOnly}
-                className="px-5 py-1 rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-400 text-zinc-800 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                className="px-5 py-1.5 rounded-none bg-zinc-100 hover:bg-zinc-200 border border-zinc-400 text-zinc-800 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
               >
                 <Printer size={12} /> Imprimir
               </button>
@@ -1419,7 +1431,7 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
             {/* Modal para adicionar registo no Cadastro Geral conectado ao Supabase */}
             {cadastroModal && (
               <div className="fixed inset-0 z-[260] bg-black/45 flex items-center justify-center p-4 no-print">
-                <form onSubmit={handleSaveCadastroEntry} className="bg-white border border-zinc-300 rounded-xl w-full max-w-md shadow-2xl overflow-hidden">
+                <form onSubmit={handleSaveCadastroEntry} className="bg-white border border-zinc-300 rounded-none w-full max-w-md shadow-2xl overflow-hidden">
                   <div className="bg-[#003366] text-white px-4 py-3 flex justify-between items-center">
                     <span className="text-xs font-bold uppercase">{cadastroModal.title} — {selectedEmployee.name}</span>
                     <button type="button" onClick={() => setCadastroModal(null)} className="text-white/80 hover:text-white cursor-pointer">

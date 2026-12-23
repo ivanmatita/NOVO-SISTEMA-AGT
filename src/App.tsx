@@ -4938,119 +4938,132 @@ const HRModule = ({
     }
   };
   
-  // Load attendance && payroll map from Supabase for the selected month
+  const hrLoadReqRef = useRef(0);
+  // Load attendance && payroll map from Supabase for the selected month (in parallel + race-safe)
   useEffect(() => {
+    let cancelled = false;
+    const myReqId = ++hrLoadReqRef.current;
+    const targetEmpresaId = user?.empresa_id ? String(user.empresa_id) : '';
     const loadData = async () => {
-      if (user?.empresa_id && selectedMonth) {
-        try {
-          const [data, allProcAtt] = await Promise.all([
-            attendanceService.getAttendance(user.empresa_id, selectedMonth),
-            attendanceService.getAllProcessedAttendance(user.empresa_id)
-          ]);
-          setAllProcessedAttendances(Array.isArray(allProcAtt) ? allProcAtt : []);
+      if (!targetEmpresaId || !selectedMonth) return;
+      try {
+        const [attRes, allProcAttRes, payRes, inputsRes, ordensRes] = await Promise.allSettled([
+          attendanceService.getAttendance(targetEmpresaId, selectedMonth),
+          attendanceService.getAllProcessedAttendance(targetEmpresaId),
+          payrollService.getProcessedPayroll(targetEmpresaId),
+          payrollService.getPayrollInputs(targetEmpresaId),
+          pagamentoService.getOrdens(targetEmpresaId),
+        ]);
 
-          if (data) {
-            const map: Record<string, any> = {};
-            const done: Record<string, boolean> = {};
-            
-            Object.keys(data).forEach(empId => {
-               map[empId] = data[empId].mapa;
-               if (data[empId].is_processed) {
-                 done[`${empId}_${selectedMonth}`] = true;
-               }
-               // Also map back to local employee raw IDs (in case DB stored deterministic UUIDv5)
-               (Array.isArray(localEmployees) ? localEmployees : []).forEach((le: any) => {
-                 if (matchesRhEmployeeId(le.id, empId)) {
-                   map[String(le.id)] = data[empId].mapa;
-                   if (data[empId].is_processed) {
-                     done[`${le.id}_${selectedMonth}`] = true;
-                   }
-                 }
-               });
-            });
-            
-            setAttendanceMap(map);
-            setAttendanceDone(prev => {
-              const cleaned = { ...prev };
-              Object.keys(cleaned).forEach(k => {
-                if (k.endsWith(`_${selectedMonth}`)) delete cleaned[k];
-              });
-              return { ...cleaned, ...done };
-            });
-          } else {
-            setAttendanceMap({});
-          }
+        if (cancelled || hrLoadReqRef.current !== myReqId) return;
 
-          // LOAD PAYROLL (ALL MONTHS TO POPULATE RECEIPTS PAGE)
-          const payData = await payrollService.getProcessedPayroll(user.empresa_id);
-          if (payData && payData.length > 0) {
-            const newReceipts: any[] = [];
-            const newProcessedAtt: Record<string, boolean> = {};
-            
-            for (const item of payData) {
-               const pData = item.dados_processamento || {};
-               const matchedEmp = (Array.isArray(localEmployees) ? localEmployees : [] as any[]).find((e: any) => String(e.id) === String(item.colaborador_id || pData.employee?.id || pData.employee_id));
-               const employeeObj = pData.employee || matchedEmp || {
-                 id: item.colaborador_id || 0,
-                 name: item.colaborador_nome || matchedEmp?.name || 'Colaborador',
-                 role: item.colaborador_cargo || matchedEmp?.role || 'Funcionário',
-                 salary: Number(item.salario_base || matchedEmp?.salary || 0),
-                 nif: matchedEmp?.nif || '',
-                 iban: matchedEmp?.iban || '',
-                 bank_name: matchedEmp?.bank_name || 'BFA',
-               };
-               
-               const calculationsObj = pData.calculations || {
-                 totalGross: Number(item.total_bruto || employeeObj.salary || 0),
-                 totalDeductions: Number(item.total_descontos || 0),
-                 totalNet: Number(item.total_liquido || employeeObj.salary || 0),
-               };
+        const data = attRes.status === 'fulfilled' ? attRes.value : null;
+        const allProcAtt = allProcAttRes.status === 'fulfilled' ? allProcAttRes.value : [];
+        const payData = payRes.status === 'fulfilled' ? payRes.value : [];
+        const savedInputsMap = inputsRes.status === 'fulfilled' ? inputsRes.value : null;
+        const ordens = ordensRes.status === 'fulfilled' ? ordensRes.value : null;
 
-               const normalizedReceipt = {
-                 ...pData,
-                 id: pData.id || item.id || `RCPT-${item.colaborador_id || employeeObj.id}-${pData.period || selectedMonth}`,
-                 period: pData.period || item.periodo || selectedMonth,
-                 employee: employeeObj,
-                 calculations: calculationsObj,
-                 inputs: pData.inputs || {},
-                 status: pData.status || item.status || 'processed',
-               };
+        setAllProcessedAttendances(Array.isArray(allProcAtt) ? allProcAtt : []);
 
-               // Only set attendance done for the currently selected month, but load ALL receipts
-               if (normalizedReceipt.period === selectedMonth) {
-                  newProcessedAtt[`${item.colaborador_id || employeeObj.id}_${selectedMonth}`] = true;
-               }
-               newReceipts.push(normalizedReceipt);
+        if (data) {
+          const map: Record<string, any> = {};
+          const done: Record<string, boolean> = {};
+
+          Object.keys(data).forEach(empId => {
+            map[empId] = data[empId].mapa;
+            if (data[empId].is_processed) {
+              done[`${empId}_${selectedMonth}`] = true;
             }
+            (Array.isArray(localEmployees) ? localEmployees : []).forEach((le: any) => {
+              if (matchesRhEmployeeId(le.id, empId)) {
+                map[String(le.id)] = data[empId].mapa;
+                if (data[empId].is_processed) {
+                  done[`${le.id}_${selectedMonth}`] = true;
+                }
+              }
+            });
+          });
 
-            setProcessedAttendance(prev => ({
-               ...prev,
-               ...newProcessedAtt
-            }));
-
-            setProcessedReceipts(newReceipts); // Replace since we fetch all
-          } else {
-             setProcessedReceipts([]);
-             setProcessedAttendance({});
-          }
-
-          // LOAD PERSISTED PAYROLL INPUTS (SUB ALIM, SUB TRANS, OUTROS, ACERTOS)
-          const savedInputsMap = await payrollService.getPayrollInputs(user.empresa_id);
-          if (savedInputsMap && Object.keys(savedInputsMap).length > 0) {
-            setPayrollInputs(prev => ({ ...savedInputsMap, ...prev }));
-          }
-
-          // LOAD ORDENS DE TRANSFERÊNCIA
-          const ordens = await pagamentoService.getOrdens(user.empresa_id);
-          if (ordens) {
-            setTransferOrders(ordens);
-          }
-        } catch (err) {
-          console.error('[HR] Error loading:', err);
+          setAttendanceMap(map);
+          setAttendanceDone(prev => {
+            const cleaned = { ...prev };
+            Object.keys(cleaned).forEach(k => {
+              if (k.endsWith(`_${selectedMonth}`)) delete cleaned[k];
+            });
+            return { ...cleaned, ...done };
+          });
+        } else {
+          setAttendanceMap({});
         }
+
+        if (Array.isArray(payData) && payData.length > 0) {
+          const newReceipts: any[] = [];
+          const newProcessedAtt: Record<string, boolean> = {};
+
+          for (const item of payData) {
+            const pData = item.dados_processamento || {};
+            const matchedEmp = (Array.isArray(localEmployees) ? localEmployees : [] as any[]).find(
+              (e: any) => String(e.id) === String(item.colaborador_id || item.employee_id || pData.employee?.id || pData.employee_id)
+            );
+            const employeeObj = pData.employee || matchedEmp || {
+              id: item.colaborador_id || item.employee_id || 0,
+              name: item.colaborador_nome || matchedEmp?.name || 'Colaborador',
+              role: item.colaborador_cargo || matchedEmp?.role || 'Funcionário',
+              salary: Number(item.salario_base || matchedEmp?.salary || 0),
+              nif: matchedEmp?.nif || '',
+              iban: matchedEmp?.iban || '',
+              bank_name: matchedEmp?.bank_name || 'BFA',
+            };
+
+            const realGross = Number(pData.calculations?.totalGross ?? item.salario_bruto ?? item.total_bruto ?? employeeObj.salary ?? 0);
+            const realInss = Number(pData.calculations?.inss_worker ?? item.inss_trabalhador ?? item.inss_colaborador ?? 0);
+            const realIrt = Number(pData.calculations?.irt ?? item.irt ?? 0);
+            const realNet = Number(pData.calculations?.totalNet ?? item.salario_liquido ?? item.liquido ?? item.total_liquido ?? employeeObj.salary ?? 0);
+            const calculationsObj = pData.calculations || {
+              totalGross: realGross,
+              inss_worker: realInss,
+              irt: realIrt,
+              totalDeductions: Number(item.total_descontos ?? (realInss + realIrt + Number(item.desconto_faltas || 0) + Number(item.outros_descontos || 0))),
+              totalNet: realNet,
+            };
+
+            const normalizedReceipt = {
+              ...pData,
+              id: pData.id || item.id || `RCPT-${item.colaborador_id || employeeObj.id}-${pData.period || selectedMonth}`,
+              period: pData.period || item.mes_referencia || item.periodo || selectedMonth,
+              employee: employeeObj,
+              calculations: calculationsObj,
+              inputs: pData.inputs || {},
+              status: (item.pago || String(item.status || item.estado || '').toLowerCase() === 'pago') ? 'paid' : (pData.status || item.status || 'processed'),
+              paymentDate: item.data_pagamento || pData.paymentDate || item.created_at
+            };
+
+            if (normalizedReceipt.period === selectedMonth) {
+              newProcessedAtt[`${item.colaborador_id || employeeObj.id}_${selectedMonth}`] = true;
+            }
+            newReceipts.push(normalizedReceipt);
+          }
+
+          setProcessedAttendance(prev => ({ ...prev, ...newProcessedAtt }));
+          setProcessedReceipts(newReceipts);
+        } else {
+          setProcessedReceipts([]);
+          setProcessedAttendance({});
+        }
+
+        if (savedInputsMap && Object.keys(savedInputsMap).length > 0) {
+          setPayrollInputs(prev => ({ ...savedInputsMap, ...prev }));
+        }
+
+        if (ordens) {
+          setTransferOrders(ordens);
+        }
+      } catch (err) {
+        console.error('[HR] Error loading:', err);
       }
     };
     loadData();
+    return () => { cancelled = true; };
   }, [user?.empresa_id, selectedMonth]);
   const [laborTerminations, setLaborTerminations] = useState<any[]>([]);
   const [workstationTransfers, setWorkstationTransfers] = useState<any[]>([]);
@@ -5432,94 +5445,72 @@ const HRModule = ({
     }
   };
 
+  const hrFetchReqRef = useRef(0);
   const fetchHRData = async () => {
     const targetEmpresaId = companyData?.id || user?.empresa_id;
     if (!targetEmpresaId) {
       console.warn('[HRModule] fetchHRData: empresa_id não identificado no contexto');
       return;
     }
+    const myReqId = ++hrFetchReqRef.current;
 
-    // 1. CARREGAMENTO IMEDIATO DE PROFISSÕES
-    try {
-      let pList: Profession[] = [];
+    const loadProfessions = async () => {
       try {
-        pList = await professionService.getProfessions(targetEmpresaId);
-      } catch (err) {
-        console.warn('DB client error during professions fetch. Falling back to local Express database.', err);
-        pList = await fetchJson(`/api/professions?empresa_id=${targetEmpresaId}`);
+        return await professionService.getProfessions(targetEmpresaId);
+      } catch {
+        return await fetchJson(`/api/professions?empresa_id=${encodeURIComponent(targetEmpresaId)}`);
       }
-      setProfessions(Array.isArray(pList) ? pList : []);
-    } catch (profErr) {
-      console.error('[HRModule] Erro ao carregar profissões:', profErr);
-    }
+    };
 
-    // 2. CARREGAMENTO IMEDIATO DE COLABORADORES
-    try {
+    const loadEmployeesHR = async () => {
       let e: any[] = [];
       try {
         e = await employeeService.getEmployees(targetEmpresaId);
-      } catch (err) {
-        console.warn('Erro ao carregar colaboradores do Supabase, buscando do banco local...', err);
-      }
+      } catch {}
       if (!e || e.length === 0) {
         try {
-          e = await fetchJson(`/api/employees?empresa_id=${targetEmpresaId}`);
-        } catch (err) {
-          console.error('Erro ao buscar do banco local como fallback:', err);
-        }
+          e = await fetchJson(`/api/employees?empresa_id=${encodeURIComponent(targetEmpresaId)}`);
+        } catch {}
       }
-      setLocalEmployees(prev => {
-        // Deduplicate by ID
-        const unique = Array.isArray(e) ? e.filter((item, index, self) =>
-          index === self.findIndex((t) => (
-            t.id === item.id
-          ))
-        ) : [];
-        return unique;
-      });
-    } catch (empErr) {
-      console.error('[HRModule] Erro ao carregar colaboradores:', empErr);
-    }
+      return Array.isArray(e)
+        ? e.filter((item, index, self) => index === self.findIndex((t) => t.id === item.id))
+        : [];
+    };
 
-    // 3. CARREGAMENTO RESILIENTE DE ASSIDUIDADE, AUSÊNCIAS E RESCISÕES
-    try {
-      const att = await fetchJson(`/api/employees/attendance?date=${attendanceDate}&empresa_id=${targetEmpresaId}`).catch(() => []);
-      setAttendance(Array.isArray(att) ? att : []);
-    } catch (attErr) {
-      setAttendance([]);
-    }
+    const [
+      profRes,
+      empRes,
+      attRes,
+      absRes,
+      ltRes,
+      wtRes,
+      penRes,
+      wsRes,
+      qualRes
+    ] = await Promise.allSettled([
+      loadProfessions(),
+      loadEmployeesHR(),
+      fetchJson(`/api/employees/attendance?date=${attendanceDate}&empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []),
+      fetchJson(`/api/employees/absences?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []),
+      fetchJson(`/api/labor-terminations?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []),
+      fetchJson(`/api/hr/workstation-transfers?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []),
+      fetchJson(`/api/employees/penalties?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []),
+      localTrabalhoService.getLocaisTrabalho(targetEmpresaId),
+      fetchJson(`/api/hr/qualificador-ocupacional?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => [])
+    ]);
 
-    try {
-      const abs = await fetchJson(`/api/employees/absences?empresa_id=${targetEmpresaId}`).catch(() => []);
-      setAbsences(Array.isArray(abs) ? abs : []);
-    } catch (absErr) {
-      setAbsences([]);
-    }
+    if (hrFetchReqRef.current !== myReqId) return;
 
-    try {
-      const lt = await fetchJson(`/api/labor-terminations?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []);
-      setLaborTerminations(Array.isArray(lt) ? lt : []);
-    } catch (ltErr) {
-      setLaborTerminations([]);
-    }
+    if (profRes.status === 'fulfilled') setProfessions(Array.isArray(profRes.value) ? profRes.value : []);
+    if (empRes.status === 'fulfilled') setLocalEmployees(empRes.value);
+    setAttendance(attRes.status === 'fulfilled' && Array.isArray(attRes.value) ? attRes.value : []);
+    setAbsences(absRes.status === 'fulfilled' && Array.isArray(absRes.value) ? absRes.value : []);
+    setLaborTerminations(ltRes.status === 'fulfilled' && Array.isArray(ltRes.value) ? ltRes.value : []);
+    setWorkstationTransfers(wtRes.status === 'fulfilled' && Array.isArray(wtRes.value) ? wtRes.value : []);
+    setPenalties(penRes.status === 'fulfilled' && Array.isArray(penRes.value) ? penRes.value : []);
 
-    try {
-      const wt = await fetchJson(`/api/hr/workstation-transfers?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []);
-      setWorkstationTransfers(Array.isArray(wt) ? wt : []);
-    } catch (wtErr) {
-      setWorkstationTransfers([]);
-    }
-
-    try {
-      const penaltiesData = await fetchJson(`/api/employees/penalties?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []);
-      setPenalties(Array.isArray(penaltiesData) ? penaltiesData : []);
-    } catch (err) {
-      setPenalties([]);
-    }
-
-    try {
-      const wsData = await localTrabalhoService.getLocaisTrabalho(targetEmpresaId);
-      setWorkSites(wsData.map((ws: any) => ({
+    if (wsRes.status === 'fulfilled' && Array.isArray(wsRes.value)) {
+      setWorkSites(wsRes.value.map((ws: any) => ({
         ...ws,
         id: ws.id,
         title: ws.nome || '',
@@ -5536,20 +5527,13 @@ const HRModule = ({
         staff_per_day: Number(ws.staff_per_day || 0),
         total_staff: Number(ws.total_staff || 0)
       })));
-    } catch (wsErr) {
-      console.error('Error fetching workSites inside HRModule:', wsErr);
     }
-    try {
-      const qualData = await fetchJson(`/api/hr/qualificador-ocupacional?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []);
-      setQualificadores(Array.isArray(qualData) ? qualData : []);
-    } catch {
-      setQualificadores([]);
-    }
+    setQualificadores(qualRes.status === 'fulfilled' && Array.isArray(qualRes.value) ? qualRes.value : []);
   };
 
-  useEffect(() => { 
-    fetchHRData(); 
-  }, [attendanceDate, activeTab, companyData?.id, user?.empresa_id]);
+  useEffect(() => {
+    fetchHRData();
+  }, [attendanceDate, companyData?.id, user?.empresa_id]);
 
   useEffect(() => {
     const targetEmpresaId = companyData?.id || user?.empresa_id;
@@ -32029,7 +32013,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
   return (
     <div className="space-y-4 min-h-screen bg-[#f5f8fd] -m-4 sm:-m-6 p-4 sm:p-6">
       {/* Hero Banner - Gestão de Compras */}
-      <div className="relative rounded-2xl overflow-hidden shadow-md min-h-[126px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
+      <div className="relative rounded-none overflow-hidden shadow-md min-h-[126px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
         <img
           src="/compras-hero-banner.jpg"
           alt="Gestão de Compras"
@@ -32038,7 +32022,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
         <div className="absolute inset-0 bg-gradient-to-r from-[#073a82] via-[#0b4ea4]/92 sm:via-[#0b4ea4]/75 to-transparent" />
         <div className="relative z-10 px-6 py-5 flex items-center justify-between w-full gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-white/12 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
+            <div className="w-14 h-14 rounded-none bg-white/12 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
               <ShoppingCart size={30} strokeWidth={1.8} />
             </div>
             <div>
@@ -32046,14 +32030,14 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
               <p className="text-blue-100 text-xs sm:text-sm font-medium mt-0.5">
                 Controlo de entrada de mercadorias e fornecedores
               </p>
-              <div className="w-12 h-0.5 bg-white/40 rounded-full mt-2" />
+              <div className="w-12 h-0.5 bg-white/40 mt-2" />
             </div>
           </div>
           {activeSubTab !== 'historico' && (
             <button
               type="button"
               onClick={() => setActiveSubTab('historico')}
-              className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-bold flex items-center gap-1.5 backdrop-blur-xs transition-all cursor-pointer shrink-0"
+              className="px-4 py-2 rounded-none bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-bold flex items-center gap-1.5 backdrop-blur-xs transition-all cursor-pointer shrink-0"
             >
               <History size={14} />
               <span>Ver Lista Geral</span>
@@ -32071,7 +32055,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
               key={card.id}
               type="button"
               onClick={() => setActiveSubTab(isActive ? 'historico' : card.id)}
-              className={`group relative rounded-xl border px-3 py-3 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer ${
+              className={`group relative rounded-none border px-3 py-3 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer ${
                 isActive
                   ? 'bg-[#eff5ff] border-[#1565d8] ring-2 ring-[#1565d8]/20 shadow-sm'
                   : 'bg-white border-slate-200/80 hover:border-blue-300 hover:shadow-sm'
@@ -32080,7 +32064,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
               <div className="flex items-center justify-center gap-1.5">
                 <card.icon size={19} className={isActive ? 'text-[#0a52be]' : 'text-[#1565d8] group-hover:scale-110 transition-transform'} />
                 {typeof card.count === 'number' && (
-                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#1565d8] text-white text-[10px] font-black shadow-2xs">
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-none bg-[#1565d8] text-white text-[10px] font-black shadow-2xs">
                     {card.count}
                   </span>
                 )}
@@ -37825,9 +37809,9 @@ function AuthenticatedApp({
     }
   }, 3000);
 
-  const loadCompras = throttle(async (explicitId?: string) => {
+  const loadCompras = throttle(async (explicitId?: string, explicitYear?: string) => {
     try {
-      await doLoadCompras(explicitId);
+      await doLoadCompras(explicitId, explicitYear);
     } catch (err) {
       console.error('[App] Failed to load purchases:', err);
     }
@@ -37913,6 +37897,7 @@ function AuthenticatedApp({
     };
   }, [user?.empresa_id, fiscalYear]);
 
+  const fetchReqIdRef = useRef(0);
   const fetchData = async () => {
     if (isFetchingRef.current) {
       console.log('[DEBUG-SYNC] fetchData já está em execução, agendando execução pendente...');
@@ -37920,6 +37905,7 @@ function AuthenticatedApp({
       return;
     }
     isFetchingRef.current = true;
+    const myFetchReqId = ++fetchReqIdRef.current;
     try {
       let compSupabase: any = null;
       console.log('[DEBUG-SYNC] Iniciando fetchData...');
@@ -37944,12 +37930,136 @@ function AuthenticatedApp({
 
       console.log('[DEBUG-SYNC] Sincronizando dados para o Tenant:', targetCompanyId);
       setConnectionError(false);
-      
-      // Fontes de Verdade Principais (Supabase com RLS)
+
+      const loadCompanyConfigAndLicense = async () => {
+        let localComp: any = null;
+        try {
+          const [compApiRes, licRes] = await Promise.all([
+            fetchWithAuth(`/api/config-empresa`).catch(() => null),
+            supabase.from('licencas_empresas').select('*').eq('empresa_id', targetCompanyId).maybeSingle(),
+          ]);
+
+          if (fetchReqIdRef.current !== myFetchReqId) return null;
+
+          if (compApiRes && compApiRes.ok) {
+            localComp = await compApiRes.json();
+          } else {
+            const { data: dbComp } = await supabase
+              .from('empresas')
+              .select('*')
+              .eq('id', targetCompanyId)
+              .maybeSingle();
+            localComp = dbComp;
+          }
+
+          if (fetchReqIdRef.current !== myFetchReqId) return null;
+
+          if (localComp) {
+            compSupabase = localComp;
+            setCompanyData(localComp);
+            setCompanyName(localComp.nome_empresa || 'Minha Empresa');
+            setCompanyNif(localComp.nif || '');
+            setCompanyAddress(localComp.endereco || localComp.localizacao || localComp.address || '');
+            setCompanyLogo(localComp.logo_url || '');
+            setCompanyFooter(localComp.footer_image_url || 'Processado por computador');
+          }
+
+          const licenseData = licRes?.data;
+          const combinedComp = localComp || companyData;
+          const effectiveLicStatus = licenseData?.status_licenca || licenseData?.estado || combinedComp?.status_licenca || 'trial';
+          const isLicAtiva = licenseData?.licenca_ativa !== undefined ? licenseData.licenca_ativa : (combinedComp?.licenca_ativa !== undefined ? combinedComp.licenca_ativa : true);
+          const isEmpresaAtiva = (licenseData?.ativo !== false) && (combinedComp?.ativo !== false);
+
+          if (licenseData || combinedComp) {
+            setLicenseStatus(licenseData || combinedComp);
+            const now = new Date();
+            const expiryStr = licenseData?.data_fim || licenseData?.data_validade || combinedComp?.data_expiracao_licenca || licenseData?.trial_fim || combinedComp?.trial_fim;
+            const expiry = expiryStr ? new Date(expiryStr) : null;
+            const diffTime = expiry ? expiry.getTime() - now.getTime() : 1000 * 60 * 60 * 24 * 30;
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            const statusNorm = String(effectiveLicStatus).toLowerCase();
+            const isDeactivated = ['bloqueada', 'vencida', 'suspensa', 'desativada', 'expirada', 'inativa', 'cancelada'].includes(statusNorm) ||
+              isLicAtiva === false ||
+              isEmpresaAtiva === false;
+
+            if (isStagingEnvironment()) {
+              setIsLicenseBlocked(false);
+              setLicenseAlert(null);
+            } else if (isDeactivated || (expiry && diffDays <= 0)) {
+              setIsLicenseBlocked(true);
+              setLicenseAlert('A licença desta empresa encontra-se suspensa ou expirada. O sistema está em Modo Somente Leitura.');
+            } else if (expiry && diffDays <= 3 && diffDays > 0) {
+              const isTrial = ['trial', 'teste', 'em teste'].includes(statusNorm) || !licenseData?.id;
+              setLicenseAlert(isTrial
+                ? `A sua licença de teste de 14 dias expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o plano para continuar sem interrupções.`
+                : `A sua licença expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o pagamento para evitar o bloqueio automático.`
+              );
+              if (diffDays <= 2 && !localStorage.getItem(`license_popup_shown_today_${targetCompanyId}`)) {
+                setShowLicensePopup(true);
+                localStorage.setItem(`license_popup_shown_today_${targetCompanyId}`, new Date().toDateString());
+              }
+              setIsLicenseBlocked(false);
+            } else {
+              setIsLicenseBlocked(false);
+              setLicenseAlert(null);
+            }
+          } else {
+            setIsLicenseBlocked(false);
+          }
+        } catch (err) {
+          console.error('Erro ao carregar dados unificados/licença da empresa:', err);
+        }
+        return localComp;
+      };
+
+      const loadFiscalSeriesParallel = async () => {
+        const [{ data: sfData, error: sfError }, { data: sfUsersData }] = await Promise.all([
+          supabase.from('series_fiscais').select('*').eq('empresa_id', targetCompanyId),
+          supabase.from('series_fiscais_usuarios').select('*').eq('empresa_id', targetCompanyId)
+        ]);
+        if (!sfError && Array.isArray(sfData) && sfData.length > 0) {
+          return sfData.map(s => {
+            const seriesUsers = (sfUsersData || [])
+              .filter((su: any) => String(su.serie_id).toLowerCase() === String(s.id).toLowerCase() && su.activo)
+              .map((su: any) => String(su.usuario_id).toLowerCase());
+            return {
+              id: s.id,
+              reference: s.serie,
+              description: s.descricao,
+              type: s.tipo,
+              counter: Number(s.counter ?? s.contador ?? 0),
+              is_active: s.ativo,
+              user_id: s.utilizador_id,
+              name: s.descricao,
+              user_ids: seriesUsers
+            };
+          });
+        }
+        try {
+          const apiFs = await fetchJson(`/api/fiscal-series?empresa_id=${encodeURIComponent(targetCompanyId)}`);
+          if (Array.isArray(apiFs)) {
+            return apiFs.map((s: any) => ({
+              id: s.id,
+              reference: s.reference ?? s.serie,
+              description: s.description ?? s.descricao,
+              type: s.type ?? s.tipo,
+              counter: Number(s.counter ?? s.contador ?? 0),
+              is_active: s.is_active ?? s.ativo ?? true,
+              user_id: s.user_id ?? s.utilizador_id,
+              name: s.name ?? s.description ?? s.descricao,
+              user_ids: Array.isArray(s.user_ids) ? s.user_ids : []
+            }));
+          }
+        } catch (fsErr) {
+          console.warn('[fetchData] Fallback /api/fiscal-series falhou:', fsErr);
+        }
+        return [];
+      };
+
       const syncStartTime = performance.now();
-      try {
-        // Carregamento Concorrente e Paralelo Resiliente (Zero bloqueio sequencial)
-        await Promise.allSettled([
+      // Executar TODAS as queries independentes em paralelo de uma só vez (sem esperas em cascata)
+      const [_, __, ___, fsDataFormatted, results] = await Promise.all([
+        Promise.allSettled([
           doLoadClientes(targetCompanyId),
           doLoadLocaisTrabalho(targetCompanyId),
           doLoadDocumentosEmitidos(targetCompanyId, fiscalYear),
@@ -37962,181 +38072,52 @@ function AuthenticatedApp({
           doLoadActiveTaxes(targetCompanyId),
           doLoadMetrics(targetCompanyId),
           doLoadGlobalUsers(targetCompanyId),
-          doLoadEmployees(targetCompanyId)
-        ]);
-      } catch (err: any) {
-        console.error('[DEBUG-SYNC] Erro nas queries Supabase:', err);
-        if (err.message?.includes('fetch') || err.name === 'TypeError') {
-          setConnectionError(true);
-        }
-        // Não lançamos erro aqui para permitir que o resto da página carregue (parcialmente)
-      } finally {
-        const syncDuration = performance.now() - syncStartTime;
-        console.log(`[TIMER-SYNC] Supabase Queries took ${syncDuration.toFixed(2)}ms`);
-      }
-
-      // Dados da Empresa (Blinda o UI com dados reais do Tenant)
-      try {
-        const res = await fetchWithAuth(`/api/config-empresa`);
-        
-        if (res.ok) {
-          const fullCompData = await res.json();
-          setCompanyData(fullCompData);
-          setCompanyName(fullCompData.nome_empresa || 'Minha Empresa');
-          setCompanyNif(fullCompData.nif || '');
-          setCompanyAddress(fullCompData.endereco || fullCompData.localizacao || fullCompData.address || '');
-          setCompanyLogo(fullCompData.logo_url || '');
-          setCompanyFooter(fullCompData.footer_image_url || 'Processado por computador');
-          compSupabase = fullCompData;
-        } else {
-          // Fallback legacy behavior
-          const { data: dbComp } = await supabase
-            .from('empresas')
-            .select('*')
-            .eq('id', targetCompanyId)
-            .maybeSingle();
-
-          compSupabase = dbComp;
-
-          if (compSupabase) {
-            setCompanyData(compSupabase);
-            setCompanyName(compSupabase.nome_empresa || 'Minha Empresa');
-            setCompanyNif(compSupabase.nif || '');
-            setCompanyAddress(compSupabase.endereco || compSupabase.localizacao || '');
-            setCompanyLogo(compSupabase.logo_url || '');
-            setCompanyFooter(compSupabase.footer_image_url || 'Processado por computador');
-          }
-        }
-      } catch (err) {
-        console.error('Erro ao carregar dados unificados da empresa:', err);
-      }
-
-      // 3. Load License Status (Sincronizado entre licencas_empresas e empresas)
-      const { data: licenseData } = await supabase
-        .from('licencas_empresas')
-        .select('*')
-        .eq('empresa_id', targetCompanyId)
-        .maybeSingle();
-
-      const combinedComp = compSupabase || companyData;
-      const effectiveLicStatus = licenseData?.status_licenca || licenseData?.estado || combinedComp?.status_licenca || 'trial';
-      const isLicAtiva = licenseData?.licenca_ativa !== undefined ? licenseData.licenca_ativa : (combinedComp?.licenca_ativa !== undefined ? combinedComp.licenca_ativa : true);
-      const isEmpresaAtiva = (licenseData?.ativo !== false) && (combinedComp?.ativo !== false);
-
-      if (licenseData || combinedComp) {
-        setLicenseStatus(licenseData || combinedComp);
-        const now = new Date();
-        const expiryStr = licenseData?.data_fim || licenseData?.data_validade || combinedComp?.data_expiracao_licenca || licenseData?.trial_fim || combinedComp?.trial_fim;
-        const expiry = expiryStr ? new Date(expiryStr) : null;
-        const diffTime = expiry ? expiry.getTime() - now.getTime() : 1000 * 60 * 60 * 24 * 30;
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        const statusNorm = String(effectiveLicStatus).toLowerCase();
-        const isDeactivated = ['bloqueada', 'vencida', 'suspensa', 'desativada', 'expirada', 'inativa', 'cancelada'].includes(statusNorm) || 
-                              isLicAtiva === false || 
-                              isEmpresaAtiva === false;
-
-        if (isStagingEnvironment()) {
-          // REGRA PERMANENTE: Ambiente STAGING / HOMOLOGAÇÃO possui Licença Técnica Permanente que NUNCA expira nem bloqueia
-          setIsLicenseBlocked(false);
-          setLicenseAlert(null);
-        } else if (isDeactivated || (expiry && diffDays <= 0)) {
-          setIsLicenseBlocked(true);
-          setLicenseAlert('A licença desta empresa encontra-se suspensa ou expirada. O sistema está em Modo Somente Leitura.');
-        } else if (expiry && diffDays <= 3 && diffDays > 0) {
-          const isTrial = ['trial', 'teste', 'em teste'].includes(statusNorm) || !licenseData?.id;
-          setLicenseAlert(isTrial 
-            ? `A sua licença de teste de 14 dias expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o plano para continuar sem interrupções.`
-            : `A sua licença expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o pagamento para evitar o bloqueio automático.`
-          );
-          if (diffDays <= 2 && !localStorage.getItem(`license_popup_shown_today_${targetCompanyId}`)) {
-             setShowLicensePopup(true);
-             localStorage.setItem(`license_popup_shown_today_${targetCompanyId}`, new Date().toDateString());
-          }
-          setIsLicenseBlocked(false);
-        } else {
-          setIsLicenseBlocked(false);
-          setLicenseAlert(null);
-        }
-      } else {
-        setIsLicenseBlocked(false);
-      }
-      
-      await doLoadAlerts(targetCompanyId);
-
-      
-      const [{ data: sfData, error: sfError }, { data: sfUsersData }] = await Promise.all([
-        supabase.from('series_fiscais').select('*').eq('empresa_id', targetCompanyId),
-        supabase.from('series_fiscais_usuarios').select('*').eq('empresa_id', targetCompanyId)
-      ]);
-      let fsDataFormatted: any[] = [];
-      if (!sfError && Array.isArray(sfData) && sfData.length > 0) {
-        fsDataFormatted = sfData.map(s => {
-          const seriesUsers = (sfUsersData || [])
-            .filter((su: any) => String(su.serie_id).toLowerCase() === String(s.id).toLowerCase() && su.activo)
-            .map((su: any) => String(su.usuario_id).toLowerCase());
-          return {
-            id: s.id,
-            reference: s.serie,
-            description: s.descricao,
-            type: s.tipo,
-            is_active: s.ativo,
-            user_id: s.utilizador_id,
-            name: s.descricao,
-            user_ids: seriesUsers
-          };
-        });
-      } else {
-        try {
-          const apiFs = await fetchJson(`/api/fiscal-series?empresa_id=${encodeURIComponent(targetCompanyId)}`);
-          if (Array.isArray(apiFs)) {
-            fsDataFormatted = apiFs.map((s: any) => ({
-              id: s.id,
-              reference: s.reference ?? s.serie,
-              description: s.description ?? s.descricao,
-              type: s.type ?? s.tipo,
-              is_active: s.is_active ?? s.ativo ?? true,
-              user_id: s.user_id ?? s.utilizador_id,
-              name: s.name ?? s.description ?? s.descricao,
-              user_ids: Array.isArray(s.user_ids) ? s.user_ids : []
-            }));
-          }
-        } catch (fsErr) {
-          console.warn('[fetchData] Fallback /api/fiscal-series falhou:', fsErr);
-        }
-      }
-
-      const results = await Promise.allSettled([
-        fetchJson(`/api/stats?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
-        Promise.resolve(null), // p
-        fetchJson(`/api/transactions?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
-        Promise.resolve(null), // i
-        Promise.resolve(null), // e (já carregado com isolamento seguro por doLoadEmployees)
-        Promise.resolve(fsDataFormatted), // fs
-        fetchJson(`/api/cost-centers?empresa_id=${targetCompanyId}`),
-        fetchJson(`/api/pos-points?empresa_id=${targetCompanyId}`),
-        fetchJson(`/api/cash/sessions?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
-        Promise.resolve(null), // cx
-        Promise.resolve(null), // cm
-        Promise.resolve(null), // sm
-        fetchJson(`/api/work-site-movements?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
-        supabase.from('armazens').select('*').eq('empresa_id', targetCompanyId)
-          .then(res => res.data)
-          .catch(err => {
-            console.error("Error fetching warehouses (Global):", err);
-            return [];
-          }),
-        fetchJson(`/api/security/occurrences?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
-        fetchJson(`/api/security/armory?empresa_id=${targetCompanyId}`),
-        (targetCompanyId ? fetchJson(`/api/security/roster?empresa_id=${targetCompanyId}`) : Promise.resolve(null)),
-        !compSupabase ? fetchJson(`/api/company/${targetCompanyId}`) : Promise.resolve(null),
-        Promise.resolve(null) // pur
+          doLoadEmployees(targetCompanyId),
+          doLoadAlerts(targetCompanyId),
+        ]).catch((err: any) => {
+          console.error('[DEBUG-SYNC] Erro nas queries Supabase:', err);
+          if (err?.message?.includes('fetch') || err?.name === 'TypeError') setConnectionError(true);
+        }),
+        loadCompanyConfigAndLicense(),
+        Promise.resolve(null),
+        loadFiscalSeriesParallel(),
+        Promise.allSettled([
+          fetchJson(`/api/stats?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
+          Promise.resolve(null),
+          fetchJson(`/api/transactions?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
+          Promise.resolve(null),
+          Promise.resolve(null),
+          Promise.resolve(null),
+          fetchJson(`/api/cost-centers?empresa_id=${targetCompanyId}`),
+          fetchJson(`/api/pos-points?empresa_id=${targetCompanyId}`),
+          fetchJson(`/api/cash/sessions?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
+          Promise.resolve(null),
+          Promise.resolve(null),
+          Promise.resolve(null),
+          fetchJson(`/api/work-site-movements?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
+          supabase.from('armazens').select('*').eq('empresa_id', targetCompanyId).then(res => res.data).catch(() => []),
+          fetchJson(`/api/security/occurrences?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
+          fetchJson(`/api/security/armory?empresa_id=${targetCompanyId}`),
+          fetchJson(`/api/security/roster?empresa_id=${targetCompanyId}`),
+          fetchJson(`/api/company/${targetCompanyId}`).catch(() => null),
+          Promise.resolve(null)
+        ])
       ]);
 
-      const [s, p, tr, i, e, fs, cc, pp, sess, cx, cm, sm, wsm, wh, occ, arm, rost, comp, pur] = results.map((res: any, idx) => {
+      const syncDuration = performance.now() - syncStartTime;
+      console.log(`[TIMER-SYNC] Parallel Full Tenant Sync took ${syncDuration.toFixed(2)}ms`);
+
+      if (fetchReqIdRef.current !== myFetchReqId || (user?.empresa_id && String(user.empresa_id) !== String(targetCompanyId))) {
+        console.warn('[DEBUG-SYNC] Ignorando resposta obsoleta após troca de empresa.');
+        return;
+      }
+
+      const [s, p, tr, i, e, _fsUnused, cc, pp, sess, cx, cm, sm, wsm, wh, occ, arm, rost, comp, pur] = (results as any[]).map((res: any, idx: number) => {
         if (res.status === 'fulfilled') return res.value;
         console.error(`Fetch failed for index ${idx}:`, res.status === 'rejected' ? res.reason : 'unknown');
         return null;
       });
+      const fs = fsDataFormatted;
 
       setStats(s || null);
       // setProducts(Array.isArray(p) ? p : []); // DO NOT OVERWRITE SUPABASE DATA

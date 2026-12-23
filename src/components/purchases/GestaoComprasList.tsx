@@ -913,7 +913,7 @@ export const GestaoComprasList: React.FC<Props> = ({
             <button
               type="button"
               onClick={onScanQr}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-none bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
               title="Digitalizar documento de compra ou ler QR Code"
             >
               <Camera size={14} />
@@ -924,7 +924,7 @@ export const GestaoComprasList: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setShowFilters(s => !s)}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-none text-xs font-bold border transition-all cursor-pointer ${
               showFilters
                 ? 'bg-[#e8f0fe] text-[#0b4eb3] border-[#bdd4fb]'
                 : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
@@ -938,7 +938,7 @@ export const GestaoComprasList: React.FC<Props> = ({
             <button
               type="button"
               onClick={onNavigateToStock}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] text-white text-xs font-black uppercase tracking-wider shadow-xs transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-none bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] text-white text-xs font-black uppercase tracking-wider shadow-xs transition-all cursor-pointer"
               title="Consultar Gestão de Stock & Inventário"
             >
               <Package size={14} />
@@ -953,7 +953,7 @@ export const GestaoComprasList: React.FC<Props> = ({
               placeholder="Pesquisar nº doc ou fornecedor..."
               value={filters.search}
               onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
-              className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+              className="w-full pl-8 pr-3 py-2 rounded-none bg-white border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
             />
           </div>
         </div>
@@ -962,7 +962,7 @@ export const GestaoComprasList: React.FC<Props> = ({
           <button
             type="button"
             onClick={fetchDocs}
-            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-[#0e58c5] hover:border-blue-300 transition-all cursor-pointer"
+            className="p-2 rounded-none bg-white border border-slate-200 text-slate-500 hover:text-[#0e58c5] hover:border-blue-300 transition-all cursor-pointer"
             title="Actualizar dados"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin text-[#0e58c5]' : ''} />
@@ -971,7 +971,7 @@ export const GestaoComprasList: React.FC<Props> = ({
           <button
             type="button"
             onClick={onNewPurchase}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-none bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
           >
             <Plus size={14} />
             Registar Compra
@@ -983,14 +983,14 @@ export const GestaoComprasList: React.FC<Props> = ({
       {/* Clean White Filter Box Matching Reference Image                    */}
       {/* ------------------------------------------------------------------ */}
       {showFilters && (
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3">
+        <div className="bg-white border border-slate-200/90 rounded-none p-4 shadow-2xs space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="text-[11px] font-bold text-slate-700 mb-1 block">Tipo Documento</label>
               <select
                 value={filters.docType}
                 onChange={e => { setFilters(f => ({ ...f, docType: e.target.value })); setPage(0); }}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+                className="w-full bg-white border border-slate-200 rounded-none px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
               >
                 <option value="">Todos</option>
                 <option value="Fatura">Fatura (FT)</option>
@@ -1007,7 +1007,7 @@ export const GestaoComprasList: React.FC<Props> = ({
               <select
                 value={filters.supplierId}
                 onChange={e => { setFilters(f => ({ ...f, supplierId: e.target.value })); setPage(0); }}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+                className="w-full bg-white border border-slate-200 rounded-none px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
               >
                 <option value="">Todos os Fornecedores</option>
                 {suppliers.map(s => (
@@ -1018,7 +1018,7 @@ export const GestaoComprasList: React.FC<Props> = ({
 
             <div>
               <label className="text-[11px] font-bold text-slate-700 mb-1 block">Moeda</label>
-              <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1">
+              <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-none p-1">
                 {[
                   { val: '', label: 'Todas' },
                   { val: 'AOA', label: 'AOA' },
@@ -1031,7 +1031,7 @@ export const GestaoComprasList: React.FC<Props> = ({
                       key={m.label}
                       type="button"
                       onClick={() => { setFilters(f => ({ ...f, currency: m.val })); setPage(0); }}
-                      className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      className={`flex-1 py-1 px-2 rounded-none text-[11px] font-bold transition-all cursor-pointer ${
                         active
                           ? 'bg-[#0e58c5] text-white shadow-2xs'
                           : 'text-slate-600 hover:bg-white'
@@ -1049,7 +1049,7 @@ export const GestaoComprasList: React.FC<Props> = ({
               <select
                 value={filters.status}
                 onChange={e => { setFilters(f => ({ ...f, status: e.target.value })); setPage(0); }}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+                className="w-full bg-white border border-slate-200 rounded-none px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
               >
                 <option value="">Todos</option>
                 <option value="pendente">Pendentes</option>
@@ -1066,7 +1066,7 @@ export const GestaoComprasList: React.FC<Props> = ({
                 type="date"
                 value={filters.dateFrom}
                 onChange={e => { setFilters(f => ({ ...f, dateFrom: e.target.value })); setPage(0); }}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+                className="w-full bg-white border border-slate-200 rounded-none px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0e58c5]"
               />
             </div>
 
@@ -1076,7 +1076,7 @@ export const GestaoComprasList: React.FC<Props> = ({
                 type="date"
                 value={filters.dateTo}
                 onChange={e => { setFilters(f => ({ ...f, dateTo: e.target.value })); setPage(0); }}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+                className="w-full bg-white border border-slate-200 rounded-none px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0e58c5]"
               />
             </div>
 
@@ -1085,7 +1085,7 @@ export const GestaoComprasList: React.FC<Props> = ({
               <select
                 value={filters.workSiteId}
                 onChange={e => { setFilters(f => ({ ...f, workSiteId: e.target.value })); setPage(0); }}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+                className="w-full bg-white border border-slate-200 rounded-none px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#0e58c5]"
               >
                 <option value="">Todos os Locais</option>
                 {workSites.map(ws => (
@@ -1098,7 +1098,7 @@ export const GestaoComprasList: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => { setFilters({ search: '', supplierId: '', docType: '', dateFrom: '', dateTo: '', currency: '', status: '', workSiteId: '' }); setPage(0); }}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-4 py-2 rounded-none text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <RefreshCw size={12} />
                 Limpar
@@ -1106,7 +1106,7 @@ export const GestaoComprasList: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => { setPage(0); fetchDocs(); }}
-                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                className="px-5 py-2 rounded-none text-xs font-bold text-white bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#0a46a0] hover:to-[#0e58c5] flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
               >
                 <Search size={13} />
                 Pesquisar
@@ -1119,7 +1119,7 @@ export const GestaoComprasList: React.FC<Props> = ({
       {/* ------------------------------------------------------------------ */}
       {/* Documents Table Card (Matching Reference Image)                    */}
       {/* ------------------------------------------------------------------ */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+      <div className="bg-white border border-slate-200/90 rounded-none overflow-hidden shadow-2xs">
         <div className="px-4 py-2.5 bg-[#f4f8fe] border-b border-slate-200/80 flex items-center justify-between text-xs text-slate-700 font-bold">
           <span className="flex items-center gap-2">
             <span className="w-4 h-4 rounded-full bg-[#0e58c5] text-white text-[10px] font-black inline-flex items-center justify-center">i</span>
@@ -1159,7 +1159,7 @@ export const GestaoComprasList: React.FC<Props> = ({
                 <tr>
                   <td colSpan={11} className="px-4 py-10 text-center">
                     <div className="flex flex-col items-center justify-center gap-2 py-2">
-                      <div className="w-16 h-12 rounded-2xl bg-[#eef4fd] text-[#0e58c5] flex items-center justify-center">
+                      <div className="w-16 h-12 rounded-none bg-[#eef4fd] text-[#0e58c5] flex items-center justify-center">
                         <FileText size={26} />
                       </div>
                       <p className="text-sm font-black text-slate-800">
@@ -1194,15 +1194,15 @@ export const GestaoComprasList: React.FC<Props> = ({
                 <tr
                   key={doc.id}
                   className={`
-                    border-b border-zinc-200/80 text-[11px] group transition-colors leading-tight
-                    ${isEven ? 'bg-white' : 'bg-zinc-50/40'}
-                    ${anulado ? 'opacity-50 bg-red-50/20' : 'hover:bg-blue-100/60'}
+                    border-b border-slate-100 text-[11px] group transition-colors leading-snug
+                    ${isEven ? 'bg-white' : 'bg-[#fafcff]'}
+                    ${anulado ? 'opacity-55 bg-rose-50/30' : 'hover:bg-[#eff5ff]'}
                   `}
                 >
                   {/* 1. MovID */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100 text-center">
+                  <td className="px-3 py-2.5 text-center">
                     <span
-                      className="inline-flex items-center justify-center min-w-[38px] bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 rounded-full px-2 py-0.5 font-bold text-[11px] text-zinc-800 font-mono shadow-xs transition-colors"
+                      className="inline-flex items-center justify-center min-w-[36px] bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-none px-2 py-0.5 font-bold text-[11px] text-slate-700 font-mono transition-colors"
                       title={`ID BD: ${doc.id}`}
                     >
                       {getMovId(doc, idx)}
@@ -1210,19 +1210,19 @@ export const GestaoComprasList: React.FC<Props> = ({
                   </td>
 
                   {/* 2. Data Valor */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100 text-zinc-800">
+                  <td className="px-3 py-2.5 text-slate-600 font-mono text-[11px]">
                     {fmtDate(getDocValorDate(doc))}
                   </td>
 
                   {/* 3. Data */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100 text-zinc-800">
+                  <td className="px-3 py-2.5 text-slate-700 font-mono text-[11px]">
                     {fmtDate(getDocDate(doc))}
                   </td>
 
                   {/* 4. Centro Custos */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100 max-w-[160px]">
+                  <td className="px-3 py-2.5 max-w-[160px]">
                     <button
-                      className="block w-full text-left group/cc"
+                      className="block w-full text-left group/cc cursor-pointer"
                       title="Clique para editar Centro de Custos"
                       onClick={() => setInlineEdit({
                         doc,
@@ -1231,16 +1231,16 @@ export const GestaoComprasList: React.FC<Props> = ({
                         value: doc.work_site || doc.work_site_name || '',
                       })}
                     >
-                      <div className="font-bold text-zinc-900 text-[11px] truncate uppercase group-hover/cc:text-blue-700 transition-colors">
-                        {cc || <span className="text-zinc-400 italic normal-case font-normal">—</span>}
+                      <div className="font-semibold text-slate-800 text-[11px] truncate uppercase group-hover/cc:text-[#0e58c5] transition-colors">
+                        {cc || <span className="text-slate-300 italic normal-case font-normal">—</span>}
                       </div>
                     </button>
                   </td>
 
                   {/* 5. Caixa */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100 max-w-[130px]">
+                  <td className="px-3 py-2.5 max-w-[130px]">
                     <button
-                      className="block w-full text-left group/cx"
+                      className="block w-full text-left group/cx cursor-pointer"
                       title="Clique para editar Caixa"
                       onClick={() => setInlineEdit({
                         doc,
@@ -1249,50 +1249,50 @@ export const GestaoComprasList: React.FC<Props> = ({
                         value: doc.caixa_id || doc.caixa || '',
                       })}
                     >
-                      <div className="text-zinc-700 font-semibold text-[11px] truncate uppercase tracking-tight group-hover/cx:text-blue-600 transition-colors">
-                        {caixa || <span className="text-zinc-400 italic normal-case font-normal">—</span>}
+                      <div className="text-slate-600 font-medium text-[11px] truncate uppercase tracking-tight group-hover/cx:text-[#0e58c5] transition-colors">
+                        {caixa || <span className="text-slate-300 italic normal-case font-normal">—</span>}
                       </div>
                     </button>
                   </td>
 
-                  {/* 5. DOC Nº */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100">
+                  {/* 6. DOC Nº */}
+                  <td className="px-3 py-2.5">
                     <div className="flex flex-col">
-                      <span className={`font-bold font-mono text-[11px] ${anulado ? 'text-red-500' : 'text-zinc-900'}`}>
+                      <span className={`font-bold font-mono text-[11px] ${anulado ? 'text-rose-600' : 'text-[#0a3c7e]'}`}>
                         {getDocNum(doc)}
                       </span>
-                      <span className="text-[9px] text-zinc-500 uppercase font-semibold tracking-tight">
+                      <span className="text-[9.5px] text-slate-400 uppercase font-medium tracking-tight">
                         {doc.tipo_documento || doc.document_type || 'Compra'}
                       </span>
                     </div>
                     {anulado && (
-                      <span className="ml-1 text-[8px] font-black text-red-500 uppercase">(ANULADO)</span>
+                      <span className="text-[8px] font-black text-rose-600 uppercase">(ANULADO)</span>
                     )}
                   </td>
 
-                  {/* 6. Fornecedor */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100 max-w-[240px]">
-                    <span className="font-bold text-zinc-900 uppercase text-[11px] truncate block" title={doc.fornecedor_nome || doc.supplier_name}>
+                  {/* 7. Fornecedor */}
+                  <td className="px-3 py-2.5 max-w-[240px]">
+                    <span className="font-semibold text-slate-800 uppercase text-[11px] truncate block" title={doc.fornecedor_nome || doc.supplier_name}>
                       {doc.fornecedor_nome || doc.supplier_name || '—'}
                     </span>
                   </td>
 
-                  {/* 7. Valor + Moeda */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100 text-right whitespace-nowrap">
-                    <span className="font-bold text-zinc-900 text-[12px] tabular-nums font-mono">
+                  {/* 8. Valor + Moeda */}
+                  <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                    <span className="font-bold text-slate-900 text-[12px] tabular-nums font-mono">
                       {fmtNum(getTotal(doc))}
                     </span>
-                    <span className="ml-1.5 text-[10px] font-bold text-zinc-600">
+                    <span className="ml-1.5 text-[10px] font-semibold text-slate-500">
                       {getMoeda(doc)}
                     </span>
                   </td>
 
-                  {/* 8. Hash — click to open inline edit */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100 text-center">
+                  {/* 9. Hash */}
+                  <td className="px-3 py-2.5 text-center">
                     {hashVal ? (
                       <button
                         title={`Hash: ${hashVal} — Clique para editar`}
-                        className="font-mono text-[11px] text-indigo-700 hover:text-indigo-900 font-bold transition-colors cursor-pointer"
+                        className="font-mono text-[11px] text-[#0e58c5] hover:text-[#003366] font-bold transition-colors cursor-pointer"
                         onClick={() => setInlineEdit({
                           doc,
                           field: 'hash',
@@ -1305,7 +1305,7 @@ export const GestaoComprasList: React.FC<Props> = ({
                     ) : (
                       <button
                         title="Clique para definir Hash"
-                        className="text-zinc-300 text-[10px] hover:text-zinc-500 transition-colors"
+                        className="text-slate-300 text-[10px] hover:text-slate-500 transition-colors cursor-pointer"
                         onClick={() => setInlineEdit({ doc, field: 'hash', label: 'Hash', value: '' })}
                       >
                         ----
@@ -1313,20 +1313,20 @@ export const GestaoComprasList: React.FC<Props> = ({
                     )}
                   </td>
 
-                  {/* 9. RSA (circular radio indicator) */}
-                  <td className="px-3 py-1.5 border-r border-zinc-100 text-center">
+                  {/* 10. RSA */}
+                  <td className="px-3 py-2.5 text-center">
                     <span
                       title={rsa ? 'Documento Certificado RSA' : 'Documento Não Certificado'}
-                      className={`inline-block w-3 h-3 rounded-full border transition-all ${
+                      className={`inline-block w-2.5 h-2.5 rounded-full border transition-all ${
                         rsa
-                          ? 'bg-emerald-500 border-emerald-600 shadow-xs'
-                          : 'bg-zinc-200 border-zinc-300'
+                          ? 'bg-emerald-500 border-emerald-600'
+                          : 'bg-slate-200 border-slate-300'
                       }`}
                     />
                   </td>
 
-                  {/* 10. Ações: Edit | Document | Chart | ⋮ */}
-                  <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                  {/* 11. Ações */}
+                  <td className="px-3 py-2.5 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-1.5">
                       {/* Emitir Recibo (direct row action for eligible invoices) */}
                       {!anulado && !temRecibo && !['RECIBO', 'PAGAMENTO', 'FATURA RECIBO', 'FR', 'NC', 'CRÉDITO', 'CREDITO'].some(t => (doc.tipo_documento || doc.document_type || '').toUpperCase().includes(t)) && (

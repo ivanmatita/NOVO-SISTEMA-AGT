@@ -228,12 +228,12 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
         data-sidebar-acessos-panel="true"
         onClick={(e) => e.stopPropagation()}
         style={{ top: panelTop, left: position.left }}
-        className="fixed w-[410px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] bg-white border border-slate-200/90 rounded-2xl shadow-[0_20px_50px_rgba(0,51,102,0.16)] z-[9999] flex flex-col overflow-hidden animate-in fade-in duration-150"
+        className="fixed w-[410px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] bg-white border border-slate-200/90 rounded-none shadow-[0_20px_50px_rgba(0,51,102,0.16)] z-[9999] flex flex-col overflow-hidden animate-in fade-in duration-150"
       >
         {/* Header Claro & Profissional */}
         <div className="bg-gradient-to-r from-[#f8fbff] to-white border-b border-slate-100 px-4 py-3.5 flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1a4da6] to-[#003366] text-white flex items-center justify-center shadow-xs shrink-0">
+            <div className="w-9 h-9 rounded-none bg-gradient-to-br from-[#1a4da6] to-[#003366] text-white flex items-center justify-center shadow-xs shrink-0">
               <Link2 size={17} />
             </div>
             <div className="min-w-0">
@@ -248,7 +248,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar painel de acessos"
-            className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-7 h-7 rounded-none text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X size={15} />
           </button>
@@ -262,7 +262,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
               setShowAddForm((prev) => !prev);
               setFeedback(null);
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-none text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
               showAddForm
                 ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                 : 'bg-gradient-to-r from-[#1a4da6] to-[#0f62d8] hover:from-[#003366] hover:to-[#1a4da6] text-white shadow-xs'
@@ -276,7 +276,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
             type="button"
             onClick={loadAcessos}
             disabled={loading}
-            className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-500 hover:text-[#1a4da6] bg-white border border-slate-200/80 hover:border-blue-200 flex items-center gap-1 transition-colors cursor-pointer"
+            className="px-2.5 py-1.5 rounded-none text-[11px] font-semibold text-slate-500 hover:text-[#1a4da6] bg-white border border-slate-200/80 hover:border-blue-200 flex items-center gap-1 transition-colors cursor-pointer"
             title="Actualizar lista"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin text-[#1a4da6]' : ''} />
@@ -289,7 +289,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
           {/* Feedback claro sem detalhes técnicos */}
           {feedback && (
             <div
-              className={`px-3 py-2.5 rounded-lg border text-xs font-medium flex items-start gap-2 ${
+              className={`px-3 py-2.5 rounded-none border text-xs font-medium flex items-start gap-2 ${
                 feedback.type === 'success'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                   : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -308,7 +308,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
           {showAddForm && (
             <form
               onSubmit={handleAddAccess}
-              className="border border-blue-200 bg-blue-50/35 rounded-xl p-3.5 space-y-3"
+              className="border border-blue-200 bg-blue-50/35 rounded-none p-3.5 space-y-3"
             >
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-black text-[#003366] uppercase tracking-wider">
@@ -327,7 +327,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                   onChange={(e) => setUtilizador(e.target.value)}
                   placeholder="Nome de utilizador ou e-mail da empresa"
                   autoComplete="off"
-                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#1a4da6]"
+                  className="w-full bg-white border border-slate-300 rounded-none px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#1a4da6]"
                 />
               </div>
 
@@ -340,7 +340,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                     onChange={(e) => setSenha(e.target.value)}
                     placeholder="Palavra-passe da conta autorizada"
                     autoComplete="new-password"
-                    className="w-full bg-white border border-slate-300 rounded-lg pl-3 pr-9 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#1a4da6]"
+                    className="w-full bg-white border border-slate-300 rounded-none pl-3 pr-9 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#1a4da6]"
                   />
                   <button
                     type="button"
@@ -362,14 +362,14 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                     setSenha('');
                     setShowPassword(false);
                   }}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold cursor-pointer"
+                  className="px-3 py-1.5 rounded-none border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-3.5 py-1.5 rounded-lg bg-[#1a4da6] hover:bg-[#003366] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-none bg-[#1a4da6] hover:bg-[#003366] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus size={14} />
                   <span>{submitting ? 'A validar...' : 'Adicionar'}</span>
@@ -381,7 +381,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
           {/* Empresa Principal */}
           {principalEmpresa && (
             <div
-              className={`border rounded-xl p-3 transition-all ${
+              className={`border rounded-none p-3 transition-all ${
                 isPrincipalContext
                   ? 'border-[#1a4da6] bg-blue-50/40 ring-1 ring-[#1a4da6]/25'
                   : 'border-slate-200 bg-slate-50/60'
@@ -393,10 +393,10 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                     <img
                       src={principalEmpresa.logo_url}
                       alt={principalEmpresa.nome_empresa}
-                      className="w-9 h-9 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+                      className="w-9 h-9 rounded-none object-cover border border-slate-200 bg-white shrink-0"
                     />
                   ) : (
-                    <div className="w-9 h-9 rounded-lg bg-[#003366] text-white flex items-center justify-center font-black text-xs shrink-0">
+                    <div className="w-9 h-9 rounded-none bg-[#003366] text-white flex items-center justify-center font-black text-xs shrink-0">
                       {String(principalEmpresa.nome_empresa || 'EP').slice(0, 2).toUpperCase()}
                     </div>
                   )}
@@ -426,7 +426,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                     type="button"
                     disabled={switchingId === 'principal'}
                     onClick={() => handleSwitch(null)}
-                    className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-[#1a4da6] text-[#1a4da6] text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-none bg-white hover:bg-blue-50 border border-[#1a4da6] text-[#1a4da6] text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
                   >
                     <RotateCcw size={12} />
                     <span>{switchingId === 'principal' ? 'A regressar...' : 'Regressar'}</span>
@@ -444,7 +444,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
                 placeholder="Filtrar empresa associada..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-[#1a4da6] focus:bg-white transition-colors"
+                className="w-full bg-slate-50 border border-slate-200 rounded-none px-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-[#1a4da6] focus:bg-white transition-colors"
               />
             </div>
           )}
@@ -455,7 +455,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
               A carregar empresas associadas...
             </div>
           ) : acessos.length === 0 ? (
-            <div className="border border-dashed border-slate-200 rounded-2xl p-6 text-center bg-slate-50/50 space-y-2.5">
+            <div className="border border-dashed border-slate-200 rounded-none p-6 text-center bg-slate-50/50 space-y-2.5">
               <div className="w-11 h-11 rounded-full bg-blue-50 text-[#1a4da6] flex items-center justify-center mx-auto">
                 <Building2 size={22} />
               </div>
@@ -466,7 +466,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => { setShowAddForm(true); setFeedback(null); }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-blue-200 hover:bg-blue-50 text-[#1a4da6] text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-none bg-white border border-blue-200 hover:bg-blue-50 text-[#1a4da6] text-xs font-bold shadow-2xs transition-colors cursor-pointer"
                 >
                   <Plus size={13} />
                   <span>Adicionar Novo Acesso</span>
@@ -492,7 +492,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className={`border rounded-xl p-3 transition-all ${
+                    className={`border rounded-none p-3 transition-all ${
                       isSelected
                         ? 'border-[#1a4da6] bg-blue-50/35 ring-1 ring-[#1a4da6]/25 shadow-2xs'
                         : 'border-slate-200 bg-white hover:border-blue-200 hover:shadow-2xs'
@@ -504,10 +504,10 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                           <img
                             src={item.logo_url}
                             alt={item.empresa_nome}
-                            className="w-10 h-10 rounded-lg object-cover border border-slate-200 bg-slate-50 shrink-0"
+                            className="w-10 h-10 rounded-none object-cover border border-slate-200 bg-slate-50 shrink-0"
                           />
                         ) : (
-                          <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 text-[#003366] flex items-center justify-center font-black text-xs shrink-0">
+                          <div className="w-10 h-10 rounded-none bg-blue-50 border border-blue-100 text-[#003366] flex items-center justify-center font-black text-xs shrink-0">
                             {String(item.empresa_nome || 'EM').slice(0, 2).toUpperCase()}
                           </div>
                         )}
@@ -559,7 +559,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => handleToggleStatus(item)}
-                          className="px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-600 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                          className="px-2 py-1 rounded-none border border-slate-200 hover:bg-slate-50 text-slate-600 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
                           title={item.is_active ? 'Desactivar acesso' : 'Activar acesso'}
                         >
                           <Power size={11} className={item.is_active ? 'text-emerald-600' : 'text-amber-600'} />
@@ -570,7 +570,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmRemoveId(item.id)}
-                            className="p-1.5 rounded-md border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                            className="p-1.5 rounded-none border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                             title="Remover associação"
                           >
                             <Trash2 size={12} />
@@ -604,7 +604,7 @@ export const AcessosFlyoutPanel: React.FC<AcessosFlyoutPanelProps> = ({
                           type="button"
                           disabled={!item.is_active || switchingId === item.id}
                           onClick={() => handleSwitch(item.id)}
-                          className="px-3 py-1.5 rounded-lg bg-[#1a4da6] hover:bg-[#003366] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                          className="px-3 py-1.5 rounded-none bg-[#1a4da6] hover:bg-[#003366] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
                         >
                           <ArrowRightLeft size={12} />
                           <span>{switchingId === item.id ? 'A aceder...' : 'Aceder'}</span>

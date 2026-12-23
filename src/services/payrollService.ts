@@ -48,6 +48,11 @@ export const payrollService = {
         is_processed: item.is_processed !== false
       }));
 
+    const url = mes_referencia
+      ? `/api/secure-rh/payroll?mes_referencia=${encodeURIComponent(mes_referencia)}&empresa_id=${encodeURIComponent(empresa_id)}`
+      : `/api/secure-rh/payroll?empresa_id=${encodeURIComponent(empresa_id)}`;
+
+    let directData: any[] | null = null;
     try {
       let query = supabase.from('hr_processamentos').select('*').eq('empresa_id', empresa_id);
       if (mes_referencia) {
@@ -56,35 +61,28 @@ export const payrollService = {
 
       const { data, error } = await query;
 
-      if (!error && Array.isArray(data) && data.length > 0) {
-        return normalizeRows(data);
+      if (!error && Array.isArray(data)) {
+        if (data.length > 0) {
+          return normalizeRows(data);
+        }
+        directData = data;
       }
+    } catch (err) {
+      console.warn('[PayrollService] Falha na consulta direta Supabase:', err);
+    }
 
-      const url = mes_referencia
-        ? `/api/secure-rh/payroll?mes_referencia=${encodeURIComponent(mes_referencia)}&empresa_id=${encodeURIComponent(empresa_id)}`
-        : `/api/secure-rh/payroll?empresa_id=${encodeURIComponent(empresa_id)}`;
+    try {
       const headers = await getAuthHeaders();
       const res = await fetch(url, { headers });
       if (res.ok) {
         const apiData = await res.json();
         return normalizeRows(apiData);
       }
-      return data ? normalizeRows(data) : [];
     } catch (err) {
-      console.error('[PayrollService] Falha ao carregar processamentos:', err);
-      try {
-        const url = mes_referencia
-          ? `/api/secure-rh/payroll?mes_referencia=${encodeURIComponent(mes_referencia)}&empresa_id=${encodeURIComponent(empresa_id)}`
-          : `/api/secure-rh/payroll?empresa_id=${encodeURIComponent(empresa_id)}`;
-        const headers = await getAuthHeaders();
-        const res = await fetch(url, { headers });
-        if (res.ok) {
-          const apiData = await res.json();
-          return normalizeRows(apiData);
-        }
-      } catch (_) {}
-      return [];
+      console.error('[PayrollService] Falha ao carregar processamentos via API:', err);
     }
+
+    return directData ? normalizeRows(directData) : [];
   },
 
   async savePayroll(empresa_id: string, colaborador_id: string | number, mes_referencia: string, dados_processamento: any) {
@@ -271,6 +269,7 @@ export const payrollService = {
           ativo: true
         })
         .eq('id', existing.id)
+        .eq('empresa_id', empresa_id)
         .select();
       if (error) throw error;
       return Array.isArray(data) ? data[0] : data;

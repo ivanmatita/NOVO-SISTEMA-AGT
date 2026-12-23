@@ -1438,7 +1438,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
             type="button"
             onClick={fetchFarmaciaData}
             disabled={loading}
-            className="px-3 py-1.5 rounded-full bg-white border border-slate-200/80 text-slate-600 hover:text-[#0e58c5] text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            className="px-3 py-1.5 rounded-none bg-white border border-slate-200/80 text-slate-600 hover:text-[#0e58c5] text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin text-[#0e58c5]' : ''} />
             <span className="hidden sm:inline">Atualizar</span>
@@ -1447,7 +1447,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('alertas')}
-            className="relative p-2 rounded-full bg-white border border-slate-200/80 text-slate-600 hover:text-[#0e58c5] shadow-2xs cursor-pointer"
+            className="relative p-2 rounded-none bg-white border border-slate-200/80 text-slate-600 hover:text-[#0e58c5] shadow-2xs cursor-pointer"
             title="Alertas Sanitários e de Validade"
           >
             <AlertTriangle size={15} />
@@ -1467,7 +1467,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
               setUploadedDocName('');
               setModalMedicamento(true);
             }}
-            className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#08449c] hover:to-[#0e58c5] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
+            className="px-3.5 py-1.5 rounded-none bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#08449c] hover:to-[#0e58c5] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
             <Plus size={14} /> Novo Medicamento
           </button>
@@ -1475,7 +1475,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
       </div>
 
       {/* ─── HERO BANNER FARMÁCIA MATCHING REFERENCE IMAGE ─────────────────── */}
-      <div className="relative rounded-2xl overflow-hidden shadow-md min-h-[128px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
+      <div className="relative rounded-none overflow-hidden shadow-md min-h-[128px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
         <img
           src="/farmacia-hero-banner.jpg"
           alt="Gestão de Farmácia"
@@ -1484,7 +1484,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
         <div className="absolute inset-0 bg-gradient-to-r from-[#073a82] via-[#0b4ea4]/92 sm:via-[#0b4ea4]/75 to-transparent" />
         <div className="relative z-10 px-6 py-5 flex items-center justify-between w-full gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-white/15 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
+            <div className="w-14 h-14 rounded-none bg-white/15 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
               <Pill size={30} strokeWidth={1.8} />
             </div>
             <div>
@@ -1500,21 +1500,21 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
             <button
               type="button"
               onClick={() => handleExportExcel('validades')}
-              className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-none bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
             >
               <FileSpreadsheet size={13} /> Excel
             </button>
             <button
               type="button"
               onClick={() => handleExportPDF('validades')}
-              className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-none bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
             >
               <Download size={13} /> PDF
             </button>
             <button
               type="button"
               onClick={() => handlePrintReportList('validades')}
-              className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-none bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
             >
               <Printer size={13} /> Imprimir
             </button>
@@ -1524,11 +1524,11 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
 
       {/* ─── SUB-NAVIGATION PILLS WHEN INSIDE A SPECIFIC SECTION ──────────── */}
       {activeTab !== 'dashboard' && (
-        <div className="flex flex-wrap items-center gap-1.5 bg-white border border-slate-200/80 rounded-2xl p-2 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-1.5 bg-white border border-slate-200/80 rounded-none p-2 shadow-2xs">
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-[#e8f0fe] text-[#0a4ba8] hover:bg-[#dce8fd] cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-none text-[11px] font-bold bg-[#e8f0fe] text-[#0a4ba8] hover:bg-[#dce8fd] cursor-pointer"
           >
             <BarChart2 size={13} /> Dashboard Farmácia
           </button>
@@ -1554,7 +1554,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
                   isActive
                     ? 'bg-[#0e58c5] text-white shadow-2xs'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -1608,10 +1608,10 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                       }
                       setActiveTab(card.id as any);
                     }}
-                    className={`${card.span2 ? 'sm:col-span-1 xl:col-span-2' : ''} group bg-white hover:bg-[#f7faff] border border-slate-200/80 hover:border-blue-300 rounded-2xl p-3.5 flex items-center justify-between gap-2.5 text-left shadow-2xs hover:shadow-sm transition-all cursor-pointer`}
+                    className={`${card.span2 ? 'sm:col-span-1 xl:col-span-2' : ''} group bg-white hover:bg-[#f7faff] border border-slate-200/80 hover:border-blue-300 rounded-none p-3.5 flex items-center justify-between gap-2.5 text-left shadow-2xs hover:shadow-sm transition-all cursor-pointer`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-10 h-10 rounded-xl ${card.iconBg} flex items-center justify-center shrink-0`}>
+                      <div className={`w-10 h-10 rounded-none ${card.iconBg} flex items-center justify-center shrink-0`}>
                         <Icon size={20} className={card.iconColor} />
                       </div>
                       <div className="min-w-0">
@@ -1626,20 +1626,20 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
             </div>
 
             {/* Right 4 Cols: Resumo da Farmácia KPIs + 7-Day Sales Chart */}
-            <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-2xs">
+            <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-none p-4 flex flex-col justify-between gap-3 shadow-2xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <BarChart2 size={16} className="text-[#0e58c5]" />
                   <h3 className="text-sm font-black text-slate-900">Resumo da Farmácia</h3>
                 </div>
-                <span className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                <span className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-none px-2.5 py-1">
                   Hoje
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-xl p-3">
-                  <div className="w-7 h-7 rounded-lg bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
+                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-none p-3">
+                  <div className="w-7 h-7 rounded-none bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
                     <Pill size={14} />
                   </div>
                   <div className="text-lg font-black text-slate-900 leading-none">{dispensasHoje || stats.totalDispensacoes}</div>
@@ -1649,8 +1649,8 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                   </div>
                 </div>
 
-                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-xl p-3">
-                  <div className="w-7 h-7 rounded-lg bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
+                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-none p-3">
+                  <div className="w-7 h-7 rounded-none bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
                     <FileText size={14} />
                   </div>
                   <div className="text-lg font-black text-slate-900 leading-none">{receitas.length}</div>
@@ -1660,16 +1660,16 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                   </div>
                 </div>
 
-                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-xl p-3">
-                  <div className="w-7 h-7 rounded-lg bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
+                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-none p-3">
+                  <div className="w-7 h-7 rounded-none bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
                     <DollarSign size={14} />
                   </div>
                   <div className="text-base font-black text-slate-900 leading-none truncate">{fmt(faturacaoInfo.totalFaturado || stats.totalDispensadoHoje)}</div>
                   <div className="text-[11px] text-slate-500 font-medium mt-1">Vendas (POS)</div>
                 </div>
 
-                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-xl p-3">
-                  <div className="w-7 h-7 rounded-lg bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
+                <div className="bg-[#f8fbff] border border-slate-200/70 rounded-none p-3">
+                  <div className="w-7 h-7 rounded-none bg-blue-100/70 text-[#0e58c5] flex items-center justify-center mb-1.5">
                     <Package size={14} />
                   </div>
                   <div className="text-lg font-black text-slate-900 leading-none">{fmtNum(stockUnitsTotal)}</div>
@@ -1679,7 +1679,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
 
               <div className="pt-1">
                 <div className="text-xs font-extrabold text-slate-800 mb-2">Vendas dos Últimos 7 Dias</div>
-                <div className="h-24 bg-[#f8fbff] border border-slate-200/60 rounded-xl px-3 pt-3 pb-2 flex items-end justify-between gap-2">
+                <div className="h-24 bg-[#f8fbff] border border-slate-200/60 rounded-none px-3 pt-3 pb-2 flex items-end justify-between gap-2">
                   {last7DaysSales.map(d => (
                     <div key={d.iso} className="flex-1 flex flex-col items-center gap-1 h-full justify-end" title={`${d.label}: ${fmt(d.total)}`}>
                       <div
@@ -1695,7 +1695,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
           </div>
 
           {/* Bottom Section: Nossos Serviços (Matching Reference Image 5-Card Row) */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4">
+          <div className="bg-white border border-slate-200/80 rounded-none p-4 sm:p-5 shadow-2xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-start gap-2.5">
                 <Star size={20} className="text-[#0e58c5] fill-[#0e58c5] shrink-0 mt-0.5" />
@@ -1707,7 +1707,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('servicos')}
-                className="px-3.5 py-1.5 rounded-xl bg-[#f1f6fe] hover:bg-[#e3edfd] border border-blue-200 text-[#0e58c5] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-none bg-[#f1f6fe] hover:bg-[#e3edfd] border border-blue-200 text-[#0e58c5] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <span>Ver Todos os Serviços</span>
                 <ArrowRight size={13} />
@@ -1761,9 +1761,9 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                   desc: 'Checklist de conformidade regulamentar das instalações e acondicionamento.',
                 },
               ].map(srv => (
-                <div key={srv.key} className="bg-[#f8fbff] border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between gap-3">
+                <div key={srv.key} className="bg-[#f8fbff] border border-slate-200/80 rounded-none p-4 flex flex-col justify-between gap-3">
                   <div className="space-y-2 text-center">
-                    <div className={`mx-auto w-11 h-11 rounded-2xl ${srv.bg} ${srv.color} flex items-center justify-center font-black text-xs`}>
+                    <div className={`mx-auto w-11 h-11 rounded-none ${srv.bg} ${srv.color} flex items-center justify-center font-black text-xs`}>
                       {srv.badge === 'DISP' ? <Plus size={22} /> : srv.badge}
                     </div>
                     <div className="text-sm font-black text-slate-900">{srv.title}</div>
@@ -1782,7 +1782,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSelectPharmacyService(srv.key)}
-                    className="w-full py-2 rounded-xl bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#08449c] hover:to-[#0e58c5] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                    className="w-full py-2 rounded-none bg-gradient-to-r from-[#0e58c5] to-[#1a73e8] hover:from-[#08449c] hover:to-[#0e58c5] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
                   >
                     <ArrowRight size={13} />
                     <span>Acessar</span>
@@ -1794,7 +1794,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
 
           {/* Faixa de Alerta Crítico */}
           {(stats.lotesExpirados > 0 || stats.lotesEmAlerta30 > 0) && (
-            <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between shadow-2xs">
+            <div className="p-4 bg-rose-50 border border-rose-200 rounded-none flex items-center justify-between shadow-2xs">
               <div className="flex items-center gap-3">
                 <AlertTriangle className="text-rose-600" size={22} />
                 <div>
@@ -1807,7 +1807,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
               </div>
               <button
                 onClick={() => setActiveTab('lotes')}
-                className="px-3.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 transition-colors cursor-pointer"
+                className="px-3.5 py-1.5 rounded-none bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 transition-colors cursor-pointer"
               >
                 Conferir Lotes
               </button>
@@ -1815,7 +1815,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
           )}
 
           {/* Tabela de Lotes com Validade Mais Próxima (Prioridade FEFO) */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-2xs">
+          <div className="bg-white border border-slate-200/80 rounded-none overflow-hidden shadow-2xs">
             <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
                 Prioridade de Saída FEFO (Lotes com Validade Mais Próxima)
@@ -1859,7 +1859,7 @@ export const FarmaciaModule: React.FC<FarmaciaModuleProps> = ({
                               setActiveTab('dispensa');
                               if (prod) handleAddProdutoToDispensa(prod);
                             }}
-                            className="px-3 py-1 rounded-lg bg-[#0e58c5] text-white text-[10px] font-bold hover:bg-[#08449c] transition-all cursor-pointer"
+                            className="px-3 py-1 rounded-none bg-[#0e58c5] text-white text-[10px] font-bold hover:bg-[#08449c] transition-all cursor-pointer"
                           >
                             Dispensar
                           </button>

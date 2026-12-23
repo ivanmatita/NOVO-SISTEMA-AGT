@@ -13,39 +13,36 @@ const activeChannels = new Map();
  * 1. HOOK PRINCIPAL REALTIME
  * ==============================
  */
-export function useRealtime(table: string, onChange: (payload: any) => void) {
+export function useRealtime(table: string, onChange: (payload: any) => void, empresaId?: string | null) {
   const onChangeRef = useRef(onChange);
 
-  // Keep callback reference updated without triggering useEffect rebuilds
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
 
   useEffect(() => {
-    // Evitar duplicação de canais
-    if (activeChannels.has(table)) {
-      console.log(`Channel já ativo: ${table}`);
+    const channelKey = empresaId ? `${table}:${empresaId}` : table;
+    if (activeChannels.has(channelKey)) {
       return;
     }
 
-    /**
-     * ==============================
-     * 2. CRIAÇÃO DO CHANNEL
-     * ==============================
-     */
+    const filterConfig: any = {
+      event: "*",
+      schema: "public",
+      table: table,
+    };
+    if (empresaId) {
+      filterConfig.filter = `empresa_id=eq.${empresaId}`;
+    }
+
     const channel = supabase
-      .channel(`${table}-channel`)
+      .channel(`${channelKey}-channel`)
       .on(
         "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: table,
-        },
+        filterConfig,
         (payload) => {
           try {
             if (onChangeRef.current) {
-              // Permitir callbacks assíncronos e capturar erros
               const result: any = onChangeRef.current(payload);
               if (result && typeof result.catch === 'function') {
                 result.catch((err: any) => console.error("Erro assíncrono no callback Realtime:", err));
@@ -61,34 +58,19 @@ export function useRealtime(table: string, onChange: (payload: any) => void) {
         const isTransportError = errMsg.includes('transport failure') || errMsg.includes('WebSocket');
 
         if (status === 'SUBSCRIBED') {
-          console.log(`Realtime [${table}] ativo.`);
+          console.log(`Realtime [${channelKey}] ativo.`);
         } else if (err && !isTransportError) {
-          console.warn(`Aviso no subscribe [${table}]:`, err);
-        }
-
-        if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT") && !isTransportError) {
-          console.warn(`Realtime temporariamente indisponível para tabela: ${table}`);
+          console.warn(`Aviso no subscribe [${channelKey}]:`, err);
         }
       });
 
-    /**
-     * ==============================
-     * 3. GUARDAR CHANNEL ATIVO
-     * ==============================
-     */
-    activeChannels.set(table, channel);
+    activeChannels.set(channelKey, channel);
 
-    /**
-     * ==============================
-     * 4. CLEANUP (IMPORTANTE)
-     * ==============================
-     */
     return () => {
       supabase.removeChannel(channel);
-      activeChannels.delete(table);
-      console.log(`Channel removido: ${table}`);
+      activeChannels.delete(channelKey);
     };
-  }, [table]);
+  }, [table, empresaId]);
 }
 
 /**

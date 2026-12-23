@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ShoppingCart, Package, Building2, Calculator,
   Search, Filter, RefreshCw, Plus, ArrowRightLeft, SlidersHorizontal,
@@ -44,6 +44,11 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
   onNewProduct,
 }) => {
   const { user } = useAuth();
+  const empresaId = String(user?.empresa_id || (user as any)?.company_id || '');
+  const reqIdRef = useRef<number>(0);
+  const empresaIdRef = useRef<string>(empresaId);
+  empresaIdRef.current = empresaId;
+
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'positive' | 'negative' | 'low'>('all');
@@ -66,6 +71,17 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [uploadingProdId, setUploadingProdId] = useState<string | number | null>(null);
 
+  // Limpar estados locais (incluindo cache de imagens partidas) ao trocar de empresa
+  useEffect(() => {
+    reqIdRef.current += 1;
+    setBrokenImages({});
+    setSelectedProductForReport(null);
+    setBarcodeModalProduct(null);
+    setUploadingProdId(null);
+    setSelectedWarehouseId('all');
+    setCurrentPage(1);
+  }, [empresaId]);
+
   const handleTriggerUpload = (prodId: string | number) => {
     setUploadingProdId(prodId);
     if (fileInputRef.current) {
@@ -76,14 +92,17 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !uploadingProdId) return;
+    const targetProdId = uploadingProdId;
+    if (!file || !targetProdId) return;
 
+    const targetEmpresaId = empresaId;
+    const reqId = ++reqIdRef.current;
     const toastId = toast.loading('A carregar e a guardar imagem no banco de dados...');
     try {
-      const empresaId = user?.empresa_id || (user as any)?.company_id || 'geral';
+      const storageEmpresa = targetEmpresaId || 'geral';
       const fileExt = file.name.split('.').pop() || 'png';
       const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
-      const filePath = `${empresaId}/produtos/${fileName}`;
+      const filePath = `${storageEmpresa}/produtos/${fileName}`;
 
       let publicUrl = '';
       const { error: uploadErr } = await supabase.storage
@@ -110,6 +129,11 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
         publicUrl = data.publicUrl;
       }
 
+      if (reqId !== reqIdRef.current || targetEmpresaId !== empresaIdRef.current) {
+        toast.dismiss(toastId);
+        return;
+      }
+
       let query = supabase
         .from('produtos')
         .update({ 
@@ -118,23 +142,38 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
           image: publicUrl, 
           imagem_url: publicUrl 
         })
-        .eq('id', uploadingProdId);
+        .eq('id', targetProdId);
 
-      if (user?.empresa_id) {
-        query = query.eq('empresa_id', user.empresa_id);
+      if (targetEmpresaId) {
+        query = query.eq('empresa_id', targetEmpresaId);
       }
 
       const { error: updateErr } = await query;
 
       if (updateErr) throw updateErr;
+      if (reqId !== reqIdRef.current || targetEmpresaId !== empresaIdRef.current) {
+        toast.dismiss(toastId);
+        return;
+      }
 
+      setBrokenImages((prev) => {
+        const next = { ...prev };
+        delete next[String(targetProdId)];
+        return next;
+      });
       toast.success('Imagem do produto guardada e sincronizada com sucesso no banco de dados!', { id: toastId });
-      if (onRefresh) onRefresh();
+      if (onRefresh) await onRefresh();
     } catch (err: any) {
+      if (reqId !== reqIdRef.current) {
+        toast.dismiss(toastId);
+        return;
+      }
       console.error('[StockAtual] Erro ao carregar/guardar imagem:', err);
       toast.error('Erro ao guardar imagem no banco de dados: ' + (err.message || ''), { id: toastId });
     } finally {
-      setUploadingProdId(null);
+      if (reqId === reqIdRef.current) {
+        setUploadingProdId(null);
+      }
     }
   };
 
@@ -337,14 +376,20 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
   };
 
   const handleManualSync = async () => {
+    const reqId = ++reqIdRef.current;
     setLoadingFresh(true);
     try {
+      setBrokenImages({});
       if (onRefresh) await onRefresh();
+      if (reqId !== reqIdRef.current) return;
       toast.success('Stock e movimentos actualizados com sucesso!');
     } catch {
+      if (reqId !== reqIdRef.current) return;
       toast.error('Erro ao actualizar dados de stock.');
     } finally {
-      setLoadingFresh(false);
+      if (reqId === reqIdRef.current) {
+        setLoadingFresh(false);
+      }
     }
   };
 
@@ -560,13 +605,16 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
             </thead>
             <tbody className="divide-y divide-zinc-200 text-zinc-700">
               {paginatedList.map((item) => {
-                const rawImg =
+                const rawImgCandidate = String(
                   (item.product as any)?.image_url ||
                   (item.product as any)?.imagem_url ||
                   (item.product as any)?.image ||
                   (item.product as any)?.imagem ||
                   (item.product as any)?.foto_url ||
-                  (item.product as any)?.foto;
+                  (item.product as any)?.foto ||
+                  ''
+                ).trim();
+                const rawImg = rawImgCandidate && rawImgCandidate !== 'null' && rawImgCandidate !== 'undefined' ? rawImgCandidate : '';
                 const prodImg = rawImg && !brokenImages[String(item.product.id)] ? rawImg : '';
                 const isUploadingThis = uploadingProdId === item.product.id;
 

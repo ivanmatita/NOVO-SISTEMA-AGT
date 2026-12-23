@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Building2, Users, CreditCard, ShieldAlert, Activity, 
   Search, Filter, Plus, Edit, Trash2, Key, Calendar, 
@@ -192,6 +192,20 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
   const [identityRightFile, setIdentityRightFile] = useState<File | null>(null);
   const [identitySaving, setIdentitySaving] = useState(false);
   const [showDocumentPreviewModal, setShowDocumentPreviewModal] = useState(false);
+  const [brokenIdentityImages, setBrokenIdentityImages] = useState<Record<string, boolean>>({});
+  const loadReqIdRef = useRef<number>(0);
+  const resetReqIdRef = useRef<number>(0);
+  const selectedCompanyIdRef = useRef<string | null>(selectedCompany?.id || null);
+  selectedCompanyIdRef.current = selectedCompany?.id || null;
+
+  const getSafeImgUrl = (url: string | undefined | null, key: string) => {
+    const clean = String(url || '').trim();
+    if (!clean || clean === 'null' || clean === 'undefined' || brokenIdentityImages[key]) return '';
+    return clean;
+  };
+  const markIdentityImgBroken = (key: string) => {
+    setBrokenIdentityImages(prev => (prev[key] ? prev : { ...prev, [key]: true }));
+  };
 
 
 
@@ -281,35 +295,83 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
     }
   };
 
+  // Resetar estados locais da empresa selecionada ao trocar de empresa (evita fuga de imagens/dados entre tenants)
+  useEffect(() => {
+    setIdentityForm({});
+    setIdentityLogoFile(null);
+    setIdentityWatermarkFile(null);
+    setIdentityFooterFile(null);
+    setIdentityLeftFile(null);
+    setIdentityRightFile(null);
+    setBrokenIdentityImages({});
+    setCompanyUsers([]);
+    setCompanyComprovativos([]);
+    setCompanyHistorico([]);
+    setCompanyBillingDetail(null);
+    setOcorrencias([]);
+    setShowDocumentPreviewModal(false);
+  }, [selectedCompany?.id]);
+
   const loadData = async () => {
+    const reqId = ++loadReqIdRef.current;
+    const targetCompanyId = selectedCompany?.id || null;
     setLoading(true);
     try {
       let listCompanies: any[] = [];
       let statsData: any = null;
       let listUsers: any[] = [];
+      const hasFetch = typeof fetchJson === 'function';
 
-      if (typeof fetchJson === 'function') {
-        const [compRes, statsRes, usersRes, plansRes] = await Promise.allSettled([
-          fetchJson('/api/crm/companies'),
-          fetchJson('/api/crm/stats'),
-          fetchJson('/api/crm/users'),
-          fetchJson('/api/crm/plans')
-        ]);
+      const ocUrl = targetCompanyId
+        ? `/api/crm/occurrences?empresa_id=${targetCompanyId}`
+        : '/api/crm/occurrences';
 
-        if (compRes.status === 'fulfilled') {
-          const v = compRes.value;
-          listCompanies = Array.isArray(v) ? v : (v?.data && Array.isArray(v.data) ? v.data : []);
-        }
-        if (statsRes.status === 'fulfilled' && statsRes.value && typeof statsRes.value === 'object' && !statsRes.value.error) {
-          statsData = statsRes.value;
-        }
-        if (usersRes.status === 'fulfilled') {
-          const u = usersRes.value;
-          listUsers = Array.isArray(u) ? u : (u?.data && Array.isArray(u.data) ? u.data : []);
-        }
-        if (plansRes.status === 'fulfilled' && Array.isArray(plansRes.value) && plansRes.value.length > 0) {
-          setOfficialPlans(plansRes.value);
-        }
+      const [
+        compRes,
+        statsRes,
+        usersRes,
+        plansRes,
+        logsRes,
+        ocRes,
+        compUsersRes,
+        billRes,
+        compProofsRes,
+        histRes,
+      ] = await Promise.allSettled([
+        hasFetch ? fetchJson('/api/crm/companies') : Promise.resolve([]),
+        hasFetch ? fetchJson('/api/crm/stats') : Promise.resolve(null),
+        hasFetch ? fetchJson('/api/crm/users') : Promise.resolve([]),
+        hasFetch ? fetchJson('/api/crm/plans') : Promise.resolve([]),
+        hasFetch ? fetchJson('/api/crm/audit') : Promise.resolve([]),
+        hasFetch ? fetchJson(ocUrl) : Promise.resolve([]),
+        targetCompanyId && hasFetch ? fetchJson(`/api/crm/users?empresa_id=${targetCompanyId}`) : Promise.resolve([]),
+        targetCompanyId && hasFetch ? fetchJson(`/api/crm/companies/${targetCompanyId}/billing`) : Promise.resolve(null),
+        targetCompanyId && hasFetch ? fetchJson(`/api/crm/comprovativos?empresa_id=${targetCompanyId}`) : Promise.resolve([]),
+        targetCompanyId
+          ? supabase
+              .from('historico_licencas')
+              .select('*')
+              .eq('empresa_id', targetCompanyId)
+              .order('created_at', { ascending: false })
+              .limit(100)
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      if (reqId !== loadReqIdRef.current) return;
+
+      if (compRes.status === 'fulfilled') {
+        const v = compRes.value;
+        listCompanies = Array.isArray(v) ? v : (v?.data && Array.isArray(v.data) ? v.data : []);
+      }
+      if (statsRes.status === 'fulfilled' && statsRes.value && typeof statsRes.value === 'object' && !statsRes.value.error) {
+        statsData = statsRes.value;
+      }
+      if (usersRes.status === 'fulfilled') {
+        const u = usersRes.value;
+        listUsers = Array.isArray(u) ? u : (u?.data && Array.isArray(u.data) ? u.data : []);
+      }
+      if (plansRes.status === 'fulfilled' && Array.isArray(plansRes.value) && plansRes.value.length > 0) {
+        setOfficialPlans(plansRes.value);
       }
 
       // Fallback direto para Supabase se a API /api/crm/companies não retornou empresas
@@ -318,6 +380,7 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
           supabase.from('empresas').select('*').order('created_at', { ascending: false }).limit(1000),
           supabase.from('licencas_empresas').select('*').order('created_at', { ascending: false }).limit(1000),
         ]);
+        if (reqId !== loadReqIdRef.current) return;
         if (Array.isArray(sbComps) && sbComps.length > 0) {
           const lics = Array.isArray(sbLics) ? sbLics : [];
           listCompanies = sbComps.map((c: any) => {
@@ -339,6 +402,7 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         let exactTotal = listCompanies.length;
         if (exactTotal === 0) {
           const { count } = await supabase.from('empresas').select('id', { count: 'exact', head: true });
+          if (reqId !== loadReqIdRef.current) return;
           if (typeof count === 'number') exactTotal = count;
         }
         const activeCount = listCompanies.filter(c => c && (c.licenca_ativa === true || ['ACTIVA', 'ACTIVE', 'ATIVA', 'ATIVO', 'TRIAL', 'EM_TESTE'].includes(String(c.status_licenca || '').toUpperCase()))).length;
@@ -361,102 +425,62 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         const fresh = listCompanies.find((c: any) => String(c.id) === String(prev.id));
         return fresh ? { ...prev, ...fresh } : prev;
       });
-
       setUsers(listUsers);
 
-      // Sincronizar utilizadores e consumo de faturação em tempo real da empresa selecionada se ativa
-      if (selectedCompany?.id) {
-        try {
-          const [compUsersRes, billRes] = await Promise.allSettled([
-            fetchJson(`/api/crm/users?empresa_id=${selectedCompany.id}`),
-            fetchJson(`/api/crm/companies/${selectedCompany.id}/billing`)
-          ]);
-          if (compUsersRes.status === 'fulfilled') {
-            const listCUsers = Array.isArray(compUsersRes.value) ? compUsersRes.value : (compUsersRes.value?.data && Array.isArray(compUsersRes.value.data) ? compUsersRes.value.data : []);
-            setCompanyUsers(listCUsers);
-          } else {
-            setCompanyUsers([]);
-          }
-          if (billRes.status === 'fulfilled' && billRes.value?.billing_metrics) {
-            setCompanyBillingDetail(billRes.value.billing_metrics);
-            if (Array.isArray(billRes.value.official_plans) && billRes.value.official_plans.length > 0) {
-              setOfficialPlans(billRes.value.official_plans);
-            }
-          } else {
-            setCompanyBillingDetail(null);
-          }
-        } catch {
-          setCompanyUsers([]);
-          setCompanyBillingDetail(null);
-        }
-      } else {
-        setCompanyBillingDetail(null);
-      }
-
-      // Load Logs / Audit
-      let logsData: any = [];
-      try {
-        if (typeof fetchJson === 'function') {
-          logsData = await fetchJson('/api/crm/audit');
-        }
-      } catch (e) {
-        logsData = [];
-      }
-      const listLogs = Array.isArray(logsData) ? logsData : (logsData?.data && Array.isArray(logsData.data) ? logsData.data : []);
+      const logsRaw = logsRes.status === 'fulfilled' ? logsRes.value : [];
+      const listLogs = Array.isArray(logsRaw) ? logsRaw : ((logsRaw as any)?.data && Array.isArray((logsRaw as any).data) ? (logsRaw as any).data : []);
       setLogs(listLogs);
 
-      // Load Occurrences (Globais ou por Empresa selecionada)
-      let ocData: any = [];
-      try {
-        if (typeof fetchJson === 'function') {
-          const ocUrl = selectedCompany?.id 
-            ? `/api/crm/occurrences?empresa_id=${selectedCompany.id}` 
-            : '/api/crm/occurrences';
-          ocData = await fetchJson(ocUrl);
-        }
-      } catch (e) {
-        ocData = [];
-      }
-      const listOc = Array.isArray(ocData) ? ocData : (ocData?.data && Array.isArray(ocData.data) ? ocData.data : []);
+      const ocRaw = ocRes.status === 'fulfilled' ? ocRes.value : [];
+      const listOc = Array.isArray(ocRaw) ? ocRaw : ((ocRaw as any)?.data && Array.isArray((ocRaw as any).data) ? (ocRaw as any).data : []);
       setOcorrencias(listOc);
 
-      // Load Comprovativos da empresa selecionada
-      if (selectedCompany?.id) {
-        try {
-          let compData: any = [];
-          if (typeof fetchJson === 'function') {
-            compData = await fetchJson(`/api/crm/comprovativos?empresa_id=${selectedCompany.id}`);
+      if (targetCompanyId) {
+        if (compUsersRes.status === 'fulfilled') {
+          const val = compUsersRes.value as any;
+          const listCUsers = Array.isArray(val) ? val : (val?.data && Array.isArray(val.data) ? val.data : []);
+          setCompanyUsers(listCUsers);
+        } else {
+          setCompanyUsers([]);
+        }
+
+        if (billRes.status === 'fulfilled' && (billRes.value as any)?.billing_metrics) {
+          const bv = billRes.value as any;
+          setCompanyBillingDetail(bv.billing_metrics);
+          if (Array.isArray(bv.official_plans) && bv.official_plans.length > 0) {
+            setOfficialPlans(bv.official_plans);
           }
-          const listComp = Array.isArray(compData) ? compData : (compData?.data && Array.isArray(compData.data) ? compData.data : []);
+        } else {
+          setCompanyBillingDetail(null);
+        }
+
+        if (compProofsRes.status === 'fulfilled') {
+          const cp = compProofsRes.value as any;
+          const listComp = Array.isArray(cp) ? cp : (cp?.data && Array.isArray(cp.data) ? cp.data : []);
           setCompanyComprovativos(listComp);
-        } catch {
+        } else {
           setCompanyComprovativos([]);
         }
-      } else {
-        setCompanyComprovativos([]);
-      }
 
-      // Load Histórico de Solicitações (historico_licencas) da empresa selecionada
-      if (selectedCompany?.id) {
-        try {
-          // Direct Supabase query to get historico_licencas for this company
-          const { data: histData } = await supabase
-            .from('historico_licencas')
-            .select('*')
-            .eq('empresa_id', selectedCompany.id)
-            .order('created_at', { ascending: false })
-            .limit(100);
-          setCompanyHistorico(Array.isArray(histData) ? histData : []);
-        } catch {
+        if (histRes.status === 'fulfilled') {
+          const hd = (histRes.value as any)?.data;
+          setCompanyHistorico(Array.isArray(hd) ? hd : []);
+        } else {
           setCompanyHistorico([]);
         }
       } else {
+        setCompanyUsers([]);
+        setCompanyBillingDetail(null);
+        setCompanyComprovativos([]);
         setCompanyHistorico([]);
       }
     } catch (err) {
+      if (reqId !== loadReqIdRef.current) return;
       console.error("Erro ao carregar dados CRM:", err);
     } finally {
-      setLoading(false);
+      if (reqId === loadReqIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -465,17 +489,22 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
   }, [activeTab, selectedCompany?.id]);
 
   const loadResetLogs = async () => {
+    const reqId = ++resetReqIdRef.current;
     setResetLogsLoading(true);
     try {
       let data: any[] = [];
       if (typeof fetchJson === 'function') {
         data = await fetchJson('/api/crm/audit/resets');
       }
+      if (reqId !== resetReqIdRef.current) return;
       setResetLogs(Array.isArray(data) ? data : []);
     } catch (e) {
+      if (reqId !== resetReqIdRef.current) return;
       setResetLogs([]);
     } finally {
-      setResetLogsLoading(false);
+      if (reqId === resetReqIdRef.current) {
+        setResetLogsLoading(false);
+      }
     }
   };
 
@@ -2194,7 +2223,7 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 text-xs">
               {/* COLUNA ESQUERDA: FORMULÁRIO DE IDENTIDADE (7 COLUNAS) */}
-              <div className="lg:col-span-7 space-y-6">
+              <div key={selectedCompany.id} className="lg:col-span-7 space-y-6">
                 <div className="bg-white border border-zinc-200 p-6 space-y-6 shadow-xs">
                   <h4 className="font-black text-[#003366] uppercase tracking-wider text-xs border-b pb-2">1. Elementos Visuais Principais</h4>
                   
@@ -2203,13 +2232,18 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                     <div className="space-y-3 p-4 border border-zinc-200 bg-zinc-50 rounded-xs">
                       <div className="flex justify-between items-center">
                         <span className="font-black text-[#003366] uppercase text-[10px]">Logotipo da Empresa</span>
-                        {(identityForm.logo_url || selectedCompany.logo_url) && (
+                        {getSafeImgUrl(identityForm.logo_url || selectedCompany.logo_url, 'logo') && (
                           <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Ativo</span>
                         )}
                       </div>
-                      {(identityForm.logo_url || selectedCompany.logo_url) && (
+                      {getSafeImgUrl(identityForm.logo_url || selectedCompany.logo_url, 'logo') && (
                         <div className="h-16 flex items-center justify-center border border-zinc-200 bg-white p-2">
-                          <img src={identityForm.logo_url || selectedCompany.logo_url} alt="Logo" className="max-h-full max-w-full object-contain" />
+                          <img
+                            src={getSafeImgUrl(identityForm.logo_url || selectedCompany.logo_url, 'logo')}
+                            alt="Logo"
+                            onError={() => markIdentityImgBroken('logo')}
+                            className="max-h-full max-w-full object-contain"
+                          />
                         </div>
                       )}
                       <input
@@ -2236,13 +2270,18 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                     <div className="space-y-3 p-4 border border-zinc-200 bg-zinc-50 rounded-xs">
                       <div className="flex justify-between items-center">
                         <span className="font-black text-[#003366] uppercase text-[10px]">Marca de Água</span>
-                        {(identityForm.watermark_url || selectedCompany.watermark_url) && (
+                        {getSafeImgUrl(identityForm.watermark_url || selectedCompany.watermark_url, 'watermark') && (
                           <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Ativa</span>
                         )}
                       </div>
-                      {(identityForm.watermark_url || selectedCompany.watermark_url) && (
+                      {getSafeImgUrl(identityForm.watermark_url || selectedCompany.watermark_url, 'watermark') && (
                         <div className="h-16 flex items-center justify-center border border-zinc-200 bg-white p-2">
-                          <img src={identityForm.watermark_url || selectedCompany.watermark_url} alt="Watermark" className="max-h-full max-w-full object-contain opacity-40" />
+                          <img
+                            src={getSafeImgUrl(identityForm.watermark_url || selectedCompany.watermark_url, 'watermark')}
+                            alt="Watermark"
+                            onError={() => markIdentityImgBroken('watermark')}
+                            className="max-h-full max-w-full object-contain opacity-40"
+                          />
                         </div>
                       )}
                       <input
@@ -2281,13 +2320,18 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                   <div className="space-y-3 p-4 border border-zinc-200 bg-zinc-50 rounded-xs">
                     <div className="flex justify-between items-center">
                       <span className="font-black text-[#003366] uppercase text-[10px]">Imagem de Rodapé do Documento</span>
-                      {(identityForm.footer_image_url || selectedCompany.footer_image_url) && (
+                      {getSafeImgUrl(identityForm.footer_image_url || selectedCompany.footer_image_url, 'footer') && (
                         <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Carregada</span>
                       )}
                     </div>
-                    {(identityForm.footer_image_url || selectedCompany.footer_image_url) && (
+                    {getSafeImgUrl(identityForm.footer_image_url || selectedCompany.footer_image_url, 'footer') && (
                       <div className="h-16 flex items-center justify-center border border-zinc-200 bg-white p-2">
-                        <img src={identityForm.footer_image_url || selectedCompany.footer_image_url} alt="Footer Image" className="max-h-full max-w-full object-contain" />
+                        <img
+                          src={getSafeImgUrl(identityForm.footer_image_url || selectedCompany.footer_image_url, 'footer')}
+                          alt="Footer Image"
+                          onError={() => markIdentityImgBroken('footer')}
+                          className="max-h-full max-w-full object-contain"
+                        />
                       </div>
                     )}
                     <input
@@ -2327,9 +2371,14 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                     {/* Lateral Esquerda */}
                     <div className="space-y-3 p-4 border border-zinc-200 bg-zinc-50 rounded-xs">
                       <span className="font-black text-[#003366] uppercase text-[10px]">Imagem Lateral Esquerda</span>
-                      {(identityForm.sidebar_image_url || selectedCompany.sidebar_image_url) && (
+                      {getSafeImgUrl(identityForm.sidebar_image_url || selectedCompany.sidebar_image_url, 'left') && (
                         <div className="h-16 flex items-center justify-center border border-zinc-200 bg-white p-2">
-                          <img src={identityForm.sidebar_image_url || selectedCompany.sidebar_image_url} alt="Lateral Esquerda" className="max-h-full max-w-full object-contain" />
+                          <img
+                            src={getSafeImgUrl(identityForm.sidebar_image_url || selectedCompany.sidebar_image_url, 'left')}
+                            alt="Lateral Esquerda"
+                            onError={() => markIdentityImgBroken('left')}
+                            className="max-h-full max-w-full object-contain"
+                          />
                         </div>
                       )}
                       <input
@@ -2344,9 +2393,14 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                     {/* Lateral Direita */}
                     <div className="space-y-3 p-4 border border-zinc-200 bg-zinc-50 rounded-xs">
                       <span className="font-black text-[#003366] uppercase text-[10px]">Imagem Lateral Direita</span>
-                      {(identityForm.anexo_image_url || selectedCompany.anexo_image_url) && (
+                      {getSafeImgUrl(identityForm.anexo_image_url || selectedCompany.anexo_image_url, 'right') && (
                         <div className="h-16 flex items-center justify-center border border-zinc-200 bg-white p-2">
-                          <img src={identityForm.anexo_image_url || selectedCompany.anexo_image_url} alt="Lateral Direita" className="max-h-full max-w-full object-contain" />
+                          <img
+                            src={getSafeImgUrl(identityForm.anexo_image_url || selectedCompany.anexo_image_url, 'right')}
+                            alt="Lateral Direita"
+                            onError={() => markIdentityImgBroken('right')}
+                            className="max-h-full max-w-full object-contain"
+                          />
                         </div>
                       )}
                       <input
@@ -2399,68 +2453,28 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                     <button
                       disabled={identitySaving}
                       onClick={async () => {
+                        const targetCompId = selectedCompany.id;
                         setIdentitySaving(true);
                         try {
-                          let logoUrl = selectedCompany.logo_url || identityForm.logo_url || '';
-                          let watermarkUrl = selectedCompany.watermark_url || identityForm.watermark_url || '';
-                          let footerUrl = selectedCompany.footer_image_url || identityForm.footer_image_url || '';
-                          let leftUrl = selectedCompany.sidebar_image_url || identityForm.sidebar_image_url || '';
-                          let rightUrl = selectedCompany.anexo_image_url || identityForm.anexo_image_url || '';
-
-                          // Upload logo
-                          if (identityLogoFile) {
-                            const ext = identityLogoFile.name.split('.').pop();
-                            const path = `logos/${selectedCompany.id}_logo_${Date.now()}.${ext}`;
-                            const { data: up } = await supabase.storage.from('media').upload(path, identityLogoFile, { cacheControl: '3600', upsert: true });
-                            if (up) {
+                          const uploadIfPresent = async (file: File | null, folder: string, tag: string, fallback: string) => {
+                            if (!file) return fallback;
+                            const ext = file.name.split('.').pop() || 'png';
+                            const path = `${folder}/${targetCompId}_${tag}_${Date.now()}.${ext}`;
+                            const { data: up, error: upErr } = await supabase.storage.from('media').upload(path, file, { cacheControl: '3600', upsert: true });
+                            if (!upErr && up) {
                               const { data: pub } = supabase.storage.from('media').getPublicUrl(path);
-                              logoUrl = pub?.publicUrl || logoUrl;
+                              return pub?.publicUrl || fallback;
                             }
-                          }
+                            return fallback;
+                          };
 
-                          // Upload watermark
-                          if (identityWatermarkFile) {
-                            const ext = identityWatermarkFile.name.split('.').pop();
-                            const path = `watermarks/${selectedCompany.id}_wm_${Date.now()}.${ext}`;
-                            const { data: up } = await supabase.storage.from('media').upload(path, identityWatermarkFile, { cacheControl: '3600', upsert: true });
-                            if (up) {
-                              const { data: pub } = supabase.storage.from('media').getPublicUrl(path);
-                              watermarkUrl = pub?.publicUrl || watermarkUrl;
-                            }
-                          }
-
-                          // Upload footer image
-                          if (identityFooterFile) {
-                            const ext = identityFooterFile.name.split('.').pop();
-                            const path = `footers/${selectedCompany.id}_footer_${Date.now()}.${ext}`;
-                            const { data: up } = await supabase.storage.from('media').upload(path, identityFooterFile, { cacheControl: '3600', upsert: true });
-                            if (up) {
-                              const { data: pub } = supabase.storage.from('media').getPublicUrl(path);
-                              footerUrl = pub?.publicUrl || footerUrl;
-                            }
-                          }
-
-                          // Upload lateral esquerda
-                          if (identityLeftFile) {
-                            const ext = identityLeftFile.name.split('.').pop();
-                            const path = `sidebars/${selectedCompany.id}_left_${Date.now()}.${ext}`;
-                            const { data: up } = await supabase.storage.from('media').upload(path, identityLeftFile, { cacheControl: '3600', upsert: true });
-                            if (up) {
-                              const { data: pub } = supabase.storage.from('media').getPublicUrl(path);
-                              leftUrl = pub?.publicUrl || leftUrl;
-                            }
-                          }
-
-                          // Upload lateral direita
-                          if (identityRightFile) {
-                            const ext = identityRightFile.name.split('.').pop();
-                            const path = `sidebars/${selectedCompany.id}_right_${Date.now()}.${ext}`;
-                            const { data: up } = await supabase.storage.from('media').upload(path, identityRightFile, { cacheControl: '3600', upsert: true });
-                            if (up) {
-                              const { data: pub } = supabase.storage.from('media').getPublicUrl(path);
-                              rightUrl = pub?.publicUrl || rightUrl;
-                            }
-                          }
+                          const [logoUrl, watermarkUrl, footerUrl, leftUrl, rightUrl] = await Promise.all([
+                            uploadIfPresent(identityLogoFile, 'logos', 'logo', selectedCompany.logo_url || identityForm.logo_url || ''),
+                            uploadIfPresent(identityWatermarkFile, 'watermarks', 'wm', selectedCompany.watermark_url || identityForm.watermark_url || ''),
+                            uploadIfPresent(identityFooterFile, 'footers', 'footer', selectedCompany.footer_image_url || identityForm.footer_image_url || ''),
+                            uploadIfPresent(identityLeftFile, 'sidebars', 'left', selectedCompany.sidebar_image_url || identityForm.sidebar_image_url || ''),
+                            uploadIfPresent(identityRightFile, 'sidebars', 'right', selectedCompany.anexo_image_url || identityForm.anexo_image_url || ''),
+                          ]);
 
                           const payload = {
                             ...identityForm,
@@ -2472,7 +2486,7 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                           };
 
                           if (typeof fetchJson === 'function') {
-                            const res = await fetchJson(`/api/crm/companies/${selectedCompany.id}/identity`, {
+                            const res = await fetchJson(`/api/crm/companies/${targetCompId}/identity`, {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify(payload)
@@ -2489,6 +2503,7 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                           setIdentityFooterFile(null);
                           setIdentityLeftFile(null);
                           setIdentityRightFile(null);
+                          setBrokenIdentityImages({});
                           await loadData();
                         } catch (err: any) {
                           toast.error(err.message || 'Erro ao gravar identidade visual.');
@@ -2517,11 +2532,12 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                   {/* MINIATURA DO DOCUMENTO FISCAL */}
                   <div className="mt-4 p-5 bg-white border border-zinc-300 shadow-md relative overflow-hidden text-[10px] space-y-4 min-h-[480px]">
                     {/* Marca de Água Central */}
-                    {(identityForm.exibir_marca_dagua !== false && (identityForm.watermark_url || selectedCompany.watermark_url)) && (
+                    {(identityForm.exibir_marca_dagua !== false && getSafeImgUrl(identityForm.watermark_url || selectedCompany.watermark_url, 'watermark')) && (
                       <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
                         <img
-                          src={identityForm.watermark_url || selectedCompany.watermark_url}
+                          src={getSafeImgUrl(identityForm.watermark_url || selectedCompany.watermark_url, 'watermark')}
                           alt="Watermark"
+                          onError={() => markIdentityImgBroken('watermark')}
                           className="opacity-15 object-contain"
                           style={{ width: `${Math.min(220, (identityForm.watermark_size || selectedCompany.watermark_size || 300) * 0.6)}px` }}
                         />
@@ -2529,26 +2545,37 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                     )}
 
                     {/* Imagem Lateral Esquerda */}
-                    {(identityForm.sidebar_image_url || selectedCompany.sidebar_image_url) && (
+                    {getSafeImgUrl(identityForm.sidebar_image_url || selectedCompany.sidebar_image_url, 'left') && (
                       <div className="absolute left-1 top-20 bottom-20 w-4 pointer-events-none opacity-50 z-0">
-                        <img src={identityForm.sidebar_image_url || selectedCompany.sidebar_image_url} alt="Lateral Esquerda" className="h-full object-cover" />
+                        <img
+                          src={getSafeImgUrl(identityForm.sidebar_image_url || selectedCompany.sidebar_image_url, 'left')}
+                          alt="Lateral Esquerda"
+                          onError={() => markIdentityImgBroken('left')}
+                          className="h-full object-cover"
+                        />
                       </div>
                     )}
 
                     {/* Imagem Lateral Direita */}
-                    {(identityForm.anexo_image_url || selectedCompany.anexo_image_url) && (
+                    {getSafeImgUrl(identityForm.anexo_image_url || selectedCompany.anexo_image_url, 'right') && (
                       <div className="absolute right-1 top-20 bottom-20 w-4 pointer-events-none opacity-50 z-0">
-                        <img src={identityForm.anexo_image_url || selectedCompany.anexo_image_url} alt="Lateral Direita" className="h-full object-cover" />
+                        <img
+                          src={getSafeImgUrl(identityForm.anexo_image_url || selectedCompany.anexo_image_url, 'right')}
+                          alt="Lateral Direita"
+                          onError={() => markIdentityImgBroken('right')}
+                          className="h-full object-cover"
+                        />
                       </div>
                     )}
 
                     {/* Cabeçalho do Documento */}
                     <div className="relative z-10 flex justify-between items-start border-b border-zinc-200 pb-3">
                       <div>
-                        {(identityForm.logo_url || selectedCompany.logo_url) ? (
+                        {getSafeImgUrl(identityForm.logo_url || selectedCompany.logo_url, 'logo') ? (
                           <img
-                            src={identityForm.logo_url || selectedCompany.logo_url}
+                            src={getSafeImgUrl(identityForm.logo_url || selectedCompany.logo_url, 'logo')}
                             alt="Logo"
+                            onError={() => markIdentityImgBroken('logo')}
                             className="object-contain mb-1"
                             style={{ height: `${Math.min(50, (identityForm.logo_size || selectedCompany.logo_size || 80) * 0.5)}px` }}
                           />
@@ -2609,11 +2636,12 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
 
                     {/* Rodapé Oficial (Imagem ou Texto) */}
                     <div className="relative z-10 border-t border-zinc-200 pt-2 text-[7px] text-zinc-500 space-y-1">
-                      {(identityForm.exibir_rodape !== false && (identityForm.footer_image_url || selectedCompany.footer_image_url)) && (
+                      {(identityForm.exibir_rodape !== false && getSafeImgUrl(identityForm.footer_image_url || selectedCompany.footer_image_url, 'footer')) && (
                         <div className="flex justify-center mb-1">
                           <img
-                            src={identityForm.footer_image_url || selectedCompany.footer_image_url}
+                            src={getSafeImgUrl(identityForm.footer_image_url || selectedCompany.footer_image_url, 'footer')}
                             alt="Rodapé Oficial"
+                            onError={() => markIdentityImgBroken('footer')}
                             className="object-contain max-w-full"
                             style={{ height: `${Math.min(40, (identityForm.footer_size || selectedCompany.footer_size || 60) * 0.6)}px` }}
                           />
@@ -3222,7 +3250,7 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                           admin_password: '123',
                           admin_confirm_password: '123'
                         });
-                        loadData();
+                        await loadData();
                       } catch (err: any) {
                         toast.error(err.message || 'Erro ao registar empresa.');
                       }
@@ -3243,7 +3271,7 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
         <div className="fixed inset-0 bg-zinc-900/60 backdrop-blur-xs z-[200] flex items-center justify-center p-4">
           <div className="bg-white border border-zinc-200 w-full max-w-xl shadow-2xl p-6 space-y-4 text-xs">
             <h3 className="text-base font-black text-[#003366] uppercase">Editar Empresa: {selectedCompany.nome_empresa}</h3>
-            <form onSubmit={async (e) => {
+            <form key={selectedCompany.id} onSubmit={async (e) => {
               e.preventDefault();
               const form = e.target as any;
               const payload = {
@@ -3271,7 +3299,7 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                 }
                 toast.success('Empresa editada com sucesso!');
                 setShowEditCompanyModal(false);
-                loadData();
+                await loadData();
               } catch (err: any) {
                 toast.error(err.message || 'Erro ao atualizar empresa.');
               }
@@ -4032,7 +4060,7 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                       toast.error(err.message || 'Erro ao atualizar permissões.');
                     }
                     setShowPermissionsModal(null);
-                    loadData();
+                    await loadData();
                   }}
                   className="bg-[#003366] text-white px-5 py-2 uppercase font-bold cursor-pointer"
                 >
@@ -4074,11 +4102,12 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
               {/* FOLHA A4 DO DOCUMENTO FISCAL */}
               <div className="w-full max-w-2xl bg-white p-8 shadow-xl border border-zinc-300 relative text-xs space-y-6 min-h-[750px]">
                 {/* Marca de Água Centralizada */}
-                {(identityForm.exibir_marca_dagua !== false && (identityForm.watermark_url || selectedCompany.watermark_url)) && (
+                {(identityForm.exibir_marca_dagua !== false && getSafeImgUrl(identityForm.watermark_url || selectedCompany.watermark_url, 'watermark')) && (
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
                     <img
-                      src={identityForm.watermark_url || selectedCompany.watermark_url}
+                      src={getSafeImgUrl(identityForm.watermark_url || selectedCompany.watermark_url, 'watermark')}
                       alt="Watermark"
+                      onError={() => markIdentityImgBroken('watermark')}
                       className="opacity-10 object-contain"
                       style={{ width: `${identityForm.watermark_size || selectedCompany.watermark_size || 350}px` }}
                     />
@@ -4086,26 +4115,37 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
                 )}
 
                 {/* Lateral Esquerda */}
-                {(identityForm.sidebar_image_url || selectedCompany.sidebar_image_url) && (
+                {getSafeImgUrl(identityForm.sidebar_image_url || selectedCompany.sidebar_image_url, 'left') && (
                   <div className="absolute left-2 top-24 bottom-24 w-6 pointer-events-none opacity-40 z-0">
-                    <img src={identityForm.sidebar_image_url || selectedCompany.sidebar_image_url} alt="Lateral Esquerda" className="h-full object-cover" />
+                    <img
+                      src={getSafeImgUrl(identityForm.sidebar_image_url || selectedCompany.sidebar_image_url, 'left')}
+                      alt="Lateral Esquerda"
+                      onError={() => markIdentityImgBroken('left')}
+                      className="h-full object-cover"
+                    />
                   </div>
                 )}
 
                 {/* Lateral Direita */}
-                {(identityForm.anexo_image_url || selectedCompany.anexo_image_url) && (
+                {getSafeImgUrl(identityForm.anexo_image_url || selectedCompany.anexo_image_url, 'right') && (
                   <div className="absolute right-2 top-24 bottom-24 w-6 pointer-events-none opacity-40 z-0">
-                    <img src={identityForm.anexo_image_url || selectedCompany.anexo_image_url} alt="Lateral Direita" className="h-full object-cover" />
+                    <img
+                      src={getSafeImgUrl(identityForm.anexo_image_url || selectedCompany.anexo_image_url, 'right')}
+                      alt="Lateral Direita"
+                      onError={() => markIdentityImgBroken('right')}
+                      className="h-full object-cover"
+                    />
                   </div>
                 )}
 
                 {/* Cabeçalho */}
                 <div className="relative z-10 flex justify-between items-start border-b-2 border-[#003366] pb-4">
                   <div className="space-y-1">
-                    {(identityForm.logo_url || selectedCompany.logo_url) ? (
+                    {getSafeImgUrl(identityForm.logo_url || selectedCompany.logo_url, 'logo') ? (
                       <img
-                        src={identityForm.logo_url || selectedCompany.logo_url}
+                        src={getSafeImgUrl(identityForm.logo_url || selectedCompany.logo_url, 'logo')}
                         alt="Logo"
+                        onError={() => markIdentityImgBroken('logo')}
                         className="object-contain mb-2"
                         style={{ height: `${identityForm.logo_size || selectedCompany.logo_size || 80}px` }}
                       />
@@ -4188,11 +4228,12 @@ export const CRMModule = ({ fetchJson, formatCurrency, formatDate, setActiveTab:
 
                 {/* Rodapé Oficial com Certificação AGT */}
                 <div className="relative z-10 border-t border-zinc-300 pt-4 text-[10px] text-zinc-500 space-y-2">
-                  {(identityForm.exibir_rodape !== false && (identityForm.footer_image_url || selectedCompany.footer_image_url)) && (
+                  {(identityForm.exibir_rodape !== false && getSafeImgUrl(identityForm.footer_image_url || selectedCompany.footer_image_url, 'footer')) && (
                     <div className="flex justify-center mb-2">
                       <img
-                        src={identityForm.footer_image_url || selectedCompany.footer_image_url}
+                        src={getSafeImgUrl(identityForm.footer_image_url || selectedCompany.footer_image_url, 'footer')}
                         alt="Imagem de Rodapé"
+                        onError={() => markIdentityImgBroken('footer')}
                         className="object-contain max-w-full"
                         style={{ height: `${identityForm.footer_size || selectedCompany.footer_size || 60}px` }}
                       />

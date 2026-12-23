@@ -7,6 +7,30 @@ function normEmpVal(val?: string | null): string {
   return String(val || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
+function cleanImgUrl(val?: string | null): string | null {
+  const s = String(val ?? '').trim();
+  if (!s || s === 'null' || s === 'undefined') return null;
+  return s;
+}
+
+function normalizeEmployee(emp: any): Employee {
+  const resolvedImg = cleanImgUrl(emp.image_url) || cleanImgUrl(emp.photo_url) || cleanImgUrl(emp.avatar_url);
+  return {
+    ...emp,
+    name: emp.name || emp.nome || 'Colaborador',
+    nome: emp.nome || emp.name || 'Colaborador',
+    salary: Number(emp.salary || emp.salario || emp.salario_base || 0),
+    salario: Number(emp.salario || emp.salary || emp.salario_base || 0),
+    role: emp.role || emp.cargo || 'Funcionário',
+    cargo: emp.cargo || emp.role || 'Funcionário',
+    department: emp.department || emp.departamento || '',
+    departamento: emp.departamento || emp.department || '',
+    image_url: resolvedImg,
+    photo_url: resolvedImg,
+    avatar_url: resolvedImg,
+  } as any;
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
@@ -132,6 +156,22 @@ function sanitizeEmployeePayload(input: any): Record<string, any> {
   return sanitized;
 }
 
+function buildPartialEmployeeUpdate(input: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = { updated_at: new Date().toISOString() };
+  const img = input.image_url ?? input.photo_url ?? input.avatar_url;
+  if (img !== undefined) {
+    const clean = cleanImgUrl(img);
+    out.image_url = clean;
+    out.photo_url = clean;
+    out.avatar_url = clean;
+  }
+  for (const [key, val] of Object.entries(input)) {
+    if (val === undefined || key === 'image_url' || key === 'photo_url' || key === 'avatar_url') continue;
+    out[key] = val === '' ? null : val;
+  }
+  return out;
+}
+
 export const employeeService = {
   async getEmployees(empresa_id: string): Promise<Employee[]> {
     if (!empresa_id) {
@@ -149,18 +189,7 @@ export const employeeService = {
         .order('id', { ascending: true });
 
       if (!error && Array.isArray(data) && data.length > 0) {
-        const normalized = data.map(emp => ({
-          ...emp,
-          name: emp.name || emp.nome || 'Colaborador',
-          nome: emp.nome || emp.name || 'Colaborador',
-          salary: Number(emp.salary || emp.salario || emp.salario_base || 0),
-          salario: Number(emp.salario || emp.salary || emp.salario_base || 0),
-          role: emp.role || emp.cargo || 'Funcionário',
-          cargo: emp.cargo || emp.role || 'Funcionário',
-          department: emp.department || emp.departamento || '',
-          departamento: emp.departamento || emp.department || ''
-        }));
-        return normalized as any[];
+        return data.map(normalizeEmployee);
       }
     } catch (err) {
       console.warn('[EmployeeService] Falha na leitura direta Supabase:', err);
@@ -169,22 +198,11 @@ export const employeeService = {
     // 2. Fallback resiliente com service_role via API serverless
     try {
       const headers = await getAuthHeaders();
-      const res = await fetch(`/api/secure-rh/colaboradores?empresa_id=${empresa_id}`, { headers });
+      const res = await fetch(`/api/secure-rh/colaboradores?empresa_id=${encodeURIComponent(empresa_id)}`, { headers });
       if (res.ok) {
         const apiData = await res.json();
         if (Array.isArray(apiData)) {
-          const normalized = apiData.map(emp => ({
-            ...emp,
-            name: emp.name || emp.nome || 'Colaborador',
-            nome: emp.nome || emp.name || 'Colaborador',
-            salary: Number(emp.salary || emp.salario || emp.salario_base || 0),
-            salario: Number(emp.salario || emp.salary || emp.salario_base || 0),
-            role: emp.role || emp.cargo || 'Funcionário',
-            cargo: emp.cargo || emp.role || 'Funcionário',
-            department: emp.department || emp.departamento || '',
-            departamento: emp.departamento || emp.department || ''
-          }));
-          return normalized as any[];
+          return apiData.map(normalizeEmployee);
         }
       }
     } catch (apiErr) {
@@ -252,32 +270,54 @@ export const employeeService = {
     }
   },
 
-  async updateEmployee(id: number | string, employee: Partial<Employee> & { empresa_id: string }): Promise<Employee> {
+  async updateEmployee(id: number | string, employee: Partial<Employee> & { empresa_id?: string }): Promise<Employee> {
     try {
-      const sanitized = sanitizeEmployeePayload(employee);
+      let targetEmpresaId = employee.empresa_id;
+      if (!targetEmpresaId) {
+        const currUser = await authService.getCurrentUser().catch(() => null);
+        targetEmpresaId = currUser?.empresa_id;
+      }
+
+      const isPartialUpdate =
+        employee.name === undefined &&
+        (employee as any).nome === undefined &&
+        employee.salary === undefined &&
+        (employee as any).salario === undefined;
+
+      const sanitized = isPartialUpdate
+        ? buildPartialEmployeeUpdate(employee as Record<string, any>)
+        : sanitizeEmployeePayload({ ...employee, ...(targetEmpresaId ? { empresa_id: targetEmpresaId } : {}) });
+
+      if (!targetEmpresaId) {
+        delete sanitized.empresa_id;
+      }
+
       console.log('[EmployeeService] Atualizando colaborador ID:', id);
 
       const isReadmitting = String(employee.status || (employee as any).estado || '').toLowerCase() === 'active';
       if (!isReadmitting) {
-        const { data: currentEmp } = await supabase
+        let checkQuery = supabase
           .from('colaboradores')
           .select('id, status, estado, dismissed_at')
-          .eq('id', id)
-          .eq('empresa_id', employee.empresa_id)
-          .maybeSingle();
+          .eq('id', id);
+        if (targetEmpresaId) {
+          checkQuery = checkQuery.eq('empresa_id', targetEmpresaId);
+        }
+        const { data: currentEmp } = await checkQuery.maybeSingle();
         const st = String(currentEmp?.status || currentEmp?.estado || '').toLowerCase();
         if (currentEmp && (st === 'dismissed' || st === 'demitido' || st === 'inactive' || currentEmp.dismissed_at)) {
           throw new Error('Colaborador demitido: apenas leitura é permitida. Não é possível alterar registos associados a um colaborador demitido.');
         }
       }
 
-      const { data, error } = await supabase
+      let updateQuery = supabase
         .from('colaboradores')
         .update(sanitized)
-        .eq('id', id)
-        .eq('empresa_id', employee.empresa_id)
-        .select()
-        .single();
+        .eq('id', id);
+      if (targetEmpresaId) {
+        updateQuery = updateQuery.eq('empresa_id', targetEmpresaId);
+      }
+      const { data, error } = await updateQuery.select().single();
 
       if (error) {
         console.warn('[EmployeeService] Supabase direto falhou, tentando API segura com service_role...', error.message);
@@ -288,11 +328,11 @@ export const employeeService = {
           body: JSON.stringify(sanitized)
         });
         if (res.ok) {
-          return await res.json();
+          return normalizeEmployee(await res.json());
         }
         await handleSupabaseError(error, OperationType.UPDATE, 'colaboradores');
       }
-      return data as any;
+      return normalizeEmployee(data);
     } catch (err) {
       console.error('[EmployeeService] Erro ao atualizar colaborador:', err);
       throw err;

@@ -361,7 +361,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
   ];
 
   return (
-    <div className="bg-gradient-to-br from-[#eef4fc] via-[#f6f9fe] to-[#e9f1fb] border border-[#dce7f6] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+    <div className="bg-gradient-to-br from-[#eef4fc] via-[#f6f9fe] to-[#e9f1fb] border border-[#dce7f6] rounded-none p-4 sm:p-5 space-y-4 shadow-xs">
       {/* Top Bar matching image */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
         <div className="flex items-center gap-3.5">
@@ -387,7 +387,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('payroll')}
-            className="relative p-2 bg-white border border-zinc-200/80 rounded-full text-[#0d3b72] hover:bg-blue-50 transition-colors cursor-pointer"
+            className="relative p-2 bg-white border border-zinc-200/80 rounded-none text-[#0d3b72] hover:bg-blue-50 transition-colors cursor-pointer"
             title={`${pendingPayrollCount} salários por processar em ${selectedMonth || 'período atual'}`}
           >
             <Bell size={17} />
@@ -401,7 +401,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
           <button
             type="button"
             onClick={() => setShowMetricsDrawer(true)}
-            className="flex items-center gap-2.5 bg-white/90 hover:bg-white border border-zinc-200/80 rounded-full py-1 pl-1.5 pr-3 transition-colors cursor-pointer"
+            className="flex items-center gap-2.5 bg-white/90 hover:bg-white border border-zinc-200/80 rounded-none py-1 pl-1.5 pr-3 transition-colors cursor-pointer"
           >
             <div className="w-8 h-8 rounded-full bg-[#0d4a8a] text-white overflow-hidden flex items-center justify-center text-xs font-bold shrink-0">
               {userAvatar ? <img src={userAvatar} alt={displayUser} className="w-full h-full object-cover" /> : displayUser.substring(0, 2).toUpperCase()}
@@ -416,7 +416,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
       </div>
 
       {/* Hero Banner */}
-      <div className="relative rounded-2xl overflow-hidden shadow-md min-h-[126px] sm:min-h-[144px] bg-[#0b3c78] flex items-center">
+      <div className="relative rounded-none overflow-hidden shadow-md min-h-[126px] sm:min-h-[144px] bg-[#0b3c78] flex items-center">
         <img
           src="/rh-hero-team.jpg"
           alt="Equipa Recursos Humanos"
@@ -457,7 +457,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
               if (card.id === 'contracts') onOpenEmitContract();
               else onNavigate(card.id);
             }}
-            className="group bg-gradient-to-br from-white via-[#fbfdff] to-[#eff5ff] hover:to-[#e6f0ff] border border-[#dce8f8] hover:border-[#2563eb]/45 rounded-xl px-4 py-3.5 shadow-[0_3px_12px_-4px_rgba(13,74,138,0.12)] hover:shadow-md transition-all flex items-center justify-between gap-3 text-left cursor-pointer"
+            className="group bg-gradient-to-br from-white via-[#fbfdff] to-[#eff5ff] hover:to-[#e6f0ff] border border-[#dce8f8] hover:border-[#2563eb]/45 rounded-none px-4 py-3.5 shadow-[0_3px_12px_-4px_rgba(13,74,138,0.12)] hover:shadow-md transition-all flex items-center justify-between gap-3 text-left cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
               {card.icon}
@@ -479,7 +479,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
 
       {/* Row 3: Assiduidade & Processamento Salarial (left) + Listas Oficiais (right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 bg-gradient-to-b from-white to-[#f4f8ff] border border-[#dce8f8] rounded-2xl p-4 shadow-xs space-y-3">
+        <div className="lg:col-span-7 bg-gradient-to-b from-white to-[#f4f8ff] border border-[#dce8f8] rounded-none p-4 shadow-xs space-y-3">
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2 text-[#0d3b72]">
               <svg viewBox="0 0 24 24" className="w-4.5 h-4.5 shrink-0" fill="none">
@@ -500,7 +500,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
                 key={tile.id}
                 type="button"
                 onClick={() => onNavigate(tile.id)}
-                className="bg-white hover:bg-[#f0f7ff] border border-[#e3ecf7] hover:border-[#1e60b5]/50 rounded-xl px-2 py-3 flex flex-col items-center justify-center text-center gap-1.5 shadow-xs hover:shadow transition-all cursor-pointer group"
+                className="bg-white hover:bg-[#f0f7ff] border border-[#e3ecf7] hover:border-[#1e60b5]/50 rounded-none px-2 py-3 flex flex-col items-center justify-center text-center gap-1.5 shadow-xs hover:shadow transition-all cursor-pointer group"
               >
                 <div className="group-hover:scale-105 transition-transform">{tile.icon}</div>
                 <div className="text-[11px] font-extrabold text-[#0d3b72] leading-tight">{tile.title}</div>
@@ -510,7 +510,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-5 bg-gradient-to-b from-white to-[#f4f8ff] border border-[#dce8f8] rounded-2xl p-4 shadow-xs space-y-3">
+        <div className="lg:col-span-5 bg-gradient-to-b from-white to-[#f4f8ff] border border-[#dce8f8] rounded-none p-4 shadow-xs space-y-3">
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2 text-[#0d3b72]">
               <BarChart3 size={17} className="text-[#0d4a8a]" />
@@ -527,7 +527,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
                 key={tile.id}
                 type="button"
                 onClick={() => onNavigate(tile.id)}
-                className="bg-white hover:bg-[#f0f7ff] border border-[#e3ecf7] hover:border-[#1e60b5]/50 rounded-xl px-2 py-3.5 flex flex-col items-center justify-center text-center gap-2 shadow-xs hover:shadow transition-all cursor-pointer group"
+                className="bg-white hover:bg-[#f0f7ff] border border-[#e3ecf7] hover:border-[#1e60b5]/50 rounded-none px-2 py-3.5 flex flex-col items-center justify-center text-center gap-2 shadow-xs hover:shadow transition-all cursor-pointer group"
               >
                 <div className="group-hover:scale-105 transition-transform">{tile.icon}</div>
                 <div className="text-[11px] font-extrabold text-[#0d3b72] leading-tight">{tile.title}</div>
@@ -550,7 +550,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
 
       {/* Row 4: Documentos, Avaliação & Cessação Laboral (left) + Métricas e Relatórios (right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 bg-gradient-to-b from-white to-[#f4f8ff] border border-[#dce8f8] rounded-2xl p-4 shadow-xs space-y-3">
+        <div className="lg:col-span-8 bg-gradient-to-b from-white to-[#f4f8ff] border border-[#dce8f8] rounded-none p-4 shadow-xs space-y-3">
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2 text-[#0d3b72]">
               <svg viewBox="0 0 24 24" className="w-4.5 h-4.5 shrink-0" fill="none">
@@ -563,7 +563,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('extinction_reports')}
-                className="text-[10px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-full border border-rose-200 cursor-pointer"
+                className="text-[10px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-none border border-rose-200 cursor-pointer"
               >
                 {terminationsCount} extinções
               </button>
@@ -576,7 +576,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
                 key={tile.id}
                 type="button"
                 onClick={() => onNavigate(tile.id)}
-                className="bg-white hover:bg-[#f0f7ff] border border-[#e3ecf7] hover:border-[#1e60b5]/50 rounded-xl px-2 py-3.5 flex flex-col items-center justify-center text-center gap-2 shadow-xs hover:shadow transition-all cursor-pointer group"
+                className="bg-white hover:bg-[#f0f7ff] border border-[#e3ecf7] hover:border-[#1e60b5]/50 rounded-none px-2 py-3.5 flex flex-col items-center justify-center text-center gap-2 shadow-xs hover:shadow transition-all cursor-pointer group"
               >
                 <div className="group-hover:scale-105 transition-transform">{tile.icon}</div>
                 <div className="text-[11px] font-extrabold text-[#0d3b72] leading-tight">{tile.title}</div>
@@ -597,7 +597,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
         </div>
 
         {/* Feature Card: Métricas e Relatórios */}
-        <div className="lg:col-span-4 relative overflow-hidden bg-gradient-to-br from-[#f2f7ff] via-[#e4effc] to-[#cde1fa] border border-[#cfe0f7] rounded-2xl p-5 flex flex-col justify-between shadow-xs min-h-[168px]">
+        <div className="lg:col-span-4 relative overflow-hidden bg-gradient-to-br from-[#f2f7ff] via-[#e4effc] to-[#cde1fa] border border-[#cfe0f7] rounded-none p-5 flex flex-col justify-between shadow-xs min-h-[168px]">
           <div className="relative z-10 max-w-[230px] space-y-1.5">
             <div className="flex items-center gap-2 text-[#0d3b72]">
               <svg viewBox="0 0 24 24" className="w-6 h-6 shrink-0" fill="none">
@@ -618,7 +618,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
             <button
               type="button"
               onClick={() => setShowMetricsDrawer(true)}
-              className="bg-[#0d4a8a] hover:bg-[#083566] text-white px-5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
+              className="bg-[#0d4a8a] hover:bg-[#083566] text-white px-5 py-2 rounded-none text-xs font-bold inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
               Aceder <ArrowRight size={14} />
             </button>
@@ -641,7 +641,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
       {/* Modal / Painel Completo de Métricas, Relatórios e Atalhos Extras RH */}
       {showMetricsDrawer && (
         <div className="fixed inset-0 z-[220] bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-zinc-200 rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden">
+          <div className="bg-white border border-zinc-200 rounded-none w-full max-w-3xl shadow-2xl overflow-hidden">
             <div className="bg-[#0d4a8a] text-white px-5 py-3.5 flex justify-between items-center">
               <div className="flex items-center gap-2">
                 <BarChart3 size={18} />
@@ -653,19 +653,19 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
             </div>
             <div className="p-5 space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3">
+                <div className="bg-blue-50/70 border border-blue-200 rounded-none p-3">
                   <div className="text-[10px] font-bold uppercase text-blue-700">Colaboradores Ativos</div>
                   <div className="text-xl font-black text-[#0d3b72] mt-0.5">{activeCount}</div>
                 </div>
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3">
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-none p-3">
                   <div className="text-[10px] font-bold uppercase text-emerald-700">Salários Processados</div>
                   <div className="text-xl font-black text-emerald-800 mt-0.5">{monthProcCount}</div>
                 </div>
-                <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3">
+                <div className="bg-zinc-50 border border-zinc-200 rounded-none p-3">
                   <div className="text-[10px] font-bold uppercase text-zinc-500">Folha Líquida ({selectedMonth})</div>
                   <div className="text-base font-black text-[#0d3b72] font-mono mt-1">{formatCurrency(totalNetMonth)}</div>
                 </div>
-                <div className="bg-rose-50/70 border border-rose-200 rounded-xl p-3">
+                <div className="bg-rose-50/70 border border-rose-200 rounded-none p-3">
                   <div className="text-[10px] font-bold uppercase text-rose-700">Demitidos / Extinções</div>
                   <div className="text-xl font-black text-rose-800 mt-0.5">{dismissedCount}</div>
                 </div>
@@ -687,7 +687,7 @@ export const HRHomeDashboard: React.FC<HRHomeDashboardProps> = ({
                       setShowMetricsDrawer(false);
                       onNavigate(item.id);
                     }}
-                    className="p-3 border border-zinc-200 hover:border-[#0d4a8a] hover:bg-blue-50/40 rounded-xl flex items-center gap-2.5 text-left transition-all cursor-pointer"
+                    className="p-3 border border-zinc-200 hover:border-[#0d4a8a] hover:bg-blue-50/40 rounded-none flex items-center gap-2.5 text-left transition-all cursor-pointer"
                   >
                     <item.icon size={16} className="text-[#0d4a8a] shrink-0" />
                     <span className="font-bold text-[#0d3b72]">{item.label}</span>

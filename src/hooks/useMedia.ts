@@ -1,5 +1,6 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../contexts/AuthContext';
 import { authService } from '../services/authService';
 import { realtimeManager } from '../lib/realtimeManager';
 
@@ -25,24 +26,54 @@ export interface MediaArquivo {
 }
 
 export const useMedia = () => {
+  const { user: authUser } = useAuth();
+  const activeEmpresaId = authUser?.empresa_id ? String(authUser.empresa_id) : null;
   const [media, setMedia] = useState<MediaArquivo[]>([]);
   const [loading, setLoading] = useState(true);
-  const [empresaId, setEmpresaId] = useState<string | null>(null);
+  const [empresaId, setEmpresaId] = useState<string | null>(activeEmpresaId);
+  const reqIdRef = useRef(0);
+
+  const resolveMediaUrl = useCallback(async (item: MediaArquivo): Promise<MediaArquivo> => {
+    const rawUrl = item.url_publica || (item as any).url_arquivo || (item as any).url || '';
+    if (rawUrl && /^https?:\/\//i.test(rawUrl)) return item;
+    if (item.caminho_arquivo && (item.bucket || 'media')) {
+      try {
+        const { data: signed } = await supabase.storage
+          .from(item.bucket || 'media')
+          .createSignedUrl(item.caminho_arquivo, 3600);
+        if (signed?.signedUrl) {
+          return { ...item, url_publica: signed.signedUrl };
+        }
+        const { data: pub } = supabase.storage.from(item.bucket || 'media').getPublicUrl(item.caminho_arquivo);
+        if (pub?.publicUrl) {
+          return { ...item, url_publica: pub.publicUrl };
+        }
+      } catch {}
+    }
+    return item;
+  }, []);
 
   const fetchMedia = useCallback(async () => {
+    const myReqId = ++reqIdRef.current;
     try {
       setLoading(true);
-      const session = await authService.getSessionSafe();
-      const user = session?.user;
-      if (!user) return;
+      let currentEmpresaId = activeEmpresaId;
+      if (!currentEmpresaId) {
+        const session = await authService.getSessionSafe();
+        const sessionUser = session?.user;
+        if (!sessionUser) {
+          if (reqIdRef.current === myReqId) setMedia([]);
+          return;
+        }
+        const { data: profile } = await supabase
+          .from('perfis')
+          .select('empresa_id')
+          .or(`id.eq.${sessionUser.id},user_id.eq.${sessionUser.id}`)
+          .maybeSingle();
+        currentEmpresaId = profile?.empresa_id || sessionUser.user_metadata?.empresa_id || null;
+      }
 
-      const { data: profile } = await supabase
-        .from('perfis')
-        .select('empresa_id')
-        .or(`id.eq.${user.id},user_id.eq.${user.id}`)
-        .maybeSingle();
-
-      const currentEmpresaId = profile?.empresa_id || user.user_metadata?.empresa_id;
+      if (reqIdRef.current !== myReqId) return;
       setEmpresaId(currentEmpresaId || null);
 
       if (!currentEmpresaId) {
@@ -56,22 +87,30 @@ export const useMedia = () => {
         .eq('empresa_id', currentEmpresaId)
         .order('created_at', { ascending: false });
 
+      if (reqIdRef.current !== myReqId) return;
+
       if (error) {
         console.error('Error fetching media:', error);
         return;
       }
 
-      setMedia((data || []) as MediaArquivo[]);
+      const resolved = await Promise.all(((data || []) as MediaArquivo[]).map(resolveMediaUrl));
+      if (reqIdRef.current === myReqId) {
+        setMedia(resolved);
+      }
     } catch (err) {
       console.error('Unexpected error fetching media:', err);
     } finally {
-      setLoading(false);
+      if (reqIdRef.current === myReqId) setLoading(false);
     }
-  }, []);
+  }, [activeEmpresaId, resolveMediaUrl]);
 
   useEffect(() => {
+    // Isolamento estrito: limpar media imediatamente ao mudar de empresa antes de carregar a nova
+    setMedia([]);
+    setEmpresaId(activeEmpresaId);
     fetchMedia();
-  }, [fetchMedia]);
+  }, [activeEmpresaId, fetchMedia]);
 
   useEffect(() => {
     if (!empresaId) return;
@@ -95,12 +134,14 @@ export const useMedia = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Utilizador não autenticado');
 
-      const { data: profile } = await supabase
-        .from('perfis')
-        .select('empresa_id')
-        .eq('id', user.id)
-        .maybeSingle();
-      const currentEmpresaId = profile?.empresa_id || user.user_metadata?.empresa_id || empresaId;
+      const currentEmpresaId = activeEmpresaId || empresaId || (await (async () => {
+        const { data: profile } = await supabase
+          .from('perfis')
+          .select('empresa_id')
+          .or(`id.eq.${user.id},user_id.eq.${user.id}`)
+          .maybeSingle();
+        return profile?.empresa_id || user.user_metadata?.empresa_id || null;
+      })());
       if (!currentEmpresaId) throw new Error('Empresa não identificada');
 
       const extensao = file.name.split('.').pop() || '';
@@ -160,12 +201,14 @@ export const useMedia = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Não autenticado');
 
-      const { data: profile } = await supabase
-        .from('perfis')
-        .select('empresa_id')
-        .or(`id.eq.${user.id},user_id.eq.${user.id}`)
-        .maybeSingle();
-      const currentEmpresaId = profile?.empresa_id || user.user_metadata?.empresa_id || empresaId;
+      const currentEmpresaId = activeEmpresaId || empresaId || (await (async () => {
+        const { data: profile } = await supabase
+          .from('perfis')
+          .select('empresa_id')
+          .or(`id.eq.${user.id},user_id.eq.${user.id}`)
+          .maybeSingle();
+        return profile?.empresa_id || user.user_metadata?.empresa_id || null;
+      })());
       if (!currentEmpresaId) throw new Error('Empresa não identificada');
 
       // 1. Apagar do Banco
@@ -200,12 +243,14 @@ export const useMedia = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Não autenticado');
 
-      const { data: profile } = await supabase
-        .from('perfis')
-        .select('empresa_id')
-        .eq('id', user.id)
-        .maybeSingle();
-      const currentEmpresaId = profile?.empresa_id || user.user_metadata?.empresa_id || empresaId;
+      const currentEmpresaId = activeEmpresaId || empresaId || (await (async () => {
+        const { data: profile } = await supabase
+          .from('perfis')
+          .select('empresa_id')
+          .or(`id.eq.${user.id},user_id.eq.${user.id}`)
+          .maybeSingle();
+        return profile?.empresa_id || user.user_metadata?.empresa_id || null;
+      })());
       if (!currentEmpresaId) throw new Error('Empresa não identificada');
 
       // 1. Upload new file
@@ -278,12 +323,14 @@ export const useMedia = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Não autenticado');
 
-      const { data: profile } = await supabase
-        .from('perfis')
-        .select('empresa_id')
-        .eq('id', user.id)
-        .maybeSingle();
-      const currentEmpresaId = profile?.empresa_id || user.user_metadata?.empresa_id || empresaId;
+      const currentEmpresaId = activeEmpresaId || empresaId || (await (async () => {
+        const { data: profile } = await supabase
+          .from('perfis')
+          .select('empresa_id')
+          .or(`id.eq.${user.id},user_id.eq.${user.id}`)
+          .maybeSingle();
+        return profile?.empresa_id || user.user_metadata?.empresa_id || null;
+      })());
       if (!currentEmpresaId) throw new Error('Empresa não identificada');
 
       const { error } = await supabase

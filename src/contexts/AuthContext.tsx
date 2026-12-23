@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect, useRef } from 'r
 import { User, AuthContextType } from '../types';
 import { authService, POST_LOGIN_REDIRECT_KEY } from '../services/authService';
 import { clearTenantCache } from '../lib/tenantDataLoader';
+import { realtimeManager } from '../lib/realtimeManager';
+import { resetRealtime } from '../hooks/useRealtime';
 import { supabase } from '../lib/supabase';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -52,6 +54,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         lastHandledSessionId = null;
         if (event === 'SIGNED_OUT') {
           clearTenantCache();
+          realtimeManager.unsubscribeAll().catch(() => {});
+          resetRealtime();
           try {
             localStorage.removeItem('companyLogo');
             localStorage.removeItem('profileImg');
@@ -189,6 +193,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await authService.logout();
       clearTenantCache();
+      await realtimeManager.unsubscribeAll().catch(() => {});
+      resetRealtime();
       try { (supabase as any).removeAllChannels?.(); } catch {}
       userRef.current = null;
       setUser(null);
@@ -256,8 +262,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(data?.error || 'Não foi possível alternar para a empresa seleccionada.');
     }
 
-    // Limpar caches e estados temporários da empresa anterior sem terminar a sessão
+    // Limpar caches e canais Realtime da empresa anterior sem terminar a sessão
     clearTenantCache();
+    await realtimeManager.unsubscribeAll().catch(() => {});
+    resetRealtime();
     try {
       (supabase as any).removeAllChannels?.();
       localStorage.removeItem('companyLogo');

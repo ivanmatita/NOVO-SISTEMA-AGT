@@ -239,13 +239,15 @@ export const fornecedorService = {
         payload.ativo = Boolean(isAtivo);
       }
 
-      // 1. Tentar atualização direta via Supabase
-      const { data: supaData, error: supaError } = await supabase
+      // 1. Tentar atualização direta via Supabase com isolamento de tenant quando disponível
+      let supaQuery = supabase
         .from('fornecedores')
         .update(payload)
-        .eq('id', id)
-        .select()
-        .single();
+        .eq('id', id);
+      if (fornecedor.empresa_id) {
+        supaQuery = supaQuery.eq('empresa_id', fornecedor.empresa_id);
+      }
+      const { data: supaData, error: supaError } = await supaQuery.select().single();
 
       if (!supaError && supaData) {
         return normalizeFornecedor(supaData);

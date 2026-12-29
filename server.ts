@@ -11087,6 +11087,60 @@ app.use((req, res, next) => {
   createVerticalCrud('agro', 'custos', 'agro_custos', true);
   createVerticalCrud('agro', 'ext', 'documentos_empresa', false);
 
+  // ==============================================================================
+  // STAND AUTOMÓVEL (SUPABASE MULTI-TENANT)
+  // ==============================================================================
+  app.get('/api/stand/all', async (req, res) => {
+    try {
+      const empresaId = await resolveSchoolEmpresaId(req);
+      if (!empresaId) return res.status(401).json({ error: 'Sessão inválida' });
+      if (!supabaseAdmin) return res.status(500).json({ error: 'Supabase Admin não disponível' });
+      const [
+        veiculosRes, processosRes, custosRes, oficinaOrdensRes, oficinaItensRes,
+        reservasRes, segurosRes, ocorrenciasRes, manutencoesRes, pecasRes, ivmRes
+      ] = await Promise.all([
+        supabaseAdmin.from('stand_veiculos').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('created_at', { ascending: false }),
+        supabaseAdmin.from('stand_processos_importacao').select('*').eq('empresa_id', empresaId).is('deleted_at', null).order('created_at', { ascending: false }),
+        supabaseAdmin.from('stand_custos_veiculo').select('*').eq('empresa_id', empresaId).order('data_custo', { ascending: false }),
+        supabaseAdmin.from('stand_oficina_ordens').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('stand_oficina_itens').select('*').eq('empresa_id', empresaId),
+        supabaseAdmin.from('stand_rentacar_reservas').select('*').eq('empresa_id', empresaId).order('data_inicio', { ascending: false }),
+        supabaseAdmin.from('stand_seguros').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+        supabaseAdmin.from('stand_ocorrencias').select('*').eq('empresa_id', empresaId).order('data_ocorrencia', { ascending: false }),
+        supabaseAdmin.from('stand_manutencao').select('*').eq('empresa_id', empresaId).order('data_manutencao', { ascending: false }),
+        supabaseAdmin.from('stand_pecas').select('*').eq('empresa_id', empresaId).order('nome', { ascending: true }),
+        supabaseAdmin.from('ivm_registos').select('*').eq('empresa_id', empresaId).order('created_at', { ascending: false }),
+      ]);
+      res.json({
+        veiculos: veiculosRes?.data || [],
+        processos: processosRes?.data || [],
+        custos: custosRes?.data || [],
+        oficinaOrdens: oficinaOrdensRes?.data || [],
+        oficinaItens: oficinaItensRes?.data || [],
+        reservas: reservasRes?.data || [],
+        seguros: segurosRes?.data || [],
+        ocorrencias: ocorrenciasRes?.data || [],
+        manutencoes: manutencoesRes?.data || [],
+        pecas: pecasRes?.data || [],
+        ivmRegistos: ivmRes?.data || [],
+      });
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  createVerticalCrud('stand', 'veiculos', 'stand_veiculos', true);
+  createVerticalCrud('stand', 'importacoes', 'stand_processos_importacao', true);
+  createVerticalCrud('stand', 'custos', 'stand_custos_veiculo', false);
+  createVerticalCrud('stand', 'oficina', 'stand_oficina_ordens', false);
+  createVerticalCrud('stand', 'oficina_itens', 'stand_oficina_itens', false);
+  createVerticalCrud('stand', 'rentacar', 'stand_rentacar_reservas', false);
+  createVerticalCrud('stand', 'seguros', 'stand_seguros', false);
+  createVerticalCrud('stand', 'ocorrencias', 'stand_ocorrencias', false);
+  createVerticalCrud('stand', 'manutencao', 'stand_manutencao', false);
+  createVerticalCrud('stand', 'pecas', 'stand_pecas', false);
+  createVerticalCrud('stand', 'ivm', 'ivm_registos', false);
+
   app.post("/api/receipts/:id/void", (req, res) => {
     const receiptId = Number(req.params.id);
     const receiptIdx = receipts.findIndex(r => r.id === receiptId);

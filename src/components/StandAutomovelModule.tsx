@@ -4,8 +4,8 @@ import {
   Search, Fuel, Shield, MapPin, ClipboardList, TrendingUp, Edit2, Trash2,
   X, CheckCircle2, RefreshCw, BarChart2, Download, Printer, ArrowRight,
   Activity, DollarSign, Package, AlertCircle, Clock, Users, Star, Eye,
-  Navigation, Zap, ChevronDown, ChevronUp, Ship, Globe, FileCheck,
-  CreditCard, Key, Check, Filter, Layers, Share2, HelpCircle
+  Navigation, Zap, ChevronDown, ChevronUp, ChevronRight, Ship, Globe, FileCheck,
+  CreditCard, Key, Check, Filter, Layers, Share2, HelpCircle, Calculator, Scale, Landmark
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { jsPDF } from 'jspdf';
@@ -186,6 +186,24 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
 }) => {
   const { user: authUser } = useAuth();
   const effectiveUserId = user?.id || authUser?.id;
+  const effectiveEmpresaId = companyData?.id || user?.empresa_id || user?.company_id || effectiveUserId || '';
+
+  const standApiFetch = useCallback(async (path: string, opts: RequestInit = {}) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(effectiveEmpresaId ? { 'X-Target-Empresa-Id': effectiveEmpresaId } : {}),
+      ...((opts.headers as Record<string, string>) || {})
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(path, { ...opts, headers });
+    const text = await res.text();
+    let json: any = null;
+    try { json = text ? JSON.parse(text) : null; } catch { json = { raw: text }; }
+    if (!res.ok) throw new Error(json?.error || json?.message || `HTTP ${res.status}`);
+    return json;
+  }, [effectiveEmpresaId]);
 
   // Tabs internas do módulo Stand
   const [activeTab, setActiveTab] = useState<
@@ -255,94 +273,84 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
 
   // ─── CARREGAMENTO DE DADOS ─────────────────────────────────────────────────
   const fetchStandData = useCallback(async () => {
-    if (!effectiveUserId) return;
+    if (!effectiveEmpresaId) return;
     setLoading(true);
     try {
-      // 1. Veículos
-      const { data: vData, error: vErr } = await supabase
-        .from('stand_veiculos')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('created_at', { ascending: false });
-      if (vErr) console.warn('[Stand] Erro ao carregar veículos:', vErr);
-      else setVeiculos((vData as any) || []);
+      let apiBundle: any = null;
+      try {
+        const res = await standApiFetch(`/api/stand/all?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`);
+        if (res && Array.isArray(res.veiculos)) apiBundle = res;
+      } catch {
+        // Fallback para consultas diretas cliente Supabase com RLS
+      }
 
-      // 2. Processos de importação
-      const { data: pData, error: pErr } = await supabase
-        .from('stand_processos_importacao')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('created_at', { ascending: false });
-      if (pErr) console.warn('[Stand] Erro ao carregar processos:', pErr);
-      else setProcessos((pData as any) || []);
+      const [
+        vRes, pRes, cRes, oRes, oiRes, rRes, sRes, ocRes, mRes, pecasRes
+      ] = await Promise.all([
+        apiBundle?.veiculos ? Promise.resolve({ data: apiBundle.veiculos, error: null }) : supabase.from('stand_veiculos').select('*').eq('empresa_id', effectiveEmpresaId).is('deleted_at', null).order('created_at', { ascending: false }),
+        apiBundle?.processos ? Promise.resolve({ data: apiBundle.processos, error: null }) : supabase.from('stand_processos_importacao').select('*').eq('empresa_id', effectiveEmpresaId).is('deleted_at', null).order('created_at', { ascending: false }),
+        apiBundle?.custos ? Promise.resolve({ data: apiBundle.custos, error: null }) : supabase.from('stand_custos_veiculo').select('*').eq('empresa_id', effectiveEmpresaId).order('data_custo', { ascending: false }),
+        apiBundle?.oficinaOrdens ? Promise.resolve({ data: apiBundle.oficinaOrdens, error: null }) : supabase.from('stand_oficina_ordens').select('*').eq('empresa_id', effectiveEmpresaId).order('created_at', { ascending: false }),
+        apiBundle?.oficinaItens ? Promise.resolve({ data: apiBundle.oficinaItens, error: null }) : supabase.from('stand_oficina_itens').select('*').eq('empresa_id', effectiveEmpresaId),
+        apiBundle?.reservas ? Promise.resolve({ data: apiBundle.reservas, error: null }) : supabase.from('stand_rentacar_reservas').select('*').eq('empresa_id', effectiveEmpresaId).order('data_inicio', { ascending: false }),
+        apiBundle?.seguros ? Promise.resolve({ data: apiBundle.seguros, error: null }) : supabase.from('stand_seguros').select('*').eq('empresa_id', effectiveEmpresaId).order('created_at', { ascending: false }),
+        apiBundle?.ocorrencias ? Promise.resolve({ data: apiBundle.ocorrencias, error: null }) : supabase.from('stand_ocorrencias').select('*').eq('empresa_id', effectiveEmpresaId).order('data_ocorrencia', { ascending: false }),
+        apiBundle?.manutencoes ? Promise.resolve({ data: apiBundle.manutencoes, error: null }) : supabase.from('stand_manutencao').select('*').eq('empresa_id', effectiveEmpresaId).order('data_manutencao', { ascending: false }),
+        apiBundle?.pecas ? Promise.resolve({ data: apiBundle.pecas, error: null }) : supabase.from('stand_pecas').select('*').eq('empresa_id', effectiveEmpresaId).order('nome', { ascending: true })
+      ]);
 
-      // 3. Custos de veículos
-      const { data: cData, error: cErr } = await supabase
-        .from('stand_custos_veiculo')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('data_custo', { ascending: false });
-      if (cErr) console.warn('[Stand] Erro ao carregar custos:', cErr);
-      else setCustos((cData as any) || []);
-
-      // 4. Oficina Ordens
-      const { data: oData, error: oErr } = await supabase
-        .from('stand_oficina_ordens')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('created_at', { ascending: false });
-      if (oErr) console.warn('[Stand] Erro ao carregar oficina ordens:', oErr);
-      else setOficinaOrdens((oData as any) || []);
-
-      // 5. Oficina Itens
-      const { data: oiData, error: oiErr } = await supabase
-        .from('stand_oficina_itens')
-        .select('*')
-        .eq('empresa_id', effectiveUserId);
-      if (oiErr) console.warn('[Stand] Erro ao carregar oficina itens:', oiErr);
-      else setOficinaItens((oiData as any) || []);
-
-      // 6. Rent-a-car Reservas
-      const { data: rData, error: rErr } = await supabase
-        .from('stand_rentacar_reservas')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('data_inicio', { ascending: false });
-      if (rErr) console.warn('[Stand] Erro ao carregar reservas:', rErr);
-      else setReservas((rData as any) || []);
-
-      // 7. Seguros
-      const { data: sData, error: sErr } = await supabase
-        .from('stand_seguros')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('created_at', { ascending: false });
-      if (sErr) console.warn('[Stand] Erro ao carregar seguros:', sErr);
-      else setSeguros((sData as any) || []);
-
-      // 8. Ocorrências
-      const { data: ocData, error: ocErr } = await supabase
-        .from('stand_ocorrencias')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('data_ocorrencia', { ascending: false });
-      if (ocErr) console.warn('[Stand] Erro ao carregar ocorrências:', ocErr);
-      else setOcorrencias((ocData as any) || []);
-
-      // 9. Manutenções
-      const { data: mData, error: mErr } = await supabase
-        .from('stand_manutencao')
-        .select('*')
-        .eq('empresa_id', effectiveUserId)
-        .order('data_manutencao', { ascending: false });
-      if (mErr) console.warn('[Stand] Erro ao carregar manutenções:', mErr);
-      else setManutencoes((mData as any) || []);
+      setVeiculos((vRes.data as any) || []);
+      setProcessos((pRes.data as any) || []);
+      setCustos(((cRes.data as any) || []).map((c: any) => ({
+        ...c,
+        documento_ref: c.documento_comprovativo_url || c.documento_ref || ''
+      })));
+      setOficinaOrdens(((oRes.data as any) || []).map((o: any) => ({
+        ...o,
+        veiculo_stand_id: o.veiculo_id ?? o.veiculo_stand_id,
+        tecnico_responsavel: o.mecanico_responsavel ?? o.tecnico_responsavel,
+        data_entrada: o.data_abertura ?? o.data_entrada,
+        data_prevista_conclusao: o.data_previsao_conclusao ?? o.data_prevista_conclusao,
+        custo_pecas: o.total_pecas ?? o.custo_pecas ?? 0,
+        custo_mao_obra: o.total_mao_obra ?? o.custo_mao_obra ?? 0,
+        custo_total: o.total_geral ?? o.custo_total ?? 0,
+        descricao_trabalho: o.diagnostico_problema ?? o.descricao_trabalho ?? ''
+      })));
+      setOficinaItens(((oiRes.data as any) || []).map((i: any) => ({
+        ...i,
+        tipo: i.tipo_item ?? i.tipo,
+        desconto: i.desconto_percentual ?? i.desconto ?? 0,
+        subtotal: i.total ?? i.subtotal ?? 0
+      })));
+      setReservas(((rRes.data as any) || []).map((r: any) => ({
+        ...r,
+        nome_condutor: r.condutor_nome ?? r.nome_condutor,
+        numero_carta_conducao: r.condutor_numero_carta ?? r.numero_carta_conducao,
+        total_dias: r.dias_aluguer ?? r.total_dias ?? 1,
+        preco_diario: r.valor_diaria ?? r.preco_diario ?? 0,
+        km_entrega: r.km_inicial ?? r.km_entrega,
+        combustivel_entrega: r.nivel_combustivel_saida ?? r.combustivel_entrega
+      })));
+      setSeguros((sRes.data as any) || []);
+      setOcorrencias(((ocRes.data as any) || []).map((oc: any) => ({
+        ...oc,
+        tipo: oc.tipo_ocorrencia ?? oc.tipo,
+        valor_dano: oc.custo_real ?? oc.custo_estimado ?? oc.valor_dano ?? 0,
+        status: oc.status_resolucao ?? oc.status ?? 'Aberta'
+      })));
+      setManutencoes(((mRes.data as any) || []).map((m: any) => ({
+        ...m,
+        tipo: m.tipo_manutencao ?? m.tipo,
+        quilometragem_entrada: m.quilometragem ?? m.quilometragem_entrada,
+        custo_total: m.custo ?? m.custo_total ?? 0
+      })));
+      setPecas((pecasRes.data as any) || []);
     } catch (err) {
       console.error('[Stand] Exceção geral ao carregar:', err);
     } finally {
       setLoading(false);
     }
-  }, [effectiveUserId]);
+  }, [effectiveEmpresaId, standApiFetch]);
 
   useEffect(() => {
     fetchStandData();
@@ -441,12 +449,12 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
   // ─── AÇÕES DE CRUD: PEÇAS E SOBRESSALENTES ──────────────────────────────────
   const handleSavePeca = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!effectiveUserId) return;
+    if (!effectiveEmpresaId) return;
     setSubmitting(true);
     try {
       const fd = new FormData(e.currentTarget);
       const payload: any = {
-        empresa_id: effectiveUserId,
+        empresa_id: effectiveEmpresaId,
         codigo_oem: fd.get('codigo_oem') as string,
         nome: fd.get('nome') as string,
         categoria: fd.get('categoria') as string,
@@ -463,11 +471,21 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
       };
 
       if (editingPeca) {
-        const { error } = await supabase.from('stand_pecas').update(payload).eq('id', editingPeca.id);
-        if (error) throw error;
+        const { error } = await supabase.from('stand_pecas').update(payload).eq('id', editingPeca.id).eq('empresa_id', effectiveEmpresaId);
+        if (error) {
+          await standApiFetch(`/api/stand/pecas/${editingPeca.id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+        }
       } else {
         const { error } = await supabase.from('stand_pecas').insert([payload]);
-        if (error) throw error;
+        if (error) {
+          await standApiFetch('/api/stand/pecas', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        }
       }
 
       await fetchStandData();
@@ -481,10 +499,13 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
   };
 
   const handleDeletePeca = async (id: string) => {
+    if (!effectiveEmpresaId) return;
     if (!window.confirm('Tem a certeza que deseja eliminar esta peça do catálogo?')) return;
     try {
-      const { error } = await supabase.from('stand_pecas').delete().eq('id', id);
-      if (error) throw error;
+      const { error } = await supabase.from('stand_pecas').delete().eq('id', id).eq('empresa_id', effectiveEmpresaId);
+      if (error) {
+        await standApiFetch(`/api/stand/pecas/${id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, { method: 'DELETE' });
+      }
       await fetchStandData();
     } catch (err: any) {
       alert(`Erro ao eliminar peça: ${err.message || err}`);
@@ -518,23 +539,30 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
   const ivmCalcResult = calcularIVM(ivmCilindrada, ivmCombustivel, ivmAnoFabrico, ivmValorComercial);
 
   const handleGravarIVM = async () => {
-    if (!ivmSelectedVeiculoId) {
+    if (!ivmSelectedVeiculoId || !effectiveEmpresaId) {
       alert('Selecione uma viatura para gravar o imposto calculado.');
       return;
     }
     setIvmSaving(true);
+    const ivmUpdate = {
+      cilindrada_cc: ivmCilindrada,
+      valor_ivm_calculado: ivmCalcResult.valorImposto,
+      ivm_pago: true,
+      data_pagamento_ivm: new Date().toISOString().split('T')[0],
+      referencia_pagamento_ivm: `IVM-${new Date().getFullYear()}-${ivmSelectedVeiculoId.slice(0, 6).toUpperCase()}`
+    };
     try {
       const { error } = await supabase
         .from('stand_veiculos')
-        .update({
-          cilindrada_cc: ivmCilindrada,
-          valor_ivm_calculado: ivmCalcResult.valorImposto,
-          ivm_pago: true,
-          data_pagamento_ivm: new Date().toISOString().split('T')[0],
-          referencia_pagamento_ivm: `IVM-${new Date().getFullYear()}-${ivmSelectedVeiculoId.slice(0, 6).toUpperCase()}`
-        })
-        .eq('id', ivmSelectedVeiculoId);
-      if (error) throw error;
+        .update(ivmUpdate)
+        .eq('id', ivmSelectedVeiculoId)
+        .eq('empresa_id', effectiveEmpresaId);
+      if (error) {
+        await standApiFetch(`/api/stand/veiculos/${ivmSelectedVeiculoId}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+          method: 'PUT',
+          body: JSON.stringify(ivmUpdate)
+        });
+      }
       await fetchStandData();
       alert('Liquidação de IVM gravada na ficha da viatura com sucesso!');
     } catch (err: any) {
@@ -562,7 +590,7 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
   // ─── AÇÕES DE CRUD: VEÍCULOS ───────────────────────────────────────────────
   const handleSaveVeiculo = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!effectiveUserId) return;
+    if (!effectiveEmpresaId) return;
     setSubmitting(true);
 
     try {
@@ -599,7 +627,7 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
       const imagens = imagem_url ? [imagem_url] : (editingVeiculo?.imagens || []);
 
       const payload: Partial<StandVeiculo> = {
-        empresa_id: effectiveUserId,
+        empresa_id: effectiveEmpresaId,
         marca,
         modelo,
         versao,
@@ -630,7 +658,6 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
         localizacao,
         observacoes,
         imagens,
-        /* updated_at */
       };
 
       if (editingVeiculo) {
@@ -638,13 +665,23 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
           .from('stand_veiculos')
           .update(payload)
           .eq('id', editingVeiculo.id)
-          .eq('empresa_id', effectiveUserId);
-        if (error) throw error;
+          .eq('empresa_id', effectiveEmpresaId);
+        if (error) {
+          await standApiFetch(`/api/stand/veiculos/${editingVeiculo.id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+        }
       } else {
         const { error } = await supabase
           .from('stand_veiculos')
           .insert([{ ...payload, created_at: new Date().toISOString() }]);
-        if (error) throw error;
+        if (error) {
+          await standApiFetch('/api/stand/veiculos', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        }
       }
 
       await fetchStandData();
@@ -659,14 +696,17 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
   };
 
   const handleDeleteVeiculo = async (id: string) => {
+    if (!effectiveEmpresaId) return;
     if (!window.confirm('Tem a certeza que deseja eliminar esta viatura do Stand?')) return;
     try {
       const { error } = await supabase
         .from('stand_veiculos')
-        .delete()
+        .update({ deleted_at: new Date().toISOString() })
         .eq('id', id)
-        .eq('empresa_id', effectiveUserId);
-      if (error) throw error;
+        .eq('empresa_id', effectiveEmpresaId);
+      if (error) {
+        await standApiFetch(`/api/stand/veiculos/${id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, { method: 'DELETE' });
+      }
       await fetchStandData();
       if (selectedVeiculo?.id === id) setSelectedVeiculo(null);
     } catch (err: any) {
@@ -677,7 +717,7 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
   // ─── AÇÕES DE CRUD: PROCESSOS DE IMPORTAÇÃO ───────────────────────────────
   const handleSaveProcesso = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!effectiveUserId) return;
+    if (!effectiveEmpresaId) return;
     setSubmitting(true);
 
     try {
@@ -706,7 +746,7 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
       const observacoes = fd.get('observacoes') as string;
 
       const payload: Partial<StandProcessoImportacao> = {
-        empresa_id: effectiveUserId,
+        empresa_id: effectiveEmpresaId,
         referencia,
         fornecedor_id: fornecedor_id || undefined,
         pais_origem,
@@ -727,7 +767,6 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
         outros_custos,
         custo_total,
         observacoes,
-        /* updated_at */
       };
 
       if (editingProcesso) {
@@ -735,13 +774,23 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
           .from('stand_processos_importacao')
           .update(payload)
           .eq('id', editingProcesso.id)
-          .eq('empresa_id', effectiveUserId);
-        if (error) throw error;
+          .eq('empresa_id', effectiveEmpresaId);
+        if (error) {
+          await standApiFetch(`/api/stand/importacoes/${editingProcesso.id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+        }
       } else {
         const { error } = await supabase
           .from('stand_processos_importacao')
           .insert([{ ...payload, created_at: new Date().toISOString() }]);
-        if (error) throw error;
+        if (error) {
+          await standApiFetch('/api/stand/importacoes', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        }
       }
 
       await fetchStandData();
@@ -757,7 +806,7 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
   // ─── AÇÕES DE CRUD: CUSTOS POR VEÍCULO ─────────────────────────────────────
   const handleSaveCusto = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!effectiveUserId) return;
+    if (!effectiveEmpresaId) return;
     setSubmitting(true);
 
     try {
@@ -770,33 +819,47 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
       const documento_ref = fd.get('documento_ref') as string;
       const observacoes = fd.get('observacoes') as string;
 
+      const custoPayload = {
+        empresa_id: effectiveEmpresaId,
+        veiculo_id,
+        tipo_custo,
+        descricao,
+        valor,
+        data_custo,
+        documento_comprovativo_url: documento_ref || null,
+        observacoes,
+        created_at: new Date().toISOString()
+      };
+
       const { error } = await supabase
         .from('stand_custos_veiculo')
-        .insert([{
-          empresa_id: effectiveUserId,
-          veiculo_id,
-          tipo_custo,
-          descricao,
-          valor,
-          data_custo,
-          documento_ref,
-          observacoes,
-          created_at: new Date().toISOString()
-        }]);
-      if (error) throw error;
+        .insert([custoPayload]);
+      if (error) {
+        await standApiFetch('/api/stand/custos', {
+          method: 'POST',
+          body: JSON.stringify(custoPayload)
+        });
+      }
 
-      // Recalcular custo_total_importacao no veículo
+      // Recalcular custo_total_importacao no veículo (com isolamento por empresa)
       const v = veiculos.find(item => item.id === veiculo_id);
       if (v) {
         const novoCustoTotal = Number(v.custo_total_importacao || v.custo_compra || 0) + valor;
         const novaMargem = Number(v.preco_venda || 0) - novoCustoTotal;
-        await supabase
+        const { error: uErr } = await supabase
           .from('stand_veiculos')
           .update({
             custo_total_importacao: novoCustoTotal,
             margem_lucro: novaMargem
           })
-          .eq('id', veiculo_id);
+          .eq('id', veiculo_id)
+          .eq('empresa_id', effectiveEmpresaId);
+        if (uErr) {
+          await standApiFetch(`/api/stand/veiculos/${veiculo_id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ custo_total_importacao: novoCustoTotal, margem_lucro: novaMargem })
+          });
+        }
       }
 
       await fetchStandData();
@@ -812,7 +875,7 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
   // ─── AÇÕES DE CRUD: OFICINA ────────────────────────────────────────────────
   const handleSaveOficina = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!effectiveUserId) return;
+    if (!effectiveEmpresaId) return;
     setSubmitting(true);
 
     try {
@@ -836,27 +899,29 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
       const status = fd.get('status') as string;
       const observacoes = fd.get('observacoes') as string;
 
-      const payload: Partial<StandOficinaOrdem> = {
-        empresa_id: effectiveUserId,
+      const extResumo = [
+        veiculo_cliente_marca || veiculo_cliente_modelo || veiculo_cliente_matricula
+          ? `Viatura Cliente: ${[veiculo_cliente_marca, veiculo_cliente_modelo, veiculo_cliente_matricula].filter(Boolean).join(' ')}`
+          : '',
+        solicitante ? `Solicitante: ${solicitante}` : '',
+        contacto_solicitante ? `Contacto: ${contacto_solicitante}` : ''
+      ].filter(Boolean).join(' | ');
+
+      const payload: Record<string, any> = {
+        empresa_id: effectiveEmpresaId,
         numero_ordem: numero_ordem || `OT-${Date.now().toString().slice(-6)}`,
-        veiculo_stand_id: veiculo_stand_id || undefined,
-        veiculo_cliente_marca,
-        veiculo_cliente_modelo,
-        veiculo_cliente_matricula,
-        cliente_id: cliente_id || undefined,
-        solicitante,
-        contacto_solicitante,
+        veiculo_id: veiculo_stand_id || null,
+        cliente_id: cliente_id || null,
         tipo_servico,
-        descricao_trabalho,
-        tecnico_responsavel,
-        data_entrada,
-        data_prevista_conclusao: data_prevista_conclusao || undefined,
-        custo_pecas,
-        custo_mao_obra,
-        custo_total,
-        status,
-        observacoes,
-        /* updated_at */
+        diagnostico_problema: [extResumo, descricao_trabalho].filter(Boolean).join(' — '),
+        servico_efetuado: observacoes || descricao_trabalho || null,
+        mecanico_responsavel: tecnico_responsavel || null,
+        data_abertura: data_entrada,
+        data_previsao_conclusao: data_prevista_conclusao || null,
+        total_pecas: custo_pecas,
+        total_mao_obra: custo_mao_obra,
+        total_geral: custo_total,
+        status
       };
 
       if (editingOficina) {
@@ -864,26 +929,50 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
           .from('stand_oficina_ordens')
           .update(payload)
           .eq('id', editingOficina.id)
-          .eq('empresa_id', effectiveUserId);
-        if (error) throw error;
+          .eq('empresa_id', effectiveEmpresaId);
+        if (error) {
+          await standApiFetch(`/api/stand/oficina/${editingOficina.id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+        }
       } else {
         const { error } = await supabase
           .from('stand_oficina_ordens')
           .insert([{ ...payload, created_at: new Date().toISOString() }]);
-        if (error) throw error;
+        if (error) {
+          await standApiFetch('/api/stand/oficina', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        }
       }
 
-      // Se a viatura pertencer ao Stand, atualizar estado para 'Em manutenção'
+      // Se a viatura pertencer ao Stand, atualizar estado (com isolamento por empresa)
       if (veiculo_stand_id && status !== 'Concluída' && status !== 'Cancelada') {
-        await supabase
+        const { error: vUpdErr } = await supabase
           .from('stand_veiculos')
           .update({ estado_stand: 'Em manutenção' })
-          .eq('id', veiculo_stand_id);
+          .eq('id', veiculo_stand_id)
+          .eq('empresa_id', effectiveEmpresaId);
+        if (vUpdErr) {
+          await standApiFetch(`/api/stand/veiculos/${veiculo_stand_id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ estado_stand: 'Em manutenção' })
+          });
+        }
       } else if (veiculo_stand_id && status === 'Concluída') {
-        await supabase
+        const { error: vUpdErr } = await supabase
           .from('stand_veiculos')
           .update({ estado_stand: 'Disponível' })
-          .eq('id', veiculo_stand_id);
+          .eq('id', veiculo_stand_id)
+          .eq('empresa_id', effectiveEmpresaId);
+        if (vUpdErr) {
+          await standApiFetch(`/api/stand/veiculos/${veiculo_stand_id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ estado_stand: 'Disponível' })
+          });
+        }
       }
 
       await fetchStandData();
@@ -899,7 +988,7 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
   // ─── AÇÕES DE CRUD: RENT-A-CAR ─────────────────────────────────────────────
   const handleSaveReserva = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!effectiveUserId) return;
+    if (!effectiveEmpresaId) return;
     setSubmitting(true);
 
     try {
@@ -918,30 +1007,33 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
       const valor_caucao = Number(fd.get('valor_caucao') || 0);
       const valor_total = total_dias * preco_diario;
       const status = fd.get('status') as string;
-      const km_entrega = fd.get('km_entrega') ? Number(fd.get('km_entrega')) : undefined;
+      const km_entrega = fd.get('km_entrega') ? Number(fd.get('km_entrega')) : null;
       const combustivel_entrega = fd.get('combustivel_entrega') as string;
       const observacoes = fd.get('observacoes') as string;
 
-      const payload: Partial<StandRentACarReserva> = {
-        empresa_id: effectiveUserId,
+      const obsExtras = [
+        nif_condutor ? `NIF: ${nif_condutor}` : '',
+        contacto_condutor ? `Tel: ${contacto_condutor}` : '',
+        observacoes || ''
+      ].filter(Boolean).join(' | ');
+
+      const payload: Record<string, any> = {
+        empresa_id: effectiveEmpresaId,
         numero_reserva: numero_reserva || `RAC-${Date.now().toString().slice(-6)}`,
         veiculo_id,
-        cliente_id: cliente_id || undefined,
-        nome_condutor,
-        nif_condutor,
-        contacto_condutor,
-        numero_carta_conducao,
+        cliente_id: cliente_id || null,
+        condutor_nome: nome_condutor,
+        condutor_numero_carta: numero_carta_conducao,
         data_inicio,
         data_fim,
-        total_dias,
-        preco_diario,
+        dias_aluguer: total_dias,
+        valor_diaria: preco_diario,
         valor_caucao,
         valor_total,
         status,
-        km_entrega,
-        combustivel_entrega,
-        observacoes,
-        /* updated_at */
+        km_inicial: km_entrega,
+        nivel_combustivel_saida: combustivel_entrega || null,
+        observacoes: obsExtras || null
       };
 
       if (editingReserva) {
@@ -949,26 +1041,50 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
           .from('stand_rentacar_reservas')
           .update(payload)
           .eq('id', editingReserva.id)
-          .eq('empresa_id', effectiveUserId);
-        if (error) throw error;
+          .eq('empresa_id', effectiveEmpresaId);
+        if (error) {
+          await standApiFetch(`/api/stand/rentacar/${editingReserva.id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+        }
       } else {
         const { error } = await supabase
           .from('stand_rentacar_reservas')
           .insert([{ ...payload, created_at: new Date().toISOString() }]);
-        if (error) throw error;
+        if (error) {
+          await standApiFetch('/api/stand/rentacar', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        }
       }
 
-      // Atualizar status da viatura para Alugado se reserva ativa
+      // Atualizar status da viatura para Alugado se reserva ativa (com isolamento por empresa)
       if (status === 'Em curso' || status === 'Confirmado') {
-        await supabase
+        const { error: vErr } = await supabase
           .from('stand_veiculos')
           .update({ estado_stand: 'Alugado' })
-          .eq('id', veiculo_id);
+          .eq('id', veiculo_id)
+          .eq('empresa_id', effectiveEmpresaId);
+        if (vErr) {
+          await standApiFetch(`/api/stand/veiculos/${veiculo_id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ estado_stand: 'Alugado' })
+          });
+        }
       } else if (status === 'Concluído') {
-        await supabase
+        const { error: vErr } = await supabase
           .from('stand_veiculos')
           .update({ estado_stand: 'Disponível' })
-          .eq('id', veiculo_id);
+          .eq('id', veiculo_id)
+          .eq('empresa_id', effectiveEmpresaId);
+        if (vErr) {
+          await standApiFetch(`/api/stand/veiculos/${veiculo_id}?empresa_id=${encodeURIComponent(effectiveEmpresaId)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ estado_stand: 'Disponível' })
+          });
+        }
       }
 
       await fetchStandData();
@@ -1108,98 +1224,172 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* ─── CABEÇALHO DO MÓDULO ───────────────────────────────────────────── */}
-      <header className="bg-white border border-zinc-200 p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4 shadow-sm">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 bg-[#003366] text-white">
-              <Car size={24} />
-            </span>
-            <div>
-              <h2 className="text-xl font-black text-[#003366] tracking-tight uppercase">STAND AUTOMÓVEL</h2>
-              <p className="text-xs text-zinc-500">
-                Gestão Integral de Importação, Parque de Veículos, Oficina, Rent-a-Car, Seguros e Rentabilidade
-              </p>
-            </div>
+    <div className="space-y-4 pb-12">
+      {/* ─── HERO BANNER PANORÂMICO AZUL (EXACTA REFERÊNCIA VISUAL STAND AUTOMÓVEL) ─── */}
+      <div className="relative rounded-none overflow-hidden shadow-md min-h-[118px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
+        <img
+          src="/stand-hero-banner.jpg"
+          alt="Stand Automóvel"
+          className="absolute right-0 top-0 h-full w-full sm:w-[58%] object-cover object-center opacity-90"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#073a82] via-[#0b4ea4]/92 sm:via-[#0b4ea4]/75 to-transparent" />
+        <div className="relative z-10 px-6 py-4 flex items-center gap-4">
+          <div className="w-12 h-12 rounded-none bg-white/15 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
+            <Car size={26} strokeWidth={1.8} />
+          </div>
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Stand Automóvel</h2>
+            <p className="text-blue-100 text-xs sm:text-sm font-medium mt-0.5">
+              Gestão Integral de Importação, Parque de Veículos, Oficina, Rent-a-Car, Seguros e Rentabilidade
+            </p>
           </div>
         </div>
+      </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={fetchStandData}
-            disabled={loading}
-            className="px-3 py-2 border border-zinc-200 bg-white text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 transition-all shadow-sm"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Atualizar
-          </button>
-          <button
-            onClick={() => setPreviewReportType('geral')}
-            className="px-3 py-2 bg-amber-600 text-white text-xs font-bold uppercase hover:bg-amber-700 flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-          >
-            <Eye size={14} />
-            Pré-visualizar Relatórios
-          </button>
-          <button
-            onClick={handleExportPDFRelatorio}
-            className="px-3 py-2 border border-zinc-200 bg-white text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50 flex items-center gap-1.5 transition-all shadow-sm"
-          >
-            <Download size={14} />
-            Exportar PDF
-          </button>
-          <button
-            onClick={() => {
-              setEditingVeiculo(null);
-              setModalVeiculo(true);
-            }}
-            className="px-4 py-2 bg-[#003366] text-white text-xs font-black uppercase tracking-wider hover:bg-[#002244] flex items-center gap-1.5 shadow transition-all"
-          >
-            <Plus size={15} />
-            Registar Viatura
-          </button>
+      {/* ─── BARRA DE ACÇÕES RÁPIDAS (4 CARTÕES HORIZONTAIS) ─────────────────── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <button
+          onClick={fetchStandData}
+          disabled={loading}
+          className="bg-white border border-slate-200/80 hover:border-blue-300 hover:shadow-sm px-4 py-3 flex items-center justify-between gap-3 transition-all text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 bg-blue-50 text-[#0e5cc9] flex items-center justify-center shrink-0">
+              <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-slate-900 truncate">Atualizar</p>
+              <p className="text-[10px] text-slate-500 truncate">Sincronizar dados</p>
+            </div>
+          </div>
+          <ChevronRight size={15} className="text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          onClick={() => setPreviewReportType('geral')}
+          className="bg-white border border-slate-200/80 hover:border-blue-300 hover:shadow-sm px-4 py-3 flex items-center justify-between gap-3 transition-all text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 bg-indigo-50 text-[#0a3c7e] flex items-center justify-center shrink-0">
+              <Eye size={18} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-slate-900 truncate">Pré-visualizar Relatórios</p>
+              <p className="text-[10px] text-slate-500 truncate">Ver antes de imprimir</p>
+            </div>
+          </div>
+          <ChevronRight size={15} className="text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          onClick={handleExportPDFRelatorio}
+          className="bg-white border border-slate-200/80 hover:border-rose-300 hover:shadow-sm px-4 py-3 flex items-center justify-between gap-3 transition-all text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <FileText size={18} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-slate-900 truncate">Exportar PDF</p>
+              <p className="text-[10px] text-slate-500 truncate">Gerar relatório em PDF</p>
+            </div>
+          </div>
+          <ChevronRight size={15} className="text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          onClick={() => {
+            setEditingVeiculo(null);
+            setModalVeiculo(true);
+          }}
+          className="bg-white border border-slate-200/80 hover:border-blue-400 hover:shadow-sm px-4 py-3 flex items-center justify-between gap-3 transition-all text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 bg-sky-50 text-[#0e5cc9] flex items-center justify-center shrink-0">
+              <Plus size={18} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-slate-900 truncate">Registar Viatura</p>
+              <p className="text-[10px] text-slate-500 truncate">Adicionar nova viatura</p>
+            </div>
+          </div>
+          <ChevronRight size={15} className="text-slate-400 shrink-0" />
+        </button>
+      </div>
+
+      {/* ─── NAVEGAÇÃO EM 2 LINHAS DE CARTÕES DE SECÇÃO ──────────────────────── */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          {[
+            { id: 'dashboard', label: 'Dashboard Geral', count: null, icon: BarChart2 },
+            { id: 'veiculos', label: 'Parque de Veículos', count: veiculos.length, icon: Car },
+            { id: 'importacao', label: 'Importações', count: processos.length, icon: Ship },
+            { id: 'custos', label: 'Custos & Margens', count: custos.length, icon: DollarSign },
+            { id: 'oficina', label: 'Oficina Automóvel', count: oficinaOrdens.length, icon: Wrench },
+            { id: 'rentacar', label: 'Rent-a-Car', count: reservas.length, icon: Key },
+          ].map(tab => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`flex flex-col items-center justify-center gap-1 px-3 py-2.5 text-[11px] font-bold border transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[#0e5cc9] text-white border-[#0e5cc9] shadow-sm'
+                    : 'bg-white text-slate-700 border-slate-200/80 hover:border-blue-300 hover:text-[#0a3c7e]'
+                }`}
+              >
+                <Icon size={16} className={isActive ? 'text-white' : 'text-[#0e5cc9]'} />
+                <span className="truncate max-w-full">{tab.label}</span>
+                {tab.count !== null && (
+                  <span className={`text-[10px] font-semibold ${isActive ? 'text-blue-100' : 'text-slate-500'}`}>
+                    ({tab.count})
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
-      </header>
 
-      {/* ─── NAVEGAÇÃO DE TABS DO STAND ────────────────────────────────────── */}
-      <div className="flex border-b border-zinc-200 bg-white overflow-x-auto shadow-sm">
-        {[
-          { id: 'dashboard', label: 'Dashboard Geral', icon: BarChart2 },
-          { id: 'veiculos', label: `Parque de Veículos (${veiculos.length})`, icon: Car },
-          { id: 'importacao', label: `Importações (${processos.length})`, icon: Ship },
-          { id: 'custos', label: `Custos & Margens (${custos.length})`, icon: DollarSign },
-          { id: 'oficina', label: `Oficina Automóvel (${oficinaOrdens.length})`, icon: Wrench },
-          { id: 'rentacar', label: `Rent-a-Car (${reservas.length})`, icon: Key },
-          { id: 'seguros', label: `Seguros (${seguros.length})`, icon: Shield },
-          { id: 'ocorrencias', label: `Ocorrências (${ocorrencias.length})`, icon: AlertTriangle },
-          { id: 'pecas', label: `Peças & Acessórios (${pecas.length})`, icon: Package },
-          { id: 'transito', label: 'Viação & Trânsito', icon: MapPin },
-          { id: 'ivm', label: 'Cálculo do IVM', icon: DollarSign },
-          { id: 'fayol', label: 'Governança Fayol', icon: ClipboardList },
-          { id: 'relatorios', label: 'Relatórios & Auditoria', icon: TrendingUp }
-        ].map(tab => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-2 px-5 py-3.5 text-xs font-bold uppercase tracking-wider whitespace-nowrap transition-all border-b-2 ${
-                isActive
-                  ? 'border-[#003366] text-[#003366] bg-zinc-50'
-                  : 'border-transparent text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50/60'
-              }`}
-            >
-              <Icon size={16} />
-              {tab.label}
-            </button>
-          );
-        })}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+          {[
+            { id: 'seguros', label: 'Seguros', count: seguros.length, icon: Shield },
+            { id: 'ocorrencias', label: 'Ocorrências', count: ocorrencias.length, icon: AlertTriangle },
+            { id: 'pecas', label: 'Peças & Acessórios', count: pecas.length, icon: Settings },
+            { id: 'transito', label: 'Viação & Trânsito', count: null, icon: Scale },
+            { id: 'ivm', label: 'Cálculo do IVM', count: null, icon: Calculator },
+            { id: 'fayol', label: 'Governança Fayol', count: null, icon: Landmark },
+            { id: 'relatorios', label: 'Relatórios & Auditoria', count: null, icon: BarChart2 }
+          ].map(tab => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`flex flex-col items-center justify-center gap-1 px-2.5 py-2.5 text-[11px] font-bold border transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[#0e5cc9] text-white border-[#0e5cc9] shadow-sm'
+                    : 'bg-white text-slate-700 border-slate-200/80 hover:border-blue-300 hover:text-[#0a3c7e]'
+                }`}
+              >
+                <Icon size={16} className={isActive ? 'text-white' : 'text-[#0e5cc9]'} />
+                <span className="truncate max-w-full">{tab.label}</span>
+                {tab.count !== null && (
+                  <span className={`text-[10px] font-semibold ${isActive ? 'text-blue-100' : 'text-slate-500'}`}>
+                    ({tab.count})
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* ─── ABA 1: DASHBOARD GERAL ────────────────────────────────────────── */}
       {activeTab === 'dashboard' && (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Alertas Imediatos */}
           {(stats.segurosExpirando > 0 || stats.inspecoesExpirando > 0) && (
             <div className="p-4 bg-amber-50 border-l-4 border-amber-500 flex items-center justify-between">
@@ -1215,87 +1405,125 @@ export const StandAutomovelModule: React.FC<StandModuleProps> = ({
               </div>
               <button
                 onClick={() => setActiveTab('seguros')}
-                className="px-3 py-1.5 bg-amber-600 text-white text-[11px] font-bold uppercase hover:bg-amber-700 transition-colors"
+                className="px-3 py-1.5 bg-amber-600 text-white text-[11px] font-bold uppercase hover:bg-amber-700 transition-colors cursor-pointer"
               >
                 Ver Apólices
               </button>
             </div>
           )}
 
-          {/* Cards de Indicadores do Stand */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <KPI
-              label="Stock no Stand"
-              value={stats.disponiveis}
-              sub={`${stats.totalEstoque} viaturas registadas`}
-              icon={Car}
-              color="text-emerald-700"
-              bg="bg-emerald-50"
-              onClick={() => {
-                setFilterEstado('Disponível');
-                setActiveTab('veiculos');
-              }}
-            />
-            <KPI
-              label="Em Importação / Trânsito"
-              value={stats.emImportacao}
-              sub={`${stats.naAlfandega} na alfândega`}
-              icon={Ship}
-              color="text-blue-700"
-              bg="bg-blue-50"
+          {/* 4 Cards de Indicadores do Stand com barra superior colorida */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div
+              onClick={() => { setFilterEstado('Disponível'); setActiveTab('veiculos'); }}
+              className="bg-white border border-slate-200/80 border-t-2 border-t-[#0e5cc9] p-4 shadow-2xs hover:shadow-md transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-[#0e5cc9]">
+                <Car size={16} />
+                <span>Stock no Stand</span>
+              </div>
+              <div className="text-center mt-2">
+                <p className="text-2xl font-black text-slate-900">{stats.disponiveis}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">{stats.totalEstoque} viaturas registadas</p>
+              </div>
+            </div>
+
+            <div
               onClick={() => setActiveTab('importacao')}
-            />
-            <KPI
-              label="Rent-a-Car Alugados"
-              value={stats.alugados}
-              sub={`${reservas.filter(r => r.status === 'Confirmado').length} reservas pendentes`}
-              icon={Key}
-              color="text-purple-700"
-              bg="bg-purple-50"
+              className="bg-white border border-slate-200/80 border-t-2 border-t-emerald-500 p-4 shadow-2xs hover:shadow-md transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-700">
+                <Ship size={16} />
+                <span>Em Importação / Trânsito</span>
+              </div>
+              <div className="text-center mt-2">
+                <p className="text-2xl font-black text-slate-900">{stats.emImportacao}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">{stats.naAlfandega} na alfândega</p>
+              </div>
+            </div>
+
+            <div
               onClick={() => setActiveTab('rentacar')}
-            />
-            <KPI
-              label="Na Oficina / Manutenção"
-              value={stats.emOficina}
-              sub={`${oficinaOrdens.filter(o => o.status === 'Aberta').length} ordens abertas`}
-              icon={Wrench}
-              color="text-amber-700"
-              bg="bg-amber-50"
+              className="bg-white border border-slate-200/80 border-t-2 border-t-amber-500 p-4 shadow-2xs hover:shadow-md transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-600">
+                <Key size={16} />
+                <span>Rent-a-Car Alugados</span>
+              </div>
+              <div className="text-center mt-2">
+                <p className="text-2xl font-black text-slate-900">{stats.alugados}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">{reservas.filter(r => r.status === 'Confirmado').length} reservas pendentes</p>
+              </div>
+            </div>
+
+            <div
               onClick={() => setActiveTab('oficina')}
-            />
+              className="bg-white border border-slate-200/80 border-t-2 border-t-purple-600 p-4 shadow-2xs hover:shadow-md transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-purple-700">
+                <Wrench size={16} />
+                <span>Na Oficina / Manutenção</span>
+              </div>
+              <div className="text-center mt-2">
+                <p className="text-2xl font-black text-slate-900">{stats.emOficina}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">{oficinaOrdens.filter(o => o.status === 'Aberta').length} ordens abertas</p>
+              </div>
+            </div>
           </div>
 
-          {/* KPIs Financeiros e Rentabilidade */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white border border-zinc-200 p-5 shadow-sm">
-              <span className="text-[10px] font-black uppercase text-zinc-400 tracking-wider">Custo Total Investido (Stock)</span>
-              <p className="text-2xl font-black text-zinc-900 mt-1">{fmt(stats.custoTotalInvestido)}</p>
-              <p className="text-[11px] text-zinc-500 mt-1">Aquisição + Fretes + Direitos Aduaneiros + IVM</p>
+          {/* 3 KPIs Financeiros e Rentabilidade */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="bg-white border border-slate-200/80 p-4 shadow-2xs flex items-start gap-3">
+              <div className="w-10 h-10 bg-blue-50 text-[#0e5cc9] flex items-center justify-center shrink-0">
+                <DollarSign size={20} />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-slate-700 block">Custo Total Investido (Stock)</span>
+                <p className="text-2xl font-black text-slate-900 mt-0.5 truncate">{fmt(stats.custoTotalInvestido)}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">Aquisição + Fretes + Direitos Aduaneiros + IVM</p>
+              </div>
             </div>
-            <div className="bg-white border border-zinc-200 p-5 shadow-sm">
-              <span className="text-[10px] font-black uppercase text-zinc-400 tracking-wider">Valor de Venda Potencial</span>
-              <p className="text-2xl font-black text-blue-900 mt-1">{fmt(stats.valorTotalEstoque)}</p>
-              <p className="text-[11px] text-blue-600 mt-1">Preço total tabela das viaturas disponíveis</p>
+
+            <div className="bg-white border border-slate-200/80 p-4 shadow-2xs flex items-start gap-3">
+              <div className="w-10 h-10 bg-sky-50 text-[#0e5cc9] flex items-center justify-center shrink-0">
+                <TrendingUp size={20} />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-slate-700 block">Valor de Venda Potencial</span>
+                <p className="text-2xl font-black text-slate-900 mt-0.5 truncate">{fmt(stats.valorTotalEstoque)}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">Preço total tabela das viaturas disponíveis</p>
+              </div>
             </div>
-            <div className="bg-white border border-zinc-200 p-5 shadow-sm">
-              <span className="text-[10px] font-black uppercase text-zinc-400 tracking-wider">Lucro Bruto Estimado</span>
-              <p className="text-2xl font-black text-emerald-700 mt-1">{fmt(stats.lucroPotencial)}</p>
-              <p className="text-[11px] text-emerald-600 mt-1">
-                Margem média:{' '}
-                {stats.custoTotalInvestido > 0
-                  ? `${((stats.lucroPotencial / stats.custoTotalInvestido) * 100).toFixed(1)}%`
-                  : '0%'}
-              </p>
+
+            <div className="bg-white border border-slate-200/80 p-4 shadow-2xs flex items-start gap-3">
+              <div className="w-10 h-10 bg-indigo-50 text-[#0a3c7e] flex items-center justify-center shrink-0">
+                <Star size={20} />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-slate-700 block">Lucro Bruto Estimado</span>
+                <p className="text-2xl font-black text-slate-900 mt-0.5 truncate">{fmt(stats.lucroPotencial)}</p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Margem média:{' '}
+                  <strong className="text-[#0a3c7e]">
+                    {stats.custoTotalInvestido > 0
+                      ? `${((stats.lucroPotencial / stats.custoTotalInvestido) * 100).toFixed(1)}%`
+                      : '0%'}
+                  </strong>
+                </p>
+              </div>
             </div>
           </div>
 
           {/* Viaturas Recentes do Parque */}
-          <div className="bg-white border border-zinc-200 shadow-sm">
-            <div className="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
-              <h3 className="text-xs font-black text-zinc-800 uppercase tracking-wider">Últimas Viaturas Adicionadas</h3>
+          <div className="bg-white border border-slate-200/80 shadow-2xs">
+            <div className="px-5 py-3 border-b border-slate-200/80 flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                <ClipboardList size={16} className="text-[#0e5cc9]" />
+                Últimas Viaturas Adicionadas
+              </h3>
               <button
                 onClick={() => setActiveTab('veiculos')}
-                className="text-xs font-bold text-[#003366] hover:underline flex items-center gap-1"
+                className="px-3.5 py-1.5 bg-[#0e5cc9] hover:bg-[#08449c] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 Ver Todas <ArrowRight size={13} />
               </button>

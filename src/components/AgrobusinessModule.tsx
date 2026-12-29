@@ -2,10 +2,10 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Sprout, Tractor, Package, DollarSign, Search, Plus, MapPin, Calendar,
   Activity, BarChart3, CheckCircle, AlertTriangle, Leaf, Store, Edit,
-  Trash2, Download, X, Save, ChevronLeft, Home, TrendingUp, Wheat,
+  Trash2, Download, X, Save, ChevronLeft, ChevronRight, Home, TrendingUp, Wheat,
   ShoppingCart, Truck, Wrench, CloudRain, FileText, RefreshCw, Eye,
   Sun, Wind, Droplets, Thermometer, CloudSun, CloudLightning, Cloud,
-  FileSpreadsheet, Printer, Power
+  FileSpreadsheet, Printer, Power, Zap
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
@@ -24,11 +24,12 @@ import {
 
 const API_BASE = ((import.meta as any)?.env?.VITE_API_URL || '').replace(/\/+$/, '');
 
-async function agroApiFetch(path: string, opts: RequestInit = {}) {
+async function agroApiFetch(path: string, opts: RequestInit = {}, targetEmpresaId?: string) {
   const { data: { session } } = await supabase.auth.getSession();
   const token = session?.access_token;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    ...(targetEmpresaId ? { 'X-Target-Empresa-Id': targetEmpresaId } : {}),
     ...(opts.headers as Record<string, string> || {}),
   };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -122,6 +123,57 @@ const FMT_NUM = (v: number) => new Intl.NumberFormat('pt-AO').format(v || 0);
 // ─────────────────────────────────────────────────────────────────
 // ANGOLA MAP (SVG simplificado por províncias)
 // ─────────────────────────────────────────────────────────────────
+const PROVINCE_COLORS = [
+  '#2563eb', '#0284c7', '#4f46e5', '#0ea5e9', '#1d4ed8', '#0891b2',
+  '#7c3aed', '#d97706', '#059669', '#dc2626', '#6366f1', '#9333ea',
+  '#c026d3', '#ea580c', '#ca8a04', '#e11d48', '#b45309', '#16a34a'
+];
+
+const AgroAreaDonutChart = ({
+  provinces,
+  totalArea,
+}: {
+  provinces: { name: string; area: number; color: string }[];
+  totalArea: number;
+}) => {
+  const radius = 44;
+  const circumference = 2 * Math.PI * radius;
+  const active = provinces.filter(p => p.area > 0);
+  let cumulative = 0;
+
+  return (
+    <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
+      <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+        <circle cx="60" cy="60" r={radius} fill="none" stroke="#dbe5f4" strokeWidth="18" />
+        {totalArea > 0 &&
+          active.map(seg => {
+            const pct = seg.area / totalArea;
+            const dash = pct * circumference;
+            const offset = -cumulative * circumference;
+            cumulative += pct;
+            return (
+              <circle
+                key={seg.name}
+                cx="60"
+                cy="60"
+                r={radius}
+                fill="none"
+                stroke={seg.color}
+                strokeWidth="18"
+                strokeDasharray={`${dash} ${circumference}`}
+                strokeDashoffset={offset}
+              />
+            );
+          })}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+        <span className="text-sm font-black text-slate-900 leading-none">{FMT_NUM(totalArea)} ha</span>
+        <span className="text-[10px] font-medium text-slate-500 mt-1">Total</span>
+      </div>
+    </div>
+  );
+};
+
 const AngolaMapSVG = ({ highlights = [] as string[] }) => (
   <div className="relative w-full bg-emerald-50 border border-emerald-200 rounded-md overflow-hidden p-4">
     <p className="text-xs font-bold text-emerald-800 uppercase tracking-wider mb-3 flex items-center gap-2">
@@ -263,8 +315,9 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
       const year = fiscalYear || new Date().getFullYear().toString();
       let apiBundle: any = null;
       try {
-        const res = await agroApiFetch(`/api/agro/all?empresa_id=${encodeURIComponent(empresaId)}&year=${encodeURIComponent(year)}`);
-        if (res?.ok && res.data) apiBundle = res.data;
+        const res = await agroApiFetch(`/api/agro/all?empresa_id=${encodeURIComponent(empresaId)}&year=${encodeURIComponent(year)}`, {}, empresaId);
+        if (res && res.fazendas) apiBundle = res;
+        else if (res?.ok && res.data) apiBundle = res.data;
       } catch {
         // Fallback para consultas diretas cliente Supabase
       }
@@ -342,7 +395,7 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
           await agroApiFetch(`/api/agro/${endpoint}/${id}?empresa_id=${encodeURIComponent(empresaId)}`, {
             method: 'PUT',
             body: JSON.stringify(row),
-          });
+          }, empresaId);
         }
       } else {
         const { error } = await supabase.from(table).insert({ ...row, created_by: user?.id });
@@ -351,7 +404,7 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
           await agroApiFetch(`/api/agro/${endpoint}`, {
             method: 'POST',
             body: JSON.stringify({ ...row, created_by: user?.id }),
-          });
+          }, empresaId);
         }
       }
       toast.success('Registo guardado no Supabase!');
@@ -373,7 +426,7 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
     if (error) {
       try {
         if (!endpoint) throw error;
-        await agroApiFetch(`/api/agro/${endpoint}/${id}?empresa_id=${encodeURIComponent(empresaId)}`, { method: 'DELETE' });
+        await agroApiFetch(`/api/agro/${endpoint}/${id}?empresa_id=${encodeURIComponent(empresaId)}`, { method: 'DELETE' }, empresaId);
       } catch (apiErr: any) {
         toast.error('Erro ao apagar: ' + (apiErr?.message || error.message));
         return;
@@ -409,7 +462,7 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
       };
       const { error } = await supabase.from('documentos_empresa').insert([payload]);
       if (error) {
-        await agroApiFetch('/api/agro/ext', { method: 'POST', body: JSON.stringify(payload) });
+        await agroApiFetch('/api/agro/ext', { method: 'POST', body: JSON.stringify(payload) }, empresaId);
       }
       toast.success('Sistema de rega guardado na base de dados!');
       setRegaNome('');
@@ -431,12 +484,13 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
       const { error } = await supabase
         .from('documentos_empresa')
         .update({ descricao: updatedMeta, ativo: novoAtivo })
-        .eq('id', item.id);
+        .eq('id', item.id)
+        .eq('empresa_id', empresaId);
       if (error) {
         await agroApiFetch(`/api/agro/ext/${item.id}?empresa_id=${encodeURIComponent(empresaId)}`, {
           method: 'PUT',
           body: JSON.stringify({ descricao: updatedMeta, ativo: novoAtivo }),
-        });
+        }, empresaId);
       }
       toast.success(novoAtivo ? 'Sistema de rega activado!' : 'Sistema de rega desligado.');
       await fetchAll();
@@ -447,9 +501,9 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
 
   const handleDeleteIrrigacao = async (id: string) => {
     try {
-      const { error } = await supabase.from('documentos_empresa').delete().eq('id', id);
+      const { error } = await supabase.from('documentos_empresa').delete().eq('id', id).eq('empresa_id', empresaId);
       if (error) {
-        await agroApiFetch(`/api/agro/ext/${id}?empresa_id=${encodeURIComponent(empresaId)}`, { method: 'DELETE' });
+        await agroApiFetch(`/api/agro/ext/${id}?empresa_id=${encodeURIComponent(empresaId)}`, { method: 'DELETE' }, empresaId);
       }
       toast.success('Rega removida.');
       await fetchAll();
@@ -862,98 +916,187 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
   };
 
   return (
-    <div className="space-y-5">
-      {/* ── HEADER LEVE E ILUSTRATIVO DE AGRONEGÓCIO ───────────────── */}
-      <div className="bg-gradient-to-r from-emerald-50 via-white to-lime-50 border border-emerald-200/80 shadow-sm relative overflow-hidden">
-        <div className="relative z-10 p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div className="flex items-center gap-4">
-            {companyData?.logo_url ? (
-              <img src={companyData.logo_url} alt="Logotipo" className="w-12 h-12 object-contain bg-white border border-emerald-200 p-1 shrink-0" />
-            ) : (
-              <span className="p-3 bg-gradient-to-br from-emerald-600 to-lime-700 text-white shadow-sm shrink-0">
-                <Leaf size={24} />
-              </span>
-            )}
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-black text-emerald-900 uppercase tracking-tight">Gestão de Agronegócio</h2>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                  Exercício {fiscalYear} • BD Live
-                </span>
-              </div>
-              <p className="text-zinc-600 text-xs mt-1">Fazendas, Lavouras, Pecuária, Maquinaria, Controlo de Rega e Meteorologia Real das 18 Províncias de Angola</p>
-              {!empresaId && <p className="text-amber-600 text-xs font-bold mt-2 bg-amber-50 border border-amber-200 px-3 py-1 rounded-sm inline-block">⚠ Sessão não autenticada — dados locais apenas</p>}
-            </div>
+    <div className="space-y-4">
+      {/* ── HERO BANNER PANORÂMICO AZUL (IGUAL À REFERÊNCIA VISUAL) ── */}
+      <div className="relative rounded-none overflow-hidden shadow-md min-h-[118px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center justify-between">
+        <img
+          src="/agro-hero-banner.jpg"
+          alt="Gestão de Agronegócio"
+          className="absolute right-0 top-0 h-full w-full sm:w-[58%] object-cover object-center opacity-90"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#073a82] via-[#0b4ea4]/92 sm:via-[#0b4ea4]/75 to-transparent" />
+        <div className="relative z-10 px-6 py-4 flex items-center gap-4">
+          <div className="w-12 h-12 rounded-none bg-white/15 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
+            <Sprout size={26} strokeWidth={1.8} />
           </div>
-
-          <div className="hidden xl:block shrink-0">
-            <img src="/images/agro-banner.svg" alt="Ilustração Agronegócio" className="h-20 w-auto object-contain rounded-sm border border-emerald-100" />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={fetchAll} disabled={loading} className="px-3 py-2 text-zinc-700 hover:text-emerald-800 hover:bg-emerald-50 bg-white border border-zinc-200 rounded-sm transition-colors flex items-center gap-1.5 text-xs font-bold uppercase" title="Recarregar dados e clima">
-              <RefreshCw size={14} className={loading || weatherLoading ? 'animate-spin' : ''} /> Atualizar
-            </button>
-            <button onClick={() => handleExportAgroExcel('vendas')} className="px-3 py-2 text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-200 rounded-sm transition-colors flex items-center gap-1.5 text-xs font-bold uppercase">
-              <FileSpreadsheet size={14} /> Excel
-            </button>
-            <button onClick={handlePrintAgroList} className="px-3 py-2 text-zinc-700 bg-white hover:bg-zinc-50 border border-zinc-200 rounded-sm transition-colors flex items-center gap-1.5 text-xs font-bold uppercase">
-              <Printer size={14} /> Imprimir Lista
-            </button>
-            <button onClick={() => {
-              if (onEmitirFatura) {
-                const pendingV = vendas.find(v => v.status_pagamento === 'Pendente') || vendas[0];
-                onEmitirFatura(pendingV ? {
-                  items: [{
-                    description: `${pendingV.produto} (${pendingV.quantidade} ${pendingV.unidade})`,
-                    quantity: Number(pendingV.quantidade || 1),
-                    unit_price: Number(pendingV.preco_unitario || 0),
-                    tax_rate: 14,
-                  }],
-                  notes: `Comercialização Agro — Cliente: ${pendingV.cliente || 'Consumidor Final'}`,
-                } : undefined);
-              }
-              else if (onNavigate) onNavigate('invoices');
-            }} className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 rounded-sm shadow-sm transition-colors">
-              <FileText size={14}/> Emitir Fatura
-            </button>
-            {onNavigate && (
-              <>
-                <button onClick={() => onNavigate('invoices')} className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 flex items-center gap-1 rounded-sm">
-                  <ShoppingCart size={12}/> Vendas
-                </button>
-                <button onClick={() => onNavigate('purchases')} className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 flex items-center gap-1 rounded-sm">
-                  <Truck size={12}/> Compras
-                </button>
-              </>
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Gestão de Agronegócio</h2>
+            <p className="text-blue-100 text-xs sm:text-sm font-medium mt-0.5">
+              Fazendas, Lavouras, Pecuária, Maquinaria, Controlo de Rega e Meteorologia Real das 18 Províncias de Angola
+            </p>
+            {!empresaId && (
+              <p className="text-amber-200 text-[11px] font-bold mt-1">⚠ Sessão sem empresa associada — verifique o login</p>
             )}
           </div>
         </div>
+        <div className="relative z-10 px-6 hidden md:flex items-center">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/15 border border-white/25 backdrop-blur-xs text-white text-[11px] font-bold">
+            <Calendar size={13} />
+            Exercício {fiscalYear} • BD Live
+          </span>
+        </div>
       </div>
 
-      {/* ── NAVIGATION ORGANIZADA POR CORES ────────────────────────── */}
-      <div className="bg-white border border-zinc-200 shadow-sm">
-        <div className="flex flex-wrap gap-1 p-2 border-b border-zinc-100">
-          {tabsConfig.map(tab => (
-            <button key={tab.id} onClick={() => { setActiveTab(tab.id as TabType); setViewMode('list'); setSearchTerm(''); }}
-              className={`flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap border rounded-sm transition-colors ${
-                activeTab === tab.id ? tab.activeCls : 'text-zinc-500 border-transparent hover:text-zinc-800 hover:bg-zinc-50'
-              }`}>
-              <tab.icon size={13}/>{tab.label}
-            </button>
-          ))}
+      {/* ── BARRA DE ACÇÕES RÁPIDAS (6 BOTÕES COMPACTOS) ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <button
+          onClick={fetchAll}
+          disabled={loading}
+          className="bg-white border border-slate-200/80 hover:border-blue-300 hover:shadow-sm px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 bg-blue-50 text-[#0e5cc9] flex items-center justify-center shrink-0">
+              <RefreshCw size={16} className={loading || weatherLoading ? 'animate-spin' : ''} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 truncate">Atualizar</p>
+              <p className="text-[10px] text-slate-500 truncate">Sincronizar dados</p>
+            </div>
+          </div>
+          <ChevronRight size={14} className="text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          onClick={() => handleExportAgroExcel('vendas')}
+          className="bg-white border border-slate-200/80 hover:border-emerald-300 hover:shadow-sm px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <FileSpreadsheet size={16} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 truncate">Excel</p>
+              <p className="text-[10px] text-slate-500 truncate">Exportar para Excel</p>
+            </div>
+          </div>
+          <ChevronRight size={14} className="text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          onClick={handlePrintAgroList}
+          className="bg-white border border-slate-200/80 hover:border-blue-300 hover:shadow-sm px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 bg-sky-50 text-[#0e5cc9] flex items-center justify-center shrink-0">
+              <Printer size={16} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 truncate">Imprimir Lista</p>
+              <p className="text-[10px] text-slate-500 truncate">Imprimir relatórios</p>
+            </div>
+          </div>
+          <ChevronRight size={14} className="text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          onClick={() => {
+            if (onEmitirFatura) {
+              const pendingV = vendas.find(v => v.status_pagamento === 'Pendente') || vendas[0];
+              onEmitirFatura(pendingV ? {
+                items: [{
+                  description: `${pendingV.produto} (${pendingV.quantidade} ${pendingV.unidade})`,
+                  quantity: Number(pendingV.quantidade || 1),
+                  unit_price: Number(pendingV.preco_unitario || 0),
+                  tax_rate: 14,
+                }],
+                notes: `Comercialização Agro — Cliente: ${pendingV.cliente || 'Consumidor Final'}`,
+              } : undefined);
+            } else if (onNavigate) onNavigate('invoices');
+          }}
+          className="bg-white border border-slate-200/80 hover:border-blue-300 hover:shadow-sm px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 bg-indigo-50 text-[#0a3c7e] flex items-center justify-center shrink-0">
+              <FileText size={16} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 truncate">Emitir Fatura</p>
+              <p className="text-[10px] text-slate-500 truncate">Facturar vendas</p>
+            </div>
+          </div>
+          <ChevronRight size={14} className="text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          onClick={() => {
+            if (onNavigate) onNavigate('invoices');
+            else { setActiveTab('vendas'); setViewMode('list'); }
+          }}
+          className="bg-white border border-slate-200/80 hover:border-blue-300 hover:shadow-sm px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 bg-blue-50 text-[#0e5cc9] flex items-center justify-center shrink-0">
+              <ShoppingCart size={16} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 truncate">Vendas</p>
+              <p className="text-[10px] text-slate-500 truncate">Registar vendas</p>
+            </div>
+          </div>
+          <ChevronRight size={14} className="text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          onClick={() => {
+            if (onNavigate) onNavigate('purchases');
+            else { setActiveTab('custos'); setViewMode('list'); }
+          }}
+          className="bg-white border border-slate-200/80 hover:border-blue-300 hover:shadow-sm px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 bg-blue-50 text-[#0e5cc9] flex items-center justify-center shrink-0">
+              <Truck size={16} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 truncate">Compras</p>
+              <p className="text-[10px] text-slate-500 truncate">Registar compras</p>
+            </div>
+          </div>
+          <ChevronRight size={14} className="text-slate-400 shrink-0" />
+        </button>
+      </div>
+
+      {/* ── NAVEGAÇÃO DE SUB-SECÇÕES (10 CARTÕES PILL HORIZONTAIS) ── */}
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
+          {tabsConfig.map(tab => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => { setActiveTab(tab.id as TabType); setViewMode('list'); setSearchTerm(''); }}
+                className={`flex flex-col items-center justify-center gap-1.5 px-2 py-2.5 text-[11px] font-bold border transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[#0e5cc9] text-white border-[#0e5cc9] shadow-sm'
+                    : 'bg-white text-slate-700 border-slate-200/80 hover:border-blue-300 hover:text-[#0a3c7e]'
+                }`}
+              >
+                <tab.icon size={16} className={isActive ? 'text-white' : 'text-[#0e5cc9]'} />
+                <span className="truncate w-full text-center">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Search + Add button bar */}
         {hasForm && (
-          <div className="p-3 flex items-center justify-between gap-3 bg-zinc-50/50 border-b border-zinc-100">
+          <div className="bg-white border border-slate-200 p-3 flex items-center justify-between gap-3 shadow-2xs">
             <div className="relative flex-1 max-w-sm">
               <Search size={13} className="absolute left-3 top-2.5 text-zinc-400"/>
               <input type="text" placeholder="Pesquisar..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 text-sm border border-zinc-200 bg-white focus:outline-none focus:border-emerald-500 rounded-sm"/>
+                className="w-full pl-9 pr-4 py-2 text-sm border border-zinc-200 bg-zinc-50 focus:outline-none focus:border-[#0e5cc9] rounded-none"/>
             </div>
-            <button onClick={openNew} className={`${btnColors[activeTab] || 'bg-emerald-600 hover:bg-emerald-700'} text-white px-4 py-2 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 rounded-sm transition-colors`}>
+            <button onClick={openNew} className={`${btnColors[activeTab] || 'bg-[#0e5cc9] hover:bg-[#08449c]'} text-white px-4 py-2 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 rounded-none transition-colors cursor-pointer`}>
               <Plus size={14}/> Novo Registo
             </button>
           </div>
@@ -962,38 +1105,43 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
 
       {/* ── DASHBOARD ─────────────────────────────────────────────── */}
       {activeTab === 'dashboard' && (
-        <div className="space-y-6">
-          {/* KPIs COM CLASSES ESTÁTICAS */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="space-y-4">
+          {/* 4 KPIs principais */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {[
-              { label:'Área Plantada', value:`${FMT_NUM(totalAreaPlantada)} ha`, icon: Sprout,     iconCls:'bg-emerald-100 text-emerald-700' },
-              { label:'Total Animais', value:`${FMT_NUM(totalAnimais)} cab.`, icon: Activity,   iconCls:'bg-amber-100 text-amber-700' },
-              { label:'Receita Agro (Pago)', value: FMT_AOA(receitaVendas), icon: DollarSign, iconCls:'bg-blue-100 text-blue-700' },
-              { label:'Margem Bruta', value: FMT_AOA(margemBruta), icon: TrendingUp, iconCls: margemBruta >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700' },
+              { label:'Área Plantada', value:`${FMT_NUM(totalAreaPlantada)} ha`, icon: Sprout, iconCls:'bg-emerald-50 text-emerald-700' },
+              { label:'Total Animais', value:`${FMT_NUM(totalAnimais)} cab.`, icon: Activity, iconCls:'bg-blue-50 text-[#0e5cc9]' },
+              { label:'Receita Agro (Pago)', value: FMT_AOA(receitaVendas), icon: DollarSign, iconCls:'bg-amber-50 text-amber-600' },
+              { label:'Margem Bruta', value: FMT_AOA(margemBruta), icon: TrendingUp, iconCls: margemBruta >= 0 ? 'bg-sky-50 text-[#0e5cc9]' : 'bg-red-50 text-red-600' },
             ].map((k, i) => (
-              <div key={i} className="bg-white border border-zinc-200 shadow-sm p-5 flex items-start gap-3">
-                <div className={`p-2.5 rounded-md ${k.iconCls} shrink-0`}><k.icon size={20}/></div>
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">{k.label}</p>
-                  <p className="text-lg font-black text-zinc-800 mt-0.5 leading-tight">{k.value}</p>
+              <div key={i} className="bg-white border border-slate-200/80 shadow-2xs p-4 flex items-center gap-3.5">
+                <div className={`w-11 h-11 flex items-center justify-center ${k.iconCls} shrink-0`}><k.icon size={22}/></div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-slate-500 truncate">{k.label}</p>
+                  <p className="text-xl font-black text-slate-900 mt-0.5 leading-tight truncate">{k.value}</p>
                 </div>
               </div>
             ))}
           </div>
 
-          {/* Faixa Clima em Tempo Real das Suas Províncias */}
-          <div className="bg-white border border-sky-200 shadow-sm p-4">
+          {/* Faixa Clima em Tempo Real das 18 Províncias */}
+          <div className="bg-white border border-slate-200/80 shadow-2xs p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div className="flex items-center gap-2">
-                <CloudSun size={16} className="text-sky-600" />
-                <h4 className="text-xs font-black uppercase text-sky-900">
-                  Clima Agronómico em Tempo Real — Angola ({weatherList.length} Províncias)
+                <CloudSun size={16} className="text-[#0e5cc9]" />
+                <h4 className="text-xs font-black text-slate-900">
+                  Clima Agronómico em Tempo Real — Angola ({weatherList.length || 18} Províncias)
                 </h4>
-                {weatherSource && <span className="text-[10px] px-2 py-0.5 bg-sky-50 text-sky-700 border border-sky-200 font-bold">{weatherSource}</span>}
               </div>
-              <button onClick={() => setActiveTab('clima')} className="text-[11px] font-bold text-sky-700 hover:underline flex items-center gap-1 uppercase">
-                Ver Todas as 18 Províncias &amp; Controlo de Rega →
-              </button>
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5 text-[10px] px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  {weatherSource || 'Open-Meteo Live'}
+                </span>
+                <button onClick={() => setActiveTab('clima')} className="text-[11px] font-bold text-[#0e5cc9] hover:underline flex items-center gap-1 cursor-pointer">
+                  Ver Todas as 18 Províncias &amp; Controlo de Rega →
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               {(provinciasFazendas.length > 0
@@ -1001,15 +1149,21 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
                 : weatherList.slice(0, 6)
               ).map(w => {
                 const desc = describeWmoCode(w.weather_code);
+                const WeatherIco =
+                  desc.kind === 'storm' ? CloudLightning :
+                  desc.kind === 'rain' ? CloudRain :
+                  desc.kind === 'cloud' || desc.kind === 'fog' ? Cloud :
+                  w.nuvens_pct !== null && w.nuvens_pct > 25 ? CloudSun : Sun;
                 return (
-                  <div key={w.provincia} className="p-3 bg-sky-50/60 border border-sky-100 rounded-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-black text-sky-950 truncate">{w.provincia}</span>
-                      <span className="text-sm font-black text-sky-700">{w.temperatura_c !== null ? `${Math.round(w.temperatura_c)}°C` : '—'}</span>
+                  <div key={w.provincia} className="p-3 bg-slate-50/70 border border-slate-200/80 text-center space-y-1">
+                    <span className="text-xs font-bold text-slate-800 block truncate">{w.provincia}</span>
+                    <div className="flex items-center justify-center gap-2 py-0.5">
+                      <WeatherIco size={18} className="text-sky-600 shrink-0" />
+                      <span className="text-lg font-black text-slate-900">{w.temperatura_c !== null ? `${Math.round(w.temperatura_c)}°C` : '—'}</span>
                     </div>
-                    <p className="text-[10px] text-sky-800 truncate mt-0.5">{desc.label}</p>
-                    <p className="text-[10px] text-zinc-500 mt-1">
-                      Hum: {w.humidade_pct !== null ? `${w.humidade_pct}%` : '—'} • Chuva: {w.chuva_mm !== null ? `${w.chuva_mm.toFixed(1)}mm` : '0mm'}
+                    <p className="text-[10px] font-medium text-slate-600 truncate">{desc.label}</p>
+                    <p className="text-[10px] text-slate-500">
+                      Hum: {w.humidade_pct !== null ? `${w.humidade_pct}%` : '—'} • Chuva: {w.chuva_mm !== null ? `${w.chuva_mm.toFixed(1)}mm` : '0.0mm'}
                     </p>
                   </div>
                 );
@@ -1021,91 +1175,124 @@ export default function AgrobusinessModule({ user, companyData, onNavigate, onEm
           </div>
 
           {/* Alerts Row */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white border border-orange-200 shadow-sm p-4">
-              <p className="text-[10px] font-bold uppercase text-orange-600 mb-3 flex items-center gap-1"><AlertTriangle size={12}/> Alertas de Stock</p>
-              {alertasInsumos.length === 0 ? <p className="text-zinc-400 text-sm">Nenhum alerta activo.</p> :
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="bg-white border border-slate-200/80 shadow-2xs p-4">
+              <p className="text-xs font-black text-amber-600 mb-2 flex items-center gap-1.5"><AlertTriangle size={14}/> Alertas de Stock</p>
+              {alertasInsumos.length === 0 ? <p className="text-slate-500 text-xs">Nenhum alerta activo.</p> :
                 alertasInsumos.map((i: any) => (
-                  <div key={i.id} className="flex justify-between items-center py-1.5 border-b border-orange-100 last:border-0">
-                    <span className="text-sm font-bold text-orange-900">{i.nome}</span>
-                    <span className="text-xs text-orange-700">{i.quantidade_atual}/{i.quantidade_minima} {i.unidade}</span>
+                  <div key={i.id} className="flex justify-between items-center py-1 border-b border-slate-100 last:border-0">
+                    <span className="text-xs font-bold text-slate-800">{i.nome}</span>
+                    <span className="text-[11px] font-semibold text-amber-700">{i.quantidade_atual}/{i.quantidade_minima} {i.unidade}</span>
                   </div>
                 ))
               }
             </div>
 
-            <div className="bg-white border border-red-200 shadow-sm p-4">
-              <p className="text-[10px] font-bold uppercase text-red-600 mb-3 flex items-center gap-1"><Wrench size={12}/> Maquinaria em Falha</p>
-              {maqEmManutencao === 0 ? <p className="text-zinc-400 text-sm">Toda a frota operacional.</p> :
+            <div className="bg-white border border-slate-200/80 shadow-2xs p-4">
+              <p className="text-xs font-black text-emerald-700 mb-2 flex items-center gap-1.5"><Tractor size={14}/> Maquinaria em Falha</p>
+              {maqEmManutencao === 0 ? <p className="text-slate-500 text-xs">Toda a frota operacional.</p> :
                 maquinaria.filter(m => m.status !== 'Operacional').map((m: any) => (
-                  <div key={m.id} className="flex justify-between py-1.5 border-b border-red-100 last:border-0">
-                    <span className="text-sm font-bold text-red-900">{m.nome}</span>
+                  <div key={m.id} className="flex justify-between py-1 border-b border-slate-100 last:border-0">
+                    <span className="text-xs font-bold text-slate-800">{m.nome}</span>
                     <span className={statusBadge(m.status)}>{m.status}</span>
                   </div>
                 ))
               }
             </div>
 
-            <div className="bg-white border border-zinc-200 shadow-sm p-4">
-              <p className="text-[10px] font-bold uppercase text-zinc-500 mb-3 flex items-center gap-1"><Calendar size={12}/> Próximas Colheitas</p>
+            <div className="bg-white border border-slate-200/80 shadow-2xs p-4">
+              <p className="text-xs font-black text-[#0a3c7e] mb-2 flex items-center gap-1.5"><Calendar size={14}/> Próximas Colheitas</p>
               {culturas.filter(c => c.data_colheita_prev && c.status !== 'Colhido').slice(0, 4).map((c: any) => (
-                <div key={c.id} className="flex justify-between py-1.5 border-b border-zinc-100 last:border-0">
-                  <span className="text-sm font-medium text-zinc-800">{c.nome}</span>
-                  <span className="text-[10px] text-zinc-500">{c.data_colheita_prev}</span>
+                <div key={c.id} className="flex justify-between py-1 border-b border-slate-100 last:border-0">
+                  <span className="text-xs font-semibold text-slate-800">{c.nome}</span>
+                  <span className="text-[10px] text-slate-500">{c.data_colheita_prev}</span>
                 </div>
               ))}
-              {culturas.filter(c => c.data_colheita_prev && c.status !== 'Colhido').length === 0 && <p className="text-zinc-400 text-sm">Nenhuma colheita prevista.</p>}
+              {culturas.filter(c => c.data_colheita_prev && c.status !== 'Colhido').length === 0 && <p className="text-slate-500 text-xs">Nenhuma colheita prevista.</p>}
             </div>
           </div>
 
-          {/* Charts + Map */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-white border border-zinc-200 shadow-sm p-5">
-              <BarChart
-                label="Culturas — Área Plantada (ha)"
-                data={culturas.slice(0, 6).map(c => ({ name: c.nome, value: c.area_ha, color: '#059669' }))}
-              />
+          {/* Bottom Bento Grid: Culturas / 18 Províncias Donut + Stats & Acesso Rápido */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-6 bg-white border border-slate-200/80 shadow-2xs p-5 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <BarChart3 size={15} className="text-[#0e5cc9]" />
+                  <h4 className="text-xs font-black text-slate-900">Culturas — Área Plantada (ha)</h4>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5 mb-4">Distribuição por Províncias</p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1.5 flex-1 w-full">
+                  {PROVINCIAS.map((prov, idx) => {
+                    const provFarms = fazendas.filter(f => f.provincia === prov);
+                    const provCultArea = culturas
+                      .filter(c => provFarms.some(f => f.id === c.fazenda_id))
+                      .reduce((s, c) => s + Number(c.area_ha || 0), 0);
+                    const fallbackFarmArea = provFarms.reduce((s, f) => s + Number(f.area_total_ha || 0), 0);
+                    const areaVal = provCultArea > 0 ? provCultArea : fallbackFarmArea;
+                    return (
+                      <div key={prov} className="flex items-center gap-1.5 text-[10px]">
+                        <span className="w-2 h-2 rounded-xs shrink-0" style={{ backgroundColor: PROVINCE_COLORS[idx % PROVINCE_COLORS.length] }} />
+                        <span className={`truncate ${areaVal > 0 ? 'font-bold text-slate-900' : 'text-slate-600'}`}>{prov}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <AgroAreaDonutChart
+                  totalArea={totalAreaPlantada}
+                  provinces={PROVINCIAS.map((prov, idx) => {
+                    const provFarms = fazendas.filter(f => f.provincia === prov);
+                    const area = culturas
+                      .filter(c => provFarms.some(f => f.id === c.fazenda_id))
+                      .reduce((s, c) => s + Number(c.area_ha || 0), 0);
+                    return { name: prov, area, color: PROVINCE_COLORS[idx % PROVINCE_COLORS.length] };
+                  })}
+                />
+              </div>
             </div>
-            <div className="bg-white border border-zinc-200 shadow-sm p-5">
-              <AngolaMapSVG highlights={provinciasFazendas} />
-              <div className="mt-4 grid grid-cols-2 gap-2">
+
+            <div className="lg:col-span-6 space-y-3 flex flex-col justify-between">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {[
-                  { l: 'Fazendas', v: fazendas.length, c: 'text-emerald-700' },
-                  { l: 'Culturas Activas', v: culturas.filter(c => c.status !== 'Colhido').length, c: 'text-blue-700' },
-                  { l: 'Vendas Totais', v: vendas.length, c: 'text-[#003366]' },
-                  { l: 'Total Custos', v: FMT_AOA(totalCustos), c: 'text-rose-700' },
+                  { l: 'Fazendas', v: fazendas.length, icon: Sprout, cls: 'text-[#0e5cc9]' },
+                  { l: 'Culturas Activas', v: culturas.filter(c => c.status !== 'Colhido').length, icon: Leaf, cls: 'text-emerald-700' },
+                  { l: 'Vendas Totais', v: vendas.length, icon: ShoppingCart, cls: 'text-[#0a3c7e]' },
+                  { l: 'Total Custos', v: FMT_AOA(totalCustos), icon: DollarSign, cls: 'text-slate-900' },
                 ].map((s, i) => (
-                  <div key={i} className="bg-zinc-50 border border-zinc-100 p-2 text-center">
-                    <p className="text-[10px] font-bold uppercase text-zinc-400">{s.l}</p>
-                    <p className={`text-base font-black ${s.c} mt-0.5`}>{s.v}</p>
+                  <div key={i} className="bg-white border border-slate-200/80 shadow-2xs p-3.5 text-center">
+                    <p className="text-[11px] font-bold text-slate-600 flex items-center justify-center gap-1">
+                      <s.icon size={12} className="text-[#0e5cc9]" />
+                      {s.l}
+                    </p>
+                    <p className={`text-lg font-black ${s.cls} mt-1 truncate`}>{s.v}</p>
                   </div>
                 ))}
               </div>
-            </div>
-          </div>
 
-          {/* Quick redirect buttons COM CLASSES ESTÁTICAS */}
-          <div className="bg-white border border-zinc-200 shadow-sm p-5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-4">Acesso Rápido</p>
-            <div className="flex flex-wrap gap-3">
-              {[
-                { label:'Nova Fazenda',      tab:'fazendas',  icon: Home,      btnCls:'bg-emerald-600 hover:bg-emerald-700' },
-                { label:'Registar Cultura',  tab:'culturas',  icon: Sprout,    btnCls:'bg-lime-600 hover:bg-lime-700' },
-                { label:'Registar Venda',    tab:'vendas',    icon: Store,     btnCls:'bg-blue-600 hover:bg-blue-700' },
-                { label:'Adicionar Custo',   tab:'custos',    icon: TrendingUp,btnCls:'bg-rose-600 hover:bg-rose-700' },
-                { label:'Clima 18 Prov.',    tab:'clima',     icon: CloudRain, btnCls:'bg-sky-600 hover:bg-sky-700' },
-                { label:'Análise Avançada',  tab:'relatorios',icon: BarChart3, btnCls:'bg-purple-600 hover:bg-purple-700' },
-              ].map((r, i) => (
-                <button key={i} onClick={() => { setActiveTab(r.tab as TabType); if (['fazendas','culturas','vendas','custos'].includes(r.tab)) openNew(); }}
-                  className={`flex items-center gap-2 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-white ${r.btnCls} rounded-sm transition-colors`}>
-                  <r.icon size={13}/>{r.label}
-                </button>
-              ))}
-              {onNavigate && (
-                <button onClick={() => onNavigate('balanco')} className="flex items-center gap-2 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-white bg-[#003366] hover:bg-[#002244] rounded-sm transition-colors">
-                  <FileText size={13}/> Balanço Financeiro
-                </button>
-              )}
+              <div className="bg-white border border-slate-200/80 shadow-2xs p-4">
+                <p className="text-xs font-bold text-slate-700 mb-3 flex items-center gap-1.5">
+                  <Zap size={13} className="text-[#0e5cc9]" />
+                  Acesso Rápido
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { label:'Nova Fazenda',     tab:'fazendas', icon: Home },
+                    { label:'Registar Cultura', tab:'culturas', icon: Sprout },
+                    { label:'Registar Venda',   tab:'vendas',   icon: ShoppingCart },
+                    { label:'Adicionar Custo',  tab:'custos',   icon: DollarSign },
+                  ].map((r, i) => (
+                    <button
+                      key={i}
+                      onClick={() => { setActiveTab(r.tab as TabType); openNew(); }}
+                      className="flex items-center justify-center gap-1.5 px-3 py-2 text-[11px] font-bold text-white bg-gradient-to-r from-[#0e58c5] to-[#1c74e4] hover:from-[#08449c] hover:to-[#0e58c5] rounded-none transition-all shadow-2xs cursor-pointer"
+                    >
+                      <r.icon size={13} /> {r.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </div>

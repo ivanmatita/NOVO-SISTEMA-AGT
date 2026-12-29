@@ -107,6 +107,22 @@ const AGRO_TABLES = {
   ext: 'documentos_empresa',
 };
 
+const STAND_TABLES = {
+  veiculos: 'stand_veiculos',
+  importacoes: 'stand_processos_importacao',
+  custos: 'stand_custos_veiculo',
+  oficina: 'stand_oficina_ordens',
+  oficina_itens: 'stand_oficina_itens',
+  rentacar: 'stand_rentacar_reservas',
+  seguros: 'stand_seguros',
+  ocorrencias: 'stand_ocorrencias',
+  manutencao: 'stand_manutencao',
+  pecas: 'stand_pecas',
+  ivm: 'ivm_registos',
+};
+
+const STAND_SOFT_DELETE = new Set(['veiculos', 'importacoes']);
+
 export default async function handler(req, res) {
   setCORS(res);
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -214,7 +230,7 @@ export default async function handler(req, res) {
       if (req.method === 'POST') {
         const body = { ...(req.body || {}), empresa_id: empresaId };
         if (resource === 'ext' && (!body.tipo || !String(body.tipo).startsWith('farmacia_'))) body.tipo = 'farmacia_registo';
-        if (!body.id) body.id = crypto.randomUUID();
+        if (resource !== 'ext' && !body.id) body.id = crypto.randomUUID();
         if (!body.created_at) body.created_at = new Date().toISOString();
         const ins = await sbFetch(`${config.supabaseUrl}/rest/v1/${tableName}`, { method: 'POST', body: JSON.stringify(body) });
         return res.status(200).json(Array.isArray(ins) ? ins[0] : ins);
@@ -276,7 +292,7 @@ export default async function handler(req, res) {
       if (req.method === 'POST') {
         const body = { ...(req.body || {}), empresa_id: empresaId };
         if (resource === 'ext' && (!body.tipo || !String(body.tipo).startsWith('agro_'))) body.tipo = 'agro_registo';
-        if (!body.id) body.id = crypto.randomUUID();
+        if (resource !== 'ext' && !body.id) body.id = crypto.randomUUID();
         if (!body.created_at) body.created_at = new Date().toISOString();
         const ins = await sbFetch(`${config.supabaseUrl}/rest/v1/${tableName}`, { method: 'POST', body: JSON.stringify(body) });
         return res.status(200).json(Array.isArray(ins) ? ins[0] : ins);
@@ -295,6 +311,79 @@ export default async function handler(req, res) {
           await sbFetch(`${config.supabaseUrl}/rest/v1/${tableName}?id=eq.${encodeURIComponent(recordId)}&empresa_id=eq.${empresaId}`, { method: 'DELETE' });
         } else {
           await sbFetch(`${config.supabaseUrl}/rest/v1/${tableName}?id=eq.${encodeURIComponent(recordId)}&empresa_id=eq.${empresaId}`, { method: 'PATCH', body: JSON.stringify({ deleted_at: new Date().toISOString() }) });
+        }
+        return res.status(200).json({ success: true });
+      }
+    }
+
+    // ─── STAND AUTOMÓVEL ───────────────────────────────────────────────────
+    if (pathname.startsWith('/api/stand')) {
+      const sub = pathname.replace(/^\/api\/stand\/?/, '');
+      const parts = sub.split('/').filter(Boolean);
+      const resource = parts[0] || '';
+      const recordId = parts[1] || '';
+
+      if (resource === 'all' && req.method === 'GET') {
+        const [
+          veiculos, processos, custos, oficinaOrdens, oficinaItens,
+          reservas, seguros, ocorrencias, manutencoes, pecas, ivmRegistos
+        ] = await Promise.all([
+          sbFetch(`${config.supabaseUrl}/rest/v1/stand_veiculos?empresa_id=eq.${empresaId}&deleted_at=is.null&order=created_at.desc`).catch(() => []),
+          sbFetch(`${config.supabaseUrl}/rest/v1/stand_processos_importacao?empresa_id=eq.${empresaId}&deleted_at=is.null&order=created_at.desc`).catch(() => []),
+          sbFetch(`${config.supabaseUrl}/rest/v1/stand_custos_veiculo?empresa_id=eq.${empresaId}&order=data_custo.desc`).catch(() => []),
+          sbFetch(`${config.supabaseUrl}/rest/v1/stand_oficina_ordens?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+          sbFetch(`${config.supabaseUrl}/rest/v1/stand_oficina_itens?empresa_id=eq.${empresaId}`).catch(() => []),
+          sbFetch(`${config.supabaseUrl}/rest/v1/stand_rentacar_reservas?empresa_id=eq.${empresaId}&order=data_inicio.desc`).catch(() => []),
+          sbFetch(`${config.supabaseUrl}/rest/v1/stand_seguros?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+          sbFetch(`${config.supabaseUrl}/rest/v1/stand_ocorrencias?empresa_id=eq.${empresaId}&order=data_ocorrencia.desc`).catch(() => []),
+          sbFetch(`${config.supabaseUrl}/rest/v1/stand_manutencao?empresa_id=eq.${empresaId}&order=data_manutencao.desc`).catch(() => []),
+          sbFetch(`${config.supabaseUrl}/rest/v1/stand_pecas?empresa_id=eq.${empresaId}&order=nome.asc`).catch(() => []),
+          sbFetch(`${config.supabaseUrl}/rest/v1/ivm_registos?empresa_id=eq.${empresaId}&order=created_at.desc`).catch(() => []),
+        ]);
+        return res.status(200).json({
+          veiculos: Array.isArray(veiculos) ? veiculos : [],
+          processos: Array.isArray(processos) ? processos : [],
+          custos: Array.isArray(custos) ? custos : [],
+          oficinaOrdens: Array.isArray(oficinaOrdens) ? oficinaOrdens : [],
+          oficinaItens: Array.isArray(oficinaItens) ? oficinaItens : [],
+          reservas: Array.isArray(reservas) ? reservas : [],
+          seguros: Array.isArray(seguros) ? seguros : [],
+          ocorrencias: Array.isArray(ocorrencias) ? ocorrencias : [],
+          manutencoes: Array.isArray(manutencoes) ? manutencoes : [],
+          pecas: Array.isArray(pecas) ? pecas : [],
+          ivmRegistos: Array.isArray(ivmRegistos) ? ivmRegistos : [],
+        });
+      }
+
+      const tableName = STAND_TABLES[resource];
+      if (!tableName) return res.status(404).json({ error: `Recurso stand desconhecido: ${resource}` });
+
+      if (req.method === 'GET') {
+        const extra = STAND_SOFT_DELETE.has(resource) ? '&deleted_at=is.null' : '';
+        const rows = await sbFetch(`${config.supabaseUrl}/rest/v1/${tableName}?empresa_id=eq.${empresaId}${extra}&order=created_at.desc`);
+        return res.status(200).json(Array.isArray(rows) ? rows : []);
+      }
+      if (req.method === 'POST') {
+        const body = { ...(req.body || {}), empresa_id: empresaId };
+        if (!body.id) body.id = crypto.randomUUID();
+        if (!body.created_at) body.created_at = new Date().toISOString();
+        const ins = await sbFetch(`${config.supabaseUrl}/rest/v1/${tableName}`, { method: 'POST', body: JSON.stringify(body) });
+        return res.status(200).json(Array.isArray(ins) ? ins[0] : ins);
+      }
+      if (req.method === 'PUT' || req.method === 'PATCH') {
+        if (!recordId) return res.status(400).json({ error: 'ID obrigatório' });
+        const body = { ...(req.body || {}) };
+        delete body.id;
+        delete body.empresa_id;
+        const upd = await sbFetch(`${config.supabaseUrl}/rest/v1/${tableName}?id=eq.${encodeURIComponent(recordId)}&empresa_id=eq.${empresaId}`, { method: 'PATCH', body: JSON.stringify(body) });
+        return res.status(200).json(Array.isArray(upd) && upd[0] ? upd[0] : { id: recordId, ...body });
+      }
+      if (req.method === 'DELETE') {
+        if (!recordId) return res.status(400).json({ error: 'ID obrigatório' });
+        if (STAND_SOFT_DELETE.has(resource)) {
+          await sbFetch(`${config.supabaseUrl}/rest/v1/${tableName}?id=eq.${encodeURIComponent(recordId)}&empresa_id=eq.${empresaId}`, { method: 'PATCH', body: JSON.stringify({ deleted_at: new Date().toISOString() }) });
+        } else {
+          await sbFetch(`${config.supabaseUrl}/rest/v1/${tableName}?id=eq.${encodeURIComponent(recordId)}&empresa_id=eq.${empresaId}`, { method: 'DELETE' });
         }
         return res.status(200).json({ success: true });
       }

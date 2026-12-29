@@ -459,55 +459,32 @@ export const LoginPage: React.FC = () => {
     <div className="min-h-screen font-sans selection:bg-[#00D17F]/30 bg-zinc-50 overflow-x-hidden">
       {/* Hero Section with Login Form */}
       <section id="inicio" className="relative min-h-screen flex flex-col scroll-mt-0">
-        {/* Background Image with Continuous Infinite Zoom Animation & Overlay */}
-        <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-          <style>{`
-            @keyframes heroInfiniteApproach {
-              0% {
-                transform: scale(1.00) translate3d(0, 0, 0);
-              }
-              50% {
-                transform: scale(1.18) translate3d(0, 0, 0);
-              }
-              100% {
-                transform: scale(1.00) translate3d(0, 0, 0);
-              }
-            }
-            .hero-continuous-approach {
-              animation: heroInfiniteApproach 26s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
-              will-change: transform;
-              transform-origin: center center;
-            }
-            @media (prefers-reduced-motion: reduce) {
-              .hero-continuous-approach {
-                animation: none !important;
-                transform: scale(1.05) !important;
-              }
-            }
-          `}</style>
-          <img 
-            src="https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&q=80&w=1920" 
-            alt="Office Background" 
-            className="w-full h-full object-cover hero-continuous-approach select-none"
-            referrerPolicy="no-referrer"
+        {/* Clean Institutional Corporate Background */}
+        <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none bg-gradient-to-br from-[#001F42] via-[#003366] to-[#002852]">
+          <div
+            className="absolute inset-0 opacity-15"
+            style={{
+              backgroundImage:
+                'radial-gradient(circle at 15% 20%, rgba(0, 209, 127, 0.35), transparent 42%), linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)',
+              backgroundSize: '100% 100%, 48px 48px, 48px 48px'
+            }}
           />
-          <div className="absolute inset-0 bg-gradient-to-br from-[#003366]/95 via-[#003366]/85 to-transparent"></div>
         </div>
 
         {/* Navigation Bar */}
-        <nav className="relative z-50 bg-white/95 backdrop-blur-md border-b border-zinc-200 px-6 lg:px-20 py-4 flex items-center justify-between shadow-sm sticky top-0">
+        <nav className="relative z-50 bg-white/95 backdrop-blur-md border-b border-zinc-200 px-6 lg:px-16 py-3.5 flex items-center justify-between shadow-sm sticky top-0">
           <div 
             onClick={() => scrollToSection('inicio')}
-            className="flex items-center gap-2 cursor-pointer"
+            className="flex items-center gap-2.5 cursor-pointer"
           >
-            <div className="bg-[#003366] text-white p-1.5 font-black text-lg leading-none rounded-sm">IM</div>
+            <div className="bg-[#003366] text-white p-1.5 font-black text-lg leading-none rounded-none">IM</div>
             <div className="flex flex-col leading-none">
               <span className="text-[#003366] font-black text-sm tracking-tighter">IMATEC</span>
               <span className="text-zinc-400 font-bold text-[10px] tracking-widest">SOFTWARE</span>
             </div>
           </div>
 
-          <div className="hidden lg:flex items-center gap-8">
+          <div className="hidden lg:flex items-center gap-7">
             {navMenuItems.map((item) => (
               <button 
                 key={item.id} 
@@ -517,22 +494,39 @@ export const LoginPage: React.FC = () => {
                 {item.label}
               </button>
             ))}
-            <div className="bg-zinc-800 text-white px-2 py-0.5 text-[9px] font-black rounded">ERP</div>
+            <a
+              href="https://www.imatec.co.ao"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-[10px] font-black text-[#003366] hover:text-[#00D17F] transition-colors tracking-widest uppercase"
+            >
+              <Globe size={12} />
+              www.imatec.co.ao
+            </a>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <a
+              href="https://wa.me/244966187791"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden md:inline-flex items-center gap-1.5 border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[#003366] px-3 py-2 text-[10px] font-black uppercase tracking-wider transition-colors rounded-none"
+            >
+              <MessageCircle size={13} className="text-[#00D17F]" />
+              +244 966 187 791
+            </a>
             <button 
               onClick={() => {
                 setShowRegisterModal(true);
                 setRegStep(1);
               }}
-              className="hidden sm:block text-[11px] font-black text-[#003366] uppercase tracking-widest hover:text-[#00D17F] transition-colors cursor-pointer"
+              className="hidden sm:block text-[11px] font-black text-[#003366] uppercase tracking-widest hover:text-[#00D17F] transition-colors cursor-pointer px-2"
             >
               Registar Empresa
             </button>
             <button 
               onClick={navigateToLicensing}
-              className="bg-[#00D17F] hover:bg-[#00B36B] text-white px-6 py-2.5 text-[11px] font-black uppercase tracking-widest transition-all rounded-full shadow-lg shadow-[#00D17F]/20 cursor-pointer"
+              className="bg-[#00D17F] hover:bg-[#00B36B] text-white px-5 py-2.5 text-[11px] font-black uppercase tracking-widest transition-all rounded-none shadow-sm cursor-pointer"
             >
               Experimentar Grátis
             </button>
@@ -540,215 +534,190 @@ export const LoginPage: React.FC = () => {
         </nav>
 
         {/* Main Hero Content */}
-        <div className="relative z-10 flex-grow flex items-center px-6 lg:px-20 py-16 lg:py-20">
-          <div className="w-full grid lg:grid-cols-2 gap-16 items-center">
+        <div className="relative z-10 flex-grow flex items-center px-6 lg:px-16 py-10 lg:py-14">
+          <div className="w-full max-w-7xl mx-auto grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Side: Hero Text */}
-            <div className="text-white space-y-8">
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="inline-flex items-center gap-2 bg-white/10 backdrop-blur border border-white/20 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest"
-              >
+            <div className="lg:col-span-6 text-white space-y-6">
+              <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 px-3.5 py-1.5 rounded-none text-[10px] font-black uppercase tracking-widest">
                 <ShieldCheck size={14} className="text-[#00D17F]" />
-                EM CONFORMIDADE COM A LEGISLAÇÃO FISCAL DA AGT · ANGOLA
-              </motion.div>
-              
-              <div className="space-y-4">
-                <motion.h1 
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.1 }}
-                  className="text-4xl sm:text-5xl lg:text-7xl font-black leading-tight tracking-tighter"
-                >
-                  Bem-vindo ao <br />
-                  <span className="text-[#00D17F]">IMATEC SOFTWARE</span>
-                </motion.h1>
-
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.15 }}
-                  className="bg-white/10 backdrop-blur-xs border border-white/15 px-3.5 py-1.5 rounded-lg text-xs text-white/90 font-medium inline-flex items-center gap-2"
-                >
-                  <Building2 size={13} className="text-[#00D17F] shrink-0" />
-                  <span>
-                    Uma solução de gestão empresarial desenvolvida por <strong className="text-white font-bold">COGE FOCO ANGOLA — COMÉRCIO E PRESTAÇÃO DE SERVIÇOS</strong>.
-                  </span>
-                </motion.div>
-
-                <motion.p 
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.2 }}
-                  className="text-base sm:text-lg text-white/80 font-medium leading-relaxed max-w-lg"
-                >
-                  A solução completa para gestão empresarial em Angola. <br />
-                  Faturação, Contabilidade, Stocks e Recursos Humanos numa plataforma moderna, segura e intuitiva.
-                </motion.p>
+                CONFORMIDADE FISCAL AGT · ANGOLA
               </div>
 
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
-                className="flex flex-wrap gap-4"
-              >
+              <div className="space-y-3">
+                <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black leading-tight tracking-tight">
+                  Gestão Empresarial <br />
+                  <span className="text-[#00D17F]">IMATEC SOFTWARE</span>
+                </h1>
+
+                <p className="text-sm sm:text-base text-white/85 font-medium leading-relaxed max-w-lg">
+                  Plataforma ERP corporativa para Faturação AGT, Contabilidade PGC, Stocks e Recursos Humanos em Angola — rápida, segura e em conformidade legal.
+                </p>
+
+                <div className="bg-white/10 border border-white/15 px-3.5 py-2 rounded-none text-xs text-white/90 font-medium inline-flex items-center gap-2">
+                  <Building2 size={14} className="text-[#00D17F] shrink-0" />
+                  <span>
+                    Desenvolvido por <strong className="text-white font-bold">COGE FOCO ANGOLA — COMÉRCIO E PRESTAÇÃO DE SERVIÇOS</strong>
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
                 <button 
+                  type="button"
                   onClick={() => {
                     setShowRegisterModal(true);
                     setRegStep(1);
                   }}
-                  className="bg-[#00D17F] hover:bg-[#00B36B] text-white px-8 py-4 text-xs font-black uppercase tracking-widest flex items-center gap-3 transition-all rounded-lg shadow-xl shadow-[#00D17F]/20 cursor-pointer"
+                  className="bg-[#00D17F] hover:bg-[#00B36B] text-white px-6 py-3.5 text-xs font-black uppercase tracking-widest flex items-center gap-2.5 transition-all rounded-none shadow-lg cursor-pointer"
                 >
-                  <Building2 size={18} />
+                  <Building2 size={16} />
                   Registar Empresa
                 </button>
-                <button 
-                  type="button"
-                  onClick={scrollToLogin}
-                  className="bg-white/10 hover:bg-white/20 backdrop-blur border border-white/30 text-white px-8 py-4 text-xs font-black uppercase tracking-widest flex items-center gap-3 transition-all rounded-lg cursor-pointer"
+                <a 
+                  href="https://wa.me/244966187791"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-white/10 hover:bg-white/20 border border-white/25 text-white px-6 py-3.5 text-xs font-black uppercase tracking-widest flex items-center gap-2.5 transition-all rounded-none cursor-pointer"
                 >
-                  <Users size={18} />
-                  Aceder ao Sistema
-                </button>
-              </motion.div>
+                  <MessageCircle size={16} className="text-[#00D17F]" />
+                  Apoio WhatsApp
+                </a>
+              </div>
 
-              {/* Value Pillars replacing fake avatars/metrics */}
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
-                className="flex flex-wrap gap-4 pt-2"
-              >
-                <div className="flex items-center gap-3 bg-white/10 backdrop-blur-md px-4 py-3 rounded-lg border border-white/15">
-                  <div className="w-8 h-8 rounded bg-[#00D17F]/20 text-[#00D17F] flex items-center justify-center shrink-0">
-                    <ShieldCheck size={18} />
+              {/* Compact Discreet Institutional Contact Bar */}
+              <div className="grid sm:grid-cols-2 gap-3 pt-4 border-t border-white/15">
+                <div className="bg-white/5 border border-white/10 p-3.5 rounded-none space-y-1.5">
+                  <div className="text-[10px] font-black uppercase tracking-widest text-[#00D17F] flex items-center gap-1.5">
+                    <Headphones size={12} />
+                    Apoio ao Utilizador
                   </div>
-                  <div>
-                    <div className="text-xs font-black text-white tracking-wide">Conformidade AGT</div>
-                    <div className="text-[10px] text-white/70 font-medium">Regras fiscais e SAF-T de Angola</div>
+                  <div className="flex flex-col gap-1 text-xs text-white/90 font-medium">
+                    <a href="tel:+244966187791" className="inline-flex items-center gap-2 hover:text-[#00D17F] transition-colors">
+                      <Phone size={12} className="text-white/70 shrink-0" />
+                      Tel: +244 966 187 791
+                    </a>
+                    <a href="https://wa.me/244966187791" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 hover:text-[#00D17F] transition-colors">
+                      <MessageCircle size={12} className="text-[#00D17F] shrink-0" />
+                      WhatsApp: +244 966 187 791
+                    </a>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 bg-white/10 backdrop-blur-md px-4 py-3 rounded-lg border border-white/15">
-                  <div className="w-8 h-8 rounded bg-[#00D17F]/20 text-[#00D17F] flex items-center justify-center shrink-0">
-                    <Globe size={18} />
+                <div className="bg-white/5 border border-white/10 p-3.5 rounded-none space-y-1.5">
+                  <div className="text-[10px] font-black uppercase tracking-widest text-[#00D17F] flex items-center gap-1.5">
+                    <Globe size={12} />
+                    Portal Institucional
                   </div>
-                  <div>
-                    <div className="text-xs font-black text-white tracking-wide">Plataforma 100% Cloud</div>
-                    <div className="text-[10px] text-white/70 font-medium">Acesso seguro em tempo real</div>
+                  <div className="flex flex-col gap-1 text-xs text-white/90 font-medium">
+                    <a href="https://www.imatec.co.ao" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 hover:text-[#00D17F] transition-colors">
+                      <Globe size={12} className="text-white/70 shrink-0" />
+                      https://www.imatec.co.ao
+                    </a>
+                    <a href="mailto:geral@imatec.co.ao" className="inline-flex items-center gap-2 hover:text-[#00D17F] transition-colors">
+                      <Mail size={12} className="text-white/70 shrink-0" />
+                      geral@imatec.co.ao
+                    </a>
                   </div>
-                </div>
-              </motion.div>
-
-              <div className="grid grid-cols-3 gap-6 pt-8 border-t border-white/10">
-                <div>
-                  <div className="text-2xl sm:text-3xl font-black text-[#00D17F]">100%</div>
-                  <div className="text-[10px] font-bold text-white/70 uppercase tracking-widest mt-1">DISPONIBILIDADE CLOUD</div>
-                </div>
-                <div>
-                  <div className="text-2xl sm:text-3xl font-black text-white">AGT</div>
-                  <div className="text-[10px] font-bold text-white/70 uppercase tracking-widest mt-1">CONFORMIDADE FISCAL</div>
-                </div>
-                <div>
-                  <div className="text-2xl sm:text-3xl font-black text-white flex items-center gap-2">
-                    24/7
-                    <Clock size={18} className="text-[#00D17F]" />
-                  </div>
-                  <div className="text-[10px] font-bold text-white/70 uppercase tracking-widest mt-1">SUPORTE ESPECIALIZADO</div>
                 </div>
               </div>
             </div>
 
             {/* Right Side: Login Form */}
-            <div className="flex justify-center lg:justify-end">
-              <motion.div 
+            <div className="lg:col-span-6 flex justify-center lg:justify-end">
+              <div 
                 ref={loginCardRef}
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="w-full max-w-lg bg-white rounded-none shadow-2xl overflow-hidden border-t-4 border-[#00D17F] scroll-mt-24"
+                className="w-full max-w-md bg-white rounded-none shadow-2xl overflow-hidden border-t-4 border-[#00D17F] scroll-mt-24"
               >
-                <div className="p-8 sm:p-10 space-y-8">
-                  <div className="space-y-2 text-center">
-                    <h2 className="text-3xl font-black text-[#003366] tracking-tight">Aceder ao ERP</h2>
-                    <p className="text-zinc-400 text-sm font-medium">Bem-vindo de volta! Faça login na sua conta.</p>
+                <div className="p-7 sm:p-8 space-y-6">
+                  <div className="space-y-1.5 text-center border-b border-zinc-100 pb-4">
+                    <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-[#003366]">
+                      <ShieldCheck size={13} className="text-[#00D17F]" />
+                      Acesso Seguro Multi-Empresa
+                    </div>
+                    <h2 className="text-2xl font-black text-[#003366] tracking-tight">Iniciar Sessão no ERP</h2>
+                    <p className="text-zinc-500 text-xs font-medium">Introduza o seu nome de utilizador e palavra-passe.</p>
                   </div>
 
-                  <form onSubmit={handleSubmit} className="space-y-6">
+                  <form onSubmit={handleSubmit} className="space-y-4">
                     {displayError && (
-                      <div className="bg-red-50 border-l-4 border-red-500 p-4 space-y-3">
-                        <div className="flex items-center gap-3">
-                          <AlertCircle className="text-red-500 shrink-0" size={18} />
+                      <div className="bg-red-50 border-l-4 border-red-500 p-3.5 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <AlertCircle className="text-red-500 shrink-0" size={16} />
                           <p className="text-xs font-bold text-red-700 uppercase tracking-tight">{displayError}</p>
                         </div>
                         {displayError.includes('Conta Órfã') && (
-                          <div className="pt-2">
-                             <button 
-                               type="button"
-                               onClick={() => {
-                                 setShowRegisterModal(true);
-                                 setRegStep(1);
-                                 setRegUsernameAdmin(username);
-                                 setLocalError(null);
-                               }}
-                               className="w-full bg-red-600 text-white py-2 text-[10px] font-black uppercase tracking-widest hover:bg-red-700 transition-colors cursor-pointer"
-                             >
-                               Completar Registo de Empresa
-                             </button>
-                             <p className="text-[10px] text-red-400 mt-2 font-bold uppercase text-center px-4">
-                               Detetamos a sua conta mas falta criar a ficha da sua empresa.
-                             </p>
+                          <div className="pt-1">
+                            <button 
+                              type="button"
+                              onClick={() => {
+                                setShowRegisterModal(true);
+                                setRegStep(1);
+                                setRegUsernameAdmin(username);
+                                setLocalError(null);
+                              }}
+                              className="w-full bg-red-600 text-white py-2 text-[10px] font-black uppercase tracking-widest hover:bg-red-700 transition-colors cursor-pointer rounded-none"
+                            >
+                              Completar Registo de Empresa
+                            </button>
+                            <p className="text-[10px] text-red-500 mt-1.5 font-bold uppercase text-center px-2">
+                              Detetámos a sua conta mas falta criar a ficha da sua empresa.
+                            </p>
                           </div>
                         )}
                       </div>
                     )}
 
-                    <div className="space-y-4">
-                      <div className="space-y-2">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider ml-1">Username Login</label>
+                    <div className="space-y-3.5">
+                      <div className="space-y-1.5">
+                        <label htmlFor="login-username" className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider ml-0.5 block">Nome de Utilizador</label>
                         <div className="relative group">
-                          <div className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-[#003366] transition-colors">
-                            <User size={18} />
+                          <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-[#003366] transition-colors">
+                            <User size={17} />
                           </div>
                           <input 
+                            id="login-username"
                             ref={usernameInputRef}
                             type="text" 
+                            autoComplete="username"
                             value={username}
                             onChange={(e) => setUsername(e.target.value)}
-                            className="w-full bg-zinc-50 border border-zinc-200 pl-12 pr-4 py-4 text-sm focus:outline-none focus:border-[#003366] focus:bg-white transition-all font-medium rounded-none"
-                            placeholder="Introduza o seu Username Login"
+                            className="w-full bg-zinc-50 border border-zinc-200 pl-11 pr-4 py-3.5 text-sm focus:outline-none focus:border-[#003366] focus:bg-white transition-all font-medium rounded-none"
+                            placeholder="Introduza o seu nome de utilizador"
                             disabled={loading}
                           />
                         </div>
                       </div>
 
-                      <div className="space-y-2">
-                        <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider ml-1">Palavra-Passe</label>
+                      <div className="space-y-1.5">
+                        <label htmlFor="login-password" className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider ml-0.5 block">Palavra-Passe</label>
                         <div className="relative group">
-                          <div className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-[#003366] transition-colors">
-                            <Lock size={18} />
+                          <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-[#003366] transition-colors">
+                            <Lock size={17} />
                           </div>
                           <input 
-                            type={showPass ? "text" : "password"} 
+                            id="login-password"
+                            type={showPass ? 'text' : 'password'} 
+                            autoComplete="current-password"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            className="w-full bg-zinc-50 border border-zinc-200 pl-12 pr-12 py-4 text-sm focus:outline-none focus:border-[#003366] focus:bg-white transition-all font-medium rounded-none"
+                            className="w-full bg-zinc-50 border border-zinc-200 pl-11 pr-11 py-3.5 text-sm focus:outline-none focus:border-[#003366] focus:bg-white transition-all font-medium rounded-none"
                             placeholder="••••••••"
                             disabled={loading}
                           />
                           <button 
                             type="button"
                             onClick={() => setShowPass(!showPass)}
-                            className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#003366] cursor-pointer"
+                            aria-label={showPass ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#003366] cursor-pointer"
                           >
-                            <Eye size={18} className={showPass ? "hidden" : "block"} />
-                            <EyeOff size={18} className={showPass ? "block" : "hidden"} />
+                            <Eye size={17} className={showPass ? 'hidden' : 'block'} />
+                            <EyeOff size={17} className={showPass ? 'block' : 'hidden'} />
                           </button>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center justify-between pt-0.5">
                       <label className="flex items-center gap-2 cursor-pointer group">
                         <input type="checkbox" className="w-4 h-4 rounded-none border-zinc-300 text-[#003366] focus:ring-[#003366]" />
                         <span className="text-xs font-bold text-zinc-500 group-hover:text-zinc-700 transition-colors">Lembrar-me</span>
@@ -756,38 +725,92 @@ export const LoginPage: React.FC = () => {
                       <button 
                         type="button" 
                         onClick={() => setShowForgotModal(true)}
-                        className="text-xs font-black text-[#003366] uppercase tracking-widest hover:underline cursor-pointer"
+                        className="text-[11px] font-black text-[#003366] uppercase tracking-wider hover:underline cursor-pointer"
                       >
-                        Esqueceu a senha?
+                        Esqueceu a palavra-passe?
                       </button>
                     </div>
 
                     <button 
                       type="submit" 
                       disabled={loading}
-                      className="w-full bg-[#001A33] text-white py-5 font-black uppercase tracking-widest text-xs hover:bg-black transition-all shadow-xl flex items-center justify-center gap-3 disabled:opacity-70 rounded-none cursor-pointer"
+                      className="w-full bg-[#003366] hover:bg-[#001A33] text-white py-4 font-black uppercase tracking-widest text-xs transition-all shadow-md flex items-center justify-center gap-2.5 disabled:opacity-70 rounded-none cursor-pointer"
                     >
                       {loading ? (
                         <>
-                          <Loader2 className="animate-spin" size={18} />
+                          <Loader2 className="animate-spin" size={17} />
                           Autenticando...
                         </>
                       ) : (
                         <>
                           Entrar no Sistema
-                          <ArrowRight size={18} />
+                          <ArrowRight size={17} />
                         </>
                       )}
                     </button>
                   </form>
 
                   <div className="text-center">
-                    <p className="text-xs font-bold text-zinc-400">
-                      Ainda não tem conta? <button onClick={() => { setShowRegisterModal(true); setRegStep(1); }} className="text-[#00D17F] hover:underline cursor-pointer font-bold">Registe a sua empresa</button>
+                    <p className="text-xs font-bold text-zinc-500">
+                      Ainda não tem empresa registada?{' '}
+                      <button
+                        type="button"
+                        onClick={() => { setShowRegisterModal(true); setRegStep(1); }}
+                        className="text-[#003366] hover:text-[#00D17F] underline cursor-pointer font-black"
+                      >
+                        Registar Empresa
+                      </button>
                     </p>
                   </div>
+
+                  {/* Discreet Official Support & Institutional Links */}
+                  <div className="border-t border-zinc-200 pt-4 space-y-2.5 bg-zinc-50 -mx-7 sm:-mx-8 -mb-7 sm:-mb-8 px-7 sm:px-8 py-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <a
+                        href="tel:+244966187791"
+                        className="inline-flex items-center gap-1.5 font-bold text-zinc-700 hover:text-[#003366] transition-colors"
+                      >
+                        <Phone size={12} className="text-[#003366]" />
+                        +244 966 187 791
+                      </a>
+                      <a
+                        href="https://wa.me/244966187791"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 font-bold text-[#007A4D] hover:text-[#00D17F] transition-colors"
+                      >
+                        <MessageCircle size={12} />
+                        WhatsApp Apoio
+                      </a>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[10px] font-semibold text-zinc-600 pt-1 border-t border-zinc-200/70">
+                      <a href="mailto:geral@imatec.co.ao" title="Contacto institucional" className="hover:text-[#003366] truncate">
+                        Geral: geral@imatec.co.ao
+                      </a>
+                      <a href="mailto:registo@imatec.co.ao" title="Registo e documentação" className="hover:text-[#003366] truncate">
+                        Registo: registo@imatec.co.ao
+                      </a>
+                      <a href="mailto:rgpd@imatec.co.ao" title="Protecção de dados e privacidade" className="hover:text-[#003366] truncate">
+                        RGPD: rgpd@imatec.co.ao
+                      </a>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-0.5">
+                      <span>Portal oficial:</span>
+                      <a
+                        href="https://www.imatec.co.ao"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-[#003366] hover:underline inline-flex items-center gap-1"
+                      >
+                        <Globe size={11} />
+                        https://www.imatec.co.ao
+                      </a>
+                    </div>
+                  </div>
                 </div>
-              </motion.div>
+              </div>
             </div>
           </div>
         </div>
@@ -1138,97 +1161,157 @@ export const LoginPage: React.FC = () => {
       </section>
 
       {/* Contacto & Localização Section */}
-      <section id="contacto" className="py-28 px-6 lg:px-20 bg-white scroll-mt-16">
-        <div className="max-w-7xl mx-auto space-y-16">
-          <div className="text-center space-y-4 max-w-3xl mx-auto">
-            <div className="inline-flex items-center gap-2 bg-[#00D17F]/10 text-[#003366] px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
+      <section id="contacto" className="py-20 px-6 lg:px-16 bg-white scroll-mt-16 border-t border-zinc-100">
+        <div className="max-w-7xl mx-auto space-y-12">
+          <div className="text-center space-y-3 max-w-3xl mx-auto">
+            <div className="inline-flex items-center gap-2 bg-[#00D17F]/10 text-[#003366] px-4 py-1.5 rounded-none text-[10px] font-black uppercase tracking-[0.2em]">
               <Phone size={14} className="text-[#00D17F]" />
-              FALE COM A NOSSA EQUIPA
+              CONTACTOS OFICIAIS IMATEC SOFTWARE
             </div>
-            <h3 className="text-3xl sm:text-4xl lg:text-5xl font-black text-[#003366] tracking-tight">Estamos Sempre ao Seu Lado</h3>
-            <p className="text-zinc-500 font-medium leading-relaxed">
-              Tem dúvidas sobre o software, precisa de formação ou de uma demonstração guiada? A nossa equipa em Luanda está pronta para ajudar.
+            <h3 className="text-3xl sm:text-4xl font-black text-[#003366] tracking-tight">Canais de Apoio e Atendimento</h3>
+            <p className="text-zinc-500 text-sm font-medium leading-relaxed">
+              Contacte a nossa equipa técnica e institucional em Angola para apoio ao utilizador, registo documental ou questões de privacidade.
             </p>
           </div>
 
-          <div className="grid lg:grid-cols-2 gap-16 items-center">
-            <div className="space-y-8">
-              <div className="space-y-6">
-                <div className="flex items-start gap-4 p-5 bg-zinc-50 rounded-xl border border-zinc-100">
-                  <div className="w-12 h-12 bg-white rounded-lg shadow-sm border border-zinc-200 flex items-center justify-center shrink-0">
-                    <MapPin className="text-[#003366]" size={22} />
-                  </div>
-                  <div>
-                    <h5 className="font-black text-[#003366] uppercase text-xs tracking-widest mb-1">Sede em Luanda</h5>
-                    <p className="text-zinc-600 text-sm font-medium">Edifício Imatec, Rua da Missão, Nº 124, Luanda, Angola</p>
-                    <p className="text-zinc-400 text-xs mt-1">Atendimento presencial e centro de formação</p>
-                  </div>
+          <div className="grid lg:grid-cols-2 gap-10 items-stretch">
+            <div className="space-y-4">
+              <div className="flex items-start gap-4 p-5 bg-zinc-50 rounded-none border border-zinc-200">
+                <div className="w-11 h-11 bg-white rounded-none border border-zinc-200 flex items-center justify-center shrink-0">
+                  <Phone className="text-[#003366]" size={20} />
                 </div>
-
-                <div className="flex items-start gap-4 p-5 bg-zinc-50 rounded-xl border border-zinc-100">
-                  <div className="w-12 h-12 bg-white rounded-lg shadow-sm border border-zinc-200 flex items-center justify-center shrink-0">
-                    <Phone className="text-[#003366]" size={22} />
+                <div className="space-y-1">
+                  <h5 className="font-black text-[#003366] uppercase text-xs tracking-widest">Apoio Telefónico &amp; WhatsApp</h5>
+                  <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-bold text-zinc-700">
+                    <a href="tel:+244966187791" className="hover:text-[#003366] transition-colors">
+                      Telefone: +244 966 187 791
+                    </a>
+                    <a
+                      href="https://wa.me/244966187791"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#007A4D] hover:text-[#00D17F] transition-colors"
+                    >
+                      WhatsApp: +244 966 187 791
+                    </a>
                   </div>
-                  <div>
-                    <h5 className="font-black text-[#003366] uppercase text-xs tracking-widest mb-1">Telefone & WhatsApp</h5>
-                    <p className="text-zinc-600 text-sm font-medium">+244 923 000 000 / +244 222 000 000</p>
-                    <p className="text-zinc-400 text-xs mt-1">Segunda a Sexta: 08:00 - 18:00 | Sábado: 08:30 - 13:00</p>
-                  </div>
+                  <p className="text-zinc-500 text-xs">Atendimento ao utilizador e suporte técnico directo.</p>
                 </div>
+              </div>
 
-                <div className="flex items-start gap-4 p-5 bg-zinc-50 rounded-xl border border-zinc-100">
-                  <div className="w-12 h-12 bg-white rounded-lg shadow-sm border border-zinc-200 flex items-center justify-center shrink-0">
-                    <Mail className="text-[#003366]" size={22} />
-                  </div>
-                  <div>
-                    <h5 className="font-black text-[#003366] uppercase text-xs tracking-widest mb-1">Email de Apoio e Vendas</h5>
-                    <p className="text-zinc-600 text-sm font-medium">suporte@imatec.ao / comercial@imatec.ao</p>
-                    <p className="text-zinc-400 text-xs mt-1">Resposta garantida em menos de 2 horas úteis</p>
+              <div className="flex items-start gap-4 p-5 bg-zinc-50 rounded-none border border-zinc-200">
+                <div className="w-11 h-11 bg-white rounded-none border border-zinc-200 flex items-center justify-center shrink-0">
+                  <Mail className="text-[#003366]" size={20} />
+                </div>
+                <div className="space-y-2 flex-1">
+                  <h5 className="font-black text-[#003366] uppercase text-xs tracking-widest">Correio Electrónico Oficial</h5>
+                  <div className="grid sm:grid-cols-1 gap-1.5 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-zinc-500 uppercase">Contacto Institucional:</span>
+                      <a href="mailto:geral@imatec.co.ao" className="font-bold text-[#003366] hover:underline">
+                        geral@imatec.co.ao
+                      </a>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-zinc-500 uppercase">Registo &amp; Documentação:</span>
+                      <a href="mailto:registo@imatec.co.ao" className="font-bold text-[#003366] hover:underline">
+                        registo@imatec.co.ao
+                      </a>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-zinc-500 uppercase">Protecção de Dados (RGPD):</span>
+                      <a href="mailto:rgpd@imatec.co.ao" className="font-bold text-[#003366] hover:underline">
+                        rgpd@imatec.co.ao
+                      </a>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="pt-2 flex flex-wrap gap-4">
+              <div className="flex items-start gap-4 p-5 bg-zinc-50 rounded-none border border-zinc-200">
+                <div className="w-11 h-11 bg-white rounded-none border border-zinc-200 flex items-center justify-center shrink-0">
+                  <Globe className="text-[#003366]" size={20} />
+                </div>
+                <div className="space-y-1">
+                  <h5 className="font-black text-[#003366] uppercase text-xs tracking-widest">Website &amp; Sede Institucional</h5>
+                  <p className="text-sm font-bold text-zinc-700">
+                    <a
+                      href="https://www.imatec.co.ao"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#003366] hover:text-[#00D17F] underline"
+                    >
+                      https://www.imatec.co.ao
+                    </a>
+                  </p>
+                  <p className="text-zinc-500 text-xs">Luanda, Angola · COGE FOCO ANGOLA — COMÉRCIO E PRESTAÇÃO DE SERVIÇOS</p>
+                </div>
+              </div>
+
+              <div className="pt-2 flex flex-wrap gap-3">
                 <a 
-                  href="https://wa.me/244923000000" 
+                  href="https://wa.me/244966187791" 
                   target="_blank" 
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-3 bg-[#00D17F] hover:bg-[#00B36B] text-white px-8 py-4 text-xs font-black uppercase tracking-widest rounded-lg transition-all shadow-lg shadow-[#00D17F]/25 cursor-pointer"
+                  className="inline-flex items-center gap-2.5 bg-[#00D17F] hover:bg-[#00B36B] text-white px-6 py-3.5 text-xs font-black uppercase tracking-widest rounded-none transition-all shadow-sm cursor-pointer"
                 >
-                  <MessageCircle size={18} />
+                  <MessageCircle size={17} />
                   Falar no WhatsApp
                 </a>
                 <button 
+                  type="button"
                   onClick={scrollToLogin}
-                  className="inline-flex items-center gap-3 bg-[#003366] hover:bg-black text-white px-8 py-4 text-xs font-black uppercase tracking-widest rounded-lg transition-all shadow-lg cursor-pointer"
+                  className="inline-flex items-center gap-2.5 bg-[#003366] hover:bg-black text-white px-6 py-3.5 text-xs font-black uppercase tracking-widest rounded-none transition-all shadow-sm cursor-pointer"
                 >
-                  <Users size={18} />
+                  <Users size={17} />
                   Aceder ao Sistema
                 </button>
               </div>
             </div>
 
-            <div className="h-[460px] bg-zinc-100 rounded-3xl overflow-hidden shadow-inner border border-zinc-200 relative">
-              <img 
-                src="https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?auto=format&fit=crop&q=80&w=1000" 
-                alt="Localização Luanda" 
-                className="w-full h-full object-cover grayscale opacity-50"
-                referrerPolicy="no-referrer"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-zinc-900/60 to-transparent flex items-center justify-center p-6">
-                <div className="bg-white p-6 rounded-2xl shadow-2xl flex items-center gap-4 border border-zinc-100 max-w-sm">
-                  <div className="w-12 h-12 bg-[#003366] text-white flex items-center justify-center rounded-xl font-black text-xl shrink-0">
-                    IM
-                  </div>
-                  <div>
-                    <div className="text-sm font-black text-[#003366]">IMATEC SOFTWARE</div>
-                    <div className="text-xs font-bold text-zinc-500">Sede Luanda · Rua da Missão</div>
-                    <div className="text-[10px] font-bold text-[#00D17F] mt-1 flex items-center gap-1">
-                      <CheckCircle2 size={12} />
-                      Atendimento Aberto
-                    </div>
-                  </div>
+            <div className="bg-[#001F42] text-white p-8 sm:p-10 rounded-none border border-[#003366] flex flex-col justify-between space-y-6">
+              <div className="space-y-4">
+                <div className="inline-flex items-center gap-2 bg-white/10 border border-white/15 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-[#00D17F]">
+                  <ShieldCheck size={13} />
+                  Conformidade AGT &amp; RGPD
                 </div>
+                <h4 className="text-2xl font-black tracking-tight">Suporte Especializado para Empresas em Angola</h4>
+                <p className="text-white/80 text-sm leading-relaxed">
+                  Precisa de assistência para activação de empresa, documentação fiscal ou conformidade com a AGT? Utilize os nossos canais directos oficiais.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/15 text-xs">
+                <a
+                  href="mailto:geral@imatec.co.ao"
+                  className="bg-white/5 hover:bg-white/10 border border-white/15 p-3.5 transition-colors block"
+                >
+                  <div className="text-[10px] font-black uppercase tracking-widest text-[#00D17F]">Institucional</div>
+                  <div className="font-bold text-white mt-0.5">geral@imatec.co.ao</div>
+                </a>
+                <a
+                  href="mailto:registo@imatec.co.ao"
+                  className="bg-white/5 hover:bg-white/10 border border-white/15 p-3.5 transition-colors block"
+                >
+                  <div className="text-[10px] font-black uppercase tracking-widest text-[#00D17F]">Registo</div>
+                  <div className="font-bold text-white mt-0.5">registo@imatec.co.ao</div>
+                </a>
+                <a
+                  href="mailto:rgpd@imatec.co.ao"
+                  className="bg-white/5 hover:bg-white/10 border border-white/15 p-3.5 transition-colors block"
+                >
+                  <div className="text-[10px] font-black uppercase tracking-widest text-[#00D17F]">Privacidade</div>
+                  <div className="font-bold text-white mt-0.5">rgpd@imatec.co.ao</div>
+                </a>
+                <a
+                  href="https://www.imatec.co.ao"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-white/5 hover:bg-white/10 border border-white/15 p-3.5 transition-colors block"
+                >
+                  <div className="text-[10px] font-black uppercase tracking-widest text-[#00D17F]">Website Oficial</div>
+                  <div className="font-bold text-white mt-0.5">www.imatec.co.ao</div>
+                </a>
               </div>
             </div>
           </div>
@@ -1236,35 +1319,37 @@ export const LoginPage: React.FC = () => {
       </section>
 
       {/* Footer */}
-      <footer className="bg-zinc-950 text-white pt-20 pb-10 px-6 lg:px-20 border-t border-white/5">
-        <div className="max-w-7xl mx-auto space-y-16">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
-            <div className="space-y-6">
+      <footer className="bg-zinc-950 text-white pt-16 pb-10 px-6 lg:px-16 border-t border-white/5">
+        <div className="max-w-7xl mx-auto space-y-12">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
+            <div className="space-y-5">
               <div 
                 onClick={() => scrollToSection('inicio')}
                 className="flex items-center gap-2 cursor-pointer"
               >
-                <div className="bg-white text-[#003366] p-1.5 font-black text-lg leading-none rounded-sm">IM</div>
+                <div className="bg-white text-[#003366] p-1.5 font-black text-lg leading-none rounded-none">IM</div>
                 <div className="flex flex-col leading-none">
                   <span className="text-white font-black text-sm tracking-tighter">IMATEC</span>
-                  <span className="text-zinc-600 font-bold text-[10px] tracking-widest">SOFTWARE</span>
+                  <span className="text-zinc-500 font-bold text-[10px] tracking-widest">SOFTWARE</span>
                 </div>
               </div>
-              <p className="text-zinc-500 text-sm font-medium leading-relaxed">
-                Líder em soluções tecnológicas para gestão empresarial no mercado angolano. Inovação, segurança e eficiência para o seu negócio.
+              <p className="text-zinc-400 text-xs font-medium leading-relaxed">
+                Soluções tecnológicas empresariais para gestão comercial, facturação AGT, contabilidade, stocks e recursos humanos em Angola.
               </p>
-              <div className="flex items-center gap-4">
-                {[Facebook, Instagram, Linkedin].map((Icon, i) => (
-                  <button key={i} className="w-10 h-10 bg-white/5 hover:bg-[#00D17F] hover:text-white transition-all rounded-full flex items-center justify-center text-zinc-400 cursor-pointer">
-                    <Icon size={18} />
-                  </button>
-                ))}
-              </div>
+              <a
+                href="https://www.imatec.co.ao"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 text-xs font-black text-[#00D17F] hover:underline"
+              >
+                <Globe size={14} />
+                https://www.imatec.co.ao
+              </a>
             </div>
 
             <div>
-              <h5 className="font-black text-xs uppercase tracking-widest mb-8 text-white">Software</h5>
-              <ul className="space-y-4 text-sm font-bold text-zinc-500">
+              <h5 className="font-black text-xs uppercase tracking-widest mb-5 text-white">Software</h5>
+              <ul className="space-y-3 text-xs font-bold text-zinc-400">
                 <li>
                   <button 
                     onClick={() => {
@@ -1298,7 +1383,7 @@ export const LoginPage: React.FC = () => {
                     }}
                     className="hover:text-[#00D17F] transition-colors cursor-pointer"
                   >
-                    Recursos Humanos (IRT & INSS)
+                    Recursos Humanos (IRT &amp; INSS)
                   </button>
                 </li>
                 <li>
@@ -1329,47 +1414,74 @@ export const LoginPage: React.FC = () => {
             </div>
 
             <div>
-              <h5 className="font-black text-xs uppercase tracking-widest mb-8 text-white">Empresa</h5>
-              <ul className="space-y-4 text-sm font-bold text-zinc-500">
+              <h5 className="font-black text-xs uppercase tracking-widest mb-5 text-white">Empresa</h5>
+              <ul className="space-y-3 text-xs font-bold text-zinc-400">
                 <li><button onClick={() => scrollToSection('sobre-nos')} className="hover:text-[#00D17F] transition-colors cursor-pointer">Sobre Nós</button></li>
                 <li><button onClick={() => scrollToSection('precos')} className="hover:text-[#00D17F] transition-colors cursor-pointer">Tabela de Preços</button></li>
                 <li><button onClick={() => scrollToSection('funcionalidades')} className="hover:text-[#00D17F] transition-colors cursor-pointer">Funcionalidades</button></li>
                 <li><button onClick={() => scrollToSection('contacto')} className="hover:text-[#00D17F] transition-colors cursor-pointer">Contacto</button></li>
+                <li>
+                  <a href="https://www.imatec.co.ao" target="_blank" rel="noopener noreferrer" className="hover:text-[#00D17F] transition-colors">
+                    Site Institucional
+                  </a>
+                </li>
               </ul>
             </div>
 
             <div>
-              <h5 className="font-black text-xs uppercase tracking-widest mb-8 text-white">Newsletter</h5>
-              <p className="text-zinc-500 text-sm font-medium mb-6">Subscreva para receber novidades e atualizações fiscais de Angola.</p>
-              <div className="flex gap-2">
-                <input 
-                  type="email" 
-                  placeholder="Seu email" 
-                  className="bg-white/5 border border-white/10 px-4 py-3 rounded-lg text-sm focus:outline-none focus:border-[#00D17F] flex-grow"
-                />
-                <button className="bg-[#00D17F] p-3 rounded-lg hover:bg-[#00B36B] transition-colors cursor-pointer">
-                  <ArrowRight size={18} />
-                </button>
-              </div>
+              <h5 className="font-black text-xs uppercase tracking-widest mb-5 text-white">Contactos Oficiais</h5>
+              <ul className="space-y-3 text-xs text-zinc-400 font-medium">
+                <li>
+                  <a href="mailto:geral@imatec.co.ao" className="hover:text-[#00D17F] transition-colors block">
+                    <span className="text-zinc-500 uppercase text-[10px] font-bold block">Institucional</span>
+                    geral@imatec.co.ao
+                  </a>
+                </li>
+                <li>
+                  <a href="mailto:registo@imatec.co.ao" className="hover:text-[#00D17F] transition-colors block">
+                    <span className="text-zinc-500 uppercase text-[10px] font-bold block">Registo &amp; Documentação</span>
+                    registo@imatec.co.ao
+                  </a>
+                </li>
+                <li>
+                  <a href="mailto:rgpd@imatec.co.ao" className="hover:text-[#00D17F] transition-colors block">
+                    <span className="text-zinc-500 uppercase text-[10px] font-bold block">Privacidade &amp; RGPD</span>
+                    rgpd@imatec.co.ao
+                  </a>
+                </li>
+                <li className="pt-1 flex flex-wrap gap-3">
+                  <a href="tel:+244966187791" className="text-white hover:text-[#00D17F] font-bold">
+                    +244 966 187 791
+                  </a>
+                  <a
+                    href="https://wa.me/244966187791"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#00D17F] hover:underline font-bold"
+                  >
+                    WhatsApp
+                  </a>
+                </li>
+              </ul>
             </div>
           </div>
 
-          <div className="pt-10 border-t border-white/5 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="pt-8 border-t border-white/10 flex flex-col md:flex-row items-center justify-between gap-6">
             <div className="space-y-1 text-center md:text-left">
-              <p className="text-zinc-400 text-xs font-bold uppercase tracking-wider">
+              <p className="text-zinc-300 text-xs font-bold uppercase tracking-wider">
                 © 2026 IMATEC SOFTWARE. Todos os direitos reservados.
               </p>
               <p className="text-zinc-500 text-[11px] font-medium tracking-wide">
                 Software desenvolvido e produzido por <strong className="text-white font-bold">COGE FOCO ANGOLA — COMÉRCIO E PRESTAÇÃO DE SERVIÇOS</strong>.
               </p>
               <p className="text-zinc-600 text-[10px] font-bold uppercase tracking-wider">
-                Em conformidade com a Legislação Fiscal da AGT · Angola.
+                Em conformidade com a Legislação Fiscal da AGT · Angola · <a href="https://www.imatec.co.ao" target="_blank" rel="noopener noreferrer" className="text-zinc-400 hover:text-white underline">www.imatec.co.ao</a>
               </p>
             </div>
-            <div className="flex items-center gap-8 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">
-              <button className="hover:text-white transition-colors cursor-pointer">Privacidade</button>
-              <button className="hover:text-white transition-colors cursor-pointer">Termos</button>
-              <button className="hover:text-white transition-colors cursor-pointer">Segurança</button>
+            <div className="flex items-center gap-6 text-[10px] font-bold text-zinc-500 uppercase tracking-widest">
+              <a href="mailto:rgpd@imatec.co.ao" className="hover:text-white transition-colors">Privacidade (RGPD)</a>
+              <a href="mailto:registo@imatec.co.ao" className="hover:text-white transition-colors">Registo</a>
+              <a href="mailto:geral@imatec.co.ao" className="hover:text-white transition-colors">Geral</a>
             </div>
           </div>
         </div>
@@ -1377,13 +1489,15 @@ export const LoginPage: React.FC = () => {
 
       {/* Floating WhatsApp Button */}
       <a 
-        href="https://wa.me/244923000000" 
+        href="https://wa.me/244966187791" 
         target="_blank" 
         rel="noopener noreferrer"
-        aria-label="Falar pelo WhatsApp"
-        className="fixed bottom-8 right-8 z-50 bg-[#00D17F] text-white p-4 rounded-full shadow-2xl shadow-[#00D17F]/40 hover:scale-110 transition-transform flex items-center justify-center cursor-pointer"
+        aria-label="Falar pelo WhatsApp (+244 966 187 791)"
+        title="Apoio WhatsApp IMATEC: +244 966 187 791"
+        className="fixed bottom-6 right-6 z-50 bg-[#00D17F] hover:bg-[#00B36B] text-white px-4 py-3 rounded-none shadow-xl hover:scale-105 transition-transform flex items-center gap-2 cursor-pointer font-black text-xs uppercase tracking-wider"
       >
-        <MessageCircle size={24} fill="currentColor" />
+        <MessageCircle size={20} fill="currentColor" />
+        <span className="hidden sm:inline">WhatsApp Apoio</span>
       </a>
 
       {/* Feature Details Modal */}
@@ -1619,7 +1733,7 @@ export const LoginPage: React.FC = () => {
                               </div>
                               <div className="space-y-1.5">
                                 <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Telefone Comercial</label>
-                                <input type="tel" value={regPhone} onChange={e => setRegPhone(e.target.value)} className="w-full bg-zinc-50 border border-zinc-200 px-4 py-3 text-sm focus:outline-none focus:border-[#003366] transition-colors" placeholder="+244 923 000 000" />
+                                <input type="tel" value={regPhone} onChange={e => setRegPhone(e.target.value)} className="w-full bg-zinc-50 border border-zinc-200 px-4 py-3 text-sm focus:outline-none focus:border-[#003366] transition-colors rounded-none" placeholder="+244 966 187 791" />
                               </div>
                               <div className="space-y-1.5">
                                 <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Endereço Fiscal</label>
@@ -1885,7 +1999,7 @@ export const LoginPage: React.FC = () => {
                         value={forgotEmail}
                         onChange={e => setForgotEmail(e.target.value)}
                         className="w-full bg-zinc-50 border border-zinc-200 pl-12 pr-4 py-4 text-sm focus:outline-none focus:border-[#003366] transition-all font-medium rounded-none"
-                        placeholder="exemplo@imatec.ao"
+                        placeholder="geral@imatec.co.ao"
                       />
                     </div>
                     {forgotStatus === 'error' && (
@@ -1894,7 +2008,7 @@ export const LoginPage: React.FC = () => {
                     <button 
                       type="submit" 
                       disabled={forgotLoading}
-                      className="w-full bg-[#001A33] text-white py-4 font-black uppercase tracking-widest text-xs hover:bg-black transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                      className="w-full bg-[#001A33] text-white py-4 font-black uppercase tracking-widest text-xs hover:bg-black transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer rounded-none"
                     >
                       {forgotLoading ? <Loader2 className="animate-spin" size={18} /> : 'Enviar Instruções'}
                     </button>

@@ -185,8 +185,8 @@ export default async function handler(req, res) {
     return schoolHandler(req, res);
   }
 
-  // 15.6. Farmácia & Agronegócio + Clima Tempo Real Angola
-  if (pathname.startsWith('/api/farmacia') || pathname.startsWith('/api/agro')) {
+  // 15.6. Farmácia, Agronegócio & Stand Automóvel + Clima Tempo Real Angola
+  if (pathname.startsWith('/api/farmacia') || pathname.startsWith('/api/agro') || pathname.startsWith('/api/stand')) {
     return verticalsHandler(req, res);
   }
 

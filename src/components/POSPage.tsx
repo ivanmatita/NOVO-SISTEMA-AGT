@@ -420,7 +420,7 @@ const POSPage = ({
     const loadStand = async () => {
       try {
         const [veicRes, pecasRes] = await Promise.all([
-          supabase.from('stand_veiculos').select('id, marca, modelo, ano, matricula, numero_chassis, preco_venda, imagens').eq('empresa_id', empresaId).eq('estado_stand', 'Disponivel'),
+          supabase.from('stand_veiculos').select('id, marca, modelo, ano, matricula, numero_chassis, preco_venda, imagens').eq('empresa_id', empresaId).in('estado_stand', ['Disponível', 'Disponivel', 'No stand']),
           supabase.from('stand_pecas').select('id, codigo_oem, nome, categoria, marca_compativel, preco_venda, stock_atual, imagem_url').eq('empresa_id', empresaId)
         ]);
 

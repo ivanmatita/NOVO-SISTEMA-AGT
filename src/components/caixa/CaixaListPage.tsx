@@ -15,7 +15,7 @@ import {
   ArrowRightLeft, ShieldCheck, Link as LinkIcon, FileText,
   History, Calculator, Users, ArrowUpCircle, ArrowDownCircle,
   Eye, Edit2, CheckCircle2, ChevronRight, X, ShieldAlert,
-  Calendar, DollarSign
+  Calendar, DollarSign, TrendingUp
 } from 'lucide-react';
 import { Caixa, CaixaMovement } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';

@@ -3227,7 +3227,7 @@ const WorkplaceModule = ({
             <p className="text-[11px] font-bold text-slate-500">Ativos</p>
             <p className="text-xl font-black text-emerald-700 mt-0.5">{workplaces.length}</p>
           </div>
-          <div className="w-9 h-9 bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 size={18} /></div>
+          <div className="w-9 h-9 bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle size={18} /></div>
         </div>
         <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center justify-between">
           <div>
@@ -22599,10 +22599,6 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             })}
           </tbody>
         </table>
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex items-center justify-between text-[11px] text-slate-500 no-print">
-          <span>Total: <strong className="text-slate-800">{filteredWorkplaces.length}</strong> locais de trabalho</span>
-          <span>Registos sincronizados</span>
-        </div>
       </div>
 
       {/* Bloco de Cálculos */}
@@ -25387,10 +25383,6 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
             })}
           </tbody>
         </table>
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex items-center justify-between text-[11px] text-slate-500 no-print">
-          <span>Total: <strong className="text-slate-800">{filteredWorkplaces.length}</strong> locais de trabalho</span>
-          <span>Registos sincronizados</span>
-        </div>
       </div>
 
       {/* ══ MODAL VISUALIZAÇÃO DE DOCUMENTO ══ */}

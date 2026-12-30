@@ -849,7 +849,7 @@ export const PersonalRegistryModule: React.FC<PersonalRegistryModuleProps> = ({
         });
         if (selectedEmployee.inss_number) {
           sitProfRows.push({
-            date: selectedEmployee.hired_at || selectedEmployee.created_at,
+            date: selectedEmployee.hired_at || (selectedEmployee as any).created_at,
             description: `Segurança Social — Nº INSS: ${selectedEmployee.inss_number}${selectedEmployee.inss_number_antigo ? ` (Antigo: ${selectedEmployee.inss_number_antigo})` : ''}`,
             responsible: 'INSS / RH'
           });

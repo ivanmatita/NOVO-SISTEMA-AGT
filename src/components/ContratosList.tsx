@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Printer, Calendar, FileText, Trash2, Edit, Award, UserPlus, FileCheck, Plus } from 'lucide-react';
+import { Search, Printer, Calendar, FileText, Trash2, Edit, ArrowLeft, Plus, Eye } from 'lucide-react';
 import { contractService } from '../services/contractService';
 import { supabase } from '../lib/supabase';
 import { realtimeManager } from '../lib/realtimeManager';
@@ -10,9 +10,10 @@ interface ContratosListProps {
   onSetEmployee: (emp: any) => void;
   onSetIsContractModalOpen: (open: boolean) => void;
   onEditContract: (contract: any) => void;
+  onBack?: () => void;
 }
 
-const ContratosList = ({ user, employees, onSetEmployee, onSetIsContractModalOpen, onEditContract }: ContratosListProps) => {
+const ContratosList = ({ user, employees, onSetEmployee, onSetIsContractModalOpen, onEditContract, onBack }: ContratosListProps) => {
   const [contracts, setContracts] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
@@ -161,54 +162,71 @@ const ContratosList = ({ user, employees, onSetEmployee, onSetIsContractModalOpe
 
   return (
     <div className="space-y-4">
-      {/* Header leve e limpo */}
-      <div className="bg-white border border-zinc-200 px-5 py-3.5 flex flex-wrap justify-between items-center gap-3 no-print">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 bg-[#003366]/10 border border-[#003366]/20 flex items-center justify-center text-[#003366]">
-            <FileText size={18} />
+      {/* Blue Corporate Hero Banner matching Reference */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm no-print">
+        <img
+          src="/contracts-hero-banner.jpg"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+        />
+        <div className="relative z-10 flex flex-wrap justify-between items-center gap-4 px-5 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-[#0b63d6] border border-white/25 flex items-center justify-center shadow-xs shrink-0">
+              <FileText size={22} className="text-white" />
+            </div>
+            <div>
+              <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">Contratos Emitidos</h2>
+              <p className="text-xs text-sky-100/90 mt-0.5">Base de vínculos laborais activos e histórico documental</p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-sm font-bold text-[#003366] uppercase tracking-wider">Contratos Emitidos</h2>
-            <p className="text-[11px] text-zinc-500">Base de vínculos laborais activos e histórico documental</p>
-          </div>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="bg-white hover:bg-slate-50 text-[#003366] px-4 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            >
+              <ArrowLeft size={13} /> Voltar ao Menu
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Stats + Primary Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
+        <div className="bg-white border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 shadow-2xs">
+          Contratos registados: <span className="font-black text-[#003366] ml-1">{filteredContracts.length}</span>
         </div>
         <button
           onClick={() => {
             onSetEmployee(null);
             onSetIsContractModalOpen(true);
           }}
-          className="bg-[#003366] hover:bg-[#002244] text-white px-4 py-2 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
+          className="bg-[#0e58c5] hover:bg-[#0a46a0] text-white px-4 py-2 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
         >
           <Plus size={14} /> Novo Contrato
         </button>
       </div>
 
-      {/* Filter and stats bar */}
-      <div className="bg-white border border-zinc-200 px-4 py-2.5 flex flex-col sm:flex-row gap-3 items-center justify-between no-print">
-        <div className="flex items-center gap-2 w-full sm:max-w-md border border-zinc-200 px-3 py-1.5 bg-zinc-50/70">
-          <Search size={14} className="text-zinc-400" />
-          <input
-            type="text"
-            placeholder="Pesquisar por colaborador, tipo ou outorgante..."
-            className="outline-none bg-transparent w-full text-xs text-[#003366] placeholder:text-zinc-400"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-
-        <div className="text-[11px] font-semibold text-zinc-600 bg-zinc-50 px-3 py-1.5 border border-zinc-200">
-          Contratos registados: <span className="font-bold text-[#003366] ml-1">{filteredContracts.length}</span>
-        </div>
+      {/* Search Bar */}
+      <div className="bg-white border border-slate-200 px-3 py-2 flex items-center gap-2 shadow-2xs no-print">
+        <Search size={14} className="text-slate-400" />
+        <input
+          type="text"
+          placeholder="Pesquisar por colaborador, tipo ou outorgante..."
+          className="outline-none bg-transparent w-full text-xs text-[#003366] placeholder:text-slate-400"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
       </div>
 
       {/* Contracts table */}
-      <div className="bg-white border border-zinc-200 overflow-x-auto">
+      <div className="bg-white border border-slate-200 overflow-x-auto shadow-2xs">
         {loading ? (
-          <div className="p-12 text-center text-zinc-400 text-xs">A carregar vínculos laborais...</div>
+          <div className="p-12 text-center text-slate-400 text-xs">A carregar vínculos laborais...</div>
         ) : (
           <table className="w-full text-left border-collapse min-w-[700px] text-xs">
             <thead>
-              <tr className="bg-[#003366] text-white text-[10px] font-bold uppercase tracking-wider">
+              <tr className="bg-[#e7effa] text-[#003366] text-[11px] font-bold border-b border-slate-200">
                 <th className="px-4 py-2.5">Colaborador</th>
                 <th className="px-4 py-2.5">Tipo de Contrato</th>
                 <th className="px-4 py-2.5">Data / Outorgante</th>
@@ -217,13 +235,13 @@ const ContratosList = ({ user, employees, onSetEmployee, onSetIsContractModalOpe
                 <th className="px-4 py-2.5 text-center">Acções</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100 text-zinc-700">
+            <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredContracts.length > 0 ? (
                 filteredContracts.map((c, idx) => {
                   const empMatch = (employees || []).find(e => String(e.id) === String(c.employee_id));
                   const isEmpDismissed = empMatch?.status === 'dismissed';
                   return (
-                    <tr key={c.id} className={`${idx % 2 === 1 ? 'bg-zinc-50/50' : 'bg-white'} hover:bg-blue-50/30 transition-colors`}>
+                    <tr key={c.id} className={`${idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'} hover:bg-blue-50/30 transition-colors`}>
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-2.5">
                           <div className="w-7 h-7 bg-[#003366]/10 flex items-center justify-center text-[#003366] text-[10px] font-bold uppercase shrink-0">
@@ -231,21 +249,21 @@ const ContratosList = ({ user, employees, onSetEmployee, onSetIsContractModalOpe
                           </div>
                           <div>
                             <p className="font-bold text-[#003366]">{c.employee_name || empMatch?.name || '---'}</p>
-                            <p className="text-[10px] text-zinc-400 font-mono">ID: {String(c.employee_id || '').slice(0, 8)}</p>
+                            <p className="text-[10px] text-slate-400 font-mono">ID: {String(c.employee_id || '').slice(0, 8)}</p>
                           </div>
                         </div>
                       </td>
                       <td className="px-4 py-2.5">
-                        <span className="bg-zinc-100 border border-zinc-200 text-zinc-700 px-2 py-0.5 text-[10px] font-semibold">
+                        <span className="bg-slate-100 border border-slate-200 text-slate-700 px-2 py-0.5 text-[10px] font-semibold">
                           {c.contract_type}
                         </span>
                       </td>
                       <td className="px-4 py-2.5">
-                        <div className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-600">
-                          <Calendar size={11} className="text-zinc-400" />
+                        <div className="flex items-center gap-1.5 font-mono text-[11px] text-slate-600">
+                          <Calendar size={11} className="text-slate-400" />
                           <span>{new Date(c.start_date || c.created_at).toLocaleDateString('pt-PT')}</span>
                         </div>
-                        <p className="text-[10px] text-zinc-400">Por: {c.representative_name || 'Direcção'}</p>
+                        <p className="text-[10px] text-slate-400">Por: {c.representative_name || 'Direcção'}</p>
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono font-bold text-[#003366]">
                         {formatCurrency(Number(c.salary || 0))}
@@ -263,26 +281,26 @@ const ContratosList = ({ user, employees, onSetEmployee, onSetIsContractModalOpe
                         <div className="flex justify-center items-center gap-1.5">
                           <button
                             onClick={() => handlePrint(c)}
-                            className="p-1.5 border border-zinc-200 text-zinc-700 hover:bg-[#003366] hover:text-white transition-colors cursor-pointer"
-                            title="Imprimir Contrato A4"
+                            className="px-2.5 py-1 bg-[#e7effa] hover:bg-[#0e58c5] text-[#003366] hover:text-white text-[10px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Ver / Imprimir Contrato A4"
                           >
-                            <Printer size={13} />
+                            <Eye size={12} /> Ver
                           </button>
                           {!isEmpDismissed && (
                             <>
                               <button
                                 onClick={() => onEditContract(c)}
-                                className="p-1.5 border border-[#003366]/30 text-[#003366] hover:bg-[#003366] hover:text-white transition-colors cursor-pointer"
+                                className="px-2.5 py-1 bg-amber-50 hover:bg-amber-600 text-amber-800 hover:text-white text-[10px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer border border-amber-200"
                                 title="Editar Contrato"
                               >
-                                <Edit size={13} />
+                                <Edit size={12} /> Editar
                               </button>
                               <button
                                 onClick={() => handleDelete(c.id)}
-                                className="p-1.5 border border-red-200 text-red-600 hover:bg-red-600 hover:text-white transition-colors cursor-pointer"
+                                className="px-2.5 py-1 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-[10px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer border border-rose-200"
                                 title="Anular/Apagar Contrato"
                               >
-                                <Trash2 size={13} />
+                                <Trash2 size={12} /> Eliminar
                               </button>
                             </>
                           )}
@@ -293,7 +311,7 @@ const ContratosList = ({ user, employees, onSetEmployee, onSetIsContractModalOpe
                 })
               ) : (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-zinc-400">
+                  <td colSpan={6} className="px-4 py-12 text-center text-slate-400">
                     Nenhum vínculo contratual emitido até ao momento.
                   </td>
                 </tr>
@@ -301,6 +319,10 @@ const ContratosList = ({ user, employees, onSetEmployee, onSetIsContractModalOpe
             </tbody>
           </table>
         )}
+        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex items-center justify-between text-[11px] text-slate-500">
+          <span>Total: <strong className="text-slate-800">{filteredContracts.length}</strong> contratos</span>
+          <span>Mostrar: 25 por página</span>
+        </div>
       </div>
     </div>
   );

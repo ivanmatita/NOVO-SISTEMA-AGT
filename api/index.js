@@ -102,6 +102,7 @@ export default async function handler(req, res) {
     pathname.startsWith('/api/pos-auth') ||
     pathname.startsWith('/api/pos-points') ||
     pathname.startsWith('/api/cost-centers') ||
+    pathname.startsWith('/api/caixas') ||
     pathname.startsWith('/api/caixa-movements') ||
     pathname.startsWith('/api/pos-user-configs')
   ) {
@@ -138,9 +139,12 @@ export default async function handler(req, res) {
     return stockExitHandler(req, res);
   }
 
-  // 12.6. Stock Enterprise — Overview, Operações, Transferências, Inventário, Alertas, Configurações
+  // 12.6. Stock Enterprise — Overview, Operações, Movimentos, Produtos, Transferências, Inventário, Alertas, Configurações
   if (
+    pathname === '/api/products' ||
+    pathname.startsWith('/api/products/') ||
     pathname.startsWith('/api/stock/overview') ||
+    pathname.startsWith('/api/stock/movements') ||
     pathname.startsWith('/api/stock/operation') ||
     pathname.startsWith('/api/stock/transfer') ||
     pathname.startsWith('/api/stock/inventory') ||

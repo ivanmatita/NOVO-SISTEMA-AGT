@@ -60,9 +60,9 @@ const ModalBase = ({ title, icon: Icon, onClose, children, onSubmit, submitting 
 
 // ─── KPI ─────────────────────────────────────────────────────────────────────
 const KPI = ({ label, value, sub, icon: Icon, color, bg, accentBar = 'bg-blue-500' }: any) => (
-  <div className="bg-white border border-slate-200/80 rounded-2xl p-3.5 flex flex-col justify-between hover:shadow-md transition-all relative overflow-hidden">
+  <div className="bg-white border border-slate-200/80 rounded-none p-3.5 flex flex-col justify-between hover:shadow-md transition-all relative overflow-hidden">
     <div className="flex items-start justify-between gap-2">
-      <div className={`w-8 h-8 rounded-xl ${bg} flex items-center justify-center shrink-0`}>
+      <div className={`w-8 h-8 rounded-none ${bg} flex items-center justify-center shrink-0`}>
         <Icon size={16} className={color} />
       </div>
     </div>
@@ -649,7 +649,7 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
       </div>
 
       {/* Hero Banner - Gestão Hoteleira Pro */}
-      <div className="relative rounded-2xl overflow-hidden shadow-md min-h-[126px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
+      <div className="relative rounded-none overflow-hidden shadow-md min-h-[126px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
         <img
           src="/hotel-hero-banner.jpg"
           alt="Gestão Hoteleira Pro"
@@ -657,7 +657,7 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#073a82] via-[#0b4ea4]/92 sm:via-[#0b4ea4]/75 to-transparent" />
         <div className="relative z-10 px-6 py-5 flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-white/12 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
+          <div className="w-14 h-14 rounded-none bg-white/12 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
             <Bed size={30} strokeWidth={1.8} />
           </div>
           <div>
@@ -674,20 +674,20 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
       <div className="flex flex-wrap items-center gap-2.5">
         <button
           onClick={() => { setEditingItem(null); setShowReservaModal(true); }}
-          className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#0e58c5] to-[#1c74e4] hover:from-[#08449c] hover:to-[#0e58c5] text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+          className="px-4 py-2 rounded-none bg-gradient-to-r from-[#0e58c5] to-[#1c74e4] hover:from-[#08449c] hover:to-[#0e58c5] text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer"
         >
           <Plus size={14} /> Nova Reserva
         </button>
         <button
           onClick={fetchAll}
-          className="px-4 py-2 rounded-xl bg-[#e7effa] hover:bg-[#dae7f8] border border-blue-200 text-[#0a4ba8] text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
+          className="px-4 py-2 rounded-none bg-[#e7effa] hover:bg-[#dae7f8] border border-blue-200 text-[#0a4ba8] text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Atualizar
         </button>
         {onEmitirFatura && (
           <button
             onClick={onEmitirFatura}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer ml-auto"
+            className="px-4 py-2 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer ml-auto"
           >
             <FileText size={14} /> Emitir Fatura <ArrowRight size={13} />
           </button>
@@ -700,7 +700,7 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-none text-xs font-bold transition-all cursor-pointer ${
               activeTab === tab.id
                 ? 'bg-[#0e5cc9] text-white shadow-sm'
                 : 'bg-white border border-slate-200/80 text-slate-600 hover:border-blue-300 hover:text-[#0a3c7e]'
@@ -732,13 +732,13 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
               {/* Bottom 3-Column Bento Grid Matching Reference Image */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 {/* Ocupação dos Quartos Circular Gauge */}
-                <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between shadow-2xs">
+                <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-none p-5 flex flex-col justify-between shadow-2xs">
                   <div className="flex items-center justify-between gap-2 mb-4">
                     <div className="flex items-center gap-2">
                       <BarChart3 size={16} className="text-[#0e5cc9]" />
                       <h3 className="text-xs sm:text-sm font-black text-slate-900">Ocupação dos Quartos</h3>
                     </div>
-                    <span className="text-[11px] font-semibold text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                    <span className="text-[11px] font-semibold text-slate-500 bg-slate-50 border border-slate-200 rounded-none px-2.5 py-1">
                       Últimos 30 dias
                     </span>
                   </div>
@@ -787,14 +787,14 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
                     </div>
                   </div>
 
-                  <div className="mt-4 bg-[#eef4fd] border border-blue-100 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-slate-700 font-medium">
+                  <div className="mt-4 bg-[#eef4fd] border border-blue-100 rounded-none px-3 py-2 flex items-center gap-2 text-xs text-slate-700 font-medium">
                     <AlertCircle size={14} className="text-[#0e5cc9] shrink-0" />
                     <span>Taxa de ocupação actual: <strong className="text-slate-900">{occupancy}%</strong></span>
                   </div>
                 </div>
 
                 {/* Reservas de Hoje */}
-                <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between shadow-2xs">
+                <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-none p-5 flex flex-col justify-between shadow-2xs">
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
                       <Calendar size={16} className="text-[#0e5cc9]" />
@@ -811,7 +811,7 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
 
                   {todayReservas.length === 0 ? (
                     <div className="flex-1 flex flex-col items-center justify-center text-center py-6 space-y-2">
-                      <div className="w-20 h-16 rounded-2xl bg-[#f0f6ff] flex items-center justify-center relative">
+                      <div className="w-20 h-16 rounded-none bg-[#f0f6ff] flex items-center justify-center relative">
                         <Calendar size={34} className="text-[#1a6ae2]" />
                         <Clock size={16} className="text-[#0a3c7e] bg-white rounded-full p-0.5 absolute bottom-2 right-3 shadow-xs" />
                       </div>
@@ -821,7 +821,7 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
                   ) : (
                     <div className="space-y-2 flex-1 overflow-y-auto max-h-[210px]">
                       {todayReservas.slice(0, 5).map(r => (
-                        <div key={r.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                        <div key={r.id} className="flex items-center justify-between gap-2 p-2.5 rounded-none bg-slate-50 border border-slate-100 text-xs">
                           <div className="min-w-0">
                             <p className="font-bold text-slate-900 truncate">{r.hospede_nome}</p>
                             <p className="text-[10px] text-slate-500">
@@ -836,7 +836,7 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
                 </div>
 
                 {/* Estado dos Quartos 2x2 Category Cards */}
-                <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between shadow-2xs">
+                <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-none p-5 flex flex-col justify-between shadow-2xs">
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
                       <Bed size={16} className="text-[#0e5cc9]" />
@@ -860,9 +860,9 @@ export default function HotelModule({ user, companyData, onEmitirFatura, onNavig
                     ].map(grp => {
                       const dispCount = grp.list.filter(r => r.status === 'Disponível').length;
                       return (
-                        <div key={grp.label} className="rounded-xl border border-slate-200/80 bg-[#fbfdff] p-3 flex flex-col justify-between text-center">
+                        <div key={grp.label} className="rounded-none border border-slate-200/80 bg-[#fbfdff] p-3 flex flex-col justify-between text-center">
                           <div className="flex items-center justify-center gap-1.5">
-                            <span className={`w-6 h-6 rounded-lg ${grp.iconBg} flex items-center justify-center shrink-0`}>
+                            <span className={`w-6 h-6 rounded-none ${grp.iconBg} flex items-center justify-center shrink-0`}>
                               <Bed size={13} className={grp.iconColor} />
                             </span>
                             <span className="text-[11px] font-bold text-slate-700 truncate">{grp.label}</span>

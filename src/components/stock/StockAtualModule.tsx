@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ShoppingCart, Package, Building2, Calculator,
   Search, Filter, RefreshCw, Plus, ArrowRightLeft, SlidersHorizontal,
@@ -44,6 +44,11 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
   onNewProduct,
 }) => {
   const { user } = useAuth();
+  const empresaId = String(user?.empresa_id || (user as any)?.company_id || '');
+  const reqIdRef = useRef<number>(0);
+  const empresaIdRef = useRef<string>(empresaId);
+  empresaIdRef.current = empresaId;
+
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'positive' | 'negative' | 'low'>('all');
@@ -66,6 +71,17 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [uploadingProdId, setUploadingProdId] = useState<string | number | null>(null);
 
+  // Limpar estados locais (incluindo cache de imagens partidas) ao trocar de empresa
+  useEffect(() => {
+    reqIdRef.current += 1;
+    setBrokenImages({});
+    setSelectedProductForReport(null);
+    setBarcodeModalProduct(null);
+    setUploadingProdId(null);
+    setSelectedWarehouseId('all');
+    setCurrentPage(1);
+  }, [empresaId]);
+
   const handleTriggerUpload = (prodId: string | number) => {
     setUploadingProdId(prodId);
     if (fileInputRef.current) {
@@ -76,14 +92,17 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !uploadingProdId) return;
+    const targetProdId = uploadingProdId;
+    if (!file || !targetProdId) return;
 
+    const targetEmpresaId = empresaId;
+    const reqId = ++reqIdRef.current;
     const toastId = toast.loading('A carregar e a guardar imagem no banco de dados...');
     try {
-      const empresaId = user?.empresa_id || (user as any)?.company_id || 'geral';
+      const storageEmpresa = targetEmpresaId || 'geral';
       const fileExt = file.name.split('.').pop() || 'png';
       const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
-      const filePath = `${empresaId}/produtos/${fileName}`;
+      const filePath = `${storageEmpresa}/produtos/${fileName}`;
 
       let publicUrl = '';
       const { error: uploadErr } = await supabase.storage
@@ -110,6 +129,11 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
         publicUrl = data.publicUrl;
       }
 
+      if (reqId !== reqIdRef.current || targetEmpresaId !== empresaIdRef.current) {
+        toast.dismiss(toastId);
+        return;
+      }
+
       let query = supabase
         .from('produtos')
         .update({ 
@@ -118,23 +142,38 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
           image: publicUrl, 
           imagem_url: publicUrl 
         })
-        .eq('id', uploadingProdId);
+        .eq('id', targetProdId);
 
-      if (user?.empresa_id) {
-        query = query.eq('empresa_id', user.empresa_id);
+      if (targetEmpresaId) {
+        query = query.eq('empresa_id', targetEmpresaId);
       }
 
       const { error: updateErr } = await query;
 
       if (updateErr) throw updateErr;
+      if (reqId !== reqIdRef.current || targetEmpresaId !== empresaIdRef.current) {
+        toast.dismiss(toastId);
+        return;
+      }
 
+      setBrokenImages((prev) => {
+        const next = { ...prev };
+        delete next[String(targetProdId)];
+        return next;
+      });
       toast.success('Imagem do produto guardada e sincronizada com sucesso no banco de dados!', { id: toastId });
-      if (onRefresh) onRefresh();
+      if (onRefresh) await onRefresh();
     } catch (err: any) {
+      if (reqId !== reqIdRef.current) {
+        toast.dismiss(toastId);
+        return;
+      }
       console.error('[StockAtual] Erro ao carregar/guardar imagem:', err);
       toast.error('Erro ao guardar imagem no banco de dados: ' + (err.message || ''), { id: toastId });
     } finally {
-      setUploadingProdId(null);
+      if (reqId === reqIdRef.current) {
+        setUploadingProdId(null);
+      }
     }
   };
 
@@ -337,14 +376,20 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
   };
 
   const handleManualSync = async () => {
+    const reqId = ++reqIdRef.current;
     setLoadingFresh(true);
     try {
+      setBrokenImages({});
       if (onRefresh) await onRefresh();
+      if (reqId !== reqIdRef.current) return;
       toast.success('Stock e movimentos actualizados com sucesso!');
     } catch {
+      if (reqId !== reqIdRef.current) return;
       toast.error('Erro ao actualizar dados de stock.');
     } finally {
-      setLoadingFresh(false);
+      if (reqId === reqIdRef.current) {
+        setLoadingFresh(false);
+      }
     }
   };
 
@@ -458,7 +503,7 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
               <button
                 type="button"
                 onClick={onNewProduct}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#003366] hover:bg-[#002244] text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-2xs transition-all cursor-pointer shrink-0"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#0e58c5] hover:bg-[#0a46a0] text-white text-xs font-bold shadow-2xs transition-all cursor-pointer shrink-0"
               >
                 <Plus size={13} />
                 <span>Novo Artigo</span>
@@ -469,7 +514,7 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
               <button
                 type="button"
                 onClick={onNavigateToPurchases}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-2xs transition-all cursor-pointer shrink-0"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#003366] hover:bg-[#002244] text-white text-xs font-bold shadow-2xs transition-all cursor-pointer shrink-0"
                 title="Aceder à Gestão de Compras"
               >
                 <ShoppingCart size={13} />
@@ -481,7 +526,7 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
               type="button"
               onClick={handleManualSync}
               disabled={loadingFresh}
-              className="p-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 rounded-lg transition-colors cursor-pointer shrink-0"
+              className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer shrink-0"
               title="Sincronizar dados com o Supabase"
             >
               <RefreshCw size={14} className={loadingFresh ? 'animate-spin text-blue-600' : ''} />
@@ -491,32 +536,32 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
         </div>
 
         {/* Linha 2: Resumo Rápido de Métricas em Cards Compactos */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-zinc-100 text-xs">
-          <div className="bg-zinc-50/70 p-2 rounded-lg border border-zinc-200/60 flex items-center justify-between">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 text-xs">
+          <div className="bg-slate-50/70 p-2.5 border border-slate-200/80 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider block">Artigos em Stock</span>
-              <strong className="text-sm font-black text-zinc-800 font-mono">{metrics.totalArtigos}</strong>
+              <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Artigos em Stock</span>
+              <strong className="text-sm font-black text-[#003366] font-mono">{metrics.totalArtigos}</strong>
             </div>
-            <Package size={18} className="text-zinc-400" />
+            <Package size={18} className="text-[#0e58c5]" />
           </div>
 
-          <div className="bg-emerald-50/50 p-2 rounded-lg border border-emerald-200/60 flex items-center justify-between">
+          <div className="bg-emerald-50/50 p-2.5 border border-emerald-200/80 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider block">Total Disponível</span>
+              <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider block">Total Disponível</span>
               <strong className="text-sm font-black text-emerald-700 font-mono">{metrics.totalQtdDisponivel.toLocaleString('pt-AO')} un</strong>
             </div>
             <TrendingUp size={18} className="text-emerald-500" />
           </div>
 
-          <div className="bg-rose-50/50 p-2 rounded-lg border border-rose-200/60 flex items-center justify-between">
+          <div className="bg-rose-50/50 p-2.5 border border-rose-200/80 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-rose-600 font-bold uppercase tracking-wider block">Total Saídas</span>
+              <span className="text-[10px] text-rose-700 font-bold uppercase tracking-wider block">Total Saídas</span>
               <strong className="text-sm font-black text-rose-700 font-mono">{metrics.totalSaidas.toLocaleString('pt-AO')} un</strong>
             </div>
             <TrendingDown size={18} className="text-rose-500" />
           </div>
 
-          <div className="bg-blue-50/50 p-2 rounded-lg border border-blue-200/60 flex items-center justify-between">
+          <div className="bg-blue-50/50 p-2.5 border border-blue-200/80 flex items-center justify-between">
             <div>
               <span className="text-[10px] text-blue-700 font-bold uppercase tracking-wider block">Valor Total Stock</span>
               <strong className="text-sm font-black text-blue-900 font-mono">{formatKz(metrics.totalValorStock)}</strong>
@@ -538,35 +583,38 @@ export const StockAtualModule: React.FC<StockAtualModuleProps> = ({
         onChange={handleFileChange}
       />
 
-      <div className="bg-white border border-zinc-200 rounded-xl shadow-xs overflow-hidden">
+      <div className="bg-white border border-slate-200 shadow-2xs overflow-hidden">
         
         <div className="w-full overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#003366] text-white text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
+              <tr className="bg-[#e7effa] text-[#003366] text-[10px] font-black uppercase tracking-wider whitespace-nowrap border-b border-slate-200">
                 <th className="py-2.5 px-2">Produto</th>
                 <th className="py-2.5 px-2">Cód. / Ref.</th>
                 <th className="py-2.5 px-2 text-center">Código de Barras</th>
                 <th className="py-2.5 px-2 text-center">Un.</th>
                 <th className="py-2.5 px-2">Armazém</th>
-                <th className="py-2.5 px-2 text-right bg-[#002244]">Qtd Actual</th>
+                <th className="py-2.5 px-2 text-right bg-[#d6e4f8]">Qtd Actual</th>
                 <th className="py-2.5 px-2 text-right">Mín.</th>
                 <th className="py-2.5 px-2 text-right">Máx.</th>
                 <th className="py-2.5 px-2 text-right">Preço Venda</th>
-                <th className="py-2.5 px-2 text-right bg-[#002244]">Total Stock</th>
+                <th className="py-2.5 px-2 text-right bg-[#d6e4f8]">Total Stock</th>
                 <th className="py-2.5 px-2 text-center">Estado</th>
                 <th className="py-2.5 px-2 text-center">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200 text-zinc-700">
               {paginatedList.map((item) => {
-                const rawImg =
+                const rawImgCandidate = String(
                   (item.product as any)?.image_url ||
                   (item.product as any)?.imagem_url ||
                   (item.product as any)?.image ||
                   (item.product as any)?.imagem ||
                   (item.product as any)?.foto_url ||
-                  (item.product as any)?.foto;
+                  (item.product as any)?.foto ||
+                  ''
+                ).trim();
+                const rawImg = rawImgCandidate && rawImgCandidate !== 'null' && rawImgCandidate !== 'undefined' ? rawImgCandidate : '';
                 const prodImg = rawImg && !brokenImages[String(item.product.id)] ? rawImg : '';
                 const isUploadingThis = uploadingProdId === item.product.id;
 

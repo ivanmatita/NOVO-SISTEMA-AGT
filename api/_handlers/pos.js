@@ -112,6 +112,17 @@ export default async function handler(req, res) {
         return res.status(200).json([]);
       }
 
+      // 4.5. caixas (GET /api/caixas)
+      if (pathname === 'caixas' || pathname.startsWith('caixas/')) {
+        const caixaRes = await fetch(
+          `${config.supabaseUrl}/rest/v1/caixas?empresa_id=eq.${empresaId}&select=*&order=created_at.desc`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+        );
+        const list = caixaRes.ok ? await caixaRes.json().catch(() => []) : [];
+        const visible = (Array.isArray(list) ? list : []).filter(c => c.is_deleted !== true);
+        return res.status(200).json(visible);
+      }
+
       // 5. caixa-movements or caixa_movimentacoes
       if (pathname.startsWith('caixa-movements') || pathname.startsWith('caixa_movimentacoes')) {
         let url = `${config.supabaseUrl}/rest/v1/caixa_movimentacoes?select=*&order=created_at.desc&limit=100`;
@@ -133,7 +144,219 @@ export default async function handler(req, res) {
     }
 
     // GRAVAÇÃO REAL DE CONFIGURAÇÃO E PERMISSÕES DO POS & AUTENTICAÇÃO REAL DE OPERADOR
-    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE') {
+      // 0. CRUD /api/caixas — Persistência segura isolada por empresa_id (previne 403 RLS no browser)
+      if (pathname === 'caixas' || pathname.startsWith('caixas/')) {
+        const targetCaixaId = pathParts[1] || req.body?.id || null;
+        const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+
+        if (req.method === 'DELETE' && targetCaixaId) {
+          const delRes = await fetch(
+            `${config.supabaseUrl}/rest/v1/caixas?id=eq.${encodeURIComponent(String(targetCaixaId))}&empresa_id=eq.${empresaId}`,
+            {
+              method: 'PATCH',
+              headers: {
+                'apikey': config.serviceRoleKey,
+                'Authorization': authHeader,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=representation'
+              },
+              body: JSON.stringify({ is_deleted: true, updated_at: new Date().toISOString() })
+            }
+          );
+          if (!delRes.ok) {
+            const errData = await delRes.json().catch(() => ({}));
+            return res.status(400).json({ error: errData.message || 'Erro ao eliminar caixa.' });
+          }
+          return res.status(200).json({ success: true });
+        }
+
+        if (req.method === 'POST' && !targetCaixaId) {
+          const initialBal = Number(body.initialBalance ?? body.saldo_inicial ?? body.valor_inicial ?? 0);
+          const selectedUser = (body.user || body.utilizador_id) && String(body.user || body.utilizador_id).trim() !== ''
+            ? (body.user || body.utilizador_id)
+            : (auth.user?.id || null);
+
+          const payload = {
+            empresa_id: empresaId,
+            nome_caixa: body.name || body.nome_caixa || '',
+            codigo_caixa: body.codigo_caixa || '',
+            valor_inicial: initialBal,
+            saldo_inicial: initialBal,
+            current_balance: Number(body.currentBalance ?? initialBal),
+            saldo_actual: Number(body.saldo_actual ?? body.currentBalance ?? initialBal),
+            responsavel: body.responsible || body.responsavel || '',
+            responsavel_caixa: body.responsible || body.responsavel_caixa || '',
+            utilizador_id: selectedUser,
+            observacao: body.obs || body.observacao || '',
+            account: body.account || '',
+            numero_conta: body.account || body.numero_conta || '',
+            moeda: body.moeda || 'AOA',
+            status: body.status || 'aberto',
+            activo: body.activo !== false,
+            data_abertura: body.data_abertura || new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          };
+
+          const insRes = await fetch(`${config.supabaseUrl}/rest/v1/caixas`, {
+            method: 'POST',
+            headers: {
+              'apikey': config.serviceRoleKey,
+              'Authorization': authHeader,
+              'Content-Type': 'application/json',
+              'Prefer': 'return=representation'
+            },
+            body: JSON.stringify([payload])
+          });
+          const insData = await insRes.json().catch(() => ({}));
+          if (!insRes.ok) {
+            return res.status(400).json({ error: insData.message || 'Erro ao criar caixa.' });
+          }
+          return res.status(201).json(Array.isArray(insData) ? insData[0] : insData);
+        }
+
+        if ((req.method === 'PUT' || req.method === 'PATCH') && targetCaixaId) {
+          const updatePayload = { updated_at: new Date().toISOString() };
+          if (body.name !== undefined || body.nome_caixa !== undefined) updatePayload.nome_caixa = body.name ?? body.nome_caixa;
+          if (body.currentBalance !== undefined || body.saldo_actual !== undefined) {
+            const bal = Number(body.currentBalance ?? body.saldo_actual ?? 0);
+            updatePayload.current_balance = bal;
+            updatePayload.saldo_actual = bal;
+          }
+          if (body.responsible !== undefined || body.responsavel !== undefined) {
+            const resp = body.responsible ?? body.responsavel;
+            updatePayload.responsavel = resp;
+            updatePayload.responsavel_caixa = resp;
+          }
+          if (body.user !== undefined || body.utilizador_id !== undefined) {
+            const u = body.user ?? body.utilizador_id;
+            updatePayload.utilizador_id = u && String(u).trim() !== '' ? u : null;
+          }
+          if (body.obs !== undefined || body.observacao !== undefined) updatePayload.observacao = body.obs ?? body.observacao;
+          if (body.account !== undefined || body.numero_conta !== undefined) {
+            const acc = body.account ?? body.numero_conta;
+            updatePayload.account = acc;
+            updatePayload.numero_conta = acc;
+          }
+          if (body.status !== undefined) updatePayload.status = body.status;
+          if (body.codigo_caixa !== undefined) updatePayload.codigo_caixa = body.codigo_caixa;
+          if (body.moeda !== undefined) updatePayload.moeda = body.moeda;
+          if (body.activo !== undefined) updatePayload.activo = body.activo;
+          if (body.data_abertura !== undefined) updatePayload.data_abertura = body.data_abertura;
+          if (body.data_fechamento !== undefined) updatePayload.data_fechamento = body.data_fechamento;
+
+          const updRes = await fetch(
+            `${config.supabaseUrl}/rest/v1/caixas?id=eq.${encodeURIComponent(String(targetCaixaId))}&empresa_id=eq.${empresaId}`,
+            {
+              method: 'PATCH',
+              headers: {
+                'apikey': config.serviceRoleKey,
+                'Authorization': authHeader,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=representation'
+              },
+              body: JSON.stringify(updatePayload)
+            }
+          );
+          const updData = await updRes.json().catch(() => ({}));
+          if (!updRes.ok) {
+            return res.status(400).json({ error: updData.message || 'Erro ao atualizar caixa.' });
+          }
+          return res.status(200).json(Array.isArray(updData) ? updData[0] : updData);
+        }
+      }
+
+      // 0.5. POST /api/caixa-movements — Registar movimento de caixa com actualização atómica de saldo
+      if (pathname.startsWith('caixa-movements') || pathname.startsWith('caixa_movimentacoes')) {
+        const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+        const cId = String(body.caixa_id || body.caixaId || '').trim();
+        const tipoMov = String(body.tipo || body.type || 'entrada');
+        const valorMov = Number(body.valor ?? body.amount ?? 0);
+        const descMov = String(body.descricao || body.description || '');
+        const refMov = String(body.referencia || '');
+        const docId = body.documento_id || body.documentoId || null;
+        const targetCId = body.target_caixa_id || body.targetCaixaId || null;
+        if (!cId) return res.status(400).json({ error: 'caixa_id obrigatório.' });
+
+        if (docId) {
+          const exRes = await fetch(
+            `${config.supabaseUrl}/rest/v1/caixa_movimentacoes?empresa_id=eq.${empresaId}&caixa_id=eq.${encodeURIComponent(cId)}&documento_id=eq.${encodeURIComponent(String(docId))}&select=id&limit=1`,
+            { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+          );
+          const exList = exRes.ok ? await exRes.json().catch(() => []) : [];
+          if (Array.isArray(exList) && exList.length > 0) {
+            return res.status(200).json({ success: true, duplicated: true, id: exList[0].id });
+          }
+        }
+
+        const nowIso = new Date().toISOString();
+        const insMovRes = await fetch(`${config.supabaseUrl}/rest/v1/caixa_movimentacoes`, {
+          method: 'POST',
+          headers: {
+            'apikey': config.serviceRoleKey,
+            'Authorization': authHeader,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=representation'
+          },
+          body: JSON.stringify([{
+            empresa_id: empresaId,
+            caixa_id: cId,
+            target_caixa_id: targetCId,
+            tipo: tipoMov,
+            type: tipoMov,
+            valor: valorMov,
+            amount: valorMov,
+            descricao: descMov,
+            description: descMov,
+            referencia: refMov || null,
+            documento_id: docId,
+            moeda: body.moeda || 'AOA',
+            data: nowIso,
+            date: nowIso,
+            ano: new Date().getFullYear(),
+            utilizador_id: auth.user?.id || null,
+            created_by: auth.user?.id || null
+          }])
+        });
+        const movSaved = await insMovRes.json().catch(() => ({}));
+        if (!insMovRes.ok) {
+          return res.status(400).json({ error: movSaved.message || 'Erro ao registar movimento de caixa.' });
+        }
+
+        // Actualizar saldo do caixa origem (e destino em transferências)
+        const cxRes = await fetch(
+          `${config.supabaseUrl}/rest/v1/caixas?id=eq.${encodeURIComponent(cId)}&empresa_id=eq.${empresaId}&select=id,current_balance,saldo_actual&limit=1`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+        );
+        const cxRows = cxRes.ok ? await cxRes.json().catch(() => []) : [];
+        if (Array.isArray(cxRows) && cxRows[0]) {
+          const cur = Number(cxRows[0].saldo_actual ?? cxRows[0].current_balance ?? 0);
+          const nextBal = tipoMov === 'entrada' ? cur + valorMov : (tipoMov === 'saida' || tipoMov === 'transferencia') ? cur - valorMov : cur;
+          await fetch(`${config.supabaseUrl}/rest/v1/caixas?id=eq.${encodeURIComponent(cId)}&empresa_id=eq.${empresaId}`, {
+            method: 'PATCH',
+            headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ current_balance: nextBal, saldo_actual: nextBal, updated_at: nowIso })
+          });
+        }
+        if (tipoMov === 'transferencia' && targetCId) {
+          const tRes = await fetch(
+            `${config.supabaseUrl}/rest/v1/caixas?id=eq.${encodeURIComponent(String(targetCId))}&empresa_id=eq.${empresaId}&select=id,current_balance,saldo_actual&limit=1`,
+            { headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader } }
+          );
+          const tRows = tRes.ok ? await tRes.json().catch(() => []) : [];
+          if (Array.isArray(tRows) && tRows[0]) {
+            const tCur = Number(tRows[0].saldo_actual ?? tRows[0].current_balance ?? 0);
+            const tNext = tCur + valorMov;
+            await fetch(`${config.supabaseUrl}/rest/v1/caixas?id=eq.${encodeURIComponent(String(targetCId))}&empresa_id=eq.${empresaId}`, {
+              method: 'PATCH',
+              headers: { 'apikey': config.serviceRoleKey, 'Authorization': authHeader, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ current_balance: tNext, saldo_actual: tNext, updated_at: nowIso })
+            });
+          }
+        }
+        return res.status(201).json(Array.isArray(movSaved) ? movSaved[0] : movSaved);
+      }
+
       // Endpoint de autenticação real do operador POS: /api/pos-auth/validate
       if (pathname.startsWith('pos-auth/validate') || pathname.startsWith('pos-auth')) {
         const body = req.body || {};

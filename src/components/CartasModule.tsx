@@ -578,77 +578,93 @@ export const CartasModule = ({ fiscalYear }: { fiscalYear?: string } = {}) => {
         </div>
       ) : currentView === 'list' ? (
         <>
-          {/* Cabeçalho Ajustado da Página (Sem os blocos gigantes) */}
-          <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-4 border border-zinc-200 shadow-xs">
-            <div>
-              <div className="flex items-center gap-2">
-                <Mail className="text-[#003366]" size={18} />
-                <span className="text-[10px] font-black tracking-widest text-[#003366] uppercase">Comunicações Oficiais</span>
-                <span className="px-2 py-0.5 bg-blue-50 text-[#003366] text-[10px] font-mono font-bold">
-                  {cartas.length} registos
-                </span>
+          {/* Blue Corporate Hero Banner matching Reference */}
+          <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm">
+            <img
+              src="/contracts-hero-banner.jpg"
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+            />
+            <div className="relative z-10 flex flex-wrap justify-between items-center gap-4 px-5 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 bg-[#0b63d6] border border-white/25 flex items-center justify-center shadow-xs shrink-0">
+                  <Mail size={22} className="text-white" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold tracking-widest text-sky-200 uppercase block">Comunicações Oficiais</span>
+                  <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">Gestão de Cartas & Declarações</h2>
+                  <p className="text-xs text-sky-100/90 mt-0.5">
+                    Controlo oficial de correspondência, ofícios, assinaturas digitais e emissão com conformidade legal.
+                  </p>
+                </div>
               </div>
-              <h2 className="text-xl font-black text-[#003366] tracking-tight uppercase mt-0.5">Gestão de Cartas & Declarações</h2>
-              <p className="text-zinc-500 text-xs">
-                Controlo oficial de correspondência, ofícios, assinaturas digitais e emissão com conformidade legal.
-              </p>
+              <span className="px-3 py-1 bg-white/15 border border-white/25 text-white text-xs font-bold">
+                {cartas.length} registos
+              </span>
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setCurrentView('archive')}
-                className="bg-amber-50 hover:bg-amber-100 text-amber-800 px-3.5 py-2 font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer border border-amber-200"
-                title="Abrir área de Arquivo Digital"
-              >
-                <FolderOpen size={14} className="text-amber-700" />
-                <span>Arquivo Digital</span>
-              </button>
+          </div>
 
-              <button
-                type="button"
-                onClick={() => setShowManageSignaturesModal(true)}
-                className="bg-zinc-100 hover:bg-zinc-200 text-zinc-800 px-3.5 py-2 font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer border border-zinc-300"
-                title="Criar e gerir assinaturas digitais"
-              >
-                <ShieldCheck size={14} className="text-[#003366]" />
-                <span>Assinaturas Digitais</span>
-              </button>
+          {/* Wide Action Cards Grid matching Reference */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <button
+              type="button"
+              onClick={() => setCurrentView('archive')}
+              className="bg-amber-50/70 hover:bg-amber-100/80 border border-amber-200 px-4 py-3 text-left flex items-center justify-center gap-2 text-xs font-bold text-amber-900 shadow-2xs transition-colors cursor-pointer"
+              title="Abrir área de Arquivo Digital"
+            >
+              <FolderOpen size={15} className="text-amber-700" />
+              <span>Arquivo Digital</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingCarta(null);
-                  setCurrentView('create');
-                }}
-                className="bg-[#003366] hover:bg-[#002244] text-white px-4 py-2 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-              >
-                <Plus size={15} />
-                <span>Nova Carta</span>
-              </button>
+            <button
+              type="button"
+              onClick={() => setShowManageSignaturesModal(true)}
+              className="bg-white hover:bg-slate-50 border border-slate-200 px-4 py-3 text-left flex items-center justify-center gap-2 text-xs font-bold text-[#003366] shadow-2xs transition-colors cursor-pointer"
+              title="Criar e gerir assinaturas digitais"
+            >
+              <ShieldCheck size={15} className="text-[#0e58c5]" />
+              <span>Assinaturas Digitais</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCarta(null);
+                setCurrentView('create');
+              }}
+              className="bg-[#0e58c5] hover:bg-[#0a46a0] text-white px-4 py-3 text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+            >
+              <Plus size={15} />
+              <span>Nova Carta</span>
+            </button>
+
+            <div className="hidden lg:flex items-center justify-between bg-white border border-slate-200 px-4 py-2 text-xs text-slate-500 shadow-2xs">
+              <span>Exercício Activo</span>
+              <span className="font-bold text-[#003366]">{fiscalYear || new Date().getFullYear()}</span>
             </div>
-          </header>
+          </div>
 
           {/* Barra Compacta de Filtros & Pesquisa */}
-          <div className="bg-white border border-zinc-200 p-2.5 flex flex-col md:flex-row gap-2.5 justify-between items-center shadow-xs">
+          <div className="bg-white border border-slate-200 p-2.5 flex flex-col md:flex-row gap-2.5 justify-between items-center shadow-2xs">
             <div className="w-full md:w-80 relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
               <input
                 type="text"
                 placeholder="Pesquisar destinatário, assunto, ref..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 border border-zinc-200 text-xs text-zinc-700 outline-none focus:border-[#003366] transition-colors bg-zinc-50"
+                className="w-full pl-8 pr-3 py-1.5 border border-slate-200 text-xs text-slate-700 outline-none focus:border-[#0e58c5] transition-colors bg-slate-50"
               />
             </div>
 
-            <div className="flex bg-zinc-100 p-0.5 border border-zinc-200 overflow-x-auto max-w-full">
+            <div className="flex bg-slate-100 p-0.5 border border-slate-200 overflow-x-auto max-w-full">
               {['Todos', 'Carta', 'Pedido', 'Ofício', 'Declaração'].map((type) => (
                 <button
                   key={type}
                   type="button"
                   onClick={() => setFilterType(type)}
-                  className={`px-3 py-1 text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer ${
-                    filterType === type ? 'bg-white text-[#003366] shadow-xs' : 'text-zinc-500 hover:text-zinc-800'
+                  className={`px-3 py-1 text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    filterType === type ? 'bg-[#0e58c5] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {type} ({getTypesCount(type)})

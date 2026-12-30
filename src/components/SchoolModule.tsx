@@ -903,57 +903,58 @@ export default function SchoolModule({ empresaId, user, companyData, onNavigate,
           <button type="button" onClick={fetchAllData} className="px-3 py-1 bg-amber-600 text-white font-black uppercase text-[10px] rounded-xs">Tentar Novamente</button>
         </div>
       )}
-      {/* CABEÇALHO LEVE & BANNER ILUSTRATIVO */}
-      <header className="bg-white px-6 py-4 border-b border-zinc-200 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4 no-print">
-        <div className="flex items-center gap-3 shrink-0">
-          {institutionInfo.logo_url ? (
-            <img
-              src={institutionInfo.logo_url}
-              alt="Logo"
-              className="h-10 w-auto object-contain border border-zinc-200 p-0.5 bg-white"
-            />
-          ) : (
-            <div className="w-10 h-10 bg-[#003366] flex items-center justify-center shrink-0">
-              <GraduationCap size={22} className="text-white" />
+      {/* HERO BANNER GESTÃO ESCOLAR */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm no-print">
+        <img
+          src="/school-hero-banner.jpg"
+          alt="Gestão Escolar"
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+        />
+        <div className="relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 px-6 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+          <div className="flex items-center gap-3.5">
+            {institutionInfo.logo_url ? (
+              <img
+                src={institutionInfo.logo_url}
+                alt="Logo"
+                className="h-11 w-11 object-contain border border-white/25 p-1 bg-white shrink-0"
+              />
+            ) : (
+              <div className="w-11 h-11 bg-[#0b63d6] border border-white/25 flex items-center justify-center shrink-0">
+                <GraduationCap size={24} className="text-white" />
+              </div>
+            )}
+            <div>
+              <h2 className="text-xl font-black text-white tracking-tight">Gestão Escolar</h2>
+              <p className="text-xs text-sky-100/90 mt-0.5">
+                Educação e Organização Académica • {institutionInfo.nome} • NIF: {institutionInfo.nif}
+              </p>
             </div>
-          )}
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-[#003366] tracking-tight">Gestão Escolar</h2>
-              <span className={`px-2 py-0.5 text-[9px] font-bold uppercase flex items-center gap-1 ${supabaseConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
-                {supabaseConnected ? <ShieldCheck size={11} /> : <ShieldAlert size={11} />}
-                {supabaseConnected ? 'Supabase Conectado' : 'Modo API'}
-              </span>
-            </div>
-            <p className="text-[11px] text-zinc-500">{institutionInfo.nome} • NIF: {institutionInfo.nif} • Plataforma Académica Integrada</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`px-3 py-1 text-[10px] font-bold flex items-center gap-1.5 border ${supabaseConnected ? 'bg-emerald-500/20 text-emerald-100 border-emerald-300/40' : 'bg-amber-500/20 text-amber-100 border-amber-300/40'}`}>
+              {supabaseConnected ? <ShieldCheck size={12} /> : <ShieldAlert size={12} />}
+              {supabaseConnected ? 'Supabase Conectado' : 'Modo API'}
+            </span>
+            {activeTab !== 'dashboard' && (
+              <>
+                <button onClick={fetchAllData} className="p-2 bg-white/15 hover:bg-white/25 border border-white/25 text-white cursor-pointer" title="Recarregar dados">
+                  <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                </button>
+                <button onClick={() => openEmitirFaturaModal()} className="bg-emerald-600 text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-emerald-700 cursor-pointer">
+                  <FileText size={13} /> Emitir Fatura
+                </button>
+                <button onClick={() => { setActiveTab('relatorios'); }} className="bg-white text-[#003366] px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-slate-100 cursor-pointer">
+                  <Printer size={13} /> Relatórios
+                </button>
+                <button onClick={() => { setEditingItem(null); setAlunoPhotoPreview(''); setAlunoDocBiFile(null); setAlunoDocCertFile(null); setShowAlunoModal(true); }} className="bg-[#0b63d6] border border-white/30 text-white px-3.5 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-[#0951b3] cursor-pointer">
+                  <UserPlus size={13} /> Nova Matrícula
+                </button>
+              </>
+            )}
           </div>
         </div>
-
-        {activeTab === 'dashboard' ? (
-          <div className="w-full lg:w-[560px] xl:w-[660px] h-[76px] overflow-hidden border border-[#003366]/20 shadow-xs bg-[#003366] shrink-0">
-            <img
-              src="/images/school-banner.svg"
-              alt="Gestão Escolar - Educação e Organização Académica"
-              className="w-full h-full object-cover object-center"
-            />
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={fetchAllData} className="p-2 border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 cursor-pointer" title="Recarregar dados">
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            </button>
-            <button onClick={() => openEmitirFaturaModal()} className="bg-emerald-600 text-white px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-emerald-700 cursor-pointer">
-              <FileText size={13} /> Emitir Fatura
-            </button>
-            <button onClick={() => { setActiveTab('relatorios'); }} className="bg-white border border-zinc-300 text-zinc-700 px-3 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-zinc-50 cursor-pointer">
-              <Printer size={13} /> Relatórios
-            </button>
-            <button onClick={() => { setEditingItem(null); setAlunoPhotoPreview(''); setAlunoDocBiFile(null); setAlunoDocCertFile(null); setShowAlunoModal(true); }} className="bg-[#003366] text-white px-3.5 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1.5 hover:bg-[#002244] cursor-pointer">
-              <UserPlus size={13} /> Nova Matrícula
-            </button>
-          </div>
-        )}
-      </header>
+      </div>
 
       {/* NAVEGAÇÃO LEVE (IGUAL AO PAINEL DE RH - BOTÃO VOLTAR AO RESUMO GERAL) */}
       {activeTab !== 'dashboard' && (

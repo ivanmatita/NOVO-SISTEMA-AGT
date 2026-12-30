@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Search,
   RefreshCw,
@@ -63,6 +63,9 @@ export const StockGestaoSaidasModule: React.FC<StockGestaoSaidasModuleProps> = (
 }) => {
   const { user } = useAuth();
   const empresaId = String(user?.empresa_id || (user as any)?.company_id || '');
+  const reqIdRef = useRef<number>(0);
+  const empresaIdRef = useRef<string>(empresaId);
+  empresaIdRef.current = empresaId;
 
   const [rows, setRows] = useState<SaidaRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -77,6 +80,19 @@ export const StockGestaoSaidasModule: React.FC<StockGestaoSaidasModuleProps> = (
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [targetWarehouseId, setTargetWarehouseId] = useState<string>('');
   const [transferNotes, setTransferNotes] = useState<string>('');
+
+  // Resetar estado local quando empresaId mudar para evitar fuga de dados entre empresas
+  useEffect(() => {
+    reqIdRef.current += 1;
+    setRows([]);
+    setSelected(new Set());
+    setWarehouseFilter('all');
+    setSearch('');
+    setDateFrom('');
+    setDateTo('');
+    setShowTransferModal(false);
+    setLoading(false);
+  }, [empresaId]);
 
   const warehouseNameMap = useMemo(() => {
     const m = new Map<string, string>();
@@ -131,34 +147,41 @@ export const StockGestaoSaidasModule: React.FC<StockGestaoSaidasModuleProps> = (
   );
 
   const fetchData = useCallback(async () => {
-    if (!empresaId) return;
+    const reqId = ++reqIdRef.current;
+    const targetEmpresaId = empresaId;
+    if (!targetEmpresaId) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      const [{ data: movData }, { data: docData }] = await Promise.all([
+      const [{ data: movData }, { data: docData }, { data: movTypeExit }] = await Promise.all([
         supabase
           .from('movimentacoes_stock')
           .select('*')
-          .eq('empresa_id', empresaId)
+          .eq('empresa_id', targetEmpresaId)
           .in('tipo', ['saida', 'exit', 'saída'])
           .order('created_at', { ascending: false })
           .limit(300),
         supabase
           .from('documentos_emitidos')
           .select('id, numero_documento, tipo_documento, cliente_nome, client_name, data_emissao, created_at, detalhes, warehouse_id, armazem_id')
-          .eq('empresa_id', empresaId)
+          .eq('empresa_id', targetEmpresaId)
           .in('tipo_documento', ['FT', 'FR', 'FS', 'NC', 'GR'])
           .order('data_emissao', { ascending: false })
           .limit(300),
+        // Fetch also fallback by 'type' column in parallel in case rows were saved with English type='exit'
+        supabase
+          .from('movimentacoes_stock')
+          .select('*')
+          .eq('empresa_id', targetEmpresaId)
+          .in('type', ['exit', 'saida', 'saída'])
+          .order('created_at', { ascending: false })
+          .limit(300),
       ]);
 
-      // Fetch also fallback by 'type' column in case rows were saved with English type='exit'
-      const { data: movTypeExit } = await supabase
-        .from('movimentacoes_stock')
-        .select('*')
-        .eq('empresa_id', empresaId)
-        .in('type', ['exit', 'saida', 'saída'])
-        .order('created_at', { ascending: false })
-        .limit(300);
+      if (reqId !== reqIdRef.current || targetEmpresaId !== empresaIdRef.current) return;
 
       const seenMovIds = new Set<string>();
       const allMovs: any[] = [];
@@ -226,15 +249,20 @@ export const StockGestaoSaidasModule: React.FC<StockGestaoSaidasModuleProps> = (
       const uniqueDocRows = docRows.filter((r) => !movDocKeys.has(`${r.doc_numero}|${r.descricao.toLowerCase()}`));
       const merged = [...movRows, ...uniqueDocRows];
 
+      if (reqId !== reqIdRef.current || targetEmpresaId !== empresaIdRef.current) return;
+
       if (merged.length > 0) {
         setRows(merged);
       } else {
         setRows(buildRowsFromMovements(stockMovements));
       }
     } catch {
+      if (reqId !== reqIdRef.current || targetEmpresaId !== empresaIdRef.current) return;
       setRows(buildRowsFromMovements(stockMovements));
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [empresaId, stockMovements, buildRowsFromMovements, resolveWarehouseLabel]);
 
@@ -358,117 +386,154 @@ export const StockGestaoSaidasModule: React.FC<StockGestaoSaidasModuleProps> = (
     setSubmitting(true);
     try {
       const nowIso = new Date().toISOString();
+      const destWhIdNum = isNaN(Number(targetWarehouseId)) ? targetWarehouseId : Number(targetWarehouseId);
+
+      // Pré-carregar todos os documentos referenciados em uma única consulta paralela
+      const uniqueDocIds = Array.from(
+        new Set(selectedRows.filter((r) => r.source !== 'mov' && r.doc_id).map((r) => r.doc_id!))
+      );
       const docCache = new Map<string, any>();
+      if (uniqueDocIds.length > 0) {
+        const { data: docsData } = await supabase
+          .from('documentos_emitidos')
+          .select('id, detalhes')
+          .in('id', uniqueDocIds)
+          .eq('empresa_id', empresaId);
+        (docsData || []).forEach((d: any) => docCache.set(String(d.id), d));
+      }
 
-      for (const row of selectedRows) {
-        const destWhIdNum = isNaN(Number(targetWarehouseId)) ? targetWarehouseId : Number(targetWarehouseId);
+      const movRows = selectedRows.filter((r) => r.source === 'mov' && r.mov_id);
+      const docRowsToProcess = selectedRows.filter((r) => !(r.source === 'mov' && r.mov_id) && r.doc_id);
 
-        if (row.source === 'mov' && row.mov_id) {
-          // 1. Devolver quantidade ao armazém anterior e abater no novo armazém
-          if (row.product_id) {
-            if (row.armazem_id && String(row.armazem_id) !== String(targetWarehouseId)) {
-              await adjustWarehouseBalance(row.product_id, row.armazem_id, +row.quantidade);
-            }
-            await adjustWarehouseBalance(row.product_id, targetWarehouseId, -row.quantidade);
+      // Executar movimentações e ajustes de saldo de linhas de movimento em paralelo
+      const movTasks = movRows.map(async (row) => {
+        const ops: Promise<any>[] = [];
+        if (row.product_id) {
+          if (row.armazem_id && String(row.armazem_id) !== String(targetWarehouseId)) {
+            ops.push(adjustWarehouseBalance(row.product_id, row.armazem_id, +row.quantidade));
           }
+          ops.push(adjustWarehouseBalance(row.product_id, targetWarehouseId, -row.quantidade));
+        }
 
-          await supabase
-            .from('movimentacoes_stock')
-            .update({
-              warehouse_id: typeof destWhIdNum === 'number' ? destWhIdNum : null,
-              armazem_id: String(targetWarehouseId),
-              armazem_origem_id: row.armazem_id ? String(row.armazem_id) : null,
-              armazem_destino_id: String(targetWarehouseId),
-              warehouse_name: targetWhName,
-              to_warehouse_name: targetWhName,
-              observacoes: transferNotes || `Saída realocada de ${row.armazem} para ${targetWhName}`,
-            })
-            .eq('id', row.mov_id)
-            .eq('empresa_id', empresaId);
-
-          // Registar movimento auditável de transferência de saída
-          await supabase.from('movimentacoes_stock').insert([
-            {
-              empresa_id: empresaId,
-              product_id: row.product_id ? Number(row.product_id) || row.product_id : null,
-              produto_id: row.product_id ? String(row.product_id) : null,
-              product_name: row.descricao,
-              type: 'transfer',
-              tipo: 'transferencia',
-              subtipo: 'transferencia_saida',
-              quantity: row.quantidade,
-              quantidade: row.quantidade,
-              armazem_id: row.armazem_id ? String(row.armazem_id) : 'NA',
-              armazem_origem_id: row.armazem_id ? String(row.armazem_id) : 'NA',
-              armazem_destino_id: String(targetWarehouseId),
-              warehouse_name: row.armazem,
-              to_warehouse_name: targetWhName,
-              numero_documento: row.doc_numero,
-              cliente_nome: row.cliente,
-              description: `Transferência de saída (${row.doc_numero}): ${row.armazem} → ${targetWhName}${transferNotes ? ` • ${transferNotes}` : ''}`,
-              created_by: user?.id || null,
-              created_by_nome: user?.nome || user?.name || user?.email || 'Utilizador',
-              created_at: nowIso,
-            },
-          ]);
-        } else if (row.doc_id) {
-          // Atualizar linha dentro de documentos_emitidos.detalhes
-          let docRec = docCache.get(String(row.doc_id));
-          if (!docRec) {
-            const { data } = await supabase
-              .from('documentos_emitidos')
-              .select('id, detalhes')
-              .eq('id', row.doc_id)
+        ops.push(
+          Promise.resolve(
+            supabase
+              .from('movimentacoes_stock')
+              .update({
+                warehouse_id: typeof destWhIdNum === 'number' ? destWhIdNum : null,
+                armazem_id: String(targetWarehouseId),
+                armazem_origem_id: row.armazem_id ? String(row.armazem_id) : null,
+                armazem_destino_id: String(targetWarehouseId),
+                warehouse_name: targetWhName,
+                to_warehouse_name: targetWhName,
+                observacoes: transferNotes || `Saída realocada de ${row.armazem} para ${targetWhName}`,
+              })
+              .eq('id', row.mov_id)
               .eq('empresa_id', empresaId)
-              .single();
-            docRec = data;
-            if (docRec) docCache.set(String(row.doc_id), docRec);
-          }
+          )
+        );
 
-          if (docRec) {
-            let detalhes = docRec.detalhes;
-            if (Array.isArray(detalhes) && row.line_index !== undefined && detalhes[row.line_index]) {
-              detalhes[row.line_index] = {
-                ...detalhes[row.line_index],
+        ops.push(
+          Promise.resolve(
+            supabase.from('movimentacoes_stock').insert([
+              {
+                empresa_id: empresaId,
+                product_id: row.product_id ? Number(row.product_id) || row.product_id : null,
+                produto_id: row.product_id ? String(row.product_id) : null,
+                product_name: row.descricao,
+                type: 'transfer',
+                tipo: 'transferencia',
+                subtipo: 'transferencia_saida',
+                quantity: row.quantidade,
+                quantidade: row.quantidade,
+                armazem_id: row.armazem_id ? String(row.armazem_id) : 'NA',
+                armazem_origem_id: row.armazem_id ? String(row.armazem_id) : 'NA',
+                armazem_destino_id: String(targetWarehouseId),
+                warehouse_name: row.armazem,
+                to_warehouse_name: targetWhName,
+                numero_documento: row.doc_numero,
+                cliente_nome: row.cliente,
+                description: `Transferência de saída (${row.doc_numero}): ${row.armazem} → ${targetWhName}${transferNotes ? ` • ${transferNotes}` : ''}`,
+                created_by: user?.id || null,
+                created_by_nome: user?.nome || user?.name || user?.email || 'Utilizador',
+                created_at: nowIso,
+              },
+            ])
+          )
+        );
+
+        await Promise.all(ops);
+      });
+
+      // Agrupar atualizações de linhas por doc_id para evitar escritas concorrentes no mesmo JSON detalhes
+      const docRowsById = new Map<string, SaidaRow[]>();
+      docRowsToProcess.forEach((row) => {
+        const key = String(row.doc_id);
+        const list = docRowsById.get(key) || [];
+        list.push(row);
+        docRowsById.set(key, list);
+      });
+
+      const docTasks = Array.from(docRowsById.entries()).map(async ([docIdKey, docLines]) => {
+        const docRec = docCache.get(docIdKey);
+        if (!docRec) return;
+
+        let detalhes = Array.isArray(docRec.detalhes)
+          ? [...docRec.detalhes]
+          : (docRec.detalhes && typeof docRec.detalhes === 'object' ? { ...docRec.detalhes } : docRec.detalhes);
+
+        const balanceOps: Promise<any>[] = [];
+        for (const row of docLines) {
+          if (Array.isArray(detalhes) && row.line_index !== undefined && detalhes[row.line_index]) {
+            detalhes[row.line_index] = {
+              ...detalhes[row.line_index],
+              armazem: targetWhName,
+              armazem_nome: targetWhName,
+              armazem_id: targetWarehouseId,
+              warehouse_id: destWhIdNum,
+            };
+          } else if (detalhes && typeof detalhes === 'object') {
+            const key = Array.isArray(detalhes.itens) ? 'itens' : Array.isArray(detalhes.linhas) ? 'linhas' : 'items';
+            if (Array.isArray(detalhes[key]) && row.line_index !== undefined && detalhes[key][row.line_index]) {
+              const clonedArr = [...detalhes[key]];
+              clonedArr[row.line_index] = {
+                ...clonedArr[row.line_index],
                 armazem: targetWhName,
                 armazem_nome: targetWhName,
                 armazem_id: targetWarehouseId,
                 warehouse_id: destWhIdNum,
               };
-            } else if (detalhes && typeof detalhes === 'object') {
-              const key = Array.isArray(detalhes.itens) ? 'itens' : Array.isArray(detalhes.linhas) ? 'linhas' : 'items';
-              if (Array.isArray(detalhes[key]) && row.line_index !== undefined && detalhes[key][row.line_index]) {
-                detalhes[key][row.line_index] = {
-                  ...detalhes[key][row.line_index],
-                  armazem: targetWhName,
-                  armazem_nome: targetWhName,
-                  armazem_id: targetWarehouseId,
-                  warehouse_id: destWhIdNum,
-                };
-              }
-            }
-
-            await supabase
-              .from('documentos_emitidos')
-              .update({ detalhes })
-              .eq('id', row.doc_id)
-              .eq('empresa_id', empresaId);
-
-            if (row.product_id) {
-              if (row.armazem_id && String(row.armazem_id) !== String(targetWarehouseId)) {
-                await adjustWarehouseBalance(row.product_id, row.armazem_id, +row.quantidade);
-              }
-              await adjustWarehouseBalance(row.product_id, targetWarehouseId, -row.quantidade);
+              detalhes[key] = clonedArr;
             }
           }
+
+          if (row.product_id) {
+            if (row.armazem_id && String(row.armazem_id) !== String(targetWarehouseId)) {
+              balanceOps.push(adjustWarehouseBalance(row.product_id, row.armazem_id, +row.quantidade));
+            }
+            balanceOps.push(adjustWarehouseBalance(row.product_id, targetWarehouseId, -row.quantidade));
+          }
         }
-      }
+
+        await Promise.all([
+          Promise.resolve(
+            supabase
+              .from('documentos_emitidos')
+              .update({ detalhes })
+              .eq('id', docRec.id)
+              .eq('empresa_id', empresaId)
+          ),
+          ...balanceOps,
+        ]);
+      });
+
+      await Promise.all([...movTasks, ...docTasks]);
 
       toast.success(`${selectedRows.length} saída(s) transferida(s) para "${targetWhName}" e sincronizadas com o banco de dados!`);
       setShowTransferModal(false);
       setSelected(new Set());
+      if (onRefresh) await onRefresh();
       await fetchData();
-      if (onRefresh) onRefresh();
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao transferir saída(s) entre armazéns.');
     } finally {
@@ -486,89 +551,125 @@ export const StockGestaoSaidasModule: React.FC<StockGestaoSaidasModuleProps> = (
 
     setSubmitting(true);
     try {
+      const uniqueDocIds = Array.from(
+        new Set(selectedRows.filter((r) => !(r.source === 'mov' && r.mov_id) && r.doc_id).map((r) => r.doc_id!))
+      );
       const docCache = new Map<string, any>();
+      if (uniqueDocIds.length > 0) {
+        const { data: docsData } = await supabase
+          .from('documentos_emitidos')
+          .select('id, detalhes')
+          .in('id', uniqueDocIds)
+          .eq('empresa_id', empresaId);
+        (docsData || []).forEach((d: any) => docCache.set(String(d.id), d));
+      }
 
-      for (const row of selectedRows) {
-        if (row.source === 'mov' && row.mov_id) {
-          // Repor saldo no armazém & produto se aplicável antes de remover a saída
-          if (row.product_id) {
-            if (row.armazem_id) {
-              await adjustWarehouseBalance(row.product_id, row.armazem_id, +row.quantidade);
-            }
-            const prod = products.find((p: any) => String(p.id) === String(row.product_id));
-            if (prod) {
-              const curStock = Number(prod.stock_quantity ?? prod.stock_atual ?? 0);
-              const nextStock = curStock + row.quantidade;
-              await supabase
-                .from('produtos')
-                .update({
-                  stock_quantity: nextStock,
-                  stock_atual: nextStock,
-                  stock: nextStock,
-                  estoque_atual: nextStock,
-                })
-                .eq('id', prod.id)
-                .eq('empresa_id', empresaId);
-            }
+      const movRows = selectedRows.filter((r) => r.source === 'mov' && r.mov_id);
+      const docRowsToProcess = selectedRows.filter((r) => !(r.source === 'mov' && r.mov_id) && r.doc_id);
+
+      const movTasks = movRows.map(async (row) => {
+        const ops: Promise<any>[] = [];
+        if (row.product_id) {
+          if (row.armazem_id) {
+            ops.push(adjustWarehouseBalance(row.product_id, row.armazem_id, +row.quantidade));
           }
+          const prod = products.find((p: any) => String(p.id) === String(row.product_id));
+          if (prod) {
+            const curStock = Number(prod.stock_quantity ?? prod.stock_atual ?? 0);
+            const nextStock = curStock + row.quantidade;
+            ops.push(
+              Promise.resolve(
+                supabase
+                  .from('produtos')
+                  .update({
+                    stock_quantity: nextStock,
+                    stock_atual: nextStock,
+                    stock: nextStock,
+                    estoque_atual: nextStock,
+                  })
+                  .eq('id', prod.id)
+                  .eq('empresa_id', empresaId)
+              )
+            );
+          }
+        }
 
-          await supabase
-            .from('movimentacoes_stock')
-            .delete()
-            .eq('id', row.mov_id)
-            .eq('empresa_id', empresaId);
-        } else if (row.doc_id) {
-          // Para saídas ligadas a documentos fiscais emitidos, não apaga documento AGT; desvincula saída do armazém (NA) e repõe saldo do armazém
-          let docRec = docCache.get(String(row.doc_id));
-          if (!docRec) {
-            const { data } = await supabase
-              .from('documentos_emitidos')
-              .select('id, detalhes')
-              .eq('id', row.doc_id)
+        ops.push(
+          Promise.resolve(
+            supabase
+              .from('movimentacoes_stock')
+              .delete()
+              .eq('id', row.mov_id)
               .eq('empresa_id', empresaId)
-              .single();
-            docRec = data;
-            if (docRec) docCache.set(String(row.doc_id), docRec);
-          }
-          if (docRec) {
-            let detalhes = docRec.detalhes;
-            if (Array.isArray(detalhes) && row.line_index !== undefined && detalhes[row.line_index]) {
-              detalhes[row.line_index] = {
-                ...detalhes[row.line_index],
+          )
+        );
+
+        await Promise.all(ops);
+      });
+
+      const docRowsById = new Map<string, SaidaRow[]>();
+      docRowsToProcess.forEach((row) => {
+        const key = String(row.doc_id);
+        const list = docRowsById.get(key) || [];
+        list.push(row);
+        docRowsById.set(key, list);
+      });
+
+      const docTasks = Array.from(docRowsById.entries()).map(async ([docIdKey, docLines]) => {
+        const docRec = docCache.get(docIdKey);
+        if (!docRec) return;
+
+        let detalhes = Array.isArray(docRec.detalhes)
+          ? [...docRec.detalhes]
+          : (docRec.detalhes && typeof docRec.detalhes === 'object' ? { ...docRec.detalhes } : docRec.detalhes);
+
+        const balanceOps: Promise<any>[] = [];
+        for (const row of docLines) {
+          if (Array.isArray(detalhes) && row.line_index !== undefined && detalhes[row.line_index]) {
+            detalhes[row.line_index] = {
+              ...detalhes[row.line_index],
+              armazem: 'NA',
+              armazem_nome: 'NA',
+              armazem_id: null,
+              warehouse_id: null,
+            };
+          } else if (detalhes && typeof detalhes === 'object') {
+            const key = Array.isArray(detalhes.itens) ? 'itens' : Array.isArray(detalhes.linhas) ? 'linhas' : 'items';
+            if (Array.isArray(detalhes[key]) && row.line_index !== undefined && detalhes[key][row.line_index]) {
+              const clonedArr = [...detalhes[key]];
+              clonedArr[row.line_index] = {
+                ...clonedArr[row.line_index],
                 armazem: 'NA',
                 armazem_nome: 'NA',
                 armazem_id: null,
                 warehouse_id: null,
               };
-            } else if (detalhes && typeof detalhes === 'object') {
-              const key = Array.isArray(detalhes.itens) ? 'itens' : Array.isArray(detalhes.linhas) ? 'linhas' : 'items';
-              if (Array.isArray(detalhes[key]) && row.line_index !== undefined && detalhes[key][row.line_index]) {
-                detalhes[key][row.line_index] = {
-                  ...detalhes[key][row.line_index],
-                  armazem: 'NA',
-                  armazem_nome: 'NA',
-                  armazem_id: null,
-                  warehouse_id: null,
-                };
-              }
-            }
-            await supabase
-              .from('documentos_emitidos')
-              .update({ detalhes })
-              .eq('id', row.doc_id)
-              .eq('empresa_id', empresaId);
-
-            if (row.product_id && row.armazem_id) {
-              await adjustWarehouseBalance(row.product_id, row.armazem_id, +row.quantidade);
+              detalhes[key] = clonedArr;
             }
           }
+          if (row.product_id && row.armazem_id) {
+            balanceOps.push(adjustWarehouseBalance(row.product_id, row.armazem_id, +row.quantidade));
+          }
         }
-      }
+
+        await Promise.all([
+          Promise.resolve(
+            supabase
+              .from('documentos_emitidos')
+              .update({ detalhes })
+              .eq('id', docRec.id)
+              .eq('empresa_id', empresaId)
+          ),
+          ...balanceOps,
+        ]);
+      });
+
+      await Promise.all([...movTasks, ...docTasks]);
 
       toast.success(`Saída do armazém removida (NA) para ${selectedRows.length} registo(s) e sincronizada com o banco de dados!`);
       setSelected(new Set());
+      if (onRefresh) await onRefresh();
       await fetchData();
-      if (onRefresh) onRefresh();
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao remover saída do armazém.');
     } finally {

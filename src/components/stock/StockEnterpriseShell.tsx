@@ -239,33 +239,37 @@ export const StockEnterpriseShell: React.FC<StockEnterpriseShellProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Cabeçalho Unificado Enterprise */}
-      <div className="bg-white border border-zinc-200 rounded-xl shadow-2xs overflow-hidden">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-5 py-3 border-b border-zinc-100">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#003366] text-white flex items-center justify-center shrink-0">
-              <BarChart3 size={18} />
+      {/* Blue Corporate Hero Banner matching Reference */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm">
+        <img
+          src="/compras-hero-banner.jpg"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+        />
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 px-5 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-[#0b63d6] border border-white/25 flex items-center justify-center shrink-0">
+              <BarChart3 size={22} className="text-white" />
             </div>
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm sm:text-base font-black text-[#003366] uppercase tracking-tight leading-none">
-                  Gestão Avançada de Stock & Inventário
-                </h2>
-                <span className="px-2 py-0.5 bg-blue-50 border border-blue-200 text-[#003366] text-[9px] font-black uppercase">
-                  Perfil: {caps.label}
-                </span>
-              </div>
-              <p className="text-zinc-400 text-[10px] sm:text-[11px] font-medium mt-0.5">
-                Multi-armazém, movimentos com cálculo automático, lotes/validades, inventário físico e equipa IA multiagente.
+              <h2 className="text-lg sm:text-xl font-black text-white tracking-tight leading-none">
+                Gestão de Stock e Inventário
+              </h2>
+              <p className="text-sky-100/90 text-xs mt-1">
+                Multi-armazém, movimentos com cálculo automático, lotes/validades e inventário físico • Perfil: {caps.label}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-3 py-1 bg-white/15 border border-white/25 text-white text-xs font-bold">
+              Exercício {fiscalYear} • Ativo
+            </span>
+
             <button
               type="button"
               onClick={() => setScannerOpen(true)}
-              className="bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs uppercase tracking-wider cursor-pointer"
+              className="bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold px-3 py-1.5 flex items-center gap-1.5 text-xs cursor-pointer"
               title="Ler código de barras ou QR Code por câmara"
             >
               <QrCode size={14} /> Scanner
@@ -276,14 +280,14 @@ export const StockEnterpriseShell: React.FC<StockEnterpriseShellProps> = ({
                 <button
                   type="button"
                   onClick={() => setExcelImportOpen(true)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs uppercase tracking-wider cursor-pointer"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 flex items-center gap-1.5 text-xs cursor-pointer"
                 >
                   <FileSpreadsheet size={14} /> Importar Excel
                 </button>
                 <button
                   type="button"
                   onClick={onNewProduct}
-                  className="bg-[#003366] hover:bg-[#002244] text-white font-bold px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 text-xs uppercase tracking-wider cursor-pointer shadow-2xs"
+                  className="bg-white text-[#003366] hover:bg-slate-100 font-bold px-3.5 py-1.5 flex items-center gap-1.5 text-xs cursor-pointer shadow-xs"
                 >
                   <Plus size={14} /> Novo Produto
                 </button>
@@ -293,16 +297,18 @@ export const StockEnterpriseShell: React.FC<StockEnterpriseShellProps> = ({
             <button
               type="button"
               onClick={handleFullRefresh}
-              className="p-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 rounded-lg cursor-pointer"
+              className="p-1.5 bg-white/15 hover:bg-white/25 border border-white/25 text-white cursor-pointer"
               title="Atualizar Stock"
             >
-              <RefreshCw size={14} className={loadingOverview ? 'animate-spin text-blue-600' : ''} />
+              <RefreshCw size={14} className={loadingOverview ? 'animate-spin' : ''} />
             </button>
           </div>
         </div>
+      </div>
 
-        {/* Navegação de Submódulos (/stock/*) */}
-        <div className="flex items-center gap-1 px-4 py-2 bg-zinc-50/70 overflow-x-auto">
+      {/* Navegação de Submódulos (/stock/*) */}
+      <div className="bg-white border border-slate-200 p-2 shadow-2xs overflow-x-auto">
+        <div className="flex items-center gap-1.5">
           {navItems.map((tab) => {
             const Icon = tab.icon;
             const active = activeSubRoute === tab.id;
@@ -311,10 +317,10 @@ export const StockEnterpriseShell: React.FC<StockEnterpriseShellProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => onSubRouteChange(tab.id)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border ${
                   active
-                    ? 'bg-[#003366] text-white shadow-2xs'
-                    : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/60'
+                    ? 'bg-[#0e58c5] text-white border-[#0e58c5] shadow-2xs'
+                    : 'bg-white text-slate-600 border-transparent hover:text-[#003366] hover:bg-slate-50'
                 }`}
               >
                 <Icon size={13} />
@@ -322,7 +328,7 @@ export const StockEnterpriseShell: React.FC<StockEnterpriseShellProps> = ({
                 {tab.badge !== undefined && tab.badge > 0 && (
                   <span
                     className={`px-1.5 py-0.2 rounded-full text-[9px] font-black ${
-                      active ? 'bg-white text-[#003366]' : 'bg-red-600 text-white'
+                      active ? 'bg-white text-[#0e58c5]' : 'bg-red-600 text-white'
                     }`}
                   >
                     {tab.badge}

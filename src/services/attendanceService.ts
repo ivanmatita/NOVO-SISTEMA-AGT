@@ -28,6 +28,25 @@ export const attendanceService = {
   async getAttendance(empresa_id: string, mes_referencia: string) {
     if (!empresa_id || !mes_referencia) return null;
     
+    // Usar API segura primeiro (evita falhas RLS em multi-empresa / Bypass RLS)
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/secure-rh/attendance?mes_referencia=${encodeURIComponent(mes_referencia)}&empresa_id=${encodeURIComponent(empresa_id)}`, { headers });
+      if (res.ok) {
+        const apiData = await res.json();
+        if (Array.isArray(apiData)) {
+          const result: Record<string, any> = {};
+          apiData.forEach(item => {
+            result[String(item.colaborador_id)] = {
+              mapa: item.mapa || {},
+              is_processed: !!item.is_processed
+            };
+          });
+          return result;
+        }
+      }
+    } catch (_) {}
+
     try {
       const { data, error } = await supabase
         .from('hr_assiduidade')
@@ -35,26 +54,8 @@ export const attendanceService = {
         .eq('empresa_id', empresa_id)
         .eq('mes_referencia', mes_referencia);
 
-      if (error) {
-        console.warn('[AttendanceService] Erro ao buscar assiduidade via Supabase, tentando API segura...', error.message);
-        const headers = await getAuthHeaders();
-        const res = await fetch(`/api/secure-rh/attendance?mes_referencia=${encodeURIComponent(mes_referencia)}`, { headers });
-        if (res.ok) {
-          const apiData = await res.json();
-          if (Array.isArray(apiData)) {
-            const result: Record<string, any> = {};
-            apiData.forEach(item => {
-              result[String(item.colaborador_id)] = {
-                mapa: item.mapa || {},
-                is_processed: !!item.is_processed
-              };
-            });
-            return result;
-          }
-        }
-        return null;
-      }
-      
+      if (error) return null;
+
       const result: Record<string, any> = {};
       (data || []).forEach(item => {
         result[String(item.colaborador_id)] = {
@@ -66,23 +67,6 @@ export const attendanceService = {
       return result;
     } catch (err) {
       console.error('[AttendanceService] Falha crítica ao buscar assiduidade:', err);
-      try {
-        const headers = await getAuthHeaders();
-        const res = await fetch(`/api/secure-rh/attendance?mes_referencia=${encodeURIComponent(mes_referencia)}`, { headers });
-        if (res.ok) {
-          const apiData = await res.json();
-          if (Array.isArray(apiData)) {
-            const result: Record<string, any> = {};
-            apiData.forEach(item => {
-              result[String(item.colaborador_id)] = {
-                mapa: item.mapa || {},
-                is_processed: !!item.is_processed
-              };
-            });
-            return result;
-          }
-        }
-      } catch (_) {}
       return null;
     }
   },
@@ -120,52 +104,45 @@ export const attendanceService = {
     if (!empresa_id || !colaborador_id || !mes_referencia) return;
     const safeColabId = ensureValidUUID(colaborador_id);
 
+    // Usar API segura primeiro (evita 403 RLS no cliente quando JWT/sessão alternou empresa)
     try {
-      const { data, error } = await supabase
-        .from('hr_assiduidade')
-        .upsert({
+      const headers = await getAuthHeaders(true);
+      const res = await fetch('/api/secure-rh/attendance', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
           empresa_id,
           colaborador_id: safeColabId,
+          raw_colaborador_id: String(colaborador_id),
           mes_referencia,
-          mapa,
-          updated_at: new Date().toISOString()
-        }, {
-          onConflict: 'colaborador_id,mes_referencia'
-        });
-
-      if (error) {
-        console.warn('[AttendanceService] Erro no upsert Supabase, tentando API segura...', error.message);
-        const headers = await getAuthHeaders(true);
-        const res = await fetch('/api/secure-rh/attendance', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            colaborador_id: safeColabId,
-            mes_referencia,
-            mapa
-          })
-        });
-        if (res.ok) return await res.json();
-        throw error;
+          mapa
+        })
+      });
+      if (res.ok) return await res.json();
+      if (res.status >= 400 && res.status < 500 && res.status !== 404) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Erro ao guardar mapa de assiduidade.');
       }
-      return data;
-    } catch (err) {
-      console.error('[AttendanceService] Erro ao salvar assiduidade:', err);
-      try {
-        const headers = await getAuthHeaders(true);
-        const res = await fetch('/api/secure-rh/attendance', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            colaborador_id: safeColabId,
-            mes_referencia,
-            mapa
-          })
-        });
-        if (res.ok) return await res.json();
-      } catch (_) {}
-      throw err;
+    } catch (apiErr: any) {
+      if (apiErr?.message && !String(apiErr.message).includes('fetch') && !String(apiErr.message).includes('Network')) {
+        throw apiErr;
+      }
     }
+
+    const { data, error } = await supabase
+      .from('hr_assiduidade')
+      .upsert({
+        empresa_id,
+        colaborador_id: safeColabId,
+        mes_referencia,
+        mapa,
+        updated_at: new Date().toISOString()
+      }, {
+        onConflict: 'colaborador_id,mes_referencia'
+      });
+
+    if (error) throw new Error(error.message || 'Erro ao salvar assiduidade.');
+    return data;
   },
 
   async setAttendanceProcessed(empresa_id: string, colaborador_id: string | number, mes_referencia: string, is_processed: boolean) {

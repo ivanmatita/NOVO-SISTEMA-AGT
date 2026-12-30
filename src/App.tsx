@@ -3189,46 +3189,88 @@ const WorkplaceModule = ({
   }
 
   return (
-    <div className="w-full bg-white rounded-lg border border-slate-200/80 p-3 sm:p-4 space-y-4 workplace-module-root">
-      {/* Cabeçalho Leve e Moderno */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 pb-3 border-b border-slate-200">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-blue-50 text-[#003366] border border-blue-100 flex items-center justify-center shrink-0 worksite-print-hide">
-            <MapPin size={18} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">Locais de Trabalho</h2>
-              <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#003366] border border-blue-100 text-[11px] font-bold">
-                {workplaces.length}
-              </span>
+    <div className="w-full space-y-4 workplace-module-root">
+      {/* Blue Corporate Hero Banner matching Reference */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm no-print">
+        <img
+          src="/workplaces-hero-banner.jpg"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+        />
+        <div className="relative z-10 flex flex-wrap justify-between items-center gap-4 px-5 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-[#0b63d6] border border-white/25 flex items-center justify-center shrink-0 worksite-print-hide">
+              <MapPin size={22} className="text-white" />
             </div>
-            <p className="text-slate-500 text-xs">Gestão de obras e locais de prestação de serviços da empresa</p>
+            <div>
+              <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">Locais de Trabalho</h2>
+              <p className="text-sky-100/90 text-xs mt-0.5">Gestão de obras e locais de prestação de serviços da empresa</p>
+            </div>
           </div>
+          <span className="px-3 py-1 bg-white/15 border border-white/25 text-white text-xs font-bold">
+            {workplaces.length} registado(s)
+          </span>
         </div>
+      </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto no-print">
-          <div className="relative flex-1 md:w-64">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Pesquisar local, código ou cliente..."
-              value={siteSearch}
-              onChange={(e) => setSiteSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-50/70 focus:bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-[#003366] transition-colors"
-            />
+      {/* 4 Compact KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 no-print">
+        <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold text-slate-500">Locais de Trabalho</p>
+            <p className="text-xl font-black text-[#003366] mt-0.5">{workplaces.length}</p>
           </div>
+          <div className="w-9 h-9 bg-blue-50 text-[#0e58c5] flex items-center justify-center"><MapPin size={18} /></div>
+        </div>
+        <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold text-slate-500">Ativos</p>
+            <p className="text-xl font-black text-emerald-700 mt-0.5">{workplaces.length}</p>
+          </div>
+          <div className="w-9 h-9 bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 size={18} /></div>
+        </div>
+        <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold text-slate-500">Total de Efectivos</p>
+            <p className="text-xl font-black text-[#003366] mt-0.5">
+              {(workplaces ?? []).reduce((acc, w) => acc + ((employees ?? []).filter(emp => String(emp.local_trabalho_id || (emp as any).work_site_id || '') === String(w.id || '')).length), 0)}
+            </p>
+          </div>
+          <div className="w-9 h-9 bg-indigo-50 text-indigo-600 flex items-center justify-center"><Users size={18} /></div>
+        </div>
+        <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold text-slate-500">Última Actualização</p>
+            <p className="text-xs font-black text-slate-700 mt-1">{new Date().toLocaleDateString('pt-PT')}</p>
+          </div>
+          <div className="w-9 h-9 bg-amber-50 text-amber-600 flex items-center justify-center"><Clock size={18} /></div>
+        </div>
+      </div>
+
+      {/* Filter & Actions Bar */}
+      <div className="bg-white border border-slate-200 p-3 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 shadow-2xs no-print">
+        <div className="relative flex-1 md:max-w-md">
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            placeholder="Pesquisar local, código ou cliente..."
+            value={siteSearch}
+            onChange={(e) => setSiteSearch(e.target.value)}
+            className="w-full pl-8 pr-3 py-1.5 bg-slate-50 focus:bg-white border border-slate-200 text-xs text-slate-700 focus:outline-none focus:border-[#0e58c5] transition-colors"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handlePrintWorkplacesList}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
           >
-            <Printer size={14} /> Imprimir Lista
+            <Printer size={14} className="text-[#0e58c5]" /> Imprimir Lista
           </button>
           <button
             type="button"
             onClick={() => { setEditingWorkplace(null); setShowForm(true); }}
-            className="bg-[#003366] hover:bg-[#002244] text-white px-3.5 py-1.5 rounded-lg font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="bg-[#0e58c5] hover:bg-[#0a46a0] text-white px-4 py-1.5 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
           >
             <Plus size={15} /> Novo Local
           </button>
@@ -3236,10 +3278,10 @@ const WorkplaceModule = ({
       </div>
 
       {/* Lista Leve e Estilizada */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto worksite-print-scroll">
+      <div className="bg-white border border-slate-200 overflow-x-auto worksite-print-scroll shadow-2xs">
         <table className="w-full text-left border-collapse worksite-print-table">
           <thead>
-            <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+            <tr className="bg-[#e7effa] border-b border-slate-200 text-[11px] font-bold text-[#003366]">
               <th className="px-3.5 py-2.5">Código</th>
               <th className="px-3.5 py-2.5">Nome / Designação</th>
               <th className="px-3.5 py-2.5">Localização</th>
@@ -3314,6 +3356,10 @@ const WorkplaceModule = ({
             })}
           </tbody>
         </table>
+        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex items-center justify-between text-[11px] text-slate-500 no-print">
+          <span>Total: <strong className="text-slate-800">{filteredWorkplaces.length}</strong> locais de trabalho</span>
+          <span>Registos sincronizados</span>
+        </div>
       </div>
 
       {showForm && (
@@ -4938,119 +4984,132 @@ const HRModule = ({
     }
   };
   
-  // Load attendance && payroll map from Supabase for the selected month
+  const hrLoadReqRef = useRef(0);
+  // Load attendance && payroll map from Supabase for the selected month (in parallel + race-safe)
   useEffect(() => {
+    let cancelled = false;
+    const myReqId = ++hrLoadReqRef.current;
+    const targetEmpresaId = user?.empresa_id ? String(user.empresa_id) : '';
     const loadData = async () => {
-      if (user?.empresa_id && selectedMonth) {
-        try {
-          const [data, allProcAtt] = await Promise.all([
-            attendanceService.getAttendance(user.empresa_id, selectedMonth),
-            attendanceService.getAllProcessedAttendance(user.empresa_id)
-          ]);
-          setAllProcessedAttendances(Array.isArray(allProcAtt) ? allProcAtt : []);
+      if (!targetEmpresaId || !selectedMonth) return;
+      try {
+        const [attRes, allProcAttRes, payRes, inputsRes, ordensRes] = await Promise.allSettled([
+          attendanceService.getAttendance(targetEmpresaId, selectedMonth),
+          attendanceService.getAllProcessedAttendance(targetEmpresaId),
+          payrollService.getProcessedPayroll(targetEmpresaId),
+          payrollService.getPayrollInputs(targetEmpresaId),
+          pagamentoService.getOrdens(targetEmpresaId),
+        ]);
 
-          if (data) {
-            const map: Record<string, any> = {};
-            const done: Record<string, boolean> = {};
-            
-            Object.keys(data).forEach(empId => {
-               map[empId] = data[empId].mapa;
-               if (data[empId].is_processed) {
-                 done[`${empId}_${selectedMonth}`] = true;
-               }
-               // Also map back to local employee raw IDs (in case DB stored deterministic UUIDv5)
-               (Array.isArray(localEmployees) ? localEmployees : []).forEach((le: any) => {
-                 if (matchesRhEmployeeId(le.id, empId)) {
-                   map[String(le.id)] = data[empId].mapa;
-                   if (data[empId].is_processed) {
-                     done[`${le.id}_${selectedMonth}`] = true;
-                   }
-                 }
-               });
-            });
-            
-            setAttendanceMap(map);
-            setAttendanceDone(prev => {
-              const cleaned = { ...prev };
-              Object.keys(cleaned).forEach(k => {
-                if (k.endsWith(`_${selectedMonth}`)) delete cleaned[k];
-              });
-              return { ...cleaned, ...done };
-            });
-          } else {
-            setAttendanceMap({});
-          }
+        if (cancelled || hrLoadReqRef.current !== myReqId) return;
 
-          // LOAD PAYROLL (ALL MONTHS TO POPULATE RECEIPTS PAGE)
-          const payData = await payrollService.getProcessedPayroll(user.empresa_id);
-          if (payData && payData.length > 0) {
-            const newReceipts: any[] = [];
-            const newProcessedAtt: Record<string, boolean> = {};
-            
-            for (const item of payData) {
-               const pData = item.dados_processamento || {};
-               const matchedEmp = (Array.isArray(localEmployees) ? localEmployees : [] as any[]).find((e: any) => String(e.id) === String(item.colaborador_id || pData.employee?.id || pData.employee_id));
-               const employeeObj = pData.employee || matchedEmp || {
-                 id: item.colaborador_id || 0,
-                 name: item.colaborador_nome || matchedEmp?.name || 'Colaborador',
-                 role: item.colaborador_cargo || matchedEmp?.role || 'Funcionário',
-                 salary: Number(item.salario_base || matchedEmp?.salary || 0),
-                 nif: matchedEmp?.nif || '',
-                 iban: matchedEmp?.iban || '',
-                 bank_name: matchedEmp?.bank_name || 'BFA',
-               };
-               
-               const calculationsObj = pData.calculations || {
-                 totalGross: Number(item.total_bruto || employeeObj.salary || 0),
-                 totalDeductions: Number(item.total_descontos || 0),
-                 totalNet: Number(item.total_liquido || employeeObj.salary || 0),
-               };
+        const data = attRes.status === 'fulfilled' ? attRes.value : null;
+        const allProcAtt = allProcAttRes.status === 'fulfilled' ? allProcAttRes.value : [];
+        const payData = payRes.status === 'fulfilled' ? payRes.value : [];
+        const savedInputsMap = inputsRes.status === 'fulfilled' ? inputsRes.value : null;
+        const ordens = ordensRes.status === 'fulfilled' ? ordensRes.value : null;
 
-               const normalizedReceipt = {
-                 ...pData,
-                 id: pData.id || item.id || `RCPT-${item.colaborador_id || employeeObj.id}-${pData.period || selectedMonth}`,
-                 period: pData.period || item.periodo || selectedMonth,
-                 employee: employeeObj,
-                 calculations: calculationsObj,
-                 inputs: pData.inputs || {},
-                 status: pData.status || item.status || 'processed',
-               };
+        setAllProcessedAttendances(Array.isArray(allProcAtt) ? allProcAtt : []);
 
-               // Only set attendance done for the currently selected month, but load ALL receipts
-               if (normalizedReceipt.period === selectedMonth) {
-                  newProcessedAtt[`${item.colaborador_id || employeeObj.id}_${selectedMonth}`] = true;
-               }
-               newReceipts.push(normalizedReceipt);
+        if (data) {
+          const map: Record<string, any> = {};
+          const done: Record<string, boolean> = {};
+
+          Object.keys(data).forEach(empId => {
+            map[empId] = data[empId].mapa;
+            if (data[empId].is_processed) {
+              done[`${empId}_${selectedMonth}`] = true;
             }
+            (Array.isArray(localEmployees) ? localEmployees : []).forEach((le: any) => {
+              if (matchesRhEmployeeId(le.id, empId)) {
+                map[String(le.id)] = data[empId].mapa;
+                if (data[empId].is_processed) {
+                  done[`${le.id}_${selectedMonth}`] = true;
+                }
+              }
+            });
+          });
 
-            setProcessedAttendance(prev => ({
-               ...prev,
-               ...newProcessedAtt
-            }));
-
-            setProcessedReceipts(newReceipts); // Replace since we fetch all
-          } else {
-             setProcessedReceipts([]);
-             setProcessedAttendance({});
-          }
-
-          // LOAD PERSISTED PAYROLL INPUTS (SUB ALIM, SUB TRANS, OUTROS, ACERTOS)
-          const savedInputsMap = await payrollService.getPayrollInputs(user.empresa_id);
-          if (savedInputsMap && Object.keys(savedInputsMap).length > 0) {
-            setPayrollInputs(prev => ({ ...savedInputsMap, ...prev }));
-          }
-
-          // LOAD ORDENS DE TRANSFERÊNCIA
-          const ordens = await pagamentoService.getOrdens(user.empresa_id);
-          if (ordens) {
-            setTransferOrders(ordens);
-          }
-        } catch (err) {
-          console.error('[HR] Error loading:', err);
+          setAttendanceMap(map);
+          setAttendanceDone(prev => {
+            const cleaned = { ...prev };
+            Object.keys(cleaned).forEach(k => {
+              if (k.endsWith(`_${selectedMonth}`)) delete cleaned[k];
+            });
+            return { ...cleaned, ...done };
+          });
+        } else {
+          setAttendanceMap({});
         }
+
+        if (Array.isArray(payData) && payData.length > 0) {
+          const newReceipts: any[] = [];
+          const newProcessedAtt: Record<string, boolean> = {};
+
+          for (const item of payData) {
+            const pData = item.dados_processamento || {};
+            const matchedEmp = (Array.isArray(localEmployees) ? localEmployees : [] as any[]).find(
+              (e: any) => String(e.id) === String(item.colaborador_id || item.employee_id || pData.employee?.id || pData.employee_id)
+            );
+            const employeeObj = pData.employee || matchedEmp || {
+              id: item.colaborador_id || item.employee_id || 0,
+              name: item.colaborador_nome || matchedEmp?.name || 'Colaborador',
+              role: item.colaborador_cargo || matchedEmp?.role || 'Funcionário',
+              salary: Number(item.salario_base || matchedEmp?.salary || 0),
+              nif: matchedEmp?.nif || '',
+              iban: matchedEmp?.iban || '',
+              bank_name: matchedEmp?.bank_name || 'BFA',
+            };
+
+            const realGross = Number(pData.calculations?.totalGross ?? item.salario_bruto ?? item.total_bruto ?? employeeObj.salary ?? 0);
+            const realInss = Number(pData.calculations?.inss_worker ?? item.inss_trabalhador ?? item.inss_colaborador ?? 0);
+            const realIrt = Number(pData.calculations?.irt ?? item.irt ?? 0);
+            const realNet = Number(pData.calculations?.totalNet ?? item.salario_liquido ?? item.liquido ?? item.total_liquido ?? employeeObj.salary ?? 0);
+            const calculationsObj = pData.calculations || {
+              totalGross: realGross,
+              inss_worker: realInss,
+              irt: realIrt,
+              totalDeductions: Number(item.total_descontos ?? (realInss + realIrt + Number(item.desconto_faltas || 0) + Number(item.outros_descontos || 0))),
+              totalNet: realNet,
+            };
+
+            const normalizedReceipt = {
+              ...pData,
+              id: pData.id || item.id || `RCPT-${item.colaborador_id || employeeObj.id}-${pData.period || selectedMonth}`,
+              period: pData.period || item.mes_referencia || item.periodo || selectedMonth,
+              employee: employeeObj,
+              calculations: calculationsObj,
+              inputs: pData.inputs || {},
+              status: (item.pago || String(item.status || item.estado || '').toLowerCase() === 'pago') ? 'paid' : (pData.status || item.status || 'processed'),
+              paymentDate: item.data_pagamento || pData.paymentDate || item.created_at
+            };
+
+            if (normalizedReceipt.period === selectedMonth) {
+              newProcessedAtt[`${item.colaborador_id || employeeObj.id}_${selectedMonth}`] = true;
+            }
+            newReceipts.push(normalizedReceipt);
+          }
+
+          setProcessedAttendance(prev => ({ ...prev, ...newProcessedAtt }));
+          setProcessedReceipts(newReceipts);
+        } else {
+          setProcessedReceipts([]);
+          setProcessedAttendance({});
+        }
+
+        if (savedInputsMap && Object.keys(savedInputsMap).length > 0) {
+          setPayrollInputs(prev => ({ ...savedInputsMap, ...prev }));
+        }
+
+        if (ordens) {
+          setTransferOrders(ordens);
+        }
+      } catch (err) {
+        console.error('[HR] Error loading:', err);
       }
     };
     loadData();
+    return () => { cancelled = true; };
   }, [user?.empresa_id, selectedMonth]);
   const [laborTerminations, setLaborTerminations] = useState<any[]>([]);
   const [workstationTransfers, setWorkstationTransfers] = useState<any[]>([]);
@@ -5432,94 +5491,72 @@ const HRModule = ({
     }
   };
 
+  const hrFetchReqRef = useRef(0);
   const fetchHRData = async () => {
     const targetEmpresaId = companyData?.id || user?.empresa_id;
     if (!targetEmpresaId) {
       console.warn('[HRModule] fetchHRData: empresa_id não identificado no contexto');
       return;
     }
+    const myReqId = ++hrFetchReqRef.current;
 
-    // 1. CARREGAMENTO IMEDIATO DE PROFISSÕES
-    try {
-      let pList: Profession[] = [];
+    const loadProfessions = async () => {
       try {
-        pList = await professionService.getProfessions(targetEmpresaId);
-      } catch (err) {
-        console.warn('DB client error during professions fetch. Falling back to local Express database.', err);
-        pList = await fetchJson(`/api/professions?empresa_id=${targetEmpresaId}`);
+        return await professionService.getProfessions(targetEmpresaId);
+      } catch {
+        return await fetchJson(`/api/professions?empresa_id=${encodeURIComponent(targetEmpresaId)}`);
       }
-      setProfessions(Array.isArray(pList) ? pList : []);
-    } catch (profErr) {
-      console.error('[HRModule] Erro ao carregar profissões:', profErr);
-    }
+    };
 
-    // 2. CARREGAMENTO IMEDIATO DE COLABORADORES
-    try {
+    const loadEmployeesHR = async () => {
       let e: any[] = [];
       try {
         e = await employeeService.getEmployees(targetEmpresaId);
-      } catch (err) {
-        console.warn('Erro ao carregar colaboradores do Supabase, buscando do banco local...', err);
-      }
+      } catch {}
       if (!e || e.length === 0) {
         try {
-          e = await fetchJson(`/api/employees?empresa_id=${targetEmpresaId}`);
-        } catch (err) {
-          console.error('Erro ao buscar do banco local como fallback:', err);
-        }
+          e = await fetchJson(`/api/employees?empresa_id=${encodeURIComponent(targetEmpresaId)}`);
+        } catch {}
       }
-      setLocalEmployees(prev => {
-        // Deduplicate by ID
-        const unique = Array.isArray(e) ? e.filter((item, index, self) =>
-          index === self.findIndex((t) => (
-            t.id === item.id
-          ))
-        ) : [];
-        return unique;
-      });
-    } catch (empErr) {
-      console.error('[HRModule] Erro ao carregar colaboradores:', empErr);
-    }
+      return Array.isArray(e)
+        ? e.filter((item, index, self) => index === self.findIndex((t) => t.id === item.id))
+        : [];
+    };
 
-    // 3. CARREGAMENTO RESILIENTE DE ASSIDUIDADE, AUSÊNCIAS E RESCISÕES
-    try {
-      const att = await fetchJson(`/api/employees/attendance?date=${attendanceDate}&empresa_id=${targetEmpresaId}`).catch(() => []);
-      setAttendance(Array.isArray(att) ? att : []);
-    } catch (attErr) {
-      setAttendance([]);
-    }
+    const [
+      profRes,
+      empRes,
+      attRes,
+      absRes,
+      ltRes,
+      wtRes,
+      penRes,
+      wsRes,
+      qualRes
+    ] = await Promise.allSettled([
+      loadProfessions(),
+      loadEmployeesHR(),
+      fetchJson(`/api/employees/attendance?date=${attendanceDate}&empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []),
+      fetchJson(`/api/employees/absences?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []),
+      fetchJson(`/api/labor-terminations?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []),
+      fetchJson(`/api/hr/workstation-transfers?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []),
+      fetchJson(`/api/employees/penalties?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []),
+      localTrabalhoService.getLocaisTrabalho(targetEmpresaId),
+      fetchJson(`/api/hr/qualificador-ocupacional?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => [])
+    ]);
 
-    try {
-      const abs = await fetchJson(`/api/employees/absences?empresa_id=${targetEmpresaId}`).catch(() => []);
-      setAbsences(Array.isArray(abs) ? abs : []);
-    } catch (absErr) {
-      setAbsences([]);
-    }
+    if (hrFetchReqRef.current !== myReqId) return;
 
-    try {
-      const lt = await fetchJson(`/api/labor-terminations?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []);
-      setLaborTerminations(Array.isArray(lt) ? lt : []);
-    } catch (ltErr) {
-      setLaborTerminations([]);
-    }
+    if (profRes.status === 'fulfilled') setProfessions(Array.isArray(profRes.value) ? profRes.value : []);
+    if (empRes.status === 'fulfilled') setLocalEmployees(empRes.value);
+    setAttendance(attRes.status === 'fulfilled' && Array.isArray(attRes.value) ? attRes.value : []);
+    setAbsences(absRes.status === 'fulfilled' && Array.isArray(absRes.value) ? absRes.value : []);
+    setLaborTerminations(ltRes.status === 'fulfilled' && Array.isArray(ltRes.value) ? ltRes.value : []);
+    setWorkstationTransfers(wtRes.status === 'fulfilled' && Array.isArray(wtRes.value) ? wtRes.value : []);
+    setPenalties(penRes.status === 'fulfilled' && Array.isArray(penRes.value) ? penRes.value : []);
 
-    try {
-      const wt = await fetchJson(`/api/hr/workstation-transfers?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []);
-      setWorkstationTransfers(Array.isArray(wt) ? wt : []);
-    } catch (wtErr) {
-      setWorkstationTransfers([]);
-    }
-
-    try {
-      const penaltiesData = await fetchJson(`/api/employees/penalties?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []);
-      setPenalties(Array.isArray(penaltiesData) ? penaltiesData : []);
-    } catch (err) {
-      setPenalties([]);
-    }
-
-    try {
-      const wsData = await localTrabalhoService.getLocaisTrabalho(targetEmpresaId);
-      setWorkSites(wsData.map((ws: any) => ({
+    if (wsRes.status === 'fulfilled' && Array.isArray(wsRes.value)) {
+      setWorkSites(wsRes.value.map((ws: any) => ({
         ...ws,
         id: ws.id,
         title: ws.nome || '',
@@ -5536,20 +5573,13 @@ const HRModule = ({
         staff_per_day: Number(ws.staff_per_day || 0),
         total_staff: Number(ws.total_staff || 0)
       })));
-    } catch (wsErr) {
-      console.error('Error fetching workSites inside HRModule:', wsErr);
     }
-    try {
-      const qualData = await fetchJson(`/api/hr/qualificador-ocupacional?empresa_id=${encodeURIComponent(targetEmpresaId)}`).catch(() => []);
-      setQualificadores(Array.isArray(qualData) ? qualData : []);
-    } catch {
-      setQualificadores([]);
-    }
+    setQualificadores(qualRes.status === 'fulfilled' && Array.isArray(qualRes.value) ? qualRes.value : []);
   };
 
-  useEffect(() => { 
-    fetchHRData(); 
-  }, [attendanceDate, activeTab, companyData?.id, user?.empresa_id]);
+  useEffect(() => {
+    fetchHRData();
+  }, [attendanceDate, companyData?.id, user?.empresa_id]);
 
   useEffect(() => {
     const targetEmpresaId = companyData?.id || user?.empresa_id;
@@ -9376,8 +9406,17 @@ const HRModule = ({
                               faltasJustificadas: fj, faltasInjustificadas: fi, ferias: fe, horasExtras: he, horasPerdidas: hp, diasTrabalho: p, diasFolga: dCount
                             };
                             if (user?.empresa_id) {
-                              await attendanceService.saveAttendanceMap(user.empresa_id, String(emp.id), selectedMonth, existingMap);
-                              await attendanceService.setAttendanceProcessed(user.empresa_id, String(emp.id), selectedMonth, true);
+                              try {
+                                await attendanceService.saveAttendanceMap(user.empresa_id, String(emp.id), selectedMonth, existingMap);
+                                await attendanceService.setAttendanceProcessed(user.empresa_id, String(emp.id), selectedMonth, true);
+                              } catch (attErr: any) {
+                                if (String(attErr?.message || '').includes('já foi processada')) {
+                                  nextDone[`${emp.id}_${selectedMonth}`] = true;
+                                  alreadyDone.push(emp);
+                                  continue;
+                                }
+                                throw attErr;
+                              }
                             }
                           }
                           setAttendanceMap(nextMaps);
@@ -9737,6 +9776,11 @@ const HRModule = ({
                               await refreshProcessedAttendancesList();
                               toast.success(`Efetividade de ${selectedEmployee.name} processada e confirmada com sucesso!`);
                             } catch (err: any) {
+                              if (String(err?.message || '').includes('já foi processada')) {
+                                setAttendanceDone(prev => ({ ...prev, [`${empId}_${selectedMonth}`]: true }));
+                                toast('Esta assiduidade já foi processada anteriormente.', { icon: 'ℹ️' });
+                                return;
+                              }
                               console.error(err);
                               toast.error(err?.message || "Erro ao processar e confirmar efetividade.");
                             }
@@ -22555,6 +22599,10 @@ const ClassifyMovementsModule = ({ invoices: propInvoices, purchases: propPurcha
             })}
           </tbody>
         </table>
+        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex items-center justify-between text-[11px] text-slate-500 no-print">
+          <span>Total: <strong className="text-slate-800">{filteredWorkplaces.length}</strong> locais de trabalho</span>
+          <span>Registos sincronizados</span>
+        </div>
       </div>
 
       {/* Bloco de Cálculos */}
@@ -25339,6 +25387,10 @@ const TaxPaymentsModule = ({ onBack, companyData }: { onBack: () => void; compan
             })}
           </tbody>
         </table>
+        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex items-center justify-between text-[11px] text-slate-500 no-print">
+          <span>Total: <strong className="text-slate-800">{filteredWorkplaces.length}</strong> locais de trabalho</span>
+          <span>Registos sincronizados</span>
+        </div>
       </div>
 
       {/* ══ MODAL VISUALIZAÇÃO DE DOCUMENTO ══ */}
@@ -27228,65 +27280,85 @@ const AccountingModule = ({ invoices, clients, fiscalSeries, onRefresh, employee
     <div className="space-y-8 p-6">
 
       {/* CABEÇALHO OBRIGATÓRIO DA EMPRESA COM LOGÓTIPO */}
-      <div className="bg-white border border-zinc-200 p-4 shadow-sm flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      {/* Compact Certified Enterprise Strip */}
+      <div className="bg-white border border-slate-200 px-4 py-2.5 shadow-2xs flex items-center justify-between">
+        <div className="flex items-center gap-3">
           {companyData?.logo ? (
             <img 
               src={companyData.logo} 
               alt="Logo" 
-              className="w-14 h-14 object-contain rounded border border-zinc-200 bg-zinc-50 p-1" 
+              className="w-9 h-9 object-contain border border-slate-200 bg-slate-50 p-0.5" 
             />
           ) : (
-            <div className="w-14 h-14 bg-[#003366] text-white flex items-center justify-center font-bold text-xl rounded shadow-sm">
-              <Building2 size={28} />
+            <div className="w-9 h-9 bg-[#003366] text-white flex items-center justify-center font-bold shrink-0">
+              <Building2 size={18} />
             </div>
           )}
           <div>
-            <h2 className="text-xl font-black text-zinc-900 tracking-tight">
+            <h2 className="text-xs font-black text-slate-900 tracking-tight uppercase">
               {companyData?.name || 'EMPRESA CERTIFICADA AGT'}
             </h2>
-            <p className="text-xs text-zinc-500 font-bold uppercase tracking-wider mt-0.5">
-              NIF: {companyData?.nif || '—'} • Contabilidade Geral & Fiscalidade Angola
+            <p className="text-[11px] text-slate-500 font-medium">
+              NIF: {companyData?.nif || '—'} • Contabilidade Geral &amp; Fiscalidade Angola
             </p>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-black text-[#003366] uppercase tracking-tighter">Contabilidade</h1>
-          <p className="text-sm text-zinc-400 font-bold uppercase tracking-widest mt-1">Módulos de Gestão Fiscal e Contabilística</p>
-        </div>
-        <div className="flex items-center gap-4 bg-white border border-zinc-200 px-4 py-2 shadow-sm">
-          <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Exercício Fiscal:</span>
-          <select
-            value={fiscalYear}
-            onChange={e => setFiscalYear(e.target.value)}
-            className="text-sm font-black text-[#003366] bg-transparent focus:outline-none cursor-pointer"
-          >
+      {/* Blue Corporate Hero Banner matching Reference */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm">
+        <img
+          src="/finance-hero-banner.jpg"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+        />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 px-5 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-[#0b63d6] border border-white/25 flex items-center justify-center shadow-xs shrink-0">
+              <Scale size={22} className="text-white" />
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">Contabilidade</h1>
+              <p className="text-xs text-sky-100/90 mt-0.5">Módulos de Gestão Fiscal e Contabilística</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 bg-white/15 border border-white/25 px-3 py-1.5 backdrop-blur-xs">
+            <span className="text-[11px] font-bold text-sky-100 mr-1">Exercício Fiscal:</span>
             {[2023, 2024, 2025, 2026, 2027].map(y => (
-              <option key={y} value={String(y)}>{y}</option>
+              <button
+                key={y}
+                type="button"
+                onClick={() => setFiscalYear(String(y))}
+                className={`px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+                  String(fiscalYear) === String(y)
+                    ? 'bg-white text-[#003366] shadow-xs'
+                    : 'text-white/90 hover:bg-white/20'
+                }`}
+              >
+                {y}
+              </button>
             ))}
-          </select>
+          </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      {/* 5-column Clean Module Cards Grid matching Reference */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
         {sections.map(section => (
           <button
             key={section.id}
             onClick={() => setActiveSubTab(section.id)}
-            className="bg-white border border-zinc-200 p-5 text-left hover:border-[#003366] hover:shadow-md transition-all group"
+            className="bg-white border border-slate-200 p-3.5 text-left hover:border-[#0e58c5] hover:shadow-md transition-all group flex items-center gap-3 cursor-pointer shadow-2xs"
           >
-            <div className="flex items-start gap-4">
-              <div className="p-2 bg-[#003366]/10 text-[#003366] group-hover:bg-[#003366] group-hover:text-white transition-all">
-                {section.icon}
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="font-black text-zinc-800 text-sm uppercase tracking-tight group-hover:text-[#003366] transition-colors">{section.label}</h3>
-                <p className="text-[11px] text-zinc-400 mt-1 leading-snug line-clamp-2">{section.description}</p>
-              </div>
+            <div className="w-9 h-9 bg-blue-50 text-[#0e58c5] group-hover:bg-[#0e58c5] group-hover:text-white flex items-center justify-center shrink-0 transition-all">
+              {section.icon}
             </div>
+            <div className="flex-1 min-w-0">
+              <h3 className="font-bold text-[#003366] text-xs tracking-tight group-hover:text-[#0e58c5] transition-colors truncate">{section.label}</h3>
+              <p className="text-[10px] text-slate-500 mt-0.5 leading-snug line-clamp-2">{section.description}</p>
+            </div>
+            <ChevronRight size={14} className="text-slate-300 group-hover:text-[#0e58c5] shrink-0" />
           </button>
         ))}
       </div>
@@ -28408,24 +28480,48 @@ const InvoiceList = ({
 
   return (
     <div className="space-y-4">
-      {/* Tabs Header leve */}
-      <div className="bg-white border border-slate-200 rounded-xl px-5 pt-3 shadow-2xs overflow-x-auto">
-        <div className="flex gap-6">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => tab.id === 'clientes' ? setActiveTab('clients') : setActiveSubTab(tab.id)}
-              className={`flex items-center gap-2 pb-3 px-1 text-xs whitespace-nowrap transition-all cursor-pointer relative ${
-                activeSubTab === tab.id 
-                  ? 'text-[#003366] font-bold border-b-2 border-[#003366]' 
-                  : 'text-slate-500 hover:text-slate-800 font-medium'
-              }`}
-            >
-              <tab.icon size={16} className={activeSubTab === tab.id ? 'text-[#003366]' : 'text-slate-400'} />
-              {tab.label}
-            </button>
-          ))}
+      {/* Blue Corporate Hero Banner - Gestão de Faturas Electrónicas */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm">
+        <img
+          src="/finance-hero-banner.jpg"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+        />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 px-5 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-[#0b63d6] border border-white/25 flex items-center justify-center shadow-xs shrink-0">
+              <FileText size={22} className="text-white" />
+            </div>
+            <div>
+              <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">Gestão de Faturas Electrónicas</h1>
+              <p className="text-xs text-sky-100/90 mt-0.5">
+                Emissão certificada AGT, recibos, séries fiscais, clientes e sincronização em tempo real
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-500/20 border border-emerald-300/40 text-emerald-100 text-xs font-bold">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            Exercício {fiscalYear}
+          </span>
         </div>
+      </div>
+
+      {/* Tabs Card Grid matching Reference */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => tab.id === 'clientes' ? setActiveTab('clients') : setActiveSubTab(tab.id)}
+            className={`flex items-center gap-2 px-3 py-2.5 text-xs whitespace-nowrap transition-all cursor-pointer border shadow-2xs ${
+              activeSubTab === tab.id
+                ? 'bg-[#0e58c5] text-white border-[#0e58c5] font-bold'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:text-[#003366] font-semibold'
+            }`}
+          >
+            <tab.icon size={15} className={activeSubTab === tab.id ? 'text-white shrink-0' : 'text-[#0e58c5] shrink-0'} />
+            <span className="truncate">{tab.label}</span>
+          </button>
+        ))}
       </div>
 
       <div className="space-y-4">
@@ -32029,7 +32125,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
   return (
     <div className="space-y-4 min-h-screen bg-[#f5f8fd] -m-4 sm:-m-6 p-4 sm:p-6">
       {/* Hero Banner - Gestão de Compras */}
-      <div className="relative rounded-2xl overflow-hidden shadow-md min-h-[126px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
+      <div className="relative rounded-none overflow-hidden shadow-md min-h-[126px] bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] flex items-center">
         <img
           src="/compras-hero-banner.jpg"
           alt="Gestão de Compras"
@@ -32038,7 +32134,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
         <div className="absolute inset-0 bg-gradient-to-r from-[#073a82] via-[#0b4ea4]/92 sm:via-[#0b4ea4]/75 to-transparent" />
         <div className="relative z-10 px-6 py-5 flex items-center justify-between w-full gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-white/12 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
+            <div className="w-14 h-14 rounded-none bg-white/12 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
               <ShoppingCart size={30} strokeWidth={1.8} />
             </div>
             <div>
@@ -32046,14 +32142,14 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
               <p className="text-blue-100 text-xs sm:text-sm font-medium mt-0.5">
                 Controlo de entrada de mercadorias e fornecedores
               </p>
-              <div className="w-12 h-0.5 bg-white/40 rounded-full mt-2" />
+              <div className="w-12 h-0.5 bg-white/40 mt-2" />
             </div>
           </div>
           {activeSubTab !== 'historico' && (
             <button
               type="button"
               onClick={() => setActiveSubTab('historico')}
-              className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-bold flex items-center gap-1.5 backdrop-blur-xs transition-all cursor-pointer shrink-0"
+              className="px-4 py-2 rounded-none bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-bold flex items-center gap-1.5 backdrop-blur-xs transition-all cursor-pointer shrink-0"
             >
               <History size={14} />
               <span>Ver Lista Geral</span>
@@ -32071,7 +32167,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
               key={card.id}
               type="button"
               onClick={() => setActiveSubTab(isActive ? 'historico' : card.id)}
-              className={`group relative rounded-xl border px-3 py-3 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer ${
+              className={`group relative rounded-none border px-3 py-3 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer ${
                 isActive
                   ? 'bg-[#eff5ff] border-[#1565d8] ring-2 ring-[#1565d8]/20 shadow-sm'
                   : 'bg-white border-slate-200/80 hover:border-blue-300 hover:shadow-sm'
@@ -32080,7 +32176,7 @@ const PurchasesModule = ({ user, suppliers, products, activeTaxes, workSites, fi
               <div className="flex items-center justify-center gap-1.5">
                 <card.icon size={19} className={isActive ? 'text-[#0a52be]' : 'text-[#1565d8] group-hover:scale-110 transition-transform'} />
                 {typeof card.count === 'number' && (
-                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#1565d8] text-white text-[10px] font-black shadow-2xs">
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-none bg-[#1565d8] text-white text-[10px] font-black shadow-2xs">
                     {card.count}
                   </span>
                 )}
@@ -34137,6 +34233,7 @@ const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas
     return subTabId;
   };
   const [activeSubTab, setActiveSubTab] = useState<string | null>(() => resolveSupplierSubTab(getPendingSidebarSubTab('suppliers')));
+  const [supplierSearch, setSupplierSearch] = useState('');
 
   useEffect(() => {
     const handleSubTabSelect = (e: CustomEvent) => {
@@ -34363,46 +34460,98 @@ const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas
 
   const renderContent = () => {
     switch (activeSubTab) {
-      case 'suppliers-list':
+      case 'suppliers-list': {
+        const filteredSupList = suppliers.filter(s =>
+          !supplierSearch.trim() ||
+          (s.name || '').toLowerCase().includes(supplierSearch.toLowerCase()) ||
+          (s.nif || '').toLowerCase().includes(supplierSearch.toLowerCase()) ||
+          (s.email || '').toLowerCase().includes(supplierSearch.toLowerCase()) ||
+          (s.phone || '').toLowerCase().includes(supplierSearch.toLowerCase())
+        );
         return (
-          <div className="space-y-6">
-            <div className="flex justify-between items-center">
-              <h3 className="text-xl font-bold text-[#003366] uppercase tracking-tight flex items-center gap-3">
-                <Users size={24} /> Lista de Fornecedores
-              </h3>
-              <button 
-                onClick={() => setShowForm(true)}
-                className="bg-[#003366] text-white px-6 py-2.5 text-sm font-bold rounded-none hover:bg-[#002244] transition-all flex items-center gap-2"
-              >
-                <Plus size={18} /> Registar Fornecedor
-              </button>
+          <div className="space-y-4">
+            {/* Blue Corporate Hero Banner matching Reference */}
+            <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm no-print">
+              <img
+                src="/compras-hero-banner.jpg"
+                alt=""
+                className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+              />
+              <div className="relative z-10 flex flex-wrap justify-between items-center gap-4 px-5 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 bg-[#0b63d6] border border-white/25 flex items-center justify-center shrink-0">
+                    <Users size={22} className="text-white" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg sm:text-xl font-black text-white tracking-tight">Lista de Fornecedores</h3>
+                    <p className="text-sky-100/90 text-xs mt-0.5">Gestão completa de fornecedores, contactos e contas correntes.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab(null)}
+                  className="bg-white hover:bg-slate-50 text-[#003366] px-4 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                >
+                  <ArrowLeft size={13} /> Voltar ao Menu
+                </button>
+              </div>
             </div>
-            <div className="bg-white border border-zinc-200 rounded-none overflow-x-auto shadow-sm">
-              <table className="w-full text-sm text-left border-collapse min-w-[1000px]">
+
+            {/* Search & Action Toolbar */}
+            <div className="bg-white border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs no-print">
+              <div className="relative flex-1 min-w-[220px] max-w-md">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={supplierSearch}
+                  onChange={e => setSupplierSearch(e.target.value)}
+                  placeholder="Pesquisar por nome, NIF, email ou telefone..."
+                  className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#0e58c5]"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-3.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer size={14} className="text-[#0e58c5]" /> Imprimir
+                </button>
+                <button
+                  onClick={() => setShowForm(true)}
+                  className="bg-[#0e58c5] hover:bg-[#0a46a0] text-white px-4 py-1.5 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Plus size={14} /> Registar Fornecedor
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 overflow-x-auto shadow-2xs">
+              <table className="w-full text-xs text-left border-collapse min-w-[820px]">
                 <thead>
-                  <tr className="bg-[#003366] text-white text-[11px] uppercase tracking-wider font-bold">
-                    <th className="px-6 py-4">Nome</th>
-                    <th className="px-6 py-4">NIF</th>
-                    <th className="px-6 py-4">Email</th>
-                    <th className="px-6 py-4">Telefone</th>
-                    <th className="px-6 py-4 text-right">Ações</th>
+                  <tr className="bg-[#e7effa] text-[#003366] text-[11px] font-bold border-b border-slate-200">
+                    <th className="px-4 py-3">Nome</th>
+                    <th className="px-4 py-3">NIF</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Telefone</th>
+                    <th className="px-4 py-3 text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {suppliers.map(s => (
-                    <tr key={s.id} className="hover:bg-zinc-50 transition-colors border-b border-zinc-50">
-                      <td className="px-6 py-4 font-bold text-zinc-900">{s.name}</td>
-                      <td className="px-6 py-4 text-zinc-700 font-mono font-bold">{s.nif}</td>
-                      <td className="px-6 py-4 text-zinc-700">{s.email}</td>
-                      <td className="px-6 py-4 text-zinc-700 font-bold">{s.phone}</td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex justify-end gap-2">
-                          <button 
+                <tbody className="divide-y divide-slate-100">
+                  {filteredSupList.map(s => (
+                    <tr key={s.id} className="hover:bg-blue-50/30 transition-colors">
+                      <td className="px-4 py-3 font-bold text-slate-900">{s.name}</td>
+                      <td className="px-4 py-3 text-slate-700 font-mono font-bold">{s.nif}</td>
+                      <td className="px-4 py-3 text-slate-600">{s.email || '—'}</td>
+                      <td className="px-4 py-3 text-slate-700 font-bold">{s.phone || '—'}</td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex justify-end items-center gap-1.5">
+                          <button
                             onClick={() => {
                               setSelectedSupplier(s);
                               setActiveSubTab('current-accounts');
                             }}
-                            className="text-[#003366] hover:bg-[#003366] hover:text-white px-3 py-1 text-xs font-bold border border-[#003366] transition-all"
+                            className="text-[#0e58c5] bg-[#e7effa] hover:bg-[#0e58c5] hover:text-white px-3 py-1 text-[11px] font-bold transition-all cursor-pointer"
                           >
                             Conta Corrente
                           </button>
@@ -34423,8 +34572,8 @@ const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas
                             setIban(s.iban || '');
                             setTipoCliente(s.tipo_cliente || 'normal');
                             setShowForm(true);
-                          }} className="text-zinc-400 hover:text-[#003366] p-1.5 hover:bg-zinc-100 transition-all">
-                            <Edit size={18} />
+                          }} className="text-slate-500 hover:text-[#0e58c5] p-1.5 hover:bg-slate-100 transition-all cursor-pointer" title="Editar Fornecedor">
+                            <Edit size={15} />
                           </button>
                         </div>
                       </td>
@@ -34432,12 +34581,17 @@ const SupplierModule = ({ products, activeTaxes, workSites, fiscalSeries, caixas
                   ))}
                 </tbody>
               </table>
-              {suppliers.length === 0 && (
-                <div className="p-12 text-center text-zinc-400 italic">Nenhum fornecedor registado.</div>
+              {filteredSupList.length === 0 && (
+                <div className="p-10 text-center text-slate-400 italic text-xs">Nenhum fornecedor registado.</div>
               )}
+              <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Total: <strong className="text-slate-800">{filteredSupList.length}</strong> fornecedor(es)</span>
+                <span>Fornecedores sincronizados</span>
+              </div>
             </div>
           </div>
         );
+      }
       case 'purchases-list':
         return <PurchasesModule user={user} suppliers={suppliers} products={products} activeTaxes={activeTaxes} workSites={workSites} fiscalSeries={fiscalSeries} caixas={caixas} companyData={companyData} addMovement={addMovement} globalUsers={globalUsers} fiscalYear={fiscalYear} />;
       case 'current-accounts':
@@ -37825,9 +37979,9 @@ function AuthenticatedApp({
     }
   }, 3000);
 
-  const loadCompras = throttle(async (explicitId?: string) => {
+  const loadCompras = throttle(async (explicitId?: string, explicitYear?: string) => {
     try {
-      await doLoadCompras(explicitId);
+      await doLoadCompras(explicitId, explicitYear);
     } catch (err) {
       console.error('[App] Failed to load purchases:', err);
     }
@@ -37913,6 +38067,7 @@ function AuthenticatedApp({
     };
   }, [user?.empresa_id, fiscalYear]);
 
+  const fetchReqIdRef = useRef(0);
   const fetchData = async () => {
     if (isFetchingRef.current) {
       console.log('[DEBUG-SYNC] fetchData já está em execução, agendando execução pendente...');
@@ -37920,6 +38075,7 @@ function AuthenticatedApp({
       return;
     }
     isFetchingRef.current = true;
+    const myFetchReqId = ++fetchReqIdRef.current;
     try {
       let compSupabase: any = null;
       console.log('[DEBUG-SYNC] Iniciando fetchData...');
@@ -37944,152 +38100,114 @@ function AuthenticatedApp({
 
       console.log('[DEBUG-SYNC] Sincronizando dados para o Tenant:', targetCompanyId);
       setConnectionError(false);
-      
-      // Fontes de Verdade Principais (Supabase com RLS)
-      const syncStartTime = performance.now();
-      try {
-        // Carregamento Concorrente e Paralelo Resiliente (Zero bloqueio sequencial)
-        await Promise.allSettled([
-          doLoadClientes(targetCompanyId),
-          doLoadLocaisTrabalho(targetCompanyId),
-          doLoadDocumentosEmitidos(targetCompanyId, fiscalYear),
-          doLoadCaixas(targetCompanyId),
-          doLoadCaixaMovements(targetCompanyId),
-          doLoadFornecedores(targetCompanyId),
-          doLoadCompras(targetCompanyId, fiscalYear),
-          doLoadProducts(targetCompanyId),
-          doLoadStockMovements(targetCompanyId),
-          doLoadActiveTaxes(targetCompanyId),
-          doLoadMetrics(targetCompanyId),
-          doLoadGlobalUsers(targetCompanyId),
-          doLoadEmployees(targetCompanyId)
+
+      const loadCompanyConfigAndLicense = async () => {
+        let localComp: any = null;
+        try {
+          const [compApiRes, licRes] = await Promise.all([
+            fetchWithAuth(`/api/config-empresa`).catch(() => null),
+            supabase.from('licencas_empresas').select('*').eq('empresa_id', targetCompanyId).maybeSingle(),
+          ]);
+
+          if (fetchReqIdRef.current !== myFetchReqId) return null;
+
+          if (compApiRes && compApiRes.ok) {
+            localComp = await compApiRes.json();
+          } else {
+            const { data: dbComp } = await supabase
+              .from('empresas')
+              .select('*')
+              .eq('id', targetCompanyId)
+              .maybeSingle();
+            localComp = dbComp;
+          }
+
+          if (fetchReqIdRef.current !== myFetchReqId) return null;
+
+          if (localComp) {
+            compSupabase = localComp;
+            setCompanyData(localComp);
+            setCompanyName(localComp.nome_empresa || 'Minha Empresa');
+            setCompanyNif(localComp.nif || '');
+            setCompanyAddress(localComp.endereco || localComp.localizacao || localComp.address || '');
+            setCompanyLogo(localComp.logo_url || '');
+            setCompanyFooter(localComp.footer_image_url || 'Processado por computador');
+          }
+
+          const licenseData = licRes?.data;
+          const combinedComp = localComp || companyData;
+          const effectiveLicStatus = licenseData?.status_licenca || licenseData?.estado || combinedComp?.status_licenca || 'trial';
+          const isLicAtiva = licenseData?.licenca_ativa !== undefined ? licenseData.licenca_ativa : (combinedComp?.licenca_ativa !== undefined ? combinedComp.licenca_ativa : true);
+          const isEmpresaAtiva = (licenseData?.ativo !== false) && (combinedComp?.ativo !== false);
+
+          if (licenseData || combinedComp) {
+            setLicenseStatus(licenseData || combinedComp);
+            const now = new Date();
+            const expiryStr = licenseData?.data_fim || licenseData?.data_validade || combinedComp?.data_expiracao_licenca || licenseData?.trial_fim || combinedComp?.trial_fim;
+            const expiry = expiryStr ? new Date(expiryStr) : null;
+            const diffTime = expiry ? expiry.getTime() - now.getTime() : 1000 * 60 * 60 * 24 * 30;
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            const statusNorm = String(effectiveLicStatus).toLowerCase();
+            const isDeactivated = ['bloqueada', 'vencida', 'suspensa', 'desativada', 'expirada', 'inativa', 'cancelada'].includes(statusNorm) ||
+              isLicAtiva === false ||
+              isEmpresaAtiva === false;
+
+            if (isStagingEnvironment()) {
+              setIsLicenseBlocked(false);
+              setLicenseAlert(null);
+            } else if (isDeactivated || (expiry && diffDays <= 0)) {
+              setIsLicenseBlocked(true);
+              setLicenseAlert('A licença desta empresa encontra-se suspensa ou expirada. O sistema está em Modo Somente Leitura.');
+            } else if (expiry && diffDays <= 3 && diffDays > 0) {
+              const isTrial = ['trial', 'teste', 'em teste'].includes(statusNorm) || !licenseData?.id;
+              setLicenseAlert(isTrial
+                ? `A sua licença de teste de 14 dias expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o plano para continuar sem interrupções.`
+                : `A sua licença expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o pagamento para evitar o bloqueio automático.`
+              );
+              if (diffDays <= 2 && !localStorage.getItem(`license_popup_shown_today_${targetCompanyId}`)) {
+                setShowLicensePopup(true);
+                localStorage.setItem(`license_popup_shown_today_${targetCompanyId}`, new Date().toDateString());
+              }
+              setIsLicenseBlocked(false);
+            } else {
+              setIsLicenseBlocked(false);
+              setLicenseAlert(null);
+            }
+          } else {
+            setIsLicenseBlocked(false);
+          }
+        } catch (err) {
+          console.error('Erro ao carregar dados unificados/licença da empresa:', err);
+        }
+        return localComp;
+      };
+
+      const loadFiscalSeriesParallel = async () => {
+        const [{ data: sfData, error: sfError }, { data: sfUsersData }] = await Promise.all([
+          supabase.from('series_fiscais').select('*').eq('empresa_id', targetCompanyId),
+          supabase.from('series_fiscais_usuarios').select('*').eq('empresa_id', targetCompanyId)
         ]);
-      } catch (err: any) {
-        console.error('[DEBUG-SYNC] Erro nas queries Supabase:', err);
-        if (err.message?.includes('fetch') || err.name === 'TypeError') {
-          setConnectionError(true);
+        if (!sfError && Array.isArray(sfData) && sfData.length > 0) {
+          return sfData.map(s => {
+            const seriesUsers = (sfUsersData || [])
+              .filter((su: any) => String(su.serie_id).toLowerCase() === String(s.id).toLowerCase() && su.activo)
+              .map((su: any) => String(su.usuario_id).toLowerCase());
+            return {
+              id: s.id,
+              reference: s.serie,
+              description: s.descricao,
+              type: s.tipo,
+              is_active: s.ativo,
+              user_id: s.utilizador_id,
+              name: s.descricao,
+              user_ids: seriesUsers
+            };
+          });
         }
-        // Não lançamos erro aqui para permitir que o resto da página carregue (parcialmente)
-      } finally {
-        const syncDuration = performance.now() - syncStartTime;
-        console.log(`[TIMER-SYNC] Supabase Queries took ${syncDuration.toFixed(2)}ms`);
-      }
-
-      // Dados da Empresa (Blinda o UI com dados reais do Tenant)
-      try {
-        const res = await fetchWithAuth(`/api/config-empresa`);
-        
-        if (res.ok) {
-          const fullCompData = await res.json();
-          setCompanyData(fullCompData);
-          setCompanyName(fullCompData.nome_empresa || 'Minha Empresa');
-          setCompanyNif(fullCompData.nif || '');
-          setCompanyAddress(fullCompData.endereco || fullCompData.localizacao || fullCompData.address || '');
-          setCompanyLogo(fullCompData.logo_url || '');
-          setCompanyFooter(fullCompData.footer_image_url || 'Processado por computador');
-          compSupabase = fullCompData;
-        } else {
-          // Fallback legacy behavior
-          const { data: dbComp } = await supabase
-            .from('empresas')
-            .select('*')
-            .eq('id', targetCompanyId)
-            .maybeSingle();
-
-          compSupabase = dbComp;
-
-          if (compSupabase) {
-            setCompanyData(compSupabase);
-            setCompanyName(compSupabase.nome_empresa || 'Minha Empresa');
-            setCompanyNif(compSupabase.nif || '');
-            setCompanyAddress(compSupabase.endereco || compSupabase.localizacao || '');
-            setCompanyLogo(compSupabase.logo_url || '');
-            setCompanyFooter(compSupabase.footer_image_url || 'Processado por computador');
-          }
-        }
-      } catch (err) {
-        console.error('Erro ao carregar dados unificados da empresa:', err);
-      }
-
-      // 3. Load License Status (Sincronizado entre licencas_empresas e empresas)
-      const { data: licenseData } = await supabase
-        .from('licencas_empresas')
-        .select('*')
-        .eq('empresa_id', targetCompanyId)
-        .maybeSingle();
-
-      const combinedComp = compSupabase || companyData;
-      const effectiveLicStatus = licenseData?.status_licenca || licenseData?.estado || combinedComp?.status_licenca || 'trial';
-      const isLicAtiva = licenseData?.licenca_ativa !== undefined ? licenseData.licenca_ativa : (combinedComp?.licenca_ativa !== undefined ? combinedComp.licenca_ativa : true);
-      const isEmpresaAtiva = (licenseData?.ativo !== false) && (combinedComp?.ativo !== false);
-
-      if (licenseData || combinedComp) {
-        setLicenseStatus(licenseData || combinedComp);
-        const now = new Date();
-        const expiryStr = licenseData?.data_fim || licenseData?.data_validade || combinedComp?.data_expiracao_licenca || licenseData?.trial_fim || combinedComp?.trial_fim;
-        const expiry = expiryStr ? new Date(expiryStr) : null;
-        const diffTime = expiry ? expiry.getTime() - now.getTime() : 1000 * 60 * 60 * 24 * 30;
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        const statusNorm = String(effectiveLicStatus).toLowerCase();
-        const isDeactivated = ['bloqueada', 'vencida', 'suspensa', 'desativada', 'expirada', 'inativa', 'cancelada'].includes(statusNorm) || 
-                              isLicAtiva === false || 
-                              isEmpresaAtiva === false;
-
-        if (isStagingEnvironment()) {
-          // REGRA PERMANENTE: Ambiente STAGING / HOMOLOGAÇÃO possui Licença Técnica Permanente que NUNCA expira nem bloqueia
-          setIsLicenseBlocked(false);
-          setLicenseAlert(null);
-        } else if (isDeactivated || (expiry && diffDays <= 0)) {
-          setIsLicenseBlocked(true);
-          setLicenseAlert('A licença desta empresa encontra-se suspensa ou expirada. O sistema está em Modo Somente Leitura.');
-        } else if (expiry && diffDays <= 3 && diffDays > 0) {
-          const isTrial = ['trial', 'teste', 'em teste'].includes(statusNorm) || !licenseData?.id;
-          setLicenseAlert(isTrial 
-            ? `A sua licença de teste de 14 dias expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o plano para continuar sem interrupções.`
-            : `A sua licença expira em ${diffDays} dias (${formatDate(expiryStr)}). Regularize o pagamento para evitar o bloqueio automático.`
-          );
-          if (diffDays <= 2 && !localStorage.getItem(`license_popup_shown_today_${targetCompanyId}`)) {
-             setShowLicensePopup(true);
-             localStorage.setItem(`license_popup_shown_today_${targetCompanyId}`, new Date().toDateString());
-          }
-          setIsLicenseBlocked(false);
-        } else {
-          setIsLicenseBlocked(false);
-          setLicenseAlert(null);
-        }
-      } else {
-        setIsLicenseBlocked(false);
-      }
-      
-      await doLoadAlerts(targetCompanyId);
-
-      
-      const [{ data: sfData, error: sfError }, { data: sfUsersData }] = await Promise.all([
-        supabase.from('series_fiscais').select('*').eq('empresa_id', targetCompanyId),
-        supabase.from('series_fiscais_usuarios').select('*').eq('empresa_id', targetCompanyId)
-      ]);
-      let fsDataFormatted: any[] = [];
-      if (!sfError && Array.isArray(sfData) && sfData.length > 0) {
-        fsDataFormatted = sfData.map(s => {
-          const seriesUsers = (sfUsersData || [])
-            .filter((su: any) => String(su.serie_id).toLowerCase() === String(s.id).toLowerCase() && su.activo)
-            .map((su: any) => String(su.usuario_id).toLowerCase());
-          return {
-            id: s.id,
-            reference: s.serie,
-            description: s.descricao,
-            type: s.tipo,
-            is_active: s.ativo,
-            user_id: s.utilizador_id,
-            name: s.descricao,
-            user_ids: seriesUsers
-          };
-        });
-      } else {
         try {
           const apiFs = await fetchJson(`/api/fiscal-series?empresa_id=${encodeURIComponent(targetCompanyId)}`);
           if (Array.isArray(apiFs)) {
-            fsDataFormatted = apiFs.map((s: any) => ({
+            return apiFs.map((s: any) => ({
               id: s.id,
               reference: s.reference ?? s.serie,
               description: s.description ?? s.descricao,
@@ -38103,40 +38221,71 @@ function AuthenticatedApp({
         } catch (fsErr) {
           console.warn('[fetchData] Fallback /api/fiscal-series falhou:', fsErr);
         }
-      }
+        return [];
+      };
 
-      const results = await Promise.allSettled([
-        fetchJson(`/api/stats?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
-        Promise.resolve(null), // p
-        fetchJson(`/api/transactions?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
-        Promise.resolve(null), // i
-        Promise.resolve(null), // e (já carregado com isolamento seguro por doLoadEmployees)
-        Promise.resolve(fsDataFormatted), // fs
-        fetchJson(`/api/cost-centers?empresa_id=${targetCompanyId}`),
-        fetchJson(`/api/pos-points?empresa_id=${targetCompanyId}`),
-        fetchJson(`/api/cash/sessions?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
-        Promise.resolve(null), // cx
-        Promise.resolve(null), // cm
-        Promise.resolve(null), // sm
-        fetchJson(`/api/work-site-movements?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
-        supabase.from('armazens').select('*').eq('empresa_id', targetCompanyId)
-          .then(res => res.data)
-          .catch(err => {
-            console.error("Error fetching warehouses (Global):", err);
-            return [];
-          }),
-        fetchJson(`/api/security/occurrences?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
-        fetchJson(`/api/security/armory?empresa_id=${targetCompanyId}`),
-        (targetCompanyId ? fetchJson(`/api/security/roster?empresa_id=${targetCompanyId}`) : Promise.resolve(null)),
-        !compSupabase ? fetchJson(`/api/company/${targetCompanyId}`) : Promise.resolve(null),
-        Promise.resolve(null) // pur
+      const syncStartTime = performance.now();
+      // Executar TODAS as queries independentes em paralelo de uma só vez (sem esperas em cascata)
+      const [_, __, ___, fsDataFormatted, results] = await Promise.all([
+        Promise.allSettled([
+          doLoadClientes(targetCompanyId),
+          doLoadLocaisTrabalho(targetCompanyId),
+          doLoadDocumentosEmitidos(targetCompanyId, fiscalYear),
+          doLoadCaixas(targetCompanyId),
+          doLoadCaixaMovements(targetCompanyId),
+          doLoadFornecedores(targetCompanyId),
+          doLoadCompras(targetCompanyId, fiscalYear),
+          doLoadProducts(targetCompanyId),
+          doLoadStockMovements(targetCompanyId),
+          doLoadActiveTaxes(targetCompanyId),
+          doLoadMetrics(targetCompanyId),
+          doLoadGlobalUsers(targetCompanyId),
+          doLoadEmployees(targetCompanyId),
+          doLoadAlerts(targetCompanyId),
+        ]).catch((err: any) => {
+          console.error('[DEBUG-SYNC] Erro nas queries Supabase:', err);
+          if (err?.message?.includes('fetch') || err?.name === 'TypeError') setConnectionError(true);
+        }),
+        loadCompanyConfigAndLicense(),
+        Promise.resolve(null),
+        loadFiscalSeriesParallel(),
+        Promise.allSettled([
+          fetchJson(`/api/stats?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
+          Promise.resolve(null),
+          fetchJson(`/api/transactions?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
+          Promise.resolve(null),
+          Promise.resolve(null),
+          Promise.resolve(null),
+          fetchJson(`/api/cost-centers?empresa_id=${targetCompanyId}`),
+          fetchJson(`/api/pos-points?empresa_id=${targetCompanyId}`),
+          fetchJson(`/api/cash/sessions?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
+          Promise.resolve(null),
+          Promise.resolve(null),
+          Promise.resolve(null),
+          fetchJson(`/api/work-site-movements?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
+          supabase.from('armazens').select('*').eq('empresa_id', targetCompanyId).then(res => res.data).catch(() => []),
+          fetchJson(`/api/security/occurrences?empresa_id=${targetCompanyId}&year=${fiscalYear}`),
+          fetchJson(`/api/security/armory?empresa_id=${targetCompanyId}`),
+          fetchJson(`/api/security/roster?empresa_id=${targetCompanyId}`),
+          fetchJson(`/api/company/${targetCompanyId}`).catch(() => null),
+          Promise.resolve(null)
+        ])
       ]);
 
-      const [s, p, tr, i, e, fs, cc, pp, sess, cx, cm, sm, wsm, wh, occ, arm, rost, comp, pur] = results.map((res: any, idx) => {
+      const syncDuration = performance.now() - syncStartTime;
+      console.log(`[TIMER-SYNC] Parallel Full Tenant Sync took ${syncDuration.toFixed(2)}ms`);
+
+      if (fetchReqIdRef.current !== myFetchReqId || (user?.empresa_id && String(user.empresa_id) !== String(targetCompanyId))) {
+        console.warn('[DEBUG-SYNC] Ignorando resposta obsoleta após troca de empresa.');
+        return;
+      }
+
+      const [s, p, tr, i, e, _fsUnused, cc, pp, sess, cx, cm, sm, wsm, wh, occ, arm, rost, comp, pur] = (results as any[]).map((res: any, idx: number) => {
         if (res.status === 'fulfilled') return res.value;
         console.error(`Fetch failed for index ${idx}:`, res.status === 'rejected' ? res.reason : 'unknown');
         return null;
       });
+      const fs = fsDataFormatted;
 
       setStats(s || null);
       // setProducts(Array.isArray(p) ? p : []); // DO NOT OVERWRITE SUPABASE DATA

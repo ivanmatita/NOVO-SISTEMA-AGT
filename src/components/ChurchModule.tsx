@@ -344,56 +344,81 @@ export default function ChurchModule({ user, companyData, onNavigate, onEmitirFa
   ];
 
   return (
-    <div className="space-y-5">
-      {/* Top Header */}
-      <div className="bg-white border border-zinc-200 shadow-sm p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h2 className="text-2xl font-black text-[#003366] flex items-center gap-2"><Cross size={26}/> Gestão Ecuménica & Igreja</h2>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Exercício {fiscalYear} Ativo
-            </span>
+    <div className="space-y-4">
+      {/* Blue Corporate Hero Banner matching Reference */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm">
+        <img
+          src="/church-hero-banner.jpg"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+        />
+        <div className="relative z-10 flex flex-wrap justify-between items-center gap-4 px-5 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-[#0b63d6] border border-white/25 flex items-center justify-center shadow-xs shrink-0">
+              <Cross size={22} className="text-white" />
+            </div>
+            <div>
+              <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">Gestão Ecuménica & Igreja</h2>
+              <p className="text-xs text-sky-100/90 mt-0.5">Administração de membros, tesouraria espiritual, dízimos, cultos e ministérios — Angola</p>
+            </div>
           </div>
-          <p className="text-zinc-500 text-sm mt-1">Administração de membros, tesouraria espiritual, dízimos, cultos e ministérios — Angola</p>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/15 border border-white/25 text-white text-xs font-bold">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            Exercício {fiscalYear} Ativo
+          </span>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={fetchAll} disabled={loading} className="p-2 border text-zinc-500 hover:text-[#003366] rounded-sm"><RefreshCw size={16} className={loading ? 'animate-spin' : ''}/></button>
-          <button onClick={() => {
+      </div>
+
+      {/* Full-width Invoice CTA Bar matching Reference */}
+      <div className="bg-white border border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3 shadow-2xs">
+        <button
+          onClick={fetchAll}
+          disabled={loading}
+          className="p-2 border border-slate-200 bg-slate-50 text-slate-600 hover:text-[#0e58c5] cursor-pointer"
+          title="Actualizar dados"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''}/>
+        </button>
+        <button
+          onClick={() => {
             if (onEmitirFatura) onEmitirFatura();
             else if (onNavigate) onNavigate('invoices');
-          }} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 rounded-sm shadow-sm transition-colors">
-            <FileText size={14}/> Emitir Fatura / Recibo
+          }}
+          className="flex-1 sm:flex-initial sm:min-w-[320px] mx-auto px-5 py-2 bg-[#0e58c5] hover:bg-[#0a46a0] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+        >
+          <FileText size={14}/> Emitir Fatura / Recibo — Facturar dízimos e ofertas
+        </button>
+      </div>
+
+      {/* 7 White Card Navigation Tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+        {tabs.map(t => (
+          <button
+            key={t.id}
+            onClick={() => { setActiveTab(t.id as TabType); setViewMode('list'); setSearchTerm(''); }}
+            className={`flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold border transition-all cursor-pointer shadow-2xs ${
+              activeTab === t.id
+                ? 'bg-[#0e58c5] text-white border-[#0e58c5]'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:text-[#003366]'
+            }`}
+          >
+            <t.icon size={14}/> <span className="truncate">{t.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {['membros','dizimos','eventos','departamentos','patrimonio'].includes(activeTab) && (
+        <div className="bg-white border border-slate-200 p-3 flex items-center justify-between gap-3 shadow-2xs">
+          <div className="relative flex-1 max-w-sm">
+            <Search size={13} className="absolute left-3 top-2.5 text-slate-400"/>
+            <input type="text" placeholder="Pesquisar..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-4 py-1.5 text-xs border border-slate-200 bg-slate-50 focus:outline-none focus:border-[#0e58c5]"/>
+          </div>
+          <button onClick={openNew} className="bg-[#0e58c5] hover:bg-[#0a46a0] text-white px-4 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+            <Plus size={14}/> Novo Registo
           </button>
         </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="bg-white border border-zinc-200 shadow-sm">
-        <div className="flex gap-0 border-b border-zinc-100 overflow-x-auto">
-          {tabs.map(t => (
-            <button key={t.id} onClick={() => { setActiveTab(t.id as TabType); setViewMode('list'); setSearchTerm(''); }}
-              className={`flex items-center gap-1.5 px-4 py-3 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap border-b-2 transition-colors ${
-                activeTab === t.id ? 'text-[#003366] border-[#003366] bg-blue-50/50' : 'text-zinc-500 border-transparent hover:text-zinc-800'
-              }`}>
-              <t.icon size={13}/>{t.label}
-            </button>
-          ))}
-        </div>
-
-        {['membros','dizimos','eventos','departamentos','patrimonio'].includes(activeTab) && (
-          <div className="p-3 flex items-center justify-between gap-3 bg-zinc-50 border-b">
-            <div className="relative flex-1 max-w-sm">
-              <Search size={13} className="absolute left-3 top-2.5 text-zinc-400"/>
-              <input type="text" placeholder="Pesquisar..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 text-sm border bg-white focus:outline-none focus:border-[#003366] rounded-sm"/>
-            </div>
-            <button onClick={openNew} className="bg-[#003366] hover:bg-[#002244] text-white px-4 py-2 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 rounded-sm">
-              <Plus size={14}/> Novo Registo
-            </button>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Dashboard */}
       {activeTab === 'dashboard' && (

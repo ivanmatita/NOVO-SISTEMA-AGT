@@ -169,43 +169,59 @@ export const CaixaListPage: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      {/* ---------------------------------------------------------------- */}
-      {/* Top Header Bar */}
-      {/* ---------------------------------------------------------------- */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white border border-zinc-200 p-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 bg-[#003366] text-white flex items-center justify-center shadow">
-            <Wallet size={24} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-black text-[#003366] uppercase tracking-tight">
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-2 text-xs text-slate-500">
+        <span>Home</span>
+        <span>/</span>
+        <span>Gestão Financeira</span>
+        <span>/</span>
+        <span className="font-bold text-[#003366]">Sessões de Caixas</span>
+      </div>
+
+      {/* Blue Corporate Hero Banner matching Reference */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm">
+        <img
+          src="/finance-hero-banner.jpg"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+        />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 px-5 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-[#0b63d6] border border-white/25 flex items-center justify-center shadow-xs shrink-0">
+              <Wallet size={22} className="text-white" />
+            </div>
+            <div>
+              <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
                 Gestão Financeira de Caixa
               </h2>
-              <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
-                Exercício {fiscalYear}
-              </span>
+              <p className="text-xs text-sky-100/90 mt-0.5">
+                Controlo em tempo real de fluxos monetários, vendas, compras e bancos
+              </p>
             </div>
-            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest mt-0.5">
-              Controlo em tempo real de fluxos monetários, vendas, compras e bancos
-            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="bg-white text-[#003366] text-xs font-bold px-3.5 py-1.5 shadow-xs">
+              Exercício: {fiscalYear}
+            </span>
+            <button
+              onClick={onRefresh}
+              className="p-2 bg-white/15 hover:bg-white/25 border border-white/25 text-white transition-all cursor-pointer"
+              title="Actualizar dados do banco"
+            >
+              <RefreshCw size={14} />
+            </button>
           </div>
         </div>
+      </div>
 
-        {/* Action Buttons */}
+      {/* Rounded Action Pills matching Reference */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={onRefresh}
-            className="p-2 border border-zinc-200 text-zinc-500 hover:text-[#003366] hover:border-[#003366] transition-all bg-white"
-            title="Actualizar dados do banco"
-          >
-            <RefreshCw size={14} />
-          </button>
-
           <button
             onClick={() => onOpenNovaOperacao('entrada')}
             disabled={!isCurrentCaixaAllowed}
-            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black uppercase tracking-wider shadow-sm disabled:opacity-40"
+            className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#0e58c5] hover:bg-[#0a46a0] text-white text-xs font-bold shadow-xs disabled:opacity-40 cursor-pointer"
           >
             <ArrowUpCircle size={14} /> Entrada
           </button>
@@ -213,7 +229,7 @@ export const CaixaListPage: React.FC<Props> = ({
           <button
             onClick={() => onOpenNovaOperacao('saida')}
             disabled={!isCurrentCaixaAllowed}
-            className="flex items-center gap-1.5 px-3 py-2 bg-red-700 hover:bg-red-800 text-white text-[11px] font-black uppercase tracking-wider shadow-sm disabled:opacity-40"
+            className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#2eb872] hover:bg-[#239c5e] text-white text-xs font-bold shadow-xs disabled:opacity-40 cursor-pointer"
           >
             <ArrowDownCircle size={14} /> Saída
           </button>
@@ -221,18 +237,18 @@ export const CaixaListPage: React.FC<Props> = ({
           <button
             onClick={() => onNavigateSection('transferencia')}
             disabled={!isCurrentCaixaAllowed}
-            className="flex items-center gap-1.5 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black uppercase tracking-wider shadow-sm disabled:opacity-40"
+            className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#0e58c5] hover:bg-[#0a46a0] text-white text-xs font-bold shadow-xs disabled:opacity-40 cursor-pointer"
           >
             <ArrowRightLeft size={14} /> Transferência
           </button>
-
-          <button
-            onClick={onOpenNovoCaixa}
-            className="flex items-center gap-1.5 px-4 py-2 bg-[#003366] hover:bg-[#002244] text-white text-[11px] font-black uppercase tracking-wider shadow-sm"
-          >
-            <Plus size={14} /> Novo Caixa
-          </button>
         </div>
+
+        <button
+          onClick={onOpenNovoCaixa}
+          className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#0e58c5] hover:bg-[#0a46a0] text-white text-xs font-bold shadow-xs cursor-pointer"
+        >
+          <Plus size={14} /> Novo Caixa
+        </button>
       </div>
 
       {/* Permission Warning Banner if user is not authorized on current caixa */}
@@ -250,70 +266,72 @@ export const CaixaListPage: React.FC<Props> = ({
         </div>
       )}
 
-      {/* ---------------------------------------------------------------- */}
-      {/* Real Calculated KPIs (Matching Requirement Section 10) */}
-      {/* ---------------------------------------------------------------- */}
+      {/* Real Calculated KPIs - 6 Clean White Cards */}
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
-        <div className="bg-white border border-zinc-200 p-3 shadow-sm">
-          <span className="text-[9px] font-black uppercase tracking-widest text-zinc-400 block">
-            Saldo Inicial
-          </span>
-          <span className="text-xs font-black text-zinc-700 font-mono mt-1 block">
-            {fmtCurrency(kpiStats.initial)}
-          </span>
-          <span className="text-[9px] text-zinc-400 font-medium">Abertura de tesouraria</span>
+        <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center gap-3">
+          <div className="w-9 h-9 bg-blue-50 text-[#0e58c5] flex items-center justify-center shrink-0">
+            <Wallet size={18} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 block">Saldo Inicial</span>
+            <span className="text-xs font-black text-slate-900 font-mono block truncate">{fmtCurrency(kpiStats.initial)}</span>
+            <span className="text-[9px] text-slate-400">Abertura de tesouraria</span>
+          </div>
         </div>
 
-        <div className="bg-white border border-zinc-200 p-3 shadow-sm">
-          <span className="text-[9px] font-black uppercase tracking-widest text-emerald-700 block">
-            (+) Entradas
-          </span>
-          <span className="text-xs font-black text-emerald-700 font-mono mt-1 block">
-            {fmtCurrency(kpiStats.entradas)}
-          </span>
-          <span className="text-[9px] text-zinc-400 font-medium">Vendas e recebimentos</span>
+        <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center gap-3">
+          <div className="w-9 h-9 bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <ArrowUpCircle size={18} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 block">(+) Entradas</span>
+            <span className="text-xs font-black text-emerald-700 font-mono block truncate">{fmtCurrency(kpiStats.entradas)}</span>
+            <span className="text-[9px] text-slate-400">Vendas e recebimentos</span>
+          </div>
         </div>
 
-        <div className="bg-white border border-zinc-200 p-3 shadow-sm">
-          <span className="text-[9px] font-black uppercase tracking-widest text-red-700 block">
-            (-) Saídas
-          </span>
-          <span className="text-xs font-black text-red-700 font-mono mt-1 block">
-            {fmtCurrency(kpiStats.saidas)}
-          </span>
-          <span className="text-[9px] text-zinc-400 font-medium">Compras e despesas</span>
+        <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center gap-3">
+          <div className="w-9 h-9 bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+            <ArrowDownCircle size={18} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 block">(-) Saídas</span>
+            <span className="text-xs font-black text-rose-700 font-mono block truncate">{fmtCurrency(kpiStats.saidas)}</span>
+            <span className="text-[9px] text-slate-400">Compras e despesas</span>
+          </div>
         </div>
 
-        <div className="bg-white border border-zinc-200 p-3 shadow-sm">
-          <span className="text-[9px] font-black uppercase tracking-widest text-blue-700 block">
-            (+) Transf. Recebidas
-          </span>
-          <span className="text-xs font-black text-blue-700 font-mono mt-1 block">
-            {fmtCurrency(kpiStats.transfRec)}
-          </span>
-          <span className="text-[9px] text-zinc-400 font-medium">Outros caixas</span>
+        <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center gap-3">
+          <div className="w-9 h-9 bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <ArrowRightLeft size={18} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 block">(+) Transf. Recebidas</span>
+            <span className="text-xs font-black text-indigo-700 font-mono block truncate">{fmtCurrency(kpiStats.transfRec)}</span>
+            <span className="text-[9px] text-slate-400">Outros caixas</span>
+          </div>
         </div>
 
-        <div className="bg-white border border-zinc-200 p-3 shadow-sm">
-          <span className="text-[9px] font-black uppercase tracking-widest text-amber-700 block">
-            (-) Transf. Enviadas
-          </span>
-          <span className="text-xs font-black text-amber-700 font-mono mt-1 block">
-            {fmtCurrency(kpiStats.transfEnv)}
-          </span>
-          <span className="text-[9px] text-zinc-400 font-medium">Para outros caixas</span>
+        <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center gap-3">
+          <div className="w-9 h-9 bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <ArrowRightLeft size={18} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 block">(-) Transf. Enviadas</span>
+            <span className="text-xs font-black text-amber-700 font-mono block truncate">{fmtCurrency(kpiStats.transfEnv)}</span>
+            <span className="text-[9px] text-slate-400">Para outros caixas</span>
+          </div>
         </div>
 
-        <div className="bg-[#003366] text-white p-3 shadow-sm">
-          <span className="text-[9px] font-black uppercase tracking-widest text-blue-200 block">
-            (=) Saldo Atual
-          </span>
-          <span className="text-sm font-black font-mono mt-1 block">
-            {fmtCurrency(kpiStats.saldoAtual)}
-          </span>
-          <span className="text-[9px] text-blue-200 font-bold uppercase">
-            {currentCaixa?.name || 'Caixa'}
-          </span>
+        <div className="bg-white border border-slate-200 p-3.5 shadow-2xs flex items-center gap-3">
+          <div className="w-9 h-9 bg-blue-50 text-[#003366] flex items-center justify-center shrink-0">
+            <TrendingUp size={18} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 block">(=) Saldo Atual</span>
+            <span className="text-xs font-black text-[#003366] font-mono block truncate">{fmtCurrency(kpiStats.saldoAtual)}</span>
+            <span className="text-[9px] text-slate-400 font-bold uppercase truncate block">{currentCaixa?.name || 'Caixa'}</span>
+          </div>
         </div>
       </div>
 
@@ -410,15 +428,13 @@ export const CaixaListPage: React.FC<Props> = ({
         )}
       </div>
 
-      {/* ---------------------------------------------------------------- */}
-      {/* Caixas e Bancos Overview Table (Compact, NO DELETE BUTTON) */}
-      {/* ---------------------------------------------------------------- */}
-      <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-2.5 bg-zinc-50 border-b border-zinc-200 flex items-center justify-between">
-          <h3 className="text-xs font-black text-[#003366] uppercase tracking-wider flex items-center gap-1.5">
+      {/* Caixas e Bancos Overview Table */}
+      <div className="bg-white border border-slate-200 shadow-2xs overflow-hidden">
+        <div className="px-4 py-2.5 bg-gradient-to-r from-[#0a4ca8] to-[#1974e0] text-white flex items-center justify-between">
+          <h3 className="text-xs font-bold tracking-tight flex items-center gap-2">
             <Wallet size={14} /> Caixas e Contas Bancárias da Empresa
           </h3>
-          <span className="text-[10px] text-zinc-500 font-bold uppercase">
+          <span className="bg-[#dff2fe] text-[#073a82] text-[11px] font-bold px-2.5 py-0.5 flex items-center gap-1">
             {caixas.length} caixa(s) ativo(s)
           </span>
         </div>
@@ -426,17 +442,17 @@ export const CaixaListPage: React.FC<Props> = ({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs whitespace-nowrap">
             <thead>
-              <tr className="bg-[#003366] text-white text-[10px] font-black uppercase tracking-wider">
-                <th className="px-3 py-2 text-center w-12 border-r border-[#004488]">Ln</th>
-                <th className="px-3 py-2 text-center w-20 border-r border-[#004488]">Código</th>
-                <th className="px-3 py-2 border-r border-[#004488]">Caixa / Banco</th>
-                <th className="px-3 py-2 text-center border-r border-[#004488]">Moeda</th>
-                <th className="px-3 py-2 border-r border-[#004488]">Nº Conta / IBAN</th>
-                <th className="px-3 py-2 border-r border-[#004488]">Responsável</th>
-                <th className="px-3 py-2 text-right border-r border-[#004488]">Saldo Inicial</th>
-                <th className="px-3 py-2 text-right border-r border-[#004488]">Saldo Atual</th>
-                <th className="px-3 py-2 text-center border-r border-[#004488]">Permissões</th>
-                <th className="px-3 py-2 text-center border-r border-[#004488]">Status</th>
+              <tr className="bg-[#f1f5fb] text-[#003366] text-[10px] font-bold uppercase tracking-wider border-b border-slate-200">
+                <th className="px-3 py-2 text-center w-12 border-r border-slate-200/70">Ln</th>
+                <th className="px-3 py-2 text-center w-20 border-r border-slate-200/70">Código</th>
+                <th className="px-3 py-2 border-r border-slate-200/70">Caixa / Banco</th>
+                <th className="px-3 py-2 text-center border-r border-slate-200/70">Moeda</th>
+                <th className="px-3 py-2 border-r border-slate-200/70">Nº Conta / IBAN</th>
+                <th className="px-3 py-2 border-r border-slate-200/70">Responsável</th>
+                <th className="px-3 py-2 text-right border-r border-slate-200/70">Saldo Inicial</th>
+                <th className="px-3 py-2 text-right border-r border-slate-200/70">Saldo Atual</th>
+                <th className="px-3 py-2 text-center border-r border-slate-200/70">Permissões</th>
+                <th className="px-3 py-2 text-center border-r border-slate-200/70">Status</th>
                 <th className="px-3 py-2 text-right">Ações</th>
               </tr>
             </thead>
@@ -518,18 +534,16 @@ export const CaixaListPage: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* ---------------------------------------------------------------- */}
       {/* Movements Table of Selected Caixa (Compact, Real Ledger) */}
-      {/* ---------------------------------------------------------------- */}
-      <div className="bg-white border border-zinc-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#003366] text-white flex items-center justify-between">
+      <div className="bg-white border border-slate-200 shadow-2xs overflow-hidden">
+        <div className="px-4 py-2.5 bg-gradient-to-r from-[#0a4ca8] to-[#1974e0] text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <History size={15} />
-            <h3 className="text-xs font-black uppercase tracking-wider">
+            <h3 className="text-xs font-bold tracking-tight">
               Movimentos Registados: {currentCaixa?.name}
             </h3>
           </div>
-          <span className="text-[10px] text-blue-200 font-bold uppercase">
+          <span className="text-[11px] bg-[#dff2fe] text-[#073a82] px-2.5 py-0.5 font-bold">
             {movementsWithProgressiveBalance.length} movimento(s) no período
           </span>
         </div>
@@ -537,7 +551,7 @@ export const CaixaListPage: React.FC<Props> = ({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs whitespace-nowrap">
             <thead>
-              <tr className="bg-zinc-100 text-zinc-600 text-[10px] font-black uppercase tracking-wider border-b border-zinc-200">
+              <tr className="bg-[#f1f5fb] text-[#003366] text-[10px] font-bold uppercase tracking-wider border-b border-slate-200">
                 <th className="px-3 py-2 text-center w-14 border-r border-zinc-200">MovID</th>
                 <th className="px-3 py-2 border-r border-zinc-200">Data</th>
                 <th className="px-3 py-2 border-r border-zinc-200">Data Valor</th>

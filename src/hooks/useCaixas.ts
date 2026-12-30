@@ -4,6 +4,7 @@ import { Caixa, CaixaMovement } from '../types';
 import { systemUsersService } from '../services/systemUsersService';
 import { useAuth } from '../contexts/AuthContext';
 import { realtimeManager } from '../lib/realtimeManager';
+import { fetchWithAuth } from '../lib/fetchWithAuth';
 
 export const useCaixas = () => {
   const { user: authUser } = useAuth();
@@ -23,15 +24,27 @@ export const useCaixas = () => {
       }
       setEmpresaId(fetchEmpresaId);
 
-      const { data, error } = await supabase
-        .from('caixas')
-        .select('*')
-        .eq('empresa_id', fetchEmpresaId)
-        .order('created_at', { ascending: false });
+      let rawCaixas: any[] | null = null;
+      try {
+        const apiRes = await fetchWithAuth(`/api/caixas?empresa_id=${encodeURIComponent(fetchEmpresaId)}`);
+        if (apiRes.ok) {
+          const apiData = await apiRes.json();
+          if (Array.isArray(apiData)) rawCaixas = apiData;
+        }
+      } catch (_) {}
 
-      if (error) {
-        console.error('Error fetching caixas:', error);
-        return;
+      if (!rawCaixas) {
+        const { data, error } = await supabase
+          .from('caixas')
+          .select('*')
+          .eq('empresa_id', fetchEmpresaId)
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          console.error('Error fetching caixas:', error);
+          return;
+        }
+        rawCaixas = data || [];
       }
 
       // Fetch caixas permissions
@@ -48,7 +61,7 @@ export const useCaixas = () => {
         permsMap.set(p.caixa_id, list);
       });
 
-      const visible = (data || []).filter(item => item.is_deleted !== true);
+      const visible = (rawCaixas || []).filter(item => item.is_deleted !== true);
       const mappedData = visible.map(item => ({
         id: item.id,
         name: item.nome_caixa || item.nome || '',
@@ -224,10 +237,42 @@ export const useCaixas = () => {
       const currentEmpresaId = authUser?.empresa_id;
       if (!currentEmpresaId) throw new Error('Empresa não identificada');
 
-      console.log("Tentando inserir caixa com empresa_id:", currentEmpresaId);
-
-      // Map utilizador_id safely
       const selectedUtilizadorId = (caixa.user && caixa.user.trim() !== '') ? caixa.user : (authUser?.id || null);
+
+      try {
+        const apiRes = await fetchWithAuth('/api/caixas', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            empresa_id: currentEmpresaId,
+            name: caixa.name || '',
+            codigo_caixa: caixa.codigo_caixa || '',
+            initialBalance: caixa.initialBalance || 0,
+            currentBalance: caixa.initialBalance || 0,
+            responsible: caixa.responsible || '',
+            user: selectedUtilizadorId,
+            obs: caixa.obs || '',
+            account: caixa.account || '',
+            moeda: caixa.moeda || 'AOA',
+            status: caixa.status || 'aberto',
+            activo: caixa.activo !== false,
+            data_abertura: caixa.data_abertura || new Date().toISOString()
+          })
+        });
+        if (apiRes.ok) {
+          const saved = await apiRes.json();
+          await fetchCaixas();
+          return saved;
+        }
+        const errBody = await apiRes.json().catch(() => ({}));
+        if (apiRes.status >= 400 && apiRes.status < 500 && apiRes.status !== 404) {
+          throw new Error(errBody.error || 'Erro ao criar caixa');
+        }
+      } catch (apiErr: any) {
+        if (apiErr?.message && !String(apiErr.message).includes('fetch') && !String(apiErr.message).includes('Network')) {
+          throw apiErr;
+        }
+      }
 
       const { data, error } = await supabase
         .from('caixas')
@@ -235,22 +280,16 @@ export const useCaixas = () => {
           empresa_id: currentEmpresaId,
           nome_caixa: caixa.name || '',
           codigo_caixa: caixa.codigo_caixa || '',
-          
           valor_inicial: caixa.initialBalance || 0,
           saldo_inicial: caixa.initialBalance || 0,
-          
           current_balance: caixa.initialBalance || 0,
           saldo_actual: caixa.initialBalance || 0,
-          
           responsavel: caixa.responsible || '',
           responsavel_caixa: caixa.responsible || '',
-          
           utilizador_id: selectedUtilizadorId,
           observacao: caixa.obs || '',
-          
           account: caixa.account || '',
           numero_conta: caixa.account || '',
-          
           moeda: caixa.moeda || 'AOA',
           status: caixa.status || 'aberto',
           activo: caixa.activo !== false,
@@ -275,6 +314,18 @@ export const useCaixas = () => {
     try {
       const currentEmpresaId = authUser?.empresa_id;
       if (!currentEmpresaId) throw new Error('Empresa não identificada');
+
+      try {
+        const apiRes = await fetchWithAuth(`/api/caixas/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...updates, empresa_id: currentEmpresaId })
+        });
+        if (apiRes.ok) {
+          await fetchCaixas();
+          return;
+        }
+      } catch (_) {}
 
       // Ensure we only update matching DB fields
       const payload: any = {};
@@ -331,6 +382,16 @@ export const useCaixas = () => {
       const currentEmpresaId = authUser?.empresa_id;
       if (!currentEmpresaId) throw new Error('Empresa não identificada');
 
+      try {
+        const apiRes = await fetchWithAuth(`/api/caixas/${encodeURIComponent(id)}?empresa_id=${encodeURIComponent(currentEmpresaId)}`, {
+          method: 'DELETE'
+        });
+        if (apiRes.ok) {
+          await fetchCaixas();
+          return;
+        }
+      } catch (_) {}
+
       const { error } = await supabase
         .from('caixas')
         .update({ is_deleted: true })
@@ -367,6 +428,29 @@ export const useCaixas = () => {
         console.warn('[useCaixas.addMovement] caixa_id vazio — movimento ignorado');
         return;
       }
+
+      // Usar API segura primeiro (evita 403 RLS no cliente)
+      try {
+        const apiRes = await fetchWithAuth('/api/caixa-movements', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            empresa_id: currentEmpresaId,
+            caixa_id: cId,
+            target_caixa_id: targetCId,
+            tipo: tipoMov,
+            valor: valorMov,
+            descricao: descMov,
+            referencia: refMov,
+            documento_id: docId,
+            moeda: (movement as any).moeda || 'AOA'
+          })
+        });
+        if (apiRes.ok) {
+          await fetchCaixas();
+          return;
+        }
+      } catch (_) {}
 
       // Idempotency: skip if movement with same documento_id already exists, or same caixa+ref+tipo
       if (docId) {

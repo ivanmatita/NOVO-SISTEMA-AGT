@@ -8,6 +8,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { getEnvConfig } from '../_env.js';
+import { authenticateRequest } from '../_auth.js';
 
 function getAdminForRequest(req) {
   const cfg = getEnvConfig(req);
@@ -144,6 +145,73 @@ export default async function stockEnterpriseHandler(req, res) {
   const urlPath = (req.originalUrl || req.url || '').split('?')[0];
 
   try {
+    // 0a. GET /api/products — Lista segura de produtos/serviços isolada por empresa_id
+    if (req.method === 'GET' && (urlPath === '/api/products' || urlPath.endsWith('/products'))) {
+      const auth = await authenticateRequest(req);
+      if (!auth.authenticated) {
+        return res.status(auth.blocked ? 403 : 401).json({ error: auth.message || 'Não autenticado' });
+      }
+      const reqEmpId = req.query?.empresa_id || null;
+      if (!auth.isSuperAdmin && reqEmpId && auth.empresa_id && String(reqEmpId) !== String(auth.empresa_id)) {
+        return res.status(403).json({ error: 'Acesso negado: violação de isolamento multi-empresa.' });
+      }
+      const targetEmpresaId = (auth.isSuperAdmin && reqEmpId) ? String(reqEmpId) : String(auth.empresa_id || '');
+      if (!targetEmpresaId) return res.status(200).json([]);
+
+      const tipo = String(req.query?.tipo || 'all').toLowerCase();
+      let query = supabaseAdmin.from('produtos').select('*').eq('empresa_id', targetEmpresaId);
+      if (tipo === 'servico') {
+        query = query.in('tipo', ['servico', 'service', 'serviço']);
+      } else if (tipo === 'produto') {
+        query = query.not('tipo', 'in', '("servico","service","serviço")');
+      }
+      let { data, error } = await query.order('name', { ascending: true });
+      if (error) {
+        let fbQuery = supabaseAdmin.from('produtos').select('*').eq('empresa_id', targetEmpresaId);
+        if (tipo === 'servico') fbQuery = fbQuery.in('tipo', ['servico', 'service', 'serviço']);
+        else if (tipo === 'produto') fbQuery = fbQuery.not('tipo', 'in', '("servico","service","serviço")');
+        const retry = await fbQuery;
+        data = retry.data;
+        error = retry.error;
+      }
+      if (error) return res.status(400).json({ error: error.message || 'Erro ao consultar produtos.' });
+      return res.status(200).json(Array.isArray(data) ? data : []);
+    }
+
+    // 0b. GET /api/stock/movements — Lista segura de movimentos de stock isolada por empresa_id
+    if (req.method === 'GET' && urlPath.endsWith('/movements')) {
+      const auth = await authenticateRequest(req);
+      if (!auth.authenticated) {
+        return res.status(auth.blocked ? 403 : 401).json({ error: auth.message || 'Não autenticado' });
+      }
+      const reqEmpId = req.query?.empresa_id || null;
+      if (!auth.isSuperAdmin && reqEmpId && auth.empresa_id && String(reqEmpId) !== String(auth.empresa_id)) {
+        return res.status(403).json({ error: 'Acesso negado: violação de isolamento multi-empresa.' });
+      }
+      const targetEmpresaId = (auth.isSuperAdmin && reqEmpId) ? String(reqEmpId) : String(auth.empresa_id || '');
+      if (!targetEmpresaId) return res.status(200).json([]);
+
+      const warehouseId = req.query?.warehouse_id ? String(req.query.warehouse_id) : null;
+      let query = supabaseAdmin
+        .from('movimentacoes_stock')
+        .select('*')
+        .eq('empresa_id', targetEmpresaId)
+        .order('created_at', { ascending: false });
+
+      if (warehouseId && warehouseId !== 'all') {
+        const numW = Number(warehouseId);
+        if (!isNaN(numW) && numW > 0) {
+          query = query.or(`armazem_id.eq.${warehouseId},warehouse_id.eq.${numW}`);
+        } else {
+          query = query.eq('armazem_id', warehouseId);
+        }
+      }
+
+      const { data, error } = await query;
+      if (error) return res.status(400).json({ error: error.message || 'Erro ao carregar movimentos de stock.' });
+      return res.status(200).json(Array.isArray(data) ? data : []);
+    }
+
     const ctx = await resolveAuthContext(req, supabaseAdmin);
     if (ctx.error) {
       return res.status(ctx.status || 401).json({ error: ctx.error });

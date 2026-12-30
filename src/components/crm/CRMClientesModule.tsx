@@ -278,58 +278,73 @@ export const CRMClientesModule: React.FC<CRMClientesModuleProps> = ({ user, comp
   const clientesInativos = clientes.filter(c => c.ativo === false).length;
 
   return (
-    <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
-      {/* Header Limpo e Intuitivo */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-5 rounded-none border border-slate-200 shadow-xs gap-4">
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={activeTab === 'lista' ? onBack : () => setActiveTab('lista')}
-            className="p-2 rounded-none border border-slate-200 text-slate-600 hover:bg-slate-100 transition-all cursor-pointer"
-            title="Voltar"
-          >
-            <ArrowLeft size={18} />
-          </button>
-          <div>
-            <div className="flex items-center gap-2 text-[#003366] font-black text-[11px] uppercase tracking-widest mb-0.5">
-              <Users size={14} /> CRM • Gestão de Clientes
+    <div className="p-4 sm:p-6 space-y-4 bg-[#f4f7fb] min-h-screen">
+      {/* Blue Corporate Hero Banner matching Reference */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#073a82] via-[#0c53ad] to-[#1a72d4] text-white shadow-sm">
+        <img
+          src="/crm-clients-hero-banner.jpg"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-30 mix-blend-luminosity pointer-events-none"
+        />
+        <div className="relative z-10 flex flex-wrap justify-between items-center gap-4 px-5 py-4 bg-gradient-to-r from-[#073a82]/95 via-[#0c53ad]/80 to-transparent">
+          <div className="flex items-center gap-3.5">
+            <button
+              onClick={activeTab === 'lista' ? onBack : () => setActiveTab('lista')}
+              className="p-2 bg-white/15 hover:bg-white/25 border border-white/25 text-white transition-all cursor-pointer"
+              title="Voltar"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="w-10 h-10 bg-[#0b63d6] border border-white/25 flex items-center justify-center shrink-0">
+              <Users size={20} className="text-white" />
             </div>
-            <h1 className="text-xl font-black text-slate-900 tracking-tight">
-              {activeTab === 'lista' && 'Diretório de Clientes'}
-              {activeTab === 'dashboard' && 'Painel Geral'}
-              {activeTab === 'novo' && (selectedCliente ? 'Editar Cliente' : 'Registar Novo Cliente')}
-              {activeTab === 'perfil' && `Perfil: ${selectedCliente?.nome}`}
-              {activeTab === 'atendimento' && 'Atendimento & Suporte'}
-              {activeTab === 'conta_corrente' && `Conta Corrente: ${contaCorrenteCliente?.nome || 'Cliente'}`}
-              {!['lista', 'dashboard', 'novo', 'perfil', 'atendimento', 'conta_corrente'].includes(activeTab) && 'Gestão de Clientes'}
-            </h1>
+            <div>
+              <div className="flex items-center gap-2 text-sky-200 font-bold text-[10px] uppercase tracking-widest">
+                CRM • Gestão de Clientes
+              </div>
+              <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">
+                {activeTab === 'lista' && 'Diretório de Clientes'}
+                {activeTab === 'dashboard' && 'Painel Geral'}
+                {activeTab === 'novo' && (selectedCliente ? 'Editar Cliente' : 'Registar Novo Cliente')}
+                {activeTab === 'perfil' && `Perfil: ${selectedCliente?.nome}`}
+                {activeTab === 'atendimento' && 'Atendimento & Suporte'}
+                {activeTab === 'conta_corrente' && `Conta Corrente: ${contaCorrenteCliente?.nome || 'Cliente'}`}
+                {!['lista', 'dashboard', 'novo', 'perfil', 'atendimento', 'conta_corrente'].includes(activeTab) && 'Gestão de Clientes'}
+              </h1>
+            </div>
           </div>
+          <span className="bg-white/15 border border-white/25 px-3 py-1 text-xs font-bold text-white">
+            {totalClientes} clientes
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button 
-            onClick={() => setActiveTab('lista')}
-            className={`px-3 py-1.5 rounded-none text-xs font-bold transition-all ${activeTab === 'lista' ? 'bg-[#003366] text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}
-          >
-            Clientes
-          </button>
-          <button 
-            onClick={() => setActiveTab('dashboard')}
-            className={`px-3 py-1.5 rounded-none text-xs font-bold transition-all ${activeTab === 'dashboard' ? 'bg-[#003366] text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}
-          >
-            Dashboard
-          </button>
-          <button 
-            onClick={() => setActiveTab('atendimento')}
-            className={`px-3 py-1.5 rounded-none text-xs font-bold transition-all ${activeTab === 'atendimento' ? 'bg-[#003366] text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}
-          >
-            Atendimento
-          </button>
-          <button 
-            onClick={handleOpenNewClient}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider px-3.5 py-1.5 rounded-none transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ml-1"
-          >
-            <UserPlus size={15} /> Novo Cliente
-          </button>
-        </div>
+      </div>
+
+      {/* 4 Card Action Tabs below Banner */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <button 
+          onClick={() => setActiveTab('lista')}
+          className={`px-4 py-2.5 border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs ${activeTab === 'lista' ? 'bg-[#0e58c5] text-white border-[#0e58c5]' : 'bg-white border-slate-200 text-[#003366] hover:bg-slate-50'}`}
+        >
+          <Users size={15} /> Clientes
+        </button>
+        <button 
+          onClick={() => setActiveTab('dashboard')}
+          className={`px-4 py-2.5 border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs ${activeTab === 'dashboard' ? 'bg-[#0e58c5] text-white border-[#0e58c5]' : 'bg-white border-slate-200 text-[#003366] hover:bg-slate-50'}`}
+        >
+          <BarChart3 size={15} /> Dashboard
+        </button>
+        <button 
+          onClick={() => setActiveTab('atendimento')}
+          className={`px-4 py-2.5 border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs ${activeTab === 'atendimento' ? 'bg-[#0e58c5] text-white border-[#0e58c5]' : 'bg-white border-slate-200 text-[#003366] hover:bg-slate-50'}`}
+        >
+          <MessageSquare size={15} /> Atendimento
+        </button>
+        <button 
+          onClick={handleOpenNewClient}
+          className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <UserPlus size={15} /> Novo Cliente
+        </button>
       </div>
 
       {/* SECTION 1: DASHBOARD CLIENTES */}
@@ -446,11 +461,11 @@ export const CRMClientesModule: React.FC<CRMClientesModuleProps> = ({ user, comp
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="bg-white border border-slate-200 shadow-2xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-500 border-b border-slate-100">
+                  <tr className="bg-[#e7effa] text-[10px] font-black uppercase tracking-wider text-[#003366] border-b border-slate-200">
                     <th className="py-3.5 px-4">Cliente / Razão Social</th>
                     <th className="py-3.5 px-4">NIF / Contribuinte</th>
                     <th className="py-3.5 px-4">Contacto</th>
@@ -514,6 +529,10 @@ export const CRMClientesModule: React.FC<CRMClientesModuleProps> = ({ user, comp
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex items-center justify-between text-[11px] text-slate-500">
+              <span>Total: <strong className="text-slate-800">{filteredClientes.length}</strong> clientes</span>
+              <span>Base sincronizada • CRM Clientes</span>
             </div>
           </div>
         </div>

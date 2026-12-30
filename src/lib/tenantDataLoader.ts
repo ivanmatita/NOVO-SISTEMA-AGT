@@ -212,7 +212,7 @@ export async function loadTenantProdutos(
 
       let query = supabase
         .from('produtos')
-        .select('id, name, nome, codigo, barcode, unit, unidade, price, preco, preco_venda, cost_price, preco_compra, preco_custo, stock_quantity, stock, stock_atual, estoque_atual, min_stock, stock_minimo, stock_maximo, armazem_id, warehouse_id, categoria, category, descricao, description, referente, tipo, is_active, ativo, origem, producao_id, centro_custo_id, centro_custo_nome, tipo_imposto, rubrica, ordem, posicao, tipo_artigo, data_validade, tipologia')
+        .select('*')
         .eq('empresa_id', empresaId);
 
       if (tipo === 'servico') {
@@ -221,21 +221,11 @@ export async function loadTenantProdutos(
         query = query.not('tipo', 'in', '("servico","service","serviço")');
       }
 
-      let res = await query.order('name');
-      if (res.error?.code === '42703') {
-        let fallbackQuery = supabase
-          .from('produtos')
-          .select('*')
-          .eq('empresa_id', empresaId);
-        if (tipo === 'servico') {
-          fallbackQuery = fallbackQuery.in('tipo', ['servico', 'service', 'serviço']);
-        } else if (tipo === 'produto') {
-          fallbackQuery = fallbackQuery.not('tipo', 'in', '("servico","service","serviço")');
-        }
-        res = await fallbackQuery.order('name');
-      }
+      let res = await query;
+      const rows = Array.isArray(res.data) ? [...res.data] : [];
+      rows.sort((a: any, b: any) => String(a?.name || a?.nome || '').localeCompare(String(b?.name || b?.nome || ''), 'pt'));
       return {
-        data: Array.isArray(res.data) ? res.data : [],
+        data: rows,
         error: res.error
       };
     },

@@ -6987,19 +6987,122 @@ app.use((req, res, next) => {
 
     return res.json(caixas.filter(c => String(c.empresa_id) === String(empresa_id)));
   });
-  app.post("/api/caixas", (req, res) => {
+  app.post("/api/caixas", async (req, res) => {
+    const authCtx = await getAuthUserContext(req);
+    if (authCtx && !authCtx.isBlocked) {
+      const tenantRes = await resolveTenantEmpresaId(req, req.body?.empresa_id || null);
+      if (tenantRes.error) return res.status(tenantRes.status || 403).json({ error: tenantRes.error });
+      const empresa_id = tenantRes.empresaId || authCtx.empresaId;
+      const adminClient = authCtx.adminClient || getActiveAdminClient(req);
+      if (adminClient && empresa_id) {
+        const body = req.body || {};
+        const initialBal = Number(body.initialBalance ?? body.saldo_inicial ?? body.valor_inicial ?? 0);
+        const selectedUser = (body.user || body.utilizador_id) && String(body.user || body.utilizador_id).trim() !== ''
+          ? (body.user || body.utilizador_id)
+          : (authCtx.userId || null);
+        const { data, error } = await adminClient
+          .from('caixas')
+          .insert([{
+            empresa_id,
+            nome_caixa: body.name || body.nome_caixa || '',
+            codigo_caixa: body.codigo_caixa || '',
+            valor_inicial: initialBal,
+            saldo_inicial: initialBal,
+            current_balance: Number(body.currentBalance ?? initialBal),
+            saldo_actual: Number(body.saldo_actual ?? body.currentBalance ?? initialBal),
+            responsavel: body.responsible || body.responsavel || '',
+            responsavel_caixa: body.responsible || body.responsavel_caixa || '',
+            utilizador_id: selectedUser,
+            observacao: body.obs || body.observacao || '',
+            account: body.account || '',
+            numero_conta: body.account || body.numero_conta || '',
+            moeda: body.moeda || 'AOA',
+            status: body.status || 'aberto',
+            activo: body.activo !== false,
+            data_abertura: body.data_abertura || new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          }])
+          .select();
+        if (error) return res.status(400).json({ error: error.message });
+        return res.status(201).json(Array.isArray(data) ? data[0] : data);
+      }
+    }
     const newCaixa = { ...req.body, id: generateId() };
     caixas.push(newCaixa);
     saveData();
     res.json(newCaixa);
   });
-  app.put("/api/caixas/:id", (req, res) => {
+  app.put("/api/caixas/:id", async (req, res) => {
+    const authCtx = await getAuthUserContext(req);
+    if (authCtx && !authCtx.isBlocked) {
+      const tenantRes = await resolveTenantEmpresaId(req, req.body?.empresa_id || null);
+      if (tenantRes.error) return res.status(tenantRes.status || 403).json({ error: tenantRes.error });
+      const empresa_id = tenantRes.empresaId || authCtx.empresaId;
+      const adminClient = authCtx.adminClient || getActiveAdminClient(req);
+      if (adminClient && empresa_id) {
+        const body = req.body || {};
+        const updatePayload: any = { updated_at: new Date().toISOString() };
+        if (body.name !== undefined || body.nome_caixa !== undefined) updatePayload.nome_caixa = body.name ?? body.nome_caixa;
+        if (body.currentBalance !== undefined || body.saldo_actual !== undefined) {
+          const bal = Number(body.currentBalance ?? body.saldo_actual ?? 0);
+          updatePayload.current_balance = bal;
+          updatePayload.saldo_actual = bal;
+        }
+        if (body.responsible !== undefined || body.responsavel !== undefined) {
+          const resp = body.responsible ?? body.responsavel;
+          updatePayload.responsavel = resp;
+          updatePayload.responsavel_caixa = resp;
+        }
+        if (body.user !== undefined || body.utilizador_id !== undefined) {
+          const u = body.user ?? body.utilizador_id;
+          updatePayload.utilizador_id = u && String(u).trim() !== '' ? u : null;
+        }
+        if (body.obs !== undefined || body.observacao !== undefined) updatePayload.observacao = body.obs ?? body.observacao;
+        if (body.account !== undefined || body.numero_conta !== undefined) {
+          const acc = body.account ?? body.numero_conta;
+          updatePayload.account = acc;
+          updatePayload.numero_conta = acc;
+        }
+        if (body.status !== undefined) updatePayload.status = body.status;
+        if (body.codigo_caixa !== undefined) updatePayload.codigo_caixa = body.codigo_caixa;
+        if (body.moeda !== undefined) updatePayload.moeda = body.moeda;
+        if (body.activo !== undefined) updatePayload.activo = body.activo;
+        if (body.data_abertura !== undefined) updatePayload.data_abertura = body.data_abertura;
+        if (body.data_fechamento !== undefined) updatePayload.data_fechamento = body.data_fechamento;
+        const { data, error } = await adminClient
+          .from('caixas')
+          .update(updatePayload)
+          .eq('id', req.params.id)
+          .eq('empresa_id', empresa_id)
+          .select();
+        if (error) return res.status(400).json({ error: error.message });
+        return res.json(Array.isArray(data) ? data[0] : data);
+      }
+    }
     const index = caixas.findIndex(c => String(c.id) === String(req.params.id));
     if (index !== -1) {
       caixas[index] = { ...caixas[index], ...req.body };
       saveData();
       res.json(caixas[index]);
     } else res.status(404).json({ error: "Caixa not found" });
+  });
+  app.delete("/api/caixas/:id", async (req, res) => {
+    const authCtx = await getAuthUserContext(req);
+    if (!authCtx || authCtx.isBlocked) return res.status(401).json({ error: "Sessão expirada." });
+    const tenantRes = await resolveTenantEmpresaId(req, (req.query.empresa_id as string) || null);
+    if (tenantRes.error) return res.status(tenantRes.status || 403).json({ error: tenantRes.error });
+    const empresa_id = tenantRes.empresaId || authCtx.empresaId;
+    const adminClient = authCtx.adminClient || getActiveAdminClient(req);
+    if (adminClient && empresa_id) {
+      const { error } = await adminClient
+        .from('caixas')
+        .update({ is_deleted: true, updated_at: new Date().toISOString() })
+        .eq('id', req.params.id)
+        .eq('empresa_id', empresa_id);
+      if (error) return res.status(400).json({ error: error.message });
+      return res.json({ success: true });
+    }
+    return res.status(500).json({ error: "Admin client unavailable" });
   });
 
   // Work Sites
@@ -9932,6 +10035,76 @@ app.use((req, res, next) => {
   });
   app.post("/api/caixa-movements", async (req, res) => {
     const authCtx = await getAuthUserContext(req);
+    if (authCtx && !authCtx.isBlocked) {
+      const tenantRes = await resolveTenantEmpresaId(req, req.body?.empresa_id || null);
+      if (tenantRes.error) return res.status(tenantRes.status || 403).json({ error: tenantRes.error });
+      const empresa_id = tenantRes.empresaId || authCtx.empresaId;
+      const adminClient = authCtx.adminClient || getActiveAdminClient(req);
+      if (adminClient && empresa_id) {
+        const body = req.body || {};
+        const cId = String(body.caixa_id || body.caixaId || '').trim();
+        const tipoMov = String(body.tipo || body.type || 'entrada');
+        const valorMov = Number(body.valor ?? body.amount ?? 0);
+        const descMov = String(body.descricao || body.description || '');
+        const refMov = String(body.referencia || '');
+        const docId = body.documento_id || body.documentoId || null;
+        const targetCId = body.target_caixa_id || body.targetCaixaId || null;
+        if (!cId) return res.status(400).json({ error: 'caixa_id obrigatório.' });
+
+        if (docId) {
+          const { data: ex } = await adminClient
+            .from('caixa_movimentacoes')
+            .select('id')
+            .eq('empresa_id', empresa_id)
+            .eq('caixa_id', cId)
+            .eq('documento_id', docId)
+            .limit(1);
+          if (ex && ex.length > 0) return res.json({ success: true, duplicated: true, id: ex[0].id });
+        }
+
+        const nowIso = new Date().toISOString();
+        const { data: movSaved, error: movErr } = await adminClient
+          .from('caixa_movimentacoes')
+          .insert([{
+            empresa_id,
+            caixa_id: cId,
+            target_caixa_id: targetCId,
+            tipo: tipoMov,
+            type: tipoMov,
+            valor: valorMov,
+            amount: valorMov,
+            descricao: descMov,
+            description: descMov,
+            referencia: refMov || null,
+            documento_id: docId,
+            moeda: body.moeda || 'AOA',
+            data: nowIso,
+            date: nowIso,
+            ano: new Date().getFullYear(),
+            utilizador_id: authCtx.userId || null,
+            created_by: authCtx.userId || null
+          }])
+          .select();
+        if (movErr) return res.status(400).json({ error: movErr.message });
+
+        const { data: cx } = await adminClient.from('caixas').select('current_balance,saldo_actual').eq('id', cId).eq('empresa_id', empresa_id).maybeSingle();
+        if (cx) {
+          const cur = Number((cx as any).saldo_actual ?? (cx as any).current_balance ?? 0);
+          const nextBal = tipoMov === 'entrada' ? cur + valorMov : (tipoMov === 'saida' || tipoMov === 'transferencia') ? cur - valorMov : cur;
+          await adminClient.from('caixas').update({ current_balance: nextBal, saldo_actual: nextBal, updated_at: nowIso }).eq('id', cId).eq('empresa_id', empresa_id);
+        }
+        if (tipoMov === 'transferencia' && targetCId) {
+          const { data: tcx } = await adminClient.from('caixas').select('current_balance,saldo_actual').eq('id', targetCId).eq('empresa_id', empresa_id).maybeSingle();
+          if (tcx) {
+            const tCur = Number((tcx as any).saldo_actual ?? (tcx as any).current_balance ?? 0);
+            const tNext = tCur + valorMov;
+            await adminClient.from('caixas').update({ current_balance: tNext, saldo_actual: tNext, updated_at: nowIso }).eq('id', targetCId).eq('empresa_id', empresa_id);
+          }
+        }
+        return res.status(201).json(Array.isArray(movSaved) ? movSaved[0] : movSaved);
+      }
+    }
+
     const created_by = authCtx?.userId || req.body.user_id || req.body.criado_por;
     const created_by_nome = authCtx?.name || req.body.operator_name || req.body.user_name || req.body.created_by_nome;
     const created_by_username = authCtx?.username || req.body.created_by_username;

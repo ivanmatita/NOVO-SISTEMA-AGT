@@ -412,6 +412,15 @@ export const authService = {
         }
       }
 
+      if (result?.requiresEmailConfirmation) {
+        console.log('[AuthService] Registo concluído. Aguardando confirmação de email...');
+        return {
+          ...result,
+          emailSent: Boolean(result.emailSent),
+          requiresEmailConfirmation: true
+        };
+      }
+
       // 🟢 PASSO 2: Autenticar no Cliente
       console.log('[AuthService] Obtendo sessão local...');
       const { data: loginData, error: loginError } = await supabase.auth.signInWithPassword({
@@ -445,11 +454,41 @@ export const authService = {
       }
 
       console.log('[AuthService] Fluxo SaaS concluído com sucesso!');
-      return (currentUser || null) as any;
+      if (currentUser && typeof currentUser === 'object') {
+        return {
+          ...currentUser,
+          emailSent: Boolean(result?.emailSent),
+          requiresEmailConfirmation: Boolean(result?.requiresEmailConfirmation)
+        } as any;
+      }
+      return (currentUser || {
+        emailSent: Boolean(result?.emailSent),
+        requiresEmailConfirmation: Boolean(result?.requiresEmailConfirmation)
+      }) as any;
     } catch (err: any) {
       console.error('[AuthService] Falha Crítica no Fluxo SaaS:', err.message);
       throw err;
     }
+  },
+
+  async resendConfirmationEmail(email: string): Promise<{ success?: boolean; message?: string; emailSent?: boolean }> {
+    const cleanEmail = email?.trim()?.toLowerCase() || '';
+    if (!cleanEmail) {
+      throw new Error('Por favor, informe um endereço de e-mail válido.');
+    }
+
+    const response = await safeApiFetch('/api/auth/resend-confirmation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail })
+    });
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.error || 'Não foi possível reenviar o e-mail de confirmação.');
+    }
+
+    return result;
   },
 
   async login(usernameLogin: string, password: string): Promise<User> {

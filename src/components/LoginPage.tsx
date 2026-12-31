@@ -36,6 +36,7 @@ import {
   Calculator
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { authService } from '../services/authService';
 import { LicensingPricingCalculator, LICENSE_PLANS } from './LicensingPricingCalculator';
 import { LicensingPage } from './LicensingPage';
 
@@ -61,6 +62,13 @@ export const LoginPage: React.FC = () => {
   const { login, register, forgotPassword, loading, error: authError } = useAuth();
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [registrationSuccess, setRegistrationSuccess] = useState(false);
+  const [requiresEmailConfirmation, setRequiresEmailConfirmation] = useState(false);
+  const [confirmedRegEmail, setConfirmedRegEmail] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [confirmedEmailStatus, setConfirmedEmailStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [confirmedEmailMessage, setConfirmedEmailMessage] = useState<string | null>(null);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotStatus, setForgotStatus] = useState<'idle' | 'success' | 'error'>('idle');
@@ -85,6 +93,38 @@ export const LoginPage: React.FC = () => {
     window.addEventListener('hashchange', checkHash);
     return () => window.removeEventListener('hashchange', checkHash);
   }, []);
+
+  useEffect(() => {
+    try {
+      const pathname = window.location.pathname;
+      const searchParams = new URLSearchParams(window.location.search);
+      const rawHash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash;
+      const hashParams = new URLSearchParams(rawHash);
+
+      const errorDesc = searchParams.get('error_description') || hashParams.get('error_description');
+      const isConfirmRoute = pathname === '/confirmar-conta';
+      const isSignupType = searchParams.get('type') === 'signup' || hashParams.get('type') === 'signup';
+      const hasAccessToken = Boolean(hashParams.get('access_token'));
+
+      if (errorDesc) {
+        setConfirmedEmailStatus('error');
+        setConfirmedEmailMessage(decodeURIComponent(errorDesc.replace(/\+/g, ' ')));
+        window.history.replaceState({}, '', '/');
+      } else if (isConfirmRoute || isSignupType || hasAccessToken) {
+        setConfirmedEmailStatus('success');
+        setConfirmedEmailMessage('A sua conta foi confirmada com sucesso! Já pode iniciar sessão com o seu Username Login e palavra-passe.');
+        window.history.replaceState({}, '', '/');
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
 
   const navigateToLicensing = () => {
     window.location.hash = '#licenciamento';
@@ -265,7 +305,7 @@ export const LoginPage: React.FC = () => {
         const finalPlanName = simulatorSelection ? `Licença ${simulatorSelection.planName}` : (selectedPlanObj?.name || regSelectedPlan);
         const finalPlanPrice = simulatorSelection ? `${simulatorSelection.totalAPagar.toLocaleString('pt-AO', { minimumFractionDigits: 2 })} AOA` : ((selectedPlanObj as any)?.price || '0');
         
-        await register({
+        const regResult: any = await register({
           nome_empresa: regCompanyName.trim(),
           tipo_empresa: regTipoEmpresa,
           nome_administrador: regNomeAdmin.trim(),
@@ -287,21 +327,30 @@ export const LoginPage: React.FC = () => {
         
         localStorage.setItem("empresa_last_create", Date.now().toString());
 
-        setRegistrationSuccess(true);
-        setTimeout(() => {
-          setShowRegisterModal(false);
-          setRegistrationSuccess(false);
-          setRegStep(1);
-          // Limpar campos
-          setRegCompanyName('');
-          setRegNif('');
-          setRegNomeAdmin('');
-          setRegUsernameAdmin('');
-          setRegEmail('');
-          setRegPassword('');
-          setRegConfirmPassword('');
-          setRegLoading(false);
-        }, 5000);
+        if (regResult?.requiresEmailConfirmation) {
+          setConfirmedRegEmail(regEmail.trim().toLowerCase());
+          setRequiresEmailConfirmation(true);
+          setResendFeedback(null);
+          setResendCooldown(60);
+          setRegistrationSuccess(true);
+        } else {
+          setRequiresEmailConfirmation(false);
+          setRegistrationSuccess(true);
+          setTimeout(() => {
+            setShowRegisterModal(false);
+            setRegistrationSuccess(false);
+            setRegStep(1);
+            // Limpar campos
+            setRegCompanyName('');
+            setRegNif('');
+            setRegNomeAdmin('');
+            setRegUsernameAdmin('');
+            setRegEmail('');
+            setRegPassword('');
+            setRegConfirmPassword('');
+            setRegLoading(false);
+          }, 5000);
+        }
       } catch (err: any) {
         console.error('[LoginPage] Erro no registo:', err);
         if (err.message.includes('Limite de 3 registos') || err.message.includes('429')) {
@@ -675,6 +724,38 @@ export const LoginPage: React.FC = () => {
                   </div>
 
                   <form onSubmit={handleSubmit} className="space-y-6">
+                    {confirmedEmailStatus === 'success' && (
+                      <div className="bg-emerald-50 border-l-4 border-[#00D17F] p-4 flex items-start gap-3">
+                        <CheckCircle2 className="text-[#00D17F] shrink-0 mt-0.5" size={18} />
+                        <div className="flex-1 space-y-1">
+                          <p className="text-xs font-black text-[#003366] uppercase tracking-tight">Conta Confirmada com Sucesso!</p>
+                          <p className="text-xs font-medium text-emerald-800">{confirmedEmailMessage}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmedEmailStatus('idle')}
+                          className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    )}
+                    {confirmedEmailStatus === 'error' && (
+                      <div className="bg-red-50 border-l-4 border-red-500 p-4 flex items-start gap-3">
+                        <AlertCircle className="text-red-500 shrink-0 mt-0.5" size={18} />
+                        <div className="flex-1 space-y-1">
+                          <p className="text-xs font-black text-red-700 uppercase tracking-tight">Erro na Confirmação</p>
+                          <p className="text-xs font-medium text-red-700">{confirmedEmailMessage}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmedEmailStatus('idle')}
+                          className="text-red-500 hover:text-red-700 cursor-pointer"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    )}
                     {displayError && (
                       <div className="bg-red-50 border-l-4 border-red-500 p-4 space-y-3">
                         <div className="flex items-center gap-3">
@@ -1531,24 +1612,111 @@ export const LoginPage: React.FC = () => {
 
               <div className="flex-1 overflow-y-auto">
                 {registrationSuccess ? (
-                  <div className="p-20 text-center space-y-6">
-                    <motion.div 
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      className="w-24 h-24 bg-[#00D17F]/10 text-[#00D17F] rounded-full flex items-center justify-center mx-auto"
-                    >
-                      <Check size={48} />
-                    </motion.div>
-                    <div className="space-y-4">
-                      <h3 className="text-2xl font-black text-[#003366] uppercase tracking-tight">Registo efectuado com sucesso!</h3>
-                      <p className="text-zinc-500 font-medium">A sua conta foi criada com sucesso. Por favor, utilize as suas credenciais no formulário de login para entrar no sistema.</p>
-                      <div className="pt-4">
-                         <div className="inline-block px-4 py-2 bg-[#003366] text-white text-[10px] font-black uppercase tracking-widest rounded animate-pulse">
-                           Janela fechará em breve...
-                         </div>
+                  requiresEmailConfirmation ? (
+                    <div className="p-10 sm:p-14 text-center space-y-6">
+                      <motion.div
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        className="w-24 h-24 bg-[#003366]/10 text-[#003366] rounded-full flex items-center justify-center mx-auto"
+                      >
+                        <Mail size={44} />
+                      </motion.div>
+                      <div className="space-y-3 max-w-lg mx-auto">
+                        <h3 className="text-2xl font-black text-[#003366] uppercase tracking-tight">
+                          Confirme o seu E-mail
+                        </h3>
+                        <p className="text-zinc-600 font-medium text-sm leading-relaxed">
+                          Enviámos um e-mail de confirmação a partir de <span className="font-bold text-[#003366]">registo@imatec.co.ao</span> para{' '}
+                          <span className="font-bold text-[#003366]">{confirmedRegEmail || regEmail}</span>.
+                          Por favor, verifique a sua caixa de entrada (ou spam) e clique no link para ativar a sua conta.
+                        </p>
+                      </div>
+
+                      {resendFeedback && (
+                        <div
+                          className={`max-w-md mx-auto p-3 border-l-4 text-xs font-bold text-left ${
+                            resendFeedback.type === 'success'
+                              ? 'bg-emerald-50 border-[#00D17F] text-emerald-800'
+                              : 'bg-red-50 border-red-500 text-red-700'
+                          }`}
+                        >
+                          {resendFeedback.message}
+                        </div>
+                      )}
+
+                      <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                        <button
+                          type="button"
+                          disabled={resendLoading || resendCooldown > 0}
+                          onClick={async () => {
+                            const targetEmail = confirmedRegEmail || regEmail.trim().toLowerCase();
+                            if (!targetEmail || resendLoading || resendCooldown > 0) return;
+                            setResendLoading(true);
+                            setResendFeedback(null);
+                            try {
+                              await authService.resendConfirmationEmail(targetEmail);
+                              setResendCooldown(60);
+                              setResendFeedback({
+                                type: 'success',
+                                message: 'E-mail de confirmação reenviado com sucesso!'
+                              });
+                            } catch (err: any) {
+                              setResendFeedback({
+                                type: 'error',
+                                message: err?.message || 'Erro ao reenviar e-mail de confirmação.'
+                              });
+                            } finally {
+                              setResendLoading(false);
+                            }
+                          }}
+                          className="px-6 py-3 bg-[#003366] text-white text-xs font-black uppercase tracking-widest rounded hover:bg-[#002244] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2 cursor-pointer"
+                        >
+                          {resendLoading ? (
+                            <>
+                              <Loader2 size={16} className="animate-spin" />
+                              A reenviar...
+                            </>
+                          ) : resendCooldown > 0 ? (
+                            `Reenviar Email de Confirmação (${resendCooldown}s)`
+                          ) : (
+                            'Reenviar Email de Confirmação'
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowRegisterModal(false);
+                            setRegistrationSuccess(false);
+                            setRequiresEmailConfirmation(false);
+                            setRegStep(1);
+                          }}
+                          className="px-6 py-3 border border-zinc-200 text-zinc-600 text-xs font-black uppercase tracking-widest rounded hover:bg-zinc-50 transition-colors cursor-pointer"
+                        >
+                          Fechar
+                        </button>
                       </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="p-20 text-center space-y-6">
+                      <motion.div 
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        className="w-24 h-24 bg-[#00D17F]/10 text-[#00D17F] rounded-full flex items-center justify-center mx-auto"
+                      >
+                        <Check size={48} />
+                      </motion.div>
+                      <div className="space-y-4">
+                        <h3 className="text-2xl font-black text-[#003366] uppercase tracking-tight">Registo efectuado com sucesso!</h3>
+                        <p className="text-zinc-500 font-medium">A sua conta foi criada com sucesso. Por favor, utilize as suas credenciais no formulário de login para entrar no sistema.</p>
+                        <div className="pt-4">
+                           <div className="inline-block px-4 py-2 bg-[#003366] text-white text-[10px] font-black uppercase tracking-widest rounded animate-pulse">
+                             Janela fechará em breve...
+                           </div>
+                        </div>
+                      </div>
+                    </div>
+                  )
                 ) : (
                   <form onSubmit={handleRegisterCompany} className="p-8 space-y-8">
                   {regError && (

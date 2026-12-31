@@ -34,6 +34,7 @@ import migracaoHandler from "./api/_handlers/migracao.js";
 import crmHandler from "./api/_handlers/crm.js";
 import acessosHandler from "./api/_handlers/acessos.js";
 import { getCompanyBillingSnapshot, ensureBillingThresholdAlerts } from "./api/_billingControl.js";
+import { sendRegistrationConfirmationEmail, sendPasswordRecoveryEmail } from "./server/emailService.js";
 
 // ================================================================
 // CARREGAMENTO DE AMBIENTE — SUPORTE MULTI-AMBIENTE
@@ -1762,7 +1763,7 @@ app.use((req, res, next) => {
       const { data: authUser, error: authError } = await client.auth.admin.createUser({
         email,
         password,
-        email_confirm: true,
+        email_confirm: false,
         user_metadata: {
           full_name: formData.nome_administrador || formData.nome_empresa
         }
@@ -1912,12 +1913,119 @@ app.use((req, res, next) => {
         console.warn("[SERVER-AUTH] Alerta menor de system_users ao registrar empresa:", sysError.message);
       }
 
-      console.log(`[SERVER-AUTH] Registo SaaS concluído com sucesso para ${email}`);
-      res.json({ success: true, userId });
+      const appUrl = (process.env.VITE_APP_URL || (_isStaging ? 'http://localhost:3000' : 'https://imatec.co.ao')).replace(/\/+$/, '');
+      let emailSent = false;
+      try {
+        const { data: linkData, error: linkError } = await client.auth.admin.generateLink({
+          type: 'signup',
+          email,
+          options: { redirectTo: `${appUrl}/confirmar-conta` }
+        });
+        if (!linkError && linkData?.properties?.action_link) {
+          await sendRegistrationConfirmationEmail(email, linkData.properties.action_link, adminName);
+          emailSent = true;
+        } else if (linkError) {
+          console.warn("[SERVER-AUTH] Aviso ao gerar link de confirmação:", linkError.message);
+        }
+      } catch (emailErr: any) {
+        if (emailErr?.message === 'SMTP_NOT_CONFIGURED' || emailErr?.code === 'SMTP_NOT_CONFIGURED') {
+          console.warn("[SERVER-AUTH] SMTP não configurado. Registo concluído sem envio de email.");
+        } else {
+          console.warn("[SERVER-AUTH] Erro ao enviar email de confirmação:", emailErr?.message || emailErr);
+        }
+      }
+
+      console.log(`[SERVER-AUTH] Registo SaaS concluído com sucesso para ${email} (emailSent=${emailSent})`);
+      res.json({ success: true, userId, emailSent, requiresEmailConfirmation: true });
 
     } catch (err: any) {
       console.error("[SERVER-AUTH] Falha crítica no endpoint:", err);
       res.status(500).json({ error: "Erro interno no servidor de autenticação." });
+    }
+  });
+
+  // In-memory rate limit (60s per email) for resend-confirmation
+  const resendConfirmationRateLimit = new Map<string, number>();
+
+  app.post("/api/auth/resend-confirmation", async (req, res) => {
+    try {
+      if (!supabaseAdmin) return res.status(500).json({ error: "Supabase not available" });
+      const rawEmail = req.body?.email;
+      const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+      if (!email) {
+        return res.status(400).json({ error: "Email é obrigatório." });
+      }
+
+      const now = Date.now();
+      const lastSent = resendConfirmationRateLimit.get(email);
+      if (lastSent && now - lastSent < 60_000) {
+        const remainingSeconds = Math.ceil((60_000 - (now - lastSent)) / 1000);
+        return res.status(429).json({
+          error: `Aguarde ${remainingSeconds} segundos antes de reenviar o email de confirmação.`,
+          retryAfter: remainingSeconds
+        });
+      }
+
+      const appUrl = (process.env.VITE_APP_URL || (_isStaging ? 'http://localhost:3000' : 'https://imatec.co.ao')).replace(/\/+$/, '');
+      const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
+        type: 'signup',
+        email,
+        options: { redirectTo: `${appUrl}/confirmar-conta` }
+      });
+
+      if (linkError || !linkData?.properties?.action_link) {
+        return res.status(400).json({ error: linkError?.message || "Não foi possível gerar o link de confirmação." });
+      }
+
+      resendConfirmationRateLimit.set(email, now);
+
+      try {
+        await sendRegistrationConfirmationEmail(email, linkData.properties.action_link);
+        return res.json({ success: true, emailSent: true });
+      } catch (emailErr: any) {
+        if (emailErr?.message === 'SMTP_NOT_CONFIGURED' || emailErr?.code === 'SMTP_NOT_CONFIGURED') {
+          return res.json({ success: true, emailSent: false, requiresEmailConfirmation: true });
+        }
+        throw emailErr;
+      }
+    } catch (err: any) {
+      console.error("[SERVER-AUTH] Erro em resend-confirmation:", err);
+      return res.status(500).json({ error: err?.message || "Erro ao reenviar confirmação." });
+    }
+  });
+
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      if (!supabaseAdmin) return res.status(500).json({ error: "Supabase not available" });
+      const rawEmail = req.body?.email;
+      const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+      if (!email) {
+        return res.status(400).json({ error: "Email é obrigatório." });
+      }
+
+      const appUrl = (process.env.VITE_APP_URL || (_isStaging ? 'http://localhost:3000' : 'https://imatec.co.ao')).replace(/\/+$/, '');
+      const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
+        type: 'recovery',
+        email,
+        options: { redirectTo: `${appUrl}/redefinir-senha` }
+      });
+
+      if (linkError || !linkData?.properties?.action_link) {
+        return res.status(400).json({ error: linkError?.message || "Não foi possível gerar o link de recuperação." });
+      }
+
+      try {
+        await sendPasswordRecoveryEmail(email, linkData.properties.action_link);
+        return res.json({ success: true, emailSent: true });
+      } catch (emailErr: any) {
+        if (emailErr?.message === 'SMTP_NOT_CONFIGURED' || emailErr?.code === 'SMTP_NOT_CONFIGURED') {
+          return res.json({ success: true, emailSent: false });
+        }
+        throw emailErr;
+      }
+    } catch (err: any) {
+      console.error("[SERVER-AUTH] Erro em forgot-password:", err);
+      return res.status(500).json({ error: err?.message || "Erro ao enviar email de recuperação." });
     }
   });
 
@@ -12317,13 +12425,29 @@ app.use((req, res, next) => {
           console.warn('[CRM reset-access] Admin password update failed:', authErr.message);
           // Fallback: send recovery link
           if (userProfile?.email) {
-            await supabaseAdmin.auth.admin.generateLink({ type: 'recovery', email: userProfile.email }).catch(() => {});
+            const appUrl = (process.env.VITE_APP_URL || (_isStaging ? 'http://localhost:3000' : 'https://imatec.co.ao')).replace(/\/+$/, '');
+            const { data: linkData } = await supabaseAdmin.auth.admin.generateLink({
+              type: 'recovery',
+              email: userProfile.email,
+              options: { redirectTo: `${appUrl}/redefinir-senha` }
+            }).catch(() => ({ data: null }));
+            if (linkData?.properties?.action_link) {
+              await sendPasswordRecoveryEmail(userProfile.email, linkData.properties.action_link).catch(() => {});
+            }
           }
         }
       } else if (userProfile?.email) {
         // No password provided — send recovery email
         try {
-          await supabaseAdmin.auth.admin.generateLink({ type: 'recovery', email: userProfile.email });
+          const appUrl = (process.env.VITE_APP_URL || (_isStaging ? 'http://localhost:3000' : 'https://imatec.co.ao')).replace(/\/+$/, '');
+          const { data: linkData } = await supabaseAdmin.auth.admin.generateLink({
+            type: 'recovery',
+            email: userProfile.email,
+            options: { redirectTo: `${appUrl}/redefinir-senha` }
+          });
+          if (linkData?.properties?.action_link) {
+            await sendPasswordRecoveryEmail(userProfile.email, linkData.properties.action_link).catch(() => {});
+          }
         } catch (authErr) {
           console.warn(authErr);
         }

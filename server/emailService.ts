@@ -63,6 +63,25 @@ function getSmtpConfig() {
   return { host, port, secure, user, pass, from };
 }
 
+export function isSmtpConfigured(): boolean {
+  const { host, user, pass } = getSmtpConfig();
+  return Boolean(host && user && pass);
+}
+
+export function resolveAppUrl(req?: any, isStaging = false): string {
+  const envUrl = process.env.VITE_APP_URL?.trim();
+  if (envUrl) return envUrl.replace(/\/+$/, '');
+
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim() || 'https';
+  const host = String(req?.headers?.['x-forwarded-host'] || req?.headers?.host || '').split(',')[0].trim();
+  if (host) {
+    const scheme = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : proto;
+    return `${scheme}://${host}`.replace(/\/+$/, '');
+  }
+
+  return isStaging ? 'https://novo-sistema-agt-staging.vercel.app' : 'https://imatec.co.ao';
+}
+
 export async function sendEmail({
   to,
   subject,

@@ -6,6 +6,15 @@
 
 import { getEnvConfig, setCORS } from '../_env.js';
 import { authenticateRequest, checkLicenseAccess } from '../_auth.js';
+import {
+  sendRegistrationConfirmationEmail,
+  sendPasswordRecoveryEmail,
+  isSmtpConfigured,
+  resolveAppUrl
+} from '../_emailService.js';
+
+const resendConfirmationRateLimit = new Map();
+const forgotPasswordRateLimit = new Map();
 
 export default async function handler(req, res) {
   setCORS(res);
@@ -61,6 +70,7 @@ export default async function handler(req, res) {
       }
 
       // Criar utilizador em Supabase Auth
+      const smtpConfigured = isSmtpConfigured();
       let userId = null;
       const authCreateRes = await fetch(`${config.supabaseUrl}/auth/v1/admin/users`, {
         method: 'POST',
@@ -72,7 +82,7 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           email: cleanEmail,
           password: password,
-          email_confirm: true,
+          email_confirm: !smtpConfigured,
           user_metadata: { full_name: adminName, role: 'admin' }
         })
       });
@@ -284,17 +294,202 @@ export default async function handler(req, res) {
         })
       });
 
+      const appUrl = resolveAppUrl(req, config.isStaging);
+      let emailSent = false;
+      const requiresEmailConfirmation = smtpConfigured;
+      if (smtpConfigured) {
+        try {
+          const linkRes = await fetch(`${config.supabaseUrl}/auth/v1/admin/generate_link`, {
+            method: 'POST',
+            headers: {
+              'apikey': config.serviceRoleKey,
+              'Authorization': `Bearer ${config.serviceRoleKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              type: 'signup',
+              email: cleanEmail,
+              redirect_to: `${appUrl}/confirmar-conta`
+            })
+          });
+          const linkData = await linkRes.json().catch(() => ({}));
+          const actionLink = linkData?.action_link || linkData?.properties?.action_link;
+          if (linkRes.ok && actionLink) {
+            const emailRes = await sendRegistrationConfirmationEmail({
+              to: cleanEmail,
+              companyName,
+              userName: adminName,
+              confirmationUrl: actionLink
+            });
+            emailSent = Boolean(emailRes?.sent);
+          } else {
+            console.warn('[auth-saas] Aviso ao gerar link de confirmação:', linkData?.msg || linkData?.message);
+          }
+        } catch (emailErr) {
+          console.warn('[auth-saas] Erro ao enviar email de confirmação:', emailErr?.message || emailErr);
+        }
+      }
+
       return res.status(200).json({
         success: true,
         userId,
         empresaId: targetCompanyId,
-        ambiente: 'staging',
+        ambiente: config.environment,
+        emailSent,
+        requiresEmailConfirmation,
         licenca: { estado: 'Ativa', staging: 'ativo', producao: 'ativo', status_licenca: 'ATIVA' },
-        message: 'Empresa registada com sucesso com 14 dias de Teste Gratuito e Licença Ativa.'
+        message: requiresEmailConfirmation
+          ? 'Empresa registada! Por favor, confirme o seu email para ativar a conta.'
+          : 'Empresa registada com sucesso com 14 dias de Teste Gratuito e Licença Ativa.'
       });
 
     } catch (err) {
       return res.status(500).json({ error: err.message });
+    }
+  }
+
+  // ─── 1b. /api/auth/resend-confirmation ───────────────────────────────────────
+  if (pathname.includes('resend-confirmation') && req.method === 'POST') {
+    try {
+      const rawEmail = req.body?.email;
+      const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+      if (!email) {
+        return res.status(400).json({ error: 'Email é obrigatório.' });
+      }
+
+      const now = Date.now();
+      const lastSent = resendConfirmationRateLimit.get(email);
+      if (lastSent && now - lastSent < 60_000) {
+        const remainingSeconds = Math.ceil((60_000 - (now - lastSent)) / 1000);
+        return res.status(429).json({
+          error: `Aguarde ${remainingSeconds} segundos antes de reenviar o email de confirmação.`,
+          retryAfter: remainingSeconds
+        });
+      }
+
+      const appUrl = resolveAppUrl(req, config.isStaging);
+      const linkRes = await fetch(`${config.supabaseUrl}/auth/v1/admin/generate_link`, {
+        method: 'POST',
+        headers: {
+          'apikey': config.serviceRoleKey,
+          'Authorization': `Bearer ${config.serviceRoleKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          type: 'signup',
+          email,
+          redirect_to: `${appUrl}/confirmar-conta`
+        })
+      });
+      const linkData = await linkRes.json().catch(() => ({}));
+      const actionLink = linkData?.action_link || linkData?.properties?.action_link;
+      if (!linkRes.ok || !actionLink) {
+        return res.status(400).json({ error: linkData?.msg || linkData?.message || 'Não foi possível gerar o link de confirmação.' });
+      }
+
+      let userName = email.split('@')[0];
+      let companyName = 'IMATEC ERP';
+      try {
+        const pRes = await fetch(
+          `${config.supabaseUrl}/rest/v1/perfis?email=eq.${encodeURIComponent(email)}&select=nome,empresa_id&limit=1`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': `Bearer ${config.serviceRoleKey}` } }
+        );
+        const pRows = await pRes.json().catch(() => []);
+        const perfil = Array.isArray(pRows) ? pRows[0] : null;
+        if (perfil?.nome) userName = perfil.nome;
+        if (perfil?.empresa_id) {
+          const eRes = await fetch(
+            `${config.supabaseUrl}/rest/v1/empresas?id=eq.${encodeURIComponent(perfil.empresa_id)}&select=nome_empresa,nome&limit=1`,
+            { headers: { 'apikey': config.serviceRoleKey, 'Authorization': `Bearer ${config.serviceRoleKey}` } }
+          );
+          const eRows = await eRes.json().catch(() => []);
+          const empresa = Array.isArray(eRows) ? eRows[0] : null;
+          companyName = empresa?.nome_empresa || empresa?.nome || companyName;
+        }
+      } catch {}
+
+      resendConfirmationRateLimit.set(email, now);
+
+      const emailRes = await sendRegistrationConfirmationEmail({
+        to: email,
+        companyName,
+        userName,
+        confirmationUrl: actionLink
+      });
+
+      if (!emailRes?.sent) {
+        if (emailRes?.reason === 'SMTP_NOT_CONFIGURED') {
+          return res.status(200).json({ success: true, emailSent: false, requiresEmailConfirmation: true });
+        }
+        return res.status(502).json({ error: 'Não foi possível enviar o email de confirmação. Tente novamente mais tarde.' });
+      }
+
+      return res.status(200).json({ success: true, emailSent: true });
+    } catch (err) {
+      return res.status(500).json({ error: err.message || 'Erro ao reenviar confirmação.' });
+    }
+  }
+
+  // ─── 1c. /api/auth/forgot-password ───────────────────────────────────────────
+  if (pathname.includes('forgot-password') && req.method === 'POST') {
+    try {
+      const rawEmail = req.body?.email;
+      const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+      if (!email) {
+        return res.status(400).json({ error: 'Email é obrigatório.' });
+      }
+
+      const now = Date.now();
+      const lastSent = forgotPasswordRateLimit.get(email);
+      if (lastSent && now - lastSent < 60_000) {
+        const remainingSeconds = Math.ceil((60_000 - (now - lastSent)) / 1000);
+        return res.status(429).json({
+          error: `Aguarde ${remainingSeconds} segundos antes de solicitar novamente.`,
+          retryAfter: remainingSeconds
+        });
+      }
+
+      const appUrl = resolveAppUrl(req, config.isStaging);
+      const linkRes = await fetch(`${config.supabaseUrl}/auth/v1/admin/generate_link`, {
+        method: 'POST',
+        headers: {
+          'apikey': config.serviceRoleKey,
+          'Authorization': `Bearer ${config.serviceRoleKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          type: 'recovery',
+          email,
+          redirect_to: `${appUrl}/redefinir-senha`
+        })
+      });
+      const linkData = await linkRes.json().catch(() => ({}));
+      const actionLink = linkData?.action_link || linkData?.properties?.action_link;
+      if (!linkRes.ok || !actionLink) {
+        return res.status(200).json({ success: true, emailSent: false });
+      }
+
+      let userName = email.split('@')[0];
+      try {
+        const pRes = await fetch(
+          `${config.supabaseUrl}/rest/v1/perfis?email=eq.${encodeURIComponent(email)}&select=nome&limit=1`,
+          { headers: { 'apikey': config.serviceRoleKey, 'Authorization': `Bearer ${config.serviceRoleKey}` } }
+        );
+        const pRows = await pRes.json().catch(() => []);
+        if (Array.isArray(pRows) && pRows[0]?.nome) userName = pRows[0].nome;
+      } catch {}
+
+      forgotPasswordRateLimit.set(email, now);
+
+      const emailRes = await sendPasswordRecoveryEmail({
+        to: email,
+        userName,
+        recoveryUrl: actionLink
+      });
+
+      return res.status(200).json({ success: true, emailSent: Boolean(emailRes?.sent) });
+    } catch (err) {
+      return res.status(500).json({ error: err.message || 'Erro ao enviar email de recuperação.' });
     }
   }
 

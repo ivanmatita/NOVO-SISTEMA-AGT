@@ -69,6 +69,12 @@ export const LoginPage: React.FC = () => {
   const [resendFeedback, setResendFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [confirmedEmailStatus, setConfirmedEmailStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [confirmedEmailMessage, setConfirmedEmailMessage] = useState<string | null>(null);
+  const [showResetPasswordModal, setShowResetPasswordModal] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [resetPasswordLoading, setResetPasswordLoading] = useState(false);
+  const [resetPasswordError, setResetPasswordError] = useState<string | null>(null);
+  const [resetPasswordSuccess, setResetPasswordSuccess] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotStatus, setForgotStatus] = useState<'idle' | 'success' | 'error'>('idle');
@@ -102,15 +108,26 @@ export const LoginPage: React.FC = () => {
       const hashParams = new URLSearchParams(rawHash);
 
       const errorDesc = searchParams.get('error_description') || hashParams.get('error_description');
+      const linkType = searchParams.get('type') || hashParams.get('type');
       const isConfirmRoute = pathname === '/confirmar-conta';
-      const isSignupType = searchParams.get('type') === 'signup' || hashParams.get('type') === 'signup';
-      const hasAccessToken = Boolean(hashParams.get('access_token'));
+      const isRecoveryRoute = pathname === '/redefinir-senha' || pathname === '/reset-password';
+      const isSignupType = linkType === 'signup';
+      const isRecoveryType = linkType === 'recovery';
 
       if (errorDesc) {
         setConfirmedEmailStatus('error');
         setConfirmedEmailMessage(decodeURIComponent(errorDesc.replace(/\+/g, ' ')));
         window.history.replaceState({}, '', '/');
-      } else if (isConfirmRoute || isSignupType || hasAccessToken) {
+      } else if (isRecoveryRoute || isRecoveryType) {
+        setShowResetPasswordModal(true);
+        setResetPasswordError(null);
+        setResetPasswordSuccess(false);
+        setTimeout(() => {
+          try {
+            window.history.replaceState({}, '', '/');
+          } catch {}
+        }, 1500);
+      } else if (isConfirmRoute || isSignupType) {
         setConfirmedEmailStatus('success');
         setConfirmedEmailMessage('A sua conta foi confirmada com sucesso! Já pode iniciar sessão com o seu Username Login e palavra-passe.');
         window.history.replaceState({}, '', '/');
@@ -377,6 +394,30 @@ export const LoginPage: React.FC = () => {
       setForgotError(err.message || 'Erro ao enviar email de redefinição. Tente novamente.');
     } finally {
       setForgotLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetPasswordError(null);
+    if (!newPassword || newPassword.length < 6) {
+      setResetPasswordError('A nova palavra-passe deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setResetPasswordError('As palavras-passe não coincidem.');
+      return;
+    }
+    setResetPasswordLoading(true);
+    try {
+      await authService.updatePassword(newPassword);
+      setResetPasswordSuccess(true);
+      setNewPassword('');
+      setConfirmNewPassword('');
+    } catch (err: any) {
+      setResetPasswordError(err?.message || 'Não foi possível redefinir a palavra-passe. O link pode ter expirado.');
+    } finally {
+      setResetPasswordLoading(false);
     }
   };
 
@@ -2065,6 +2106,102 @@ export const LoginPage: React.FC = () => {
                       className="w-full bg-[#001A33] text-white py-4 font-black uppercase tracking-widest text-xs hover:bg-black transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                     >
                       {forgotLoading ? <Loader2 className="animate-spin" size={18} /> : 'Enviar Instruções'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Reset Password Modal (/redefinir-senha) */}
+      <AnimatePresence>
+        {showResetPasswordModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowResetPasswordModal(false)}
+              className="absolute inset-0 bg-zinc-900/80 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative w-full max-w-md bg-white rounded-none shadow-2xl overflow-hidden"
+            >
+              <div className="bg-[#003366] p-6 text-white flex justify-between items-center">
+                <h3 className="text-xl font-black uppercase tracking-tight">Redefinir Palavra-passe</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowResetPasswordModal(false)}
+                  className="p-2 hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div className="p-8 space-y-6">
+                {resetPasswordSuccess ? (
+                  <div className="text-center space-y-4 py-4">
+                    <div className="w-16 h-16 bg-emerald-50 text-[#00D17F] rounded-full flex items-center justify-center mx-auto">
+                      <Check size={32} />
+                    </div>
+                    <p className="text-sm font-bold text-[#003366] uppercase tracking-tight">
+                      Palavra-passe atualizada com sucesso! Já pode iniciar sessão.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowResetPasswordModal(false);
+                        setResetPasswordSuccess(false);
+                      }}
+                      className="px-6 py-3 bg-[#003366] text-white text-xs font-black uppercase tracking-widest hover:bg-black transition-all cursor-pointer"
+                    >
+                      Ir para Login
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleResetPassword} className="space-y-4">
+                    <p className="text-xs font-bold text-zinc-400 uppercase tracking-widest">
+                      Defina uma nova palavra-passe segura para a sua conta (mínimo 6 caracteres).
+                    </p>
+                    <div className="relative group">
+                      <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={18} />
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={newPassword}
+                        onChange={e => setNewPassword(e.target.value)}
+                        className="w-full bg-zinc-50 border border-zinc-200 pl-12 pr-4 py-4 text-sm focus:outline-none focus:border-[#003366] transition-all font-medium rounded-none"
+                        placeholder="Nova palavra-passe"
+                      />
+                    </div>
+                    <div className="relative group">
+                      <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={18} />
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={confirmNewPassword}
+                        onChange={e => setConfirmNewPassword(e.target.value)}
+                        className="w-full bg-zinc-50 border border-zinc-200 pl-12 pr-4 py-4 text-sm focus:outline-none focus:border-[#003366] transition-all font-medium rounded-none"
+                        placeholder="Confirmar nova palavra-passe"
+                      />
+                    </div>
+                    {resetPasswordError && (
+                      <p className="text-[10px] font-bold text-red-500 uppercase tracking-widest">
+                        {resetPasswordError}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={resetPasswordLoading}
+                      className="w-full bg-[#001A33] text-white py-4 font-black uppercase tracking-widest text-xs hover:bg-black transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    >
+                      {resetPasswordLoading ? <Loader2 className="animate-spin" size={18} /> : 'Guardar Nova Palavra-passe'}
                     </button>
                   </form>
                 )}

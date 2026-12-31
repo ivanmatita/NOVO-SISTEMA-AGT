@@ -1077,15 +1077,44 @@ export const authService = {
   },
 
   async forgotPassword(email: string) {
-    const emailToReset = email?.trim() || '';
+    const emailToReset = email?.trim().toLowerCase() || '';
+    if (!emailToReset) {
+      throw new Error('Por favor, informe um endereço de e-mail válido.');
+    }
     const lastSent = localStorage.getItem(`last_forgot_email_${emailToReset}`);
     const now = Date.now();
     if (lastSent && now - Number(lastSent) < 60000) { // 1 minute limit
       throw new Error('Por favor, aguarde um minuto antes de solicitar novamente.');
     }
 
+    // 1. Tentar envio personalizado via SMTP do servidor (/api/auth/forgot-password)
+    try {
+      const apiRes = await safeApiFetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailToReset })
+      });
+      if (apiRes.status === 429) {
+        const errBody = await apiRes.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Por favor, aguarde um minuto antes de solicitar novamente.');
+      }
+      if (apiRes.ok) {
+        const apiData = await apiRes.json().catch(() => ({}));
+        if (apiData?.emailSent) {
+          localStorage.setItem(`last_forgot_email_${emailToReset}`, now.toString());
+          return;
+        }
+      }
+    } catch (apiErr: any) {
+      if (String(apiErr?.message || '').toLowerCase().includes('aguarde')) {
+        throw apiErr;
+      }
+      console.warn('[AuthService] Fallback para Supabase resetPasswordForEmail:', apiErr?.message);
+    }
+
+    // 2. Fallback oficial Supabase caso SMTP não esteja configurado ou indisponível
     const { error } = await supabase.auth.resetPasswordForEmail(emailToReset, {
-      redirectTo: `${window.location.origin}/reset-password`
+      redirectTo: `${window.location.origin}/redefinir-senha`
     });
     
     if (error) {

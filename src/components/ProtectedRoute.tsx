@@ -9,7 +9,7 @@ interface ProtectedRouteProps {
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, isPasswordRecovery } = useAuth();
   const [showHelper, setShowHelper] = useState(false);
 
   useEffect(() => {
@@ -23,18 +23,18 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   }, [loading]);
 
   useEffect(() => {
-    if (!loading && !user && typeof window !== 'undefined') {
+    if (!loading && !user && !isPasswordRecovery && typeof window !== 'undefined') {
       // Impedir acesso ou permanência em URLs/rotas internas sem autenticação válida
       const publicHashes = new Set(['', '#inicio', '#login', '#precos', '#licenciamento', '#planos', '#licencas']);
       const currentHash = (window.location.hash || '').split('?')[0].toLowerCase();
       if (!publicHashes.has(currentHash) && !currentHash.startsWith('#/site/') && !currentHash.startsWith('#site/')) {
         window.history.replaceState(null, '', '#login');
       }
-      if (window.location.pathname && window.location.pathname !== '/' && !window.location.pathname.startsWith('/site/')) {
+      if (window.location.pathname && window.location.pathname !== '/' && window.location.pathname !== '/reset-password' && !window.location.pathname.startsWith('/site/')) {
         window.history.replaceState(null, '', '/#login');
       }
     }
-  }, [loading, user]);
+  }, [loading, user, isPasswordRecovery]);
 
   if (loading) {
     return (
@@ -58,6 +58,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
         </div>
       </div>
     );
+  }
+
+  if (isPasswordRecovery || (typeof window !== 'undefined' && window.location.pathname === '/reset-password')) {
+    return <LoginPage />;
   }
 
   if (!user || !user.id || !user.empresa_id) {

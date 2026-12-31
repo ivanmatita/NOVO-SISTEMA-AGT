@@ -58,13 +58,19 @@ export const LoginPage: React.FC = () => {
   const [localError, setLocalError] = useState<string | null>(null);
   const [regError, setRegError] = useState<string | null>(null);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
-  const { login, register, forgotPassword, loading, error: authError } = useAuth();
+  const { login, register, forgotPassword, updatePassword, isPasswordRecovery, clearPasswordRecovery, loading, error: authError } = useAuth();
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [registrationSuccess, setRegistrationSuccess] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotStatus, setForgotStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [forgotError, setForgotError] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPass, setShowNewPass] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetStatus, setResetStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [resetError, setResetError] = useState<string | null>(null);
 
   // Feature modal state
   const [selectedFeature, setSelectedFeature] = useState<FeatureDetail | null>(null);
@@ -1897,6 +1903,135 @@ export const LoginPage: React.FC = () => {
                       className="w-full bg-[#001A33] text-white py-4 font-black uppercase tracking-widest text-xs hover:bg-black transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                     >
                       {forgotLoading ? <Loader2 className="animate-spin" size={18} /> : 'Enviar Instruções'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+      {/* Password Recovery (Nova Palavra-Passe) Modal */}
+      <AnimatePresence>
+        {(isPasswordRecovery || (typeof window !== 'undefined' && window.location.pathname === '/reset-password')) && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-zinc-900/80 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative w-full max-w-md bg-white rounded-none shadow-2xl overflow-hidden"
+            >
+              <div className="bg-[#003366] p-6 text-white flex justify-between items-center">
+                <h3 className="text-xl font-black uppercase tracking-tight">Nova Palavra-Passe</h3>
+                <button
+                  onClick={() => clearPasswordRecovery?.()}
+                  className="p-2 hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+                  title="Cancelar recuperação"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div className="p-8 space-y-6">
+                {resetStatus === 'success' ? (
+                  <div className="text-center space-y-4 py-4">
+                    <div className="w-16 h-16 bg-green-50 text-green-500 rounded-full flex items-center justify-center mx-auto">
+                      <Check size={32} />
+                    </div>
+                    <p className="text-sm font-bold text-zinc-600 uppercase tracking-tight">
+                      Palavra-passe atualizada com sucesso!
+                    </p>
+                    <button
+                      onClick={() => {
+                        setResetStatus('idle');
+                        setNewPassword('');
+                        setConfirmNewPassword('');
+                        clearPasswordRecovery?.();
+                      }}
+                      className="w-full bg-[#001A33] text-white py-4 font-black uppercase tracking-widest text-xs hover:bg-black transition-all cursor-pointer"
+                    >
+                      Continuar
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (resetLoading) return;
+                      setResetError(null);
+                      if (!newPassword || newPassword.length < 6) {
+                        setResetError('A palavra-passe deve ter pelo menos 6 caracteres.');
+                        setResetStatus('error');
+                        return;
+                      }
+                      if (newPassword !== confirmNewPassword) {
+                        setResetError('As palavras-passe não coincidem.');
+                        setResetStatus('error');
+                        return;
+                      }
+                      setResetLoading(true);
+                      try {
+                        await updatePassword(newPassword);
+                        setResetStatus('success');
+                      } catch (err: any) {
+                        setResetError(err?.message || 'Erro ao atualizar a palavra-passe. Tente novamente.');
+                        setResetStatus('error');
+                      } finally {
+                        setResetLoading(false);
+                      }
+                    }}
+                    className="space-y-4"
+                  >
+                    <p className="text-xs font-bold text-zinc-400 uppercase tracking-widest">
+                      Defina a sua nova palavra-passe de acesso.
+                    </p>
+                    <div className="relative group">
+                      <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={18} />
+                      <input
+                        type={showNewPass ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        className="w-full bg-zinc-50 border border-zinc-200 pl-12 pr-12 py-4 text-sm focus:outline-none focus:border-[#003366] transition-all font-medium rounded-none"
+                        placeholder="Nova palavra-passe"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPass(!showNewPass)}
+                        className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#003366] cursor-pointer"
+                      >
+                        {showNewPass ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+                    <div className="relative group">
+                      <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={18} />
+                      <input
+                        type={showNewPass ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={confirmNewPassword}
+                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                        className="w-full bg-zinc-50 border border-zinc-200 pl-12 pr-4 py-4 text-sm focus:outline-none focus:border-[#003366] transition-all font-medium rounded-none"
+                        placeholder="Confirmar nova palavra-passe"
+                      />
+                    </div>
+                    {resetStatus === 'error' && (
+                      <p className="text-[10px] font-bold text-red-500 uppercase tracking-widest">
+                        {resetError || 'Erro ao atualizar a palavra-passe.'}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={resetLoading}
+                      className="w-full bg-[#001A33] text-white py-4 font-black uppercase tracking-widest text-xs hover:bg-black transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    >
+                      {resetLoading ? <Loader2 className="animate-spin" size={18} /> : 'Guardar Nova Palavra-Passe'}
                     </button>
                   </form>
                 )}

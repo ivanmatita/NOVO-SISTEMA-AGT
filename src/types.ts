@@ -58,6 +58,8 @@ export interface AuthContextType {
   error: string | null;
   refreshUser: () => Promise<void>;
   switchCompanyAccess: (accessId: string | null) => Promise<{ success: boolean; message?: string }>;
+  isPasswordRecovery?: boolean;
+  clearPasswordRecovery?: () => void;
 }
 
 export interface Caixa {

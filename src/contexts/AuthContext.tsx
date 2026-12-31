@@ -12,6 +12,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const isResetPath = window.location.pathname === '/reset-password';
+    const hasRecoveryHash = window.location.hash.includes('type=recovery');
+    return isResetPath || hasRecoveryHash;
+  });
   const userRef = useRef<User | null>(null);
 
   useEffect(() => {
@@ -49,6 +55,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const { data: { subscription } } = authService.onAuthStateChange(async (event, session) => {
       console.log('Evento Auth Detectado:', event);
       if (!mounted) return;
+
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
 
       if (event === 'SIGNED_OUT' || !session) {
         lastHandledSessionId = null;
@@ -291,8 +301,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true, message: data.message };
   };
 
+  const clearPasswordRecovery = () => {
+    setIsPasswordRecovery(false);
+    if (typeof window !== 'undefined' && window.location.pathname === '/reset-password') {
+      window.history.replaceState(null, '', '/#login');
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, forgotPassword, updatePassword, error, refreshUser, switchCompanyAccess }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, forgotPassword, updatePassword, error, refreshUser, switchCompanyAccess, isPasswordRecovery, clearPasswordRecovery }}>
       {children}
     </AuthContext.Provider>
   );
@@ -312,7 +329,9 @@ export const useAuth = (): AuthContextType => {
       updatePassword: async () => {},
       error: null,
       refreshUser: async () => {},
-      switchCompanyAccess: async () => ({ success: false })
+      switchCompanyAccess: async () => ({ success: false }),
+      isPasswordRecovery: false,
+      clearPasswordRecovery: () => {}
     };
   }
   return context;

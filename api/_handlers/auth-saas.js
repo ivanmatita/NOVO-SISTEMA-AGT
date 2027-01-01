@@ -72,7 +72,7 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           email: cleanEmail,
           password: password,
-          email_confirm: true,
+          email_confirm: false,
           user_metadata: { full_name: adminName, role: 'admin' }
         })
       });
@@ -95,6 +95,28 @@ export default async function handler(req, res) {
         }
       } else {
         userId = authData.id || authData.user?.id;
+        // Disparar email de confirmacao via Supabase Auth (SMTP configurado no Dashboard)
+        if (config.anonKey) {
+          try {
+            const origin = req.headers?.origin || (req.headers?.host ? `https://${req.headers.host}` : '');
+            const resendUrl = origin
+              ? `${config.supabaseUrl}/auth/v1/resend?redirect_to=${encodeURIComponent(`${origin}/#login`)}`
+              : `${config.supabaseUrl}/auth/v1/resend`;
+            const resendRes = await fetch(resendUrl, {
+              method: 'POST',
+              headers: {
+                'apikey': config.anonKey,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ type: 'signup', email: cleanEmail })
+            });
+            if (!resendRes.ok) {
+              console.warn('[auth-saas] Falha ao disparar email de confirmacao:', resendRes.status);
+            }
+          } catch (mailErr) {
+            console.warn('[auth-saas] Erro ao solicitar envio de email de confirmacao:', mailErr?.message || mailErr);
+          }
+        }
       }
 
       // Criar ou recuperar empresa (idempotente por auth_user_id)

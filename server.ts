@@ -47,10 +47,6 @@ const __dirname_server = typeof __dirname !== "undefined" ? __dirname : (_curren
 
 const PROD_URL = "https://nawqfidnawokqaheqvar.supabase.co";
 const STAGING_URL = "https://sfnibpxfevhelaikqbiq.supabase.co";
-const PROD_ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-const STAGING_ANON_KEY = process.env.STAGING_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-const PROD_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-const STAGING_SERVICE_ROLE_KEY = process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 const _rawAppEnv = (process.env.VITE_APP_ENV || '').toLowerCase().trim();
 const _rawUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').toLowerCase().trim();
@@ -67,12 +63,17 @@ const _isProd = !_isStaging;
 const _envFile = _isStaging ? '.env.staging' : (_isProd ? '.env.production' : '.env');
 const _envPath = path.resolve(__dirname_server, _envFile);
 
-// Carregar o ficheiro de ambiente específico
+// Carregar o ficheiro de ambiente específico ANTES de ler chaves do process.env
 if (fs.existsSync(_envPath)) {
   dotenv.config({ override: true, path: _envPath });
 } else {
   dotenv.config({ override: true, path: path.resolve(__dirname_server, ".env") });
 }
+
+const PROD_ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+const STAGING_ANON_KEY = process.env.STAGING_SUPABASE_ANON_KEY || '';
+const PROD_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const STAGING_SERVICE_ROLE_KEY = process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || '';
 
 if (_isStaging) {
   process.env.VITE_APP_ENV = 'staging';

@@ -204,6 +204,6 @@ export default async function handler(req, res) {
     return healthHandler(req, res);
   }
 
-  // Fallback para health / 404 seguro
-  return healthHandler(req, res);
+  // Fallback 404 JSON explícito para rotas /api/* desconhecidas
+  return res.status(404).json({ error: 'Rota API não encontrada', path: pathname });
 }

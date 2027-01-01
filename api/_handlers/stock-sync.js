@@ -12,8 +12,8 @@ const PROD_URL = 'https://nawqfidnawokqaheqvar.supabase.co';
 const PROD_ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
 const PROD_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const STAGING_URL = 'https://sfnibpxfevhelaikqbiq.supabase.co';
-const STAGING_ANON_KEY = process.env.STAGING_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-const STAGING_SERVICE_ROLE_KEY = process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const STAGING_ANON_KEY = process.env.STAGING_SUPABASE_ANON_KEY || '';
+const STAGING_SERVICE_ROLE_KEY = process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || '';
 
 export default async function stockSyncHandler(req, res) {
   if (req.method !== 'POST') {

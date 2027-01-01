@@ -72,7 +72,7 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           email: cleanEmail,
           password: password,
-          email_confirm: true,
+          email_confirm: false,
           user_metadata: { full_name: adminName, role: 'admin' }
         })
       });
@@ -95,6 +95,30 @@ export default async function handler(req, res) {
         }
       } else {
         userId = authData.id || authData.user?.id;
+        // Disparar email de confirmacao via Supabase Auth (SMTP configurado no Dashboard)
+        if (config.anonKey) {
+          try {
+            const origin = req.headers?.origin || (req.headers?.host ? `https://${req.headers.host}` : '');
+            const resendUrl = origin
+              ? `${config.supabaseUrl}/auth/v1/resend?redirect_to=${encodeURIComponent(`${origin}/#login`)}`
+              : `${config.supabaseUrl}/auth/v1/resend`;
+            const resendRes = await fetch(resendUrl, {
+              method: 'POST',
+              headers: {
+                'apikey': config.anonKey,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ type: 'signup', email: cleanEmail })
+            });
+            if (!resendRes.ok) {
+              console.warn('[auth-saas] Falha ao disparar email de confirmacao:', resendRes.status);
+            }
+          } catch (mailErr) {
+            console.warn('[auth-saas] Erro ao solicitar envio de email de confirmacao:', mailErr?.message || mailErr);
+          }
+        } else {
+          console.warn(`[auth-saas] Email de confirmacao NAO enviado: chave publica anon ausente para ambiente=${config.environment}`);
+        }
       }
 
       // Criar ou recuperar empresa (idempotente por auth_user_id)
@@ -448,8 +472,8 @@ export default async function handler(req, res) {
       const PROD_ANON = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
       const PROD_SRK = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
       const STAGING_URL = 'https://sfnibpxfevhelaikqbiq.supabase.co';
-      const STAGING_ANON = process.env.STAGING_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-      const STAGING_SRK = process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+      const STAGING_ANON = process.env.STAGING_SUPABASE_ANON_KEY || '';
+      const STAGING_SRK = process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || '';
 
       const fallbackUrl = config.isStaging ? PROD_URL : STAGING_URL;
       const fallbackAnonKey = config.isStaging ? PROD_ANON : STAGING_ANON;

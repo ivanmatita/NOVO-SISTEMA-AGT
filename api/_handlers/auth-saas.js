@@ -31,6 +31,13 @@ export default async function handler(req, res) {
       if (!email || !password) {
         return res.status(400).json({ error: 'Email e palavra-passe sao obrigatorios.' });
       }
+      if (!config.serviceRoleKey) {
+        console.error(`[auth-saas] Configuracao ausente: serviceRoleKey vazia para ambiente=${config.environment}`);
+        return res.status(500).json({
+          error: `Configuracao de ambiente incompleta (${config.environment}). Chave de servico ausente.`,
+          code: 'CONFIG_MISSING'
+        });
+      }
 
       const cleanEmail = email.trim().toLowerCase();
       const requestedUsername = (formData.username || cleanEmail.split('@')[0] || '').trim();

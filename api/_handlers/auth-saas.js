@@ -116,6 +116,8 @@ export default async function handler(req, res) {
           } catch (mailErr) {
             console.warn('[auth-saas] Erro ao solicitar envio de email de confirmacao:', mailErr?.message || mailErr);
           }
+        } else {
+          console.warn(`[auth-saas] Email de confirmacao NAO enviado: chave publica anon ausente para ambiente=${config.environment}`);
         }
       }
 
@@ -470,8 +472,8 @@ export default async function handler(req, res) {
       const PROD_ANON = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
       const PROD_SRK = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
       const STAGING_URL = 'https://sfnibpxfevhelaikqbiq.supabase.co';
-      const STAGING_ANON = process.env.STAGING_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-      const STAGING_SRK = process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+      const STAGING_ANON = process.env.STAGING_SUPABASE_ANON_KEY || '';
+      const STAGING_SRK = process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || '';
 
       const fallbackUrl = config.isStaging ? PROD_URL : STAGING_URL;
       const fallbackAnonKey = config.isStaging ? PROD_ANON : STAGING_ANON;

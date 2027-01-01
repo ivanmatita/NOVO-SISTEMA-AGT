@@ -36,10 +36,10 @@ export async function authenticateRequest(req, options = {}) {
     ? 'https://sfnibpxfevhelaikqbiq.supabase.co'
     : 'https://nawqfidnawokqaheqvar.supabase.co';
   const fallbackAnonKey = fallbackIsStaging
-    ? (process.env.STAGING_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '')
+    ? (process.env.STAGING_SUPABASE_ANON_KEY || '')
     : (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '');
   const fallbackServiceRoleKey = fallbackIsStaging
-    ? (process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '')
+    ? (process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || '')
     : (process.env.SUPABASE_SERVICE_ROLE_KEY || '');
 
   try {

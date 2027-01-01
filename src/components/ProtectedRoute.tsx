@@ -30,7 +30,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
       if (!publicHashes.has(currentHash) && !currentHash.startsWith('#/site/') && !currentHash.startsWith('#site/')) {
         window.history.replaceState(null, '', '#login');
       }
-      if (window.location.pathname && window.location.pathname !== '/' && window.location.pathname !== '/reset-password' && !window.location.pathname.startsWith('/site/')) {
+      if (window.location.pathname && window.location.pathname !== '/' && window.location.pathname !== '/reset-password' && window.location.pathname !== '/criar-palavra-passe' && !window.location.pathname.startsWith('/site/')) {
         window.history.replaceState(null, '', '/#login');
       }
     }
@@ -60,7 +60,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
     );
   }
 
-  if (isPasswordRecovery || (typeof window !== 'undefined' && window.location.pathname === '/reset-password')) {
+  if (isPasswordRecovery || (typeof window !== 'undefined' && (window.location.pathname === '/reset-password' || window.location.pathname === '/criar-palavra-passe'))) {
     return <LoginPage />;
   }
 

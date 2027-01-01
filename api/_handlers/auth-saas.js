@@ -60,9 +60,17 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Este email ja esta registado no sistema. Faca login.' });
       }
 
-      // Criar utilizador em Supabase Auth
+      // Criar utilizador e enviar convite via Supabase Auth Admin /invite (sem palavra-passe inicial)
       let userId = null;
-      const authCreateRes = await fetch(`${config.supabaseUrl}/auth/v1/admin/users`, {
+      let emailSent = false;
+      let emailError = null;
+      const origin = req.headers?.origin || (req.headers?.host ? `https://${req.headers.host}` : '');
+      const redirectTo = origin ? `${origin}/criar-palavra-passe` : undefined;
+      const inviteUrl = redirectTo
+        ? `${config.supabaseUrl}/auth/v1/invite?redirect_to=${encodeURIComponent(redirectTo)}`
+        : `${config.supabaseUrl}/auth/v1/invite`;
+
+      const inviteRes = await fetch(inviteUrl, {
         method: 'POST',
         headers: {
           'apikey': config.serviceRoleKey,
@@ -71,54 +79,45 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({
           email: cleanEmail,
-          password: password,
-          email_confirm: false,
-          user_metadata: { full_name: adminName, role: 'admin' }
+          data: {
+            full_name: adminName,
+            company_name: companyName,
+            role: 'admin',
+            onboarding_invite: true
+          }
         })
       });
 
-      const authData = await authCreateRes.json();
+      const authData = await inviteRes.json().catch(() => ({}));
 
-      if (!authCreateRes.ok) {
+      if (!inviteRes.ok) {
         const errMsg = (authData.msg || authData.message || authData.error_description || '').toLowerCase();
-        if (errMsg.includes('already') || errMsg.includes('exists')) {
-          // Recuperar utilizador existente
+        if (errMsg.includes('already') || errMsg.includes('exists') || errMsg.includes('registered')) {
+          // Recuperar utilizador existente sem duplicar
           const listRes = await fetch(`${config.supabaseUrl}/auth/v1/admin/users?page=1&per_page=1000`, {
             headers: { 'apikey': config.serviceRoleKey, 'Authorization': `Bearer ${config.serviceRoleKey}` }
           });
-          const listData = await listRes.json();
+          const listData = await listRes.json().catch(() => ({}));
           const found = listData?.users?.find(u => u.email?.toLowerCase() === cleanEmail);
-          if (found) userId = found.id;
-          else return res.status(400).json({ error: authData.msg || authData.message || 'Utilizador ja registado.' });
+          if (found) {
+            userId = found.id;
+            emailSent = false;
+            emailError = 'Utilizador ja registado no Auth; convite nao reenviado automaticamente.';
+          } else {
+            return res.status(400).json({ error: authData.msg || authData.message || 'Utilizador ja registado.' });
+          }
         } else {
-          return res.status(400).json({ error: authData.msg || authData.message || 'Erro ao criar utilizador.' });
+          emailError = authData.msg || authData.message || authData.error_description || `HTTP ${inviteRes.status}`;
+          console.error('[auth-saas] Falha ao enviar convite Supabase Auth:', inviteRes.status, emailError);
+          return res.status(inviteRes.status >= 400 ? inviteRes.status : 400).json({
+            error: 'Nao foi possivel enviar o email de ativacao.',
+            emailSent: false,
+            emailError
+          });
         }
       } else {
         userId = authData.id || authData.user?.id;
-        // Disparar email de confirmacao via Supabase Auth (SMTP configurado no Dashboard)
-        if (config.anonKey) {
-          try {
-            const origin = req.headers?.origin || (req.headers?.host ? `https://${req.headers.host}` : '');
-            const resendUrl = origin
-              ? `${config.supabaseUrl}/auth/v1/resend?redirect_to=${encodeURIComponent(`${origin}/#login`)}`
-              : `${config.supabaseUrl}/auth/v1/resend`;
-            const resendRes = await fetch(resendUrl, {
-              method: 'POST',
-              headers: {
-                'apikey': config.anonKey,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({ type: 'signup', email: cleanEmail })
-            });
-            if (!resendRes.ok) {
-              console.warn('[auth-saas] Falha ao disparar email de confirmacao:', resendRes.status);
-            }
-          } catch (mailErr) {
-            console.warn('[auth-saas] Erro ao solicitar envio de email de confirmacao:', mailErr?.message || mailErr);
-          }
-        } else {
-          console.warn(`[auth-saas] Email de confirmacao NAO enviado: chave publica anon ausente para ambiente=${config.environment}`);
-        }
+        emailSent = true;
       }
 
       // Criar ou recuperar empresa (idempotente por auth_user_id)

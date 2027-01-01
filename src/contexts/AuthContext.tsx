@@ -14,8 +14,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [error, setError] = useState<string | null>(null);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    const isResetPath = window.location.pathname === '/reset-password';
-    const hasRecoveryHash = window.location.hash.includes('type=recovery');
+    const isResetPath = window.location.pathname === '/reset-password' || window.location.pathname === '/criar-palavra-passe';
+    const hasRecoveryHash = window.location.hash.includes('type=recovery') || window.location.hash.includes('type=invite');
     return isResetPath || hasRecoveryHash;
   });
   const userRef = useRef<User | null>(null);

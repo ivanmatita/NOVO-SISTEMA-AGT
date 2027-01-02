@@ -27,6 +27,9 @@ export default async function handler(req, res) {
   // ─── 1. /api/auth/register-saas ──────────────────────────────────────────────
   if (pathname.includes('register-saas') || (req.method === 'POST' && req.body?.formData)) {
     try {
+      if (!config.serviceRoleKey) {
+        return res.status(500).json({ error: 'Configuração do servidor incompleta: SUPABASE_SERVICE_ROLE_KEY não definida nas variáveis de ambiente da Vercel.' });
+      }
       const { email, password, formData = {} } = req.body || {};
       if (!email || !password) {
         return res.status(400).json({ error: 'Email e palavra-passe sao obrigatorios.' });

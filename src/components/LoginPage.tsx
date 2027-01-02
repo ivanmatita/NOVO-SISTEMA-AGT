@@ -1913,7 +1913,7 @@ export const LoginPage: React.FC = () => {
       </AnimatePresence>
       {/* Password Recovery (Nova Palavra-Passe) Modal */}
       <AnimatePresence>
-        {(isPasswordRecovery || (typeof window !== 'undefined' && window.location.pathname === '/reset-password')) && (
+        {(isPasswordRecovery || (typeof window !== 'undefined' && (window.location.pathname === '/reset-password' || window.location.pathname === '/criar-palavra-passe'))) && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0 }}

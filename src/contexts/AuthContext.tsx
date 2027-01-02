@@ -31,6 +31,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const initAuth = async () => {
       try {
+        if (typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+          const code = params.get('code');
+          const tokenHash = params.get('token_hash');
+          const tokenType = (params.get('type') || hashParams.get('type') || '').toLowerCase();
+          const accessToken = hashParams.get('access_token');
+          const refreshToken = hashParams.get('refresh_token');
+
+          if (code) {
+            const { error: codeErr } = await supabase.auth.exchangeCodeForSession(code);
+            if (!codeErr && (tokenType === 'recovery' || tokenType === 'invite' || window.location.pathname === '/reset-password' || window.location.pathname === '/criar-palavra-passe')) {
+              if (mounted) setIsPasswordRecovery(true);
+            }
+            if (codeErr) console.warn('[AuthContext] exchangeCodeForSession falhou:', codeErr.message);
+          } else if (tokenHash && (tokenType === 'recovery' || tokenType === 'invite' || tokenType === 'signup')) {
+            const { error: otpErr } = await supabase.auth.verifyOtp({
+              token_hash: tokenHash,
+              type: tokenType as 'recovery' | 'invite' | 'signup'
+            });
+            if (!otpErr && (tokenType === 'recovery' || tokenType === 'invite')) {
+              if (mounted) setIsPasswordRecovery(true);
+            }
+            if (otpErr) console.warn('[AuthContext] verifyOtp falhou:', otpErr.message);
+          } else if (accessToken && refreshToken) {
+            const { error: sessErr } = await supabase.auth.setSession({
+              access_token: accessToken,
+              refresh_token: refreshToken
+            });
+            if (!sessErr && (tokenType === 'recovery' || tokenType === 'invite' || window.location.pathname === '/reset-password' || window.location.pathname === '/criar-palavra-passe')) {
+              if (mounted) setIsPasswordRecovery(true);
+            }
+            if (sessErr) console.warn('[AuthContext] setSession a partir da URL falhou:', sessErr.message);
+          }
+        }
+
         const session = await authService.getSessionSafe();
         lastHandledSessionId = session?.access_token || null;
         const currentUser = session ? await authService.getCurrentUser() : null;
